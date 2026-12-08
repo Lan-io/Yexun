@@ -15,6 +15,7 @@ from openpyxl.worksheet.page import PageMargins
 from openpyxl.worksheet.worksheet import Worksheet
 
 from aion.registration.assemble import COLUMNS, RegistrationRow
+from aion.report.branding import ReportContact
 
 # Navy / cyan register look — dark header, cool body, no plain white sheet.
 _NAVY = "0B1F3A"
@@ -38,9 +39,6 @@ _ACCENT_BAR = "0E7490"
 _WARN_BG = "FFF4CC"
 _WARN_FG = "B45309"
 _ROW_RISK = "FCEEEE"
-
-_ORG = "示例单位信息中心  网络运维团队"
-_PHONE = "00000000000"
 
 _COL_WIDTHS: tuple[float, ...] = (
     12,  # 设备ID
@@ -147,7 +145,9 @@ def _active_worksheet(wb: Workbook) -> Worksheet:
     return wb.create_sheet()
 
 
-def _apply_page(ws: Worksheet, last_col: int, last_data_row: int) -> None:
+def _apply_page(
+    ws: Worksheet, last_col: int, last_data_row: int, contact: ReportContact
+) -> None:
     setup = ws.page_setup
     setup.orientation = "landscape"
     setup.paperSize = 9  # A4
@@ -163,7 +163,7 @@ def _apply_page(ws: Worksheet, last_col: int, last_data_row: int) -> None:
     ws.print_options.horizontalCentered = True
 
     footer = HeaderFooterItem()
-    footer.left.text = f"{_ORG}  {_PHONE}"
+    footer.left.text = contact.xlsx_line("  ")
     footer.center.text = "第 &P 页 / 共 &N 页"
     footer.right.text = "内部运维 · 只读登记"
     ws.oddFooter = footer
@@ -177,7 +177,14 @@ def _apply_page(ws: Worksheet, last_col: int, last_data_row: int) -> None:
     ws.sheet_view.zoomScale = 110
 
 
-def _paint_title(ws: Worksheet, ncols: int, day: date, generated_at: datetime, n: int) -> None:
+def _paint_title(
+    ws: Worksheet,
+    ncols: int,
+    day: date,
+    generated_at: datetime,
+    n: int,
+    contact: ReportContact,
+) -> None:
     last = get_column_letter(ncols)
     ws.merge_cells(f"A1:{last}1")
     title = ws["A1"]
@@ -192,7 +199,7 @@ def _paint_title(ws: Worksheet, ncols: int, day: date, generated_at: datetime, n
 
     ws.merge_cells(f"A2:{last}2")
     sub = ws["A2"]
-    sub.value = f"{_ORG}    {_PHONE}"
+    sub.value = contact.xlsx_line("    ")
     sub.font = _font(size=10, color="D6E4F0")
     sub.alignment = Alignment(horizontal="left", vertical="center", indent=1)
     sub.fill = _fill(_NAVY_MID)
@@ -338,15 +345,20 @@ def write_registration_xlsx(
     *,
     day: date,
     generated_at: datetime | None = None,
+    contact: ReportContact | None = None,
 ) -> Path:
-    """Write ``registration.xlsx``. Parent directories are created."""
+    """Write ``registration.xlsx``. Parent directories are created.
+
+    ``contact`` comes from ``settings.report`` (``aion.report.branding``); None = neutral default.
+    """
     generated_at = generated_at or datetime.now()
+    contact = contact or ReportContact()
     wb = Workbook()
     ws = _active_worksheet(wb)
     ws.title = "设备登记"
 
     ncols = len(COLUMNS)
-    _paint_title(ws, ncols, day, generated_at, len(rows))
+    _paint_title(ws, ncols, day, generated_at, len(rows), contact)
     _paint_header(ws, ncols)
     for index, row in enumerate(rows):
         _paint_row(ws, _DATA_START + index, row, zebra=index % 2 == 1)
@@ -355,7 +367,7 @@ def write_registration_xlsx(
     for col, width in enumerate(_COL_WIDTHS, start=1):
         ws.column_dimensions[get_column_letter(col)].width = width
 
-    _apply_page(ws, ncols, last_data if rows else _HEADER_ROW)
+    _apply_page(ws, ncols, last_data if rows else _HEADER_ROW, contact)
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)
     return path

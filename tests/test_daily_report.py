@@ -18,6 +18,14 @@ from aion.analysis import analyze_day, load_day, parse_alarm_line  # noqa: E402
 from aion.analysis.risk_age import parse_device_recorded_time  # noqa: E402
 from aion.report import ReportError, generate_daily_report, main  # noqa: E402
 
+# Placeholder owner notice (never the real site's name or phone; those live in the
+# gitignored config/settings.yaml on the production host).
+_FAKE_REPORT_OWNER = {
+    "org_name": "示例单位信息中心",
+    "team_name": "示例运维组",
+    "contact_phone": "010-00000000",
+}
+
 
 def _write_json(path: Path, payload: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -390,7 +398,9 @@ class TestDailyReportCli(unittest.TestCase):
                 },
             )
             _write_json(day_dir / "acc-ok" / "config_backup.json", {"collected": True})
-            outputs = generate_daily_report(date(2026, 3, 4), root=root)
+            outputs = generate_daily_report(
+                date(2026, 3, 4), root=root, settings={"report": _FAKE_REPORT_OWNER}
+            )
             analysis = json.loads(outputs.analysis.read_text(encoding="utf-8"))
             html = outputs.html.read_text(encoding="utf-8")
             alarm_risks = [r for r in analysis["risks"] if str(r["code"]).startswith("alarm_")]
@@ -426,8 +436,10 @@ class TestDailyReportCli(unittest.TestCase):
             recs = " ".join(analysis["recommendations"])
             self.assertIn("ACC-SW-1", recs)
             self.assertIn("10.0.0.2", recs)
-            self.assertIn("示例单位信息中心", html)
-            self.assertIn("00000000000", html)
+            # Configured owner notice is rendered verbatim in the footer.
+            self.assertIn(
+                "© 示例单位信息中心　示例运维组　开发建设及维护　联系电话：010-00000000", html
+            )
 
     def test_shutdown_and_empty_optic_and_access_hd_filtered(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -504,11 +516,12 @@ class TestDailyReportCli(unittest.TestCase):
             recs = " ".join(analysis["recommendations"])
             self.assertIn("AGG-HD", recs)
             self.assertIn("10.1.0.3", recs)
-            html = generate_daily_report(date(2026, 4, 1), root=root).html.read_text(
-                encoding="utf-8"
-            )
-            self.assertIn("示例单位信息中心", html)
-            self.assertIn("00000000000", html)
+            html = generate_daily_report(
+                date(2026, 4, 1), root=root, settings={}
+            ).html.read_text(encoding="utf-8")
+            # No settings.report: neutral team name, no phone; the report still renders.
+            self.assertIn("© 网络运维团队　开发建设及维护", html)
+            self.assertNotIn("联系电话", html)
             self.assertIn("AGG-HD", html)
             self.assertIn("10.1.0.3", html)
 
@@ -1760,6 +1773,7 @@ class TestHealthyDeviceRate(unittest.TestCase):
                 date(2026, 2, 1),
                 root=root,
                 generated_at=datetime(2026, 2, 1, 4, 0, 0),
+                settings={},
             )
             self.assertEqual(outputs.html.name, "daily_inspection.html")
             self.assertEqual(outputs.analysis.name, "analysis.json")
@@ -1776,7 +1790,9 @@ class TestHealthyDeviceRate(unittest.TestCase):
             self.assertNotIn("<script", html.lower())
             self.assertNotIn("每日巡检报告", html)
             self.assertNotIn("每日网络巡检报告", html)
-            self.assertIn("© 示例单位信息中心", html)
+            self.assertIn("© 网络运维团队　开发建设及维护", html)
+            self.assertIn("- © 网络运维团队　开发建设及维护", md)
+            self.assertNotIn("联系电话", md)
 
             sign_lines = [line for line in html.splitlines() if "NIGHTWATCH" in line]
             self.assertEqual(len(sign_lines), 1)

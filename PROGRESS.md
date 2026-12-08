@@ -25,6 +25,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| docs + config | — | — | Report footer / registration owner name + phone moved to gitignored `settings.report`; repo keeps a neutral default. aiom needs the `report` section before deploy |
 | docs | — | — | MIT `LICENSE` added (owner decision 2026-12-09); READMEs updated; bundled fonts stay SIL OFL 1.1 |
 | docs | — | — | Public README (EN + zh-CN) under the new name Yexun; vendor manuals (`资料库/`) untracked; public uplink IPs in ADX fixtures → RFC 5737 |
 | LAN-174 | `8d3e208` | #166 | Cockpit `react-router` 7.18.7; `npm audit` 0; `frontend/dist` rebuilt; live on aiom + cloud (2026-12-05) |
@@ -93,6 +94,7 @@ These hold until an explicit owner decision changes them.
 - aiom holds no GitHub credentials; code reaches it only by `git push` from the dev machine (`main` only for
   `C:\ai-om-platform`). Its cockpit runs as `AION-web-*` startup tasks (owner decision 2026-11-20), never `0.0.0.0`
   for the Python services.
+- Owner name + phone in the report footer / registration come only from aiom `config/settings.yaml` `report`; never commit them (`docs/ops-migrate-gw-to-vm.md`).
 - Branch `wip/lan-162-tactical` is an archive of the superseded LAN-162 tactical draft: salvage from it, never merge it.
 
 ## 4. Pitfalls (keep short; one line each)

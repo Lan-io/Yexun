@@ -96,6 +96,21 @@ aiom 的代码由开发机直接推送（两个仓库都设了 `receive.denyCurr
 两个远程都要设 `uploadpack = git upload-pack`、`receivepack = git receive-pack`（Windows 端 git 的子命令不在 PATH）。  
 生产更新：开发机 `git pull` 合并后的 `main`，再 `git push aiom main`。不要在 `C:\ai-om-platform` 里直接改代码或做开发。
 
+## 日报与登记表署名（`settings.report`）
+
+公开仓库不再写单位全称和联系电话。日报页脚（HTML + 调试 Markdown）和 `registration.xlsx` 第 2 行、打印页脚的署名，
+从程序根 `config/settings.yaml`（gitignore）的 `report` 段读取，字段说明见 `config/settings.example.yaml`：
+
+| 字段 | 说明 |
+| --- | --- |
+| `report.org_name` | 单位全称 |
+| `report.team_name` | 团队名，缺省 `网络运维团队` |
+| `report.contact_phone` | 联系电话；必须加引号，否则按数字读入，报配置错误（退出码 2） |
+
+aiom 现有 `settings.yaml` 没有这一段。部署这次改动前，owner 先在 aiom 的 `config/settings.yaml` 补上真实值（三个值都加引号），
+否则当晚日报与登记表只显示「网络运维团队」、不带电话（照常生成，不报错）。
+填好后，日报页脚与登记表署名和改动前完全一致。
+
 ## 阶段 A：备机就位（2026-11-20 完成）
 
 - 系统：补丁更新到 2026-11 累积更新，防火墙入站默认拒绝、管理端口与 ICMP echo 只放可信网段，账户锁定与审计策略，关 SMB1 / LLMNR / NetBIOS / TLS 1.0–1.1。

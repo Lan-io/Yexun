@@ -19,6 +19,7 @@ from aion.paths import (
     daily_inspection_file,
     daily_inspection_html_file,
 )
+from aion.report.branding import report_contact
 from aion.report.renderer import render_html, render_markdown
 from aion.storage import write_json
 
@@ -108,15 +109,19 @@ def generate_daily_report(
         snapshot, generated_at=generated_at, thresholds=thresholds
     )
     analysis["parse_warnings"] = collect_parse_warnings(snapshot)
+    # Footer owner notice: settings.report (gitignored config); neutral default without it.
+    if cfg is None:
+        cfg = load_settings()
+    contact = report_contact(cfg)
     analysis_path = daily_analysis_file(day, data_root)
     html_path = daily_inspection_html_file(day, data_root)
     write_json(analysis_path, analysis)
     html_path.parent.mkdir(parents=True, exist_ok=True)
-    html_path.write_text(render_html(analysis), encoding="utf-8", newline="\n")
+    html_path.write_text(render_html(analysis, contact=contact), encoding="utf-8", newline="\n")
     md_path: Path | None = None
     if write_markdown:
         md_path = daily_inspection_file(day, data_root)
-        md_path.write_text(render_markdown(analysis), encoding="utf-8", newline="\n")
+        md_path.write_text(render_markdown(analysis, contact=contact), encoding="utf-8", newline="\n")
     return ReportOutputs(analysis=analysis_path, html=html_path, markdown=md_path)
 
 
@@ -132,6 +137,7 @@ def main(argv: list[str] | None = None) -> int:
             day,
             root=root,
             write_markdown=not args.no_markdown,
+            settings=settings,
         )
     except (ReportError, ConfigError) as exc:
         print(f"[error] {exc}", file=sys.stderr)

@@ -9,6 +9,8 @@ from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from aion.report.branding import ReportContact
+
 _TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 _ROLE_LABELS = {
     "core": "核心",
@@ -216,7 +218,7 @@ def _env() -> Environment:
     return env
 
 
-def render_html(analysis: dict[str, Any]) -> str:
+def render_html(analysis: dict[str, Any], *, contact: ReportContact | None = None) -> str:
     styles = (_TEMPLATE_DIR / "styles.css").read_text(encoding="utf-8")
     profiles_raw = analysis.get("profiles") or {}
     profiles = {
@@ -240,6 +242,7 @@ def render_html(analysis: dict[str, Any]) -> str:
         groups=_groups(analysis),
         pie_svg=pie_svg(list(charts.get("outcome") or [])),
         bar_svg=bar_svg(list(charts.get("severity") or [])),
+        owner_notice=(contact or ReportContact()).footer_notice(),
         risk_level_label=_LEVEL_LABELS.get(
             str(analysis.get("risk_level") or ""), analysis.get("risk_level") or ""
         ),
@@ -263,7 +266,7 @@ def _md_table(headers: list[str], rows: list[list[Any]]) -> list[str]:
     return lines
 
 
-def render_markdown(analysis: dict[str, Any]) -> str:
+def render_markdown(analysis: dict[str, Any], *, contact: ReportContact | None = None) -> str:
     """Debug markdown. Hostname / IP first; not the formal deliverable."""
     date = analysis.get("date") or ""
     healthy = _healthy(analysis)
@@ -367,7 +370,7 @@ def render_markdown(analysis: dict[str, Any]) -> str:
             "",
             "- 数据来自本地 JSON。",
             "- 本报告由脚本生成，未调用模型。",
-            "- © 示例单位信息中心　网络运维团队　开发建设及维护　联系电话：00000000000",
+            f"- {(contact or ReportContact()).footer_notice()}",
             "",
         ]
     )

@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### config: report owner notice from local settings (2026-12-09)
+
+- **Changed**: the organisation name and contact phone in the daily report footer (HTML + debug Markdown) and in `registration.xlsx` (title row 2, print footer) are no longer hard-coded. They come from the new `report` section (`org_name`, `team_name`, `contact_phone`) of the gitignored `config/settings.yaml`; `aion.report.branding` formats them.
+- **Default**: without the section the notice is `© 网络运维团队　开发建设及维护` (workbook: `网络运维团队`), no phone; reports still generate. Non-string values (e.g. an unquoted phone) → `ConfigError` (exit 2).
+- **Added**: `config/settings.example.yaml` field notes; `docs/ops-migrate-gw-to-vm.md` lists the fields to set on aiom before deploy; `tests/test_report_branding.py`. `tests/test_daily_report.py` asserts placeholder values or the default, never the real ones.
+- **Boundary**: demo sanitizer unchanged (`_OWNER_NOTICE` still replaces any `©` line). Git history not rewritten. aiom not touched.
+- **Verified**: with the real values configured, rendered HTML, Markdown and workbook text are identical to the previous output; pytest, pyright and markdown lint in the PR.
+
 ### docs: MIT license (2026-12-09)
 
 - **Added**: `LICENSE` (MIT, copyright 2026 Lan-io). Owner decision 2026-12-09.
