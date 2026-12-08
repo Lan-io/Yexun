@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### docs: public README and repository rename to Yexun (2026-12-09)
+
+- **Added**: `README.md` (English) and `README.zh-CN.md`: what the tool does, where it runs (22 devices, 3 vendors, one Windows host), architecture, nightly batch, quick start, limitations, roadmap. No license chosen yet; the README says so.
+- **Changed**: GitHub repository renamed `ai-om-platform` → `Yexun` (old URLs redirect). Python package `aion`, local paths such as `C:\ai-om-platform`, and task names are unchanged.
+- **Removed from tracking**: `资料库/` (vendor manuals and datasheets, copyrighted). Files stay on disk; `.gitignore` now excludes the folder. Git history is not rewritten.
+- **Changed** (fixtures): public uplink addresses in `tests/fixtures/dptech_adx3000/show_ip_interface_brief.txt` and `dptech_adx3000_standard/log.txt` replaced with RFC 5737 documentation addresses (same prefix lengths, no overlaps). No test asserts on them.
+- **Boundary**: no code, inventory, private addresses or deploy files changed.
+- **Verified**: see PR.
+
 ### check: LAN-173 on the aiom 2026-12-06 nightly batch (2026-12-06)
 
 - **Scope**: owner choice A. No device contacted; read-only scripts on aiom compared 2026-12-05 (old `_clean_output`) with 2026-12-06 (new). Prints were aggregates only.
