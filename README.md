@@ -1,24 +1,14 @@
-<p align="center">
-  <img src="docs/designs/assets/yexun-mark.svg" width="88" alt="Yexun logo">
-</p>
+# Yexun 夜巡
 
-<h1 align="center">Yexun 夜巡</h1>
+[![CI](https://github.com/Lan-io/Yexun/actions/workflows/ci.yml/badge.svg)](https://github.com/Lan-io/Yexun/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)
+![Vendors](https://img.shields.io/badge/vendors-Huawei%20%7C%20H3C%20%7C%20DPtech-2ea44f)
+![Read-only](https://img.shields.io/badge/device%20access-read--only-orange)
 
-<p align="center">
-  Read-only, offline network inspection for a small multi-vendor campus network:<br>
-  nightly SSH collection, deterministic risk analysis, daily reports, and a local web cockpit.
-</p>
+Read-only, offline network inspection for a small multi-vendor campus network:
+nightly SSH collection, deterministic risk analysis, daily reports, and a local web cockpit.
 
-<p align="center">
-  <a href="https://github.com/Lan-io/Yexun/actions/workflows/ci.yml"><img src="https://github.com/Lan-io/Yexun/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/python-3.11%2B-3776AB" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/vendors-Huawei%20%7C%20H3C%20%7C%20DPtech-2ea44f" alt="Vendors">
-  <img src="https://img.shields.io/badge/device%20access-read--only-orange" alt="Read-only">
-</p>
-
-<p align="center">
-  English · <a href="README.zh-CN.md">简体中文</a>
-</p>
+English · [简体中文](README.zh-CN.md)
 
 ---
 

@@ -1,24 +1,14 @@
-<p align="center">
-  <img src="docs/designs/assets/yexun-mark.svg" width="88" alt="夜巡标志">
-</p>
+# Yexun 夜巡
 
-<h1 align="center">Yexun 夜巡</h1>
+[![CI](https://github.com/Lan-io/Yexun/actions/workflows/ci.yml/badge.svg)](https://github.com/Lan-io/Yexun/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)
+![Vendors](https://img.shields.io/badge/vendors-Huawei%20%7C%20H3C%20%7C%20DPtech-2ea44f)
+![Read-only](https://img.shields.io/badge/device%20access-read--only-orange)
 
-<p align="center">
-  面向小规模多厂商园区网的只读、离线网络巡检：<br>
-  夜间 SSH 采集、确定性风险分析、每日简报与本地驾驶舱。
-</p>
+面向小规模多厂商园区网的只读、离线网络巡检：
+夜间 SSH 采集、确定性风险分析、每日简报与本地驾驶舱。
 
-<p align="center">
-  <a href="https://github.com/Lan-io/Yexun/actions/workflows/ci.yml"><img src="https://github.com/Lan-io/Yexun/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/python-3.11%2B-3776AB" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/vendors-Huawei%20%7C%20H3C%20%7C%20DPtech-2ea44f" alt="厂商">
-  <img src="https://img.shields.io/badge/device%20access-read--only-orange" alt="只读">
-</p>
-
-<p align="center">
-  <a href="README.md">English</a> · 简体中文
-</p>
+[English](README.md) · 简体中文
 
 ---
 
