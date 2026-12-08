@@ -68,7 +68,7 @@
 - **任务交接与文档同步**：每个改动仓库的任务在提交 PR 前，必须按下文「文档同步与写入预算」更新 `PROGRESS.md` 与 `CHANGELOG.md`（技术英文，写明票号与改动边界）。未登记不得结项。
 - 不提交 raw/、data/、logs/、temp/、backups/、reports/ 下的运行时数据。
 - 脚本必须模块化，可独立命令行运行，返回明确成功/失败状态。
-- `资料库/` 默认不参与索引；编写采集与解析时可 `@` 打开对应手册或 `资料库/**/*.md` 链接页，优先以官方文档为准。
+- `资料库/`（厂商手册）只放本机、不入库（`.gitignore`，版权原因不再分发），默认不参与索引；编写采集与解析时可 `@` 打开对应手册或 `资料库/**/*.md` 链接页，优先以官方文档为准。
 - 访问 paramiko 等第三方库内部属性/方法（存根未导出、Pylance 报 `reportAttributeAccessIssue`）时，必须用 `cast(Any, ...)` 或 `#
   type: ignore[attr-defined]` 并注释原因；禁止留红线，禁止全局关类型检查。细则见 `docs/conventions.md`「访问第三方库内部属性」。
 - **basic profile 已冻结**（见 `docs/profiles.md`），禁止再向 basic 命令表增加告警/堆叠/环境等项。

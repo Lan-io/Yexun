@@ -1,6 +1,6 @@
 # Progress — AI-OM-Platform
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-09
 **Current Phase**: Phase 6 — Hardening, Stabilization & Packaging
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -25,6 +25,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| docs | — | — | Public README (EN + zh-CN) under the new name Yexun; vendor manuals (`资料库/`) untracked; public uplink IPs in ADX fixtures → RFC 5737 |
 | LAN-174 | `8d3e208` | #166 | Cockpit `react-router` 7.18.7; `npm audit` 0; `frontend/dist` rebuilt; live on aiom + cloud (2026-12-05) |
 | LAN-111 | — | — | Closed 2026-12-05: aiom tasks use Password logon (no console window); 12 days, 48 stages, one `start` each. gw Interactive snippets unchanged |
 | LAN-173 | `8f442fc` | #163 | `raw/` and `backups/` keep rendered column spaces; `_clean_output` only `rstrip`s each line. On aiom since 2026-12-05 (`8d3e208`); 2026-12-06 nightly batch checked OK (owner choice A) |
