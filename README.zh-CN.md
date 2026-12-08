@@ -4,6 +4,7 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![Vendors](https://img.shields.io/badge/vendors-Huawei%20%7C%20H3C%20%7C%20DPtech-2ea44f)
 ![Read-only](https://img.shields.io/badge/device%20access-read--only-orange)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 面向小规模多厂商园区网的只读、离线网络巡检：
 夜间 SSH 采集、确定性风险分析、每日简报与本地驾驶舱。
@@ -176,7 +177,6 @@ tests/           865 个 pytest 用例；fixtures 来自真实设备回显
 - 没有拓扑视图。规划中的 `deep` profile（路由表、BGP、NAT 会话、光功率）还没实现。
 - 驾驶舱和日报只有中文。
 - 规则和阈值是按这一张网络调的，换一张网络需要自己的设备清单，很可能还要调参数。
-- 还没有选定开源许可证，目前保留所有权利。
 
 ## 路线图
 
@@ -195,3 +195,8 @@ tests/           865 个 pytest 用例；fixtures 来自真实设备回显
 | [`docs/conventions.md`](docs/conventions.md) | 目录、CLI、编码规范 |
 | [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | 脱敏演示的构建与门禁 |
 | [`AGENTS.md`](AGENTS.md) | 在本仓库工作的编程 Agent 须遵守的规则 |
+
+## 许可证
+
+[MIT](LICENSE)。`frontend/src/assets/fonts/` 里打包的字体（Noto Serif SC 子集，以及由 IBM Plex Mono 子集改名的
+Yexun Mono）采用 SIL Open Font License 1.1，见同目录下的许可文件。

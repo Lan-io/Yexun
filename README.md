@@ -4,6 +4,7 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![Vendors](https://img.shields.io/badge/vendors-Huawei%20%7C%20H3C%20%7C%20DPtech-2ea44f)
 ![Read-only](https://img.shields.io/badge/device%20access-read--only-orange)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Read-only, offline network inspection for a small multi-vendor campus network:
 nightly SSH collection, deterministic risk analysis, daily reports, and a local web cockpit.
@@ -202,7 +203,6 @@ documentation ranges (RFC 5737); vendor manuals used during development are not 
 - The cockpit and reports are in Chinese only.
 - Rules and thresholds fit this one network; another network would need its own inventory and
   probably its own tuning.
-- No open-source license has been chosen yet, so for now all rights are reserved.
 
 ## Roadmap
 
@@ -225,3 +225,9 @@ documentation ranges (RFC 5737); vendor manuals used during development are not 
 | [`AGENTS.md`](AGENTS.md) | Rules for the coding agents that work on this repository |
 
 Most project documents are written in Chinese.
+
+## License
+
+[MIT](LICENSE). The bundled fonts in `frontend/src/assets/fonts/` (Noto Serif SC subsets and
+Yexun Mono, a renamed IBM Plex Mono subset) are under the SIL Open Font License 1.1; see the
+license files next to them.

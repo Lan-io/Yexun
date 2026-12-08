@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### docs: MIT license (2026-12-09)
+
+- **Added**: `LICENSE` (MIT, copyright 2026 Lan-io). Owner decision 2026-12-09.
+- **Changed**: both READMEs get a License section and badge; the "no license chosen yet" limitation is removed. Bundled fonts stay under SIL OFL 1.1 (their license files are unchanged).
+- **Boundary**: no code changes.
+
 ### docs: public README and repository rename to Yexun (2026-12-09)
 
 - **Added**: `README.md` (English) and `README.zh-CN.md`: what the tool does, where it runs (22 devices, 3 vendors, one Windows host), architecture, nightly batch, quick start, limitations, roadmap. No license chosen yet; the README says so.
