@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Changed**: GitHub repository renamed `ai-om-platform` → `Yexun` (old URLs redirect). Python package `aion`, local paths such as `C:\ai-om-platform`, and task names are unchanged.
 - **Removed from tracking**: `资料库/` (vendor manuals and datasheets, copyrighted). Files stay on disk; `.gitignore` now excludes the folder. Git history is not rewritten.
 - **Changed** (fixtures): public uplink addresses in `tests/fixtures/dptech_adx3000/show_ip_interface_brief.txt` and `dptech_adx3000_standard/log.txt` replaced with RFC 5737 documentation addresses (same prefix lengths, no overlaps). No test asserts on them.
+- **Added**: `docs/images/cockpit-*.png`, five 800 px screenshots of the gated cloud demo (sanitized data) used by both READMEs.
 - **Boundary**: no code, inventory, private addresses or deploy files changed.
 - **Verified**: see PR.
 

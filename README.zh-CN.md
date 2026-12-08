@@ -20,6 +20,18 @@
 
 > 项目最初叫 **AI-OM-Platform**，驾驶舱重做后改名夜巡。Python 包名仍是 `aion`，较早的文档和变更记录里用的是旧名。
 
+## 截图
+
+公开演示站上的驾驶舱（脱敏数据：主机名、站点、地址均已替换）。
+
+![驾驶舱总览](docs/images/cockpit-overview.png)
+
+| 风险台账 | 设备群 |
+| --- | --- |
+| ![风险台账](docs/images/cockpit-risks.png) | ![设备群](docs/images/cockpit-fleet.png) |
+| **单设备档案** | **汇报模式（`/wall`）** |
+| ![单设备档案](docs/images/cockpit-device.png) | ![汇报模式](docs/images/cockpit-wall.png) |
+
 ## 现在在哪里运行
 
 | | |

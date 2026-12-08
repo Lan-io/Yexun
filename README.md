@@ -25,6 +25,18 @@ network engineer for their own team, and it has been in daily use since autumn 2
 > rebuilt. The Python package is still called `aion`, and older docs and the changelog use the old
 > name.
 
+## Screenshots
+
+The cockpit on the public demo host (sanitized data: hostnames, sites and addresses are replaced).
+
+![Cockpit overview](docs/images/cockpit-overview.png)
+
+| Risk ledger | Device fleet |
+| --- | --- |
+| ![Risk ledger](docs/images/cockpit-risks.png) | ![Device fleet](docs/images/cockpit-fleet.png) |
+| **Device record** | **Presentation mode (`/wall`)** |
+| ![Device record](docs/images/cockpit-device.png) | ![Presentation mode](docs/images/cockpit-wall.png) |
+
 ## Where it runs today
 
 | | |
