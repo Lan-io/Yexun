@@ -127,6 +127,7 @@ npm run dev      # 在 127.0.0.1 启动开发服务器
 | `scripts/rebuild_cockpit_index.py` | 由文件存储重建驾驶舱 SQLite 索引 |
 | `scripts/serve_cockpit_api.py` | 在 `127.0.0.1` 提供驾驶舱与只读 API |
 | `scripts/build_demo_dataset.py` | 生成公开演示用的脱敏数据集 |
+| `scripts/build_sample_dataset.py` | 用测试 fixtures 生成示例数据根，无需设备 |
 
 所有命令均支持 `--help`。
 
@@ -136,11 +137,26 @@ npm run dev      # 在 127.0.0.1 启动开发服务器
 保留期限、风险阈值及报告署名。对真实设备采集还需要设备清单、只读账号与 SSH 密钥，参见
 [`docs/conventions.md`](docs/conventions.md) 与 [`docs/ops-ssh-hostkeys.md`](docs/ops-ssh-hostkeys.md)。
 
-### 体验驾驶舱
+### 无设备体验驾驶舱
 
-驾驶舱展示的是从真实设备采集的数据，新 clone 的仓库里没有任何数据：`scripts/serve_cockpit_api.py` 可以启动，
-但工作台是空的。`scripts/build_demo_dataset.py` 只对已有数据根做脱敏，不生成数据。在基于测试 fixtures 的示例数据集
-提供之前，可参考下方[界面截图](#界面截图)（脱敏后的生产数据）。
+新 clone 的仓库里没有采集数据。`scripts/build_sample_dataset.py` 用 [`tests/fixtures/`](tests/fixtures/) 中采集到的设备输出
+生成一个小的示例数据根：把这些输出回放给真实的采集流程，再照常生成日报、登记表和驾驶舱索引。不需要网络设备、SSH 密钥或
+Node.js（构建好的前端已随仓库提交）。
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python scripts/build_sample_dataset.py --out sample-data
+AION_DATA_ROOT=sample-data .venv/bin/python scripts/serve_cockpit_api.py
+```
+
+然后打开 <http://127.0.0.1:8766/>。Windows PowerShell 下用
+`$env:AION_DATA_ROOT = "sample-data"; .venv\Scripts\python.exe scripts\serve_cockpit_api.py` 启动。
+请用 `AION_DATA_ROOT` 而不是 `--root`，后者会到数据根里去找前端文件。
+
+示例包含 5 台设备（华为 3 台、迪普 2 台），覆盖最近 7 天。主机名与地址为示例值，配置备份为占位文本；每天回放的是同一份输出，
+所以趋势是平的。没有对应 fixture 的命令显示为采集失败，而不是正常。H3C 没有 basic fixtures，未纳入示例。驾驶舱会把这份数据
+标为 `SAMPLE`。
 
 ## 界面截图
 

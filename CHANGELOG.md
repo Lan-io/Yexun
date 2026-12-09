@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-178: sample data root from test fixtures (2026-12-09)
+
+- **Added**: `scripts/build_sample_dataset.py` / `aion.demo.sample`: writes a sample inventory (5 devices: Huawei S12700E, USG9560, AC6005, DPtech LSW6600, ADX3000; `sample-*` hostnames, `192.0.2.0/24`), runs the real `collect_batch` (basic + standard) for N days (default 7, max 31) with only the SSH client replaced by a fixture replay, then the daily report, registration workbook and cockpit index; writes `DEMO_MANIFEST.json` with `"dataset": "sample"`. Exit 0 / 2 (args, non-empty `--out`) / 1 (step failed, output removed).
+- **Honest gaps**: no configuration in the fixtures, so the config command returns a placeholder line; a command without a fixture fails ("no fixture") and the report shows it as not evaluated; H3C (no basic fixtures) and S5720 (version only) are not included.
+- **Changed**: `dataset_info` adds `kind` (`demo` / `sample`); the cockpit badge, `/wall` badge, rail tooltip and architecture page say `SAMPLE` / 示例数据 for sample roots instead of "sanitized field data"; `frontend/dist` rebuilt. `serve_cockpit_api.py` names the sample root on start.
+- **Docs**: README (EN + zh-CN) no-device quick start (serve with `AION_DATA_ROOT`, not `--root`); CLI tables; `docs/conventions.md`; `.gitignore` `/sample-data/`.
+- **Boundary**: `collect.py`, parsers, risk rules and the sanitizer are unchanged; nothing opens a network connection or reads `config/`, keys or the real inventory.
+- **Verified**: `tests/test_sample_dataset.py` (16); pytest, pyright, markdown lint, frontend tests + build; fresh clone + fresh venv following the README, cockpit pages checked in a browser.
+
 ### LAN-177: surface rename to Yexun (2026-12-09)
 
 - **Changed**: titles of `PROGRESS.md`, `PROJECT.md`, `AGENTS.md`, `docs/conventions.md`, `docs/profiles.md`, `docs/reporting.md` → `Yexun（夜巡）`; `PRODUCT.md` names the repository Yexun (formerly AI-OM-Platform); `frontend/package.json` and both `name` fields in `package-lock.json` `aion-cockpit` → `yexun-cockpit`; `collect.py --help` description and the `aion` package docstring say Yexun.

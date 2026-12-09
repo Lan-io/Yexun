@@ -150,6 +150,7 @@ npm run dev      # development server on 127.0.0.1
 | `scripts/rebuild_cockpit_index.py` | Rebuild the cockpit SQLite index from the file store |
 | `scripts/serve_cockpit_api.py` | Serve the cockpit and its read-only API on `127.0.0.1` |
 | `scripts/build_demo_dataset.py` | Produce a sanitized dataset for the public demo |
+| `scripts/build_sample_dataset.py` | Build a sample data root from the test fixtures, without devices |
 
 Each command supports `--help`.
 
@@ -161,13 +162,29 @@ real devices also requires a device inventory, a read-only account and SSH keys;
 [`docs/conventions.md`](docs/conventions.md) and
 [`docs/ops-ssh-hostkeys.md`](docs/ops-ssh-hostkeys.md).
 
-### Trying the cockpit
+### Try the cockpit without devices
 
-The cockpit shows data collected from real devices, and a fresh clone contains none:
-`scripts/serve_cockpit_api.py` starts, but the workbench is empty. `scripts/build_demo_dataset.py`
-sanitizes an existing data root; it does not generate data. Until a sample dataset built from the
-test fixtures is available, the [screenshots](#screenshots) below show the cockpit on sanitized
-production data.
+A fresh clone contains no collected data. `scripts/build_sample_dataset.py` builds a small sample
+data root from the captured device output in [`tests/fixtures/`](tests/fixtures/): it replays that
+output through the real collector, then builds the daily reports, the registration workbook and
+the cockpit index. No network device, SSH key or Node.js is needed (the built frontend is
+committed).
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python scripts/build_sample_dataset.py --out sample-data
+AION_DATA_ROOT=sample-data .venv/bin/python scripts/serve_cockpit_api.py
+```
+
+Then open <http://127.0.0.1:8766/>. On Windows PowerShell, serve with
+`$env:AION_DATA_ROOT = "sample-data"; .venv\Scripts\python.exe scripts\serve_cockpit_api.py`.
+Use `AION_DATA_ROOT` rather than `--root`, which would also look for the frontend inside the data root.
+
+The sample covers five devices (three Huawei, two DPtech) over the last seven days. Hostnames and
+addresses are placeholders, configuration backups are placeholder text, and every day replays the
+same output, so trends are flat. Commands without a captured fixture are shown as failed, not as
+healthy. H3C has no basic fixtures and is not included. The cockpit marks the data as `SAMPLE`.
 
 ## Screenshots
 

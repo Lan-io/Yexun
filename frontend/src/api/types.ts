@@ -25,6 +25,8 @@ export interface DayRow {
 
 export interface Dataset {
   mode: "local" | "demo";
+  /** Demo roots only: "demo" = sanitized field data, "sample" = replayed test fixtures (LAN-178). */
+  kind?: "demo" | "sample";
   sanitized: boolean;
   generated_at?: string | null;
   first_day?: string | null;

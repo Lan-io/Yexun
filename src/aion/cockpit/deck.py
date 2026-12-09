@@ -294,12 +294,15 @@ def list_available_days(root: Path) -> dict[str, Any]:
 
 
 def dataset_info(root: Path) -> dict[str, Any]:
-    """Where the data comes from: the local collector, or a sanitized demo root."""
+    """Where the data comes from: the local collector, a sanitized demo root, or the fixture sample."""
     manifest = read_demo_manifest(root)
     if manifest is None:
         return {"mode": "local", "sanitized": False}
+    kind = manifest.get("dataset")
     return {
         "mode": "demo",
+        # "demo" = sanitized field data (aion.demo.sanitize); "sample" = test fixtures (aion.demo.sample).
+        "kind": kind if kind in ("demo", "sample") else "demo",
         "sanitized": bool(manifest.get("sanitized", True)),
         "generated_at": manifest.get("generated_at"),
         "first_day": manifest.get("first_day"),

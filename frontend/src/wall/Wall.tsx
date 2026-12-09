@@ -243,7 +243,7 @@ export default function Wall() {
             <span className="wall-top-scene">{activeScene.name}</span>
             <div className="wall-top-meta">
               {dataset.mode === "demo" ? (
-                <span className="wall-demo-badge">演示数据 · 已脱敏</span>
+                <span className="wall-demo-badge">{dataset.kind === "sample" ? "示例数据 · 测试样例" : "演示数据 · 已脱敏"}</span>
               ) : null}
               <span>
                 巡检日<strong className="wall-data">{hasValidDateParam || dateReady ? date : "—"}</strong>
