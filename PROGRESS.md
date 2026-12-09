@@ -19,15 +19,14 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
   `https://172.16.18.246/` behind the gate. Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
-- **LAN-178** (In Review): `build_sample_dataset.py` replays `tests/fixtures/` through the real collector into a
-  sample root (5 devices, RFC 5737), cockpit labels it `SAMPLE`; README no-device quick start. No collector change.
 - **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-177 | 82c6d0e | #179 | Surface rename to Yexun: doc titles, frontend package `yexun-cockpit`, CLI help. `aion`, `AI-OM-*` tasks, systemd units unchanged |
+| LAN-178 | `443de87` | #180 | `build_sample_dataset.py`: `tests/fixtures/` replayed through the real collector into a `SAMPLE` root (5 devices, RFC 5737); README no-device quick start (`AION_DATA_ROOT`, not `--root`) |
+| LAN-177 | `82c6d0e` | #179 | Surface rename to Yexun: doc titles, frontend package `yexun-cockpit`, CLI help. `aion`, `AI-OM-*` tasks, systemd units unchanged |
 | LAN-176 | `9566443` | #178 | CI `frontend` job (ubuntu, Node 24): tests, build, committed `dist/` must equal a fresh build; README Node 22.18+ |
 | LAN-175 | `bdeafda` | #177 | CONTRIBUTING, SECURITY, issue forms + PR template; README says a fresh clone has no data. Sample dataset: LAN-178 |
 | docs | — | — | README rewrite (formal tone, platform + CLI tables) and SVG architecture diagram (EN + zh-CN) replacing Mermaid |
