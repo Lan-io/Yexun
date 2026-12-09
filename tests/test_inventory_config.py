@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import sys
 import tempfile
@@ -19,6 +20,8 @@ from aion.cli import main as cli_main  # noqa: E402
 from aion.collect import CollectResult  # noqa: E402
 from aion.config import ConfigError, load_settings  # noqa: E402
 from aion.inventory import InventoryError, get_device, load_inventory  # noqa: E402
+
+_DOC_NET = ipaddress.ip_network("192.0.2.0/24")  # RFC 5737 documentation range
 
 
 def _write(path: Path, text: str) -> Path:
@@ -122,10 +125,21 @@ class TestLoadInventory(unittest.TestCase):
             load_inventory(path)
         self.assertIn("invalid", str(ctx.exception).lower())
 
-    def test_live_inventory_still_loads(self) -> None:
-        devices = load_inventory(_ROOT / "docs" / "device-inventory.json")
+    def test_example_inventory_loads(self) -> None:
+        # The real inventory is gitignored and lives on each machine only; the
+        # tracked example keeps the same 22 ids, vendors, models and key names.
+        devices = load_inventory(_ROOT / "docs" / "device-inventory.example.json")
         self.assertEqual(len(devices), 22)
         self.assertEqual(devices[0]["id"], "dev-01")
+
+    def test_example_inventory_uses_documentation_addresses(self) -> None:
+        devices = load_inventory(_ROOT / "docs" / "device-inventory.example.json")
+        for device in devices:
+            self.assertTrue(
+                ipaddress.ip_address(device["management_ip"]) in _DOC_NET,
+                device["id"],
+            )
+            self.assertTrue(str(device["hostname"]).startswith("SITE-"), device["id"])
 
 
 class TestGetDevice(unittest.TestCase):

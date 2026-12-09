@@ -48,7 +48,7 @@ temp/
 
 ## 程序根与数据根（LAN-72）
 
-**程序根** = 仓库根：源码、`frontend/dist`、`docs/device-inventory.json`、`config/`（含 gitignore 的
+**程序根** = 仓库根：源码、`frontend/dist`、`docs/device-inventory.json`（本机文件，gitignore；仓库只有 `docs/device-inventory.example.json`）、`config/`（含 gitignore 的
 `settings.yaml`）、`.venv`、包装脚本。
 
 **数据根** = `raw/` `data/` `reports/` `backups/` `logs/` 以及 `data/cockpit.sqlite` 的父级。上面的「日期优先 + 设备

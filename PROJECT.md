@@ -9,7 +9,7 @@
 - **厂商**：Huawei、H3C、DPtech（保持可扩展架构）
 - **设备类型**：交换机（switch）、防火墙（firewall）、负载均衡（loadbalancer）、无线控制器（wlc）
 - **接入权限**：只读 SSH（基于 ED25519/ECDSA 公钥认证，账号 `nmclaw`）
-- **站点**：SITE-A（主中心）、LT
+- **站点**：SITE-A（主中心）、SITE-B
 - **纳入清单设备数**：22 台（以 `docs/device-inventory.json` 为准）
 
 ## 系统架构

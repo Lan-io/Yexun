@@ -17,6 +17,10 @@ reports/**
 # Sample data root from scripts/build_sample_dataset.py (LAN-178)
 /sample-data/
 
+# Real device inventory (hostnames, management addresses, account, key names).
+# Kept on each machine only; docs/device-inventory.example.json is the tracked sample.
+docs/device-inventory.json
+
 # Local settings (may contain key paths)
 config/settings.yaml
 config/license.json

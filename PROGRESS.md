@@ -19,6 +19,10 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
   `https://172.16.18.246/` behind the gate. Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
+- **sec (no ticket yet)**: public-repo sanitization. Real inventory untracked (gitignored, kept on each machine),
+  tracked `docs/device-inventory.example.json`; site code and device serials in fixtures replaced. One-time before
+  pulling/pushing this change: copy `docs/device-inventory.json` aside on every clone and on aiom, restore after.
+  Next: owner rewrites history with `git filter-repo` (old commits still hold the org name, a phone number, public IPs).
 - **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
@@ -69,9 +73,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-147 | `d007dd5` | #87 | Remaining H3C environment tables |
 | LAN-146 | `5396e60` | #86 | Per-port Down counts in grouped port-down rows |
 | LAN-144 | `d9f8610` | #80 | DPtech backup false diffs; H3C legend counts |
-| LAN-143 | docs | — | Ops notes: `StartWhenAvailable` is not ordered recovery |
-| LAN-142 | — | — | Recovery preflight: `READY_FOR_OPERATOR_DECISION` (not a deploy approval) |
-| LAN-132 | `ad25ff4` | #66 | Pager and prompt judged on the visible screen |
 
 Keep at most ~20 rows. Move older rows to the archive.
 
@@ -105,6 +106,7 @@ These hold until an explicit owner decision changes them.
 
 ## 4. Pitfalls (keep short; one line each)
 
+- `docs/device-inventory.json` is gitignored and lives only on each machine; the first pull / `git push aiom main` after it was untracked deletes the local copy, so copy it aside first. Tests read `docs/device-inventory.example.json`.
 - Collect passes only ok outputs to parsers. Every parser section must declare its
   `inputs`, or command failures stay silent.
 - Wire every new parsed field into `load_day` / risk, or it is dead signal.

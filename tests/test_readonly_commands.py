@@ -86,8 +86,9 @@ def readonly_violation(vendor: str, command: str) -> str | None:
 
 
 def _inventory_device_types() -> set[str]:
+    # The tracked example mirrors the real (gitignored) inventory's device types.
     data: Any = json.loads(
-        (_ROOT / "docs" / "device-inventory.json").read_text(encoding="utf-8")
+        (_ROOT / "docs" / "device-inventory.example.json").read_text(encoding="utf-8")
     )
     devices = data["devices"] if isinstance(data, dict) else data
     return {str(d["device_type"]) for d in devices if d.get("device_type")}

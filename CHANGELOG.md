@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### sec: real inventory out of the public repo (2026-12-09)
+
+- **Changed**: `docs/device-inventory.json` is no longer tracked and is listed in `.gitignore`; each machine keeps its own copy at the same path, so `paths.inventory`, collection, reports and the cockpit read it unchanged. Added `docs/device-inventory.example.json`: same 22 ids, vendors, models, device types, roles, tags and key-file pattern, with `SITE-A` / `SITE-B` hostnames, `192.0.2.0/24` addresses and a `readonly` account.
+- **Changed**: test fixtures and tests use the site placeholders instead of the real site code, and device serial numbers keep only their 4-character part-code prefix (rest zeroed). `PRODUCT.md`, `PROJECT.md`, `docs/conventions.md` use the placeholders.
+- **Tests**: the three tests that read the repo inventory (`test_inventory_config`, `test_huawei_basic_firewall` dev-07 key, `test_readonly_commands` device types) read the example; new check that example addresses are RFC 5737 and hostnames start with `SITE-`.
+- **Docs**: `AGENTS.md` (inventory rule + source table), `docs/conventions.md`, both READMEs (copy the example), `config/settings.example.yaml`, PROGRESS pitfall.
+- **Deploy note**: the first `git pull` / `git push aiom main` with this change deletes the local `docs/device-inventory.json`; copy it aside before and back after (one time).
+- **Boundary**: no runtime code, command table, parser or risk rule changed. Old commits are not rewritten here.
+- **Verified**: pytest 859 passed / 36 skipped without the real inventory present; pyright 0 errors; markdown lint.
+
 ### docs: README screenshots from the sample data (2026-12-09)
 
 - **Changed**: the five cockpit screenshots in `docs/images/` (overview, risk ledger, fleet, device record, `/wall`) are retaken from the LAN-178 sample data root instead of the sanitized public demo, so a fresh clone shows the same screens; both READMEs say so. Risk ledger and fleet are 800×310 (the sample has few rows); the others keep 800×500 / 800×450.
