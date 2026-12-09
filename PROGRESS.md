@@ -27,7 +27,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-177 | — | #179 | Surface rename to Yexun: doc titles, frontend package `yexun-cockpit`, CLI help. `aion`, `AI-OM-*` tasks, systemd units unchanged |
+| LAN-177 | 82c6d0e | #179 | Surface rename to Yexun: doc titles, frontend package `yexun-cockpit`, CLI help. `aion`, `AI-OM-*` tasks, systemd units unchanged |
 | LAN-176 | `9566443` | #178 | CI `frontend` job (ubuntu, Node 24): tests, build, committed `dist/` must equal a fresh build; README Node 22.18+ |
 | LAN-175 | `bdeafda` | #177 | CONTRIBUTING, SECURITY, issue forms + PR template; README says a fresh clone has no data. Sample dataset: LAN-178 |
 | docs | — | — | README rewrite (formal tone, platform + CLI tables) and SVG architecture diagram (EN + zh-CN) replacing Mermaid |
