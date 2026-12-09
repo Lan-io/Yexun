@@ -78,6 +78,18 @@ thresholds:
   mem_p2_percent: 90
   temp_abnormal_c: 70
 
+# Owner notice in the daily report footer (HTML + debug Markdown) and the
+# registration.xlsx title row / print footer. Put the real organisation name and
+# phone only here (config/settings.yaml is gitignored), never in the repo.
+# Quote every value: an unquoted phone loads as a number → ConfigError (exit 2).
+# Empty / omitted: footer shows "© 网络运维团队　开发建设及维护" with no phone.
+# Filled, the footer reads:
+#   © <org_name>　<team_name>　开发建设及维护　联系电话：<contact_phone>
+report:
+  org_name: ""
+  team_name: "网络运维团队"
+  contact_phone: ""
+
 # Offline license hook (LAN-74). Default false = no file needed (current behaviour).
 # Non-boolean → ConfigError (exit 2). File is program-root config/license.json
 # (gitignored; copy from config/license.example.json). Not under the data root.

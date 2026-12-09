@@ -14,6 +14,7 @@ from aion.license import enforce_license
 from aion.paths import registration_xlsx_file
 from aion.registration.assemble import assemble_rows
 from aion.registration.xlsx import write_registration_xlsx
+from aion.report.branding import report_contact
 
 
 def _parse_date(value: str) -> date:
@@ -103,7 +104,9 @@ def generate_registration(
     inv = _inventory_path(cfg, inventory_path, inv_base)
     rows = assemble_rows(inv, day=day, root=data_root, settings=cfg)
     out = registration_xlsx_file(day, data_root)
-    return write_registration_xlsx(out, rows, day=day, generated_at=generated_at)
+    return write_registration_xlsx(
+        out, rows, day=day, generated_at=generated_at, contact=report_contact(cfg)
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
