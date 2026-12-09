@@ -125,7 +125,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/lint_markdown.py
 ```
 
-The suite currently includes 865 pytest tests covering read-only command enforcement, module
+The suite currently includes 894 pytest tests covering read-only command enforcement, module
 import boundaries, three-vendor parsers, the risk engine, reporting, cockpit APIs and the demo
 sanitizer. On Windows, use `.venv\Scripts\python.exe`, as [CI](.github/workflows/ci.yml) does.
 Windows-only tests (file locks, PowerShell wrappers) are skipped on macOS and Linux.
@@ -188,7 +188,9 @@ healthy. H3C has no basic fixtures and is not included. The cockpit marks the da
 
 ## Screenshots
 
-Captured from the public demo host. Hostnames, sites and addresses are sanitized.
+Captured from the sample data root that `scripts/build_sample_dataset.py` builds from the test fixtures
+(see [Try the cockpit without devices](#try-the-cockpit-without-devices)), so a fresh clone shows the same
+screens. Hostnames and addresses are placeholders.
 
 | Risk ledger | Device fleet |
 | --- | --- |
