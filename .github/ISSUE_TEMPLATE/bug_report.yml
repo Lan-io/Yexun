@@ -1,0 +1,71 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Before posting:** remove hostnames, management IP addresses, device configuration,
+        `known_hosts` entries, inventory files and keys from everything below.
+        Security problems go to a private report instead; see `SECURITY.md`.
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: Windows version for a deployment, or macOS / Linux for development
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "3.11.9"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device vendor and model
+      description: Only if collection or parsing is involved
+      placeholder: "H3C S5130S"
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Collection profile
+      options:
+        - Not related to collection
+        - basic
+        - standard
+  - type: input
+    id: version
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse --short HEAD`
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines only, with sensitive values removed
+      render: text

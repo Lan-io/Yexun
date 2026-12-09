@@ -21,6 +21,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
   `https://172.16.18.246/` behind the gate. Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
 - **LAN-176** (In Review): CI `frontend` job (ubuntu, Node 24): `npm ci` → `npm test` → build → fail if committed
   `frontend/dist/` differs. README Node requirement 20 → 22.18+. Existing Windows `tests` job unchanged.
+- **LAN-175** (In Review): public-repo community files (CONTRIBUTING, SECURITY, issue/PR templates) + honest README
+  note that the cockpit needs collected data. Docs only. Sample dataset from fixtures is LAN-178 (Backlog).
 - **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
