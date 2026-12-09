@@ -33,7 +33,7 @@ Frontend:
 ```bash
 cd frontend
 npm ci
-node --test tests/
+node --test "tests/*.test.mjs"
 npm run build
 ```
 

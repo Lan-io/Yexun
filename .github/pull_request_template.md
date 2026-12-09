@@ -12,7 +12,7 @@ LAN-xxx, issue number, or "none"
 - [ ] `pytest tests`
 - [ ] `pyright src scripts tests`
 - [ ] `scripts/lint_markdown.py`
-- [ ] Frontend: `node --test tests/` and `npm run build`, with `frontend/dist/` committed (only if `frontend/` changed)
+- [ ] Frontend: `node --test "tests/*.test.mjs"` and `npm run build`, with `frontend/dist/` committed (only if `frontend/` changed)
 
 Commands run and their results:
 
