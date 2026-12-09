@@ -1,4 +1,4 @@
-# Conventions — AI-OM-Platform
+# Conventions — Yexun（夜巡）
 
 ## 命名
 
