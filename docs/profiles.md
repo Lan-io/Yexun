@@ -1,4 +1,4 @@
-# Profiles — AI-OM-Platform
+# Profiles — Yexun（夜巡）
 
 **单一事实源**：采集 profile 的目标、命令边界、成功标准、解析策略。  
 实现以代码为准；本文锁定约定。变更同步 CHANGELOG / PROGRESS。

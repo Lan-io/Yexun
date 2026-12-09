@@ -1,4 +1,4 @@
-# Progress — AI-OM-Platform
+# Progress — Yexun（夜巡）
 
 **Last Updated**: 2026-12-09
 **Current Phase**: Phase 6 — Hardening, Stabilization & Packaging
@@ -19,16 +19,15 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
   `https://172.16.18.246/` behind the gate. Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
-- **LAN-176** (In Review): CI `frontend` job (ubuntu, Node 24): `npm ci` → `npm test` → build → fail if committed
-  `frontend/dist/` differs. README Node requirement 20 → 22.18+. Existing Windows `tests` job unchanged.
-- **LAN-175** (In Review): public-repo community files (CONTRIBUTING, SECURITY, issue/PR templates) + honest README
-  note that the cockpit needs collected data. Docs only. Sample dataset from fixtures is LAN-178 (Backlog).
 - **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-177 | — | #179 | Surface rename to Yexun: doc titles, frontend package `yexun-cockpit`, CLI help. `aion`, `AI-OM-*` tasks, systemd units unchanged |
+| LAN-176 | `9566443` | #178 | CI `frontend` job (ubuntu, Node 24): tests, build, committed `dist/` must equal a fresh build; README Node 22.18+ |
+| LAN-175 | `bdeafda` | #177 | CONTRIBUTING, SECURITY, issue forms + PR template; README says a fresh clone has no data. Sample dataset: LAN-178 |
 | docs | — | — | README rewrite (formal tone, platform + CLI tables) and SVG architecture diagram (EN + zh-CN) replacing Mermaid |
 | docs + config | — | — | Report footer / registration owner name + phone moved to gitignored `settings.report`; repo keeps a neutral default. aiom needs the `report` section before deploy |
 | docs | — | — | MIT `LICENSE` added (owner decision 2026-12-09); READMEs updated; bundled fonts stay SIL OFL 1.1 |

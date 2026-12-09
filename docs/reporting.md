@@ -1,4 +1,4 @@
-# 日报与风险规则 — AI-OM-Platform
+# 日报与风险规则 — Yexun（夜巡）
 
 正式交付：`reports/YYYY-MM-DD/analysis.json` + `reports/YYYY-MM-DD/daily_inspection.html`。日报显示名为「拂晓简报」，文件名不变。
 `daily_inspection.md` 仅为调试副本，默认仍生成，不是唯一交付。

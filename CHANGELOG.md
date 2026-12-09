@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-177: surface rename to Yexun (2026-12-09)
+
+- **Changed**: titles of `PROGRESS.md`, `PROJECT.md`, `AGENTS.md`, `docs/conventions.md`, `docs/profiles.md`, `docs/reporting.md` → `Yexun（夜巡）`; `PRODUCT.md` names the repository Yexun (formerly AI-OM-Platform); `frontend/package.json` and both `name` fields in `package-lock.json` `aion-cockpit` → `yexun-cockpit`; `collect.py --help` description and the `aion` package docstring say Yexun.
+- **Unchanged on purpose**: Python package `aion` and all imports; `AI-OM-*` Task Scheduler names and their `-Description` text in `deploy/aiom/register_aiom_tasks.ps1` and `docs/ops-windows-*-schedule.md` (must match the tasks registered on aiom); systemd units `aion-*`; host `aiom`; `AION_BASE` / `X-Aion-Gate`; README "formerly" notes; CHANGELOG history and `docs/archive/`.
+- **Verified**: `git grep "AI-OM-Platform"` outside CHANGELOG and archive leaves only the whitelist above; fresh `npm ci` accepts the lockfile, 15 frontend tests pass, build leaves `frontend/dist/` unchanged; pytest, pyright, markdown lint.
+
 ### LAN-176: frontend CI job (2026-12-09)
 
 - **Added**: `frontend` job in `.github/workflows/ci.yml` on `ubuntu-latest` with Node 24: `npm ci`, `npm test`, `npm run build`, then fail if `git status --porcelain -- dist` is not empty (committed `frontend/dist/` must equal a fresh build; untracked new asset files count too).
