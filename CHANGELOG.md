@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-175: community files and security policy (2026-12-09)
+
+- **Added**: `CONTRIBUTING.md` (setup commands from the README, frontend `node --test` (glob) + build with committed `dist/`, ground rules from `AGENTS.md`, PR expectations), `SECURITY.md` (private reporting via GitHub, now enabled; read-only command guard incl. the two session paging commands; public-key-only SSH; host keys TOFU then refuse on mismatch; legacy algorithms on by default and switchable; `127.0.0.1` binding), `.github/ISSUE_TEMPLATE/` (bug and feature issue forms, `config.yml` with blank issues off) and `.github/pull_request_template.md`.
+- **Changed**: both READMEs state that a fresh clone has no data, so the cockpit starts empty and `build_demo_dataset.py` only sanitizes existing data; link CONTRIBUTING and SECURITY. A fixture-based sample dataset is LAN-178.
+- **Boundary**: docs and templates only; no code, config, CI or deploy changes.
+- **Verified**: pytest, pyright and markdown lint; security statements checked against `src/aion/ssh/client.py`, `tests/test_readonly_commands.py` and `config/settings.example.yaml`.
+
 ### docs: README polish and architecture diagram (2026-12-09)
 
 - **Changed**: `README.md` and `README.zh-CN.md` rewritten in a more formal register; restructured as overview (with deployment table), features, architecture, design principles, supported platforms (vendor / model / role table), getting started (requirements, install, frontend, CLI table, configuration), screenshots, layout, development process, limitations, roadmap, documentation, license.
