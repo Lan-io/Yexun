@@ -1,0 +1,65 @@
+# Contributing to Yexun
+
+Yexun (夜巡) is a read-only, offline inspection tool for multi-vendor network devices: nightly SSH
+collection, deterministic risk analysis, daily reports and a local web cockpit. Thank you for
+taking the time to improve it.
+
+## Before you start
+
+- Search the [existing issues](https://github.com/Lan-io/Yexun/issues) before opening a new one.
+- Report security problems privately, as described in [`SECURITY.md`](SECURITY.md), not in a
+  public issue.
+- For anything larger than a small fix, open an issue first so the approach can be agreed.
+
+## Development setup
+
+The test suite, type check and frontend build run without access to any network device.
+Requirements: Python 3.11 or later; Node.js 22.18 or later for changes under `frontend/`.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt pytest pyright pymarkdownlnt
+.venv/bin/python -m pytest tests
+.venv/bin/python -m pyright src scripts tests
+.venv/bin/python scripts/lint_markdown.py
+```
+
+On Windows, use `.venv\Scripts\python.exe`. The deployment target and
+[CI](.github/workflows/ci.yml) are Windows; Windows-only tests (file locks, PowerShell wrappers)
+are skipped on macOS and Linux, so CI is the final check for them.
+
+Frontend:
+
+```bash
+cd frontend
+npm ci
+node --test "tests/*.test.mjs"
+npm run build
+```
+
+`frontend/dist/` is committed because the production host runs no Node.js. If you change anything
+under `frontend/src/`, rebuild and commit `frontend/dist/` in the same pull request.
+
+## Ground rules
+
+These come from [`AGENTS.md`](AGENTS.md), which holds the full set:
+
+- Device access is read-only. Collection may only send vendor read-only commands; the guard is
+  `tests/test_readonly_commands.py`. Do not loosen it to make a command pass.
+- Host-key verification stays on.
+- Do not add pandas, matplotlib, playwright, weasyprint, Netmiko or ntc-templates.
+- Vendor differences go through the vendor plugin and parser layers, not hard-coded branches.
+- Do not commit runtime data (`raw/`, `data/`, `logs/`, `temp/`, `backups/`, `reports/`), device
+  inventories, credentials or keys.
+- Do not paste or fabricate device output. Parser changes are tested against the captured fixtures
+  in `tests/fixtures/`; replace public addresses with RFC 5737 ranges.
+- Changes in a module come with tests for that module. Do not edit or delete tests to make a
+  failure go away.
+
+## Pull requests
+
+- One pull request does one thing.
+- Describe what changed and how you verified it: the commands you ran and their results.
+- Tests, type check and Markdown lint must pass; CI runs them on every pull request.
+- External contributors do not need to edit `PROGRESS.md` or `CHANGELOG.md`; the maintainer
+  updates them when merging.

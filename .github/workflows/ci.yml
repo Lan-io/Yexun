@@ -48,3 +48,40 @@ jobs:
       - name: Markdown lint
         # Maintained docs only; .markdownlintignore lists what is skipped.
         run: ./.venv/Scripts/python.exe scripts/lint_markdown.py
+
+  frontend:
+    # The production host serves the committed frontend/dist/ and never runs Node, so CI checks that
+    # dist/ is exactly what the sources build to. Linux runner: the frontend has no Windows-only
+    # parts, and an LF checkout keeps the dist/ comparison free of line-ending noise.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - name: Set up Node.js
+        # frontend/tests import src/lib/*.ts directly: needs native type stripping (Node >= 22.18).
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Type check and build
+        run: npm run build
+      - name: Committed dist matches the build
+        # --porcelain also lists new untracked files (e.g. a changed asset hash), which
+        # git diff --exit-code would miss.
+        run: |
+          changes="$(git status --porcelain -- dist)"
+          if [ -n "$changes" ]; then
+            echo "::error::frontend/dist/ differs from a fresh build. Run npm ci && npm run build in frontend/ and commit dist/."
+            echo "$changes"
+            exit 1
+          fi
