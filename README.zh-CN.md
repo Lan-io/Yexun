@@ -82,7 +82,7 @@
 | 华三 | S10506、S9810、S5130S、S5120 EI / SI、SecPath M9006 | 交换机、防火墙 |
 | 迪普 | LSW6600、ADX3000 | 交换机、应用交付 |
 
-上表所列型号均有基于真实设备回显的解析测试覆盖。同厂商其他型号可能可用，但未经验证。
+上表所列型号均在生产环境每晚实际巡检，其中绝大多数系列配有基于真实设备回显的解析回归测试。同厂商其他型号可能可用，但未经验证。
 
 ## 快速开始
 
@@ -97,11 +97,13 @@
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt pytest pyright
+.venv/bin/python -m pip install -r requirements.txt pytest pyright pymarkdownlnt
 .venv/bin/python -m pytest tests
 .venv/bin/python -m pyright src scripts tests
+.venv/bin/python scripts/lint_markdown.py
 ```
 
+测试集目前包含 865 个 pytest 用例，覆盖只读命令守卫、模块导入边界、三厂商解析器、风险引擎、日报与脱敏扫描。
 Windows 上使用 `.venv\Scripts\python.exe`，与 [CI](.github/workflows/ci.yml) 一致。Windows 专属测试（文件锁、
 PowerShell 包装脚本）在 macOS 与 Linux 上自动跳过。
 
@@ -140,7 +142,9 @@ npm run dev      # 在 127.0.0.1 启动开发服务器
 | 风险台账 | 设备群 |
 | --- | --- |
 | ![风险台账](docs/images/cockpit-risks.png) | ![设备群](docs/images/cockpit-fleet.png) |
-| **单设备档案** | **汇报模式（`/wall`）** |
+
+| 单设备档案 | 汇报模式（`/wall`） |
+| --- | --- |
 | ![单设备档案](docs/images/cockpit-device.png) | ![汇报模式](docs/images/cockpit-wall.png) |
 
 ## 目录结构

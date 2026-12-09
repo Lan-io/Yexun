@@ -102,8 +102,9 @@ A cross-process file lock ensures that only one job runs at a time.
 | H3C | S10506, S9810, S5130S, S5120 EI / SI, SecPath M9006 | Switch, firewall |
 | DPtech | LSW6600, ADX3000 | Switch, application delivery controller |
 
-Each model listed is covered by parser tests based on captured device output. Other models of the
-same vendors may work but have not been validated.
+All listed models run in nightly production collection, and most series are covered by parser
+regression tests built from captured device output. Other models of the same vendors may work
+but have not been validated.
 
 ## Getting started
 
@@ -118,13 +119,16 @@ The test suite, type check and frontend build run without access to any network 
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt pytest pyright
+.venv/bin/python -m pip install -r requirements.txt pytest pyright pymarkdownlnt
 .venv/bin/python -m pytest tests
 .venv/bin/python -m pyright src scripts tests
+.venv/bin/python scripts/lint_markdown.py
 ```
 
-On Windows, use `.venv\Scripts\python.exe`, as [CI](.github/workflows/ci.yml) does. Windows-only
-tests (file locks, PowerShell wrappers) are skipped on macOS and Linux.
+The suite currently includes 865 pytest tests covering read-only command enforcement, module
+import boundaries, three-vendor parsers, the risk engine, reporting, cockpit APIs and the demo
+sanitizer. On Windows, use `.venv\Scripts\python.exe`, as [CI](.github/workflows/ci.yml) does.
+Windows-only tests (file locks, PowerShell wrappers) are skipped on macOS and Linux.
 
 ### Frontend
 
@@ -163,7 +167,9 @@ Captured from the public demo host. Hostnames, sites and addresses are sanitized
 | Risk ledger | Device fleet |
 | --- | --- |
 | ![Risk ledger](docs/images/cockpit-risks.png) | ![Device fleet](docs/images/cockpit-fleet.png) |
-| **Device record** | **Presentation mode (`/wall`)** |
+
+| Device record | Presentation mode (`/wall`) |
+| --- | --- |
 | ![Device record](docs/images/cockpit-device.png) | ![Presentation mode](docs/images/cockpit-wall.png) |
 
 ## Project layout
