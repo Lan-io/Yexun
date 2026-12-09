@@ -547,7 +547,7 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
       return [
         ["绑定", "127.0.0.1"],
         ["方法", "GET"],
-        ["数据", deck.dataset.mode === "demo" ? "DEMO" : "LOCAL"],
+        ["数据", deck.dataset.mode === "demo" ? (deck.dataset.kind === "sample" ? "SAMPLE" : "DEMO") : "LOCAL"],
       ];
     case "spa":
       return [
@@ -556,7 +556,7 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
       ];
     case "demo":
       return [
-        ["模式", deck.dataset.mode === "demo" ? "SANITIZED" : "本机 · 未启用"],
+        ["模式", deck.dataset.mode === "demo" ? (deck.dataset.kind === "sample" ? "SAMPLE · FIXTURES" : "SANITIZED") : "本机 · 未启用"],
         ["截至", deck.dataset.last_day ?? dash],
       ];
     case "gate":

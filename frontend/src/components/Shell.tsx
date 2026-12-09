@@ -329,7 +329,7 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
             <span
               className="rail-dot"
               data-s={demo ? "warning" : undefined}
-              title={demo ? "DEMO · 脱敏只读 · 无模型" : "READ-ONLY · NO MODEL"}
+              title={demo ? (dataset.kind === "sample" ? "SAMPLE · 示例数据 · 无模型" : "DEMO · 脱敏只读 · 无模型") : "READ-ONLY · NO MODEL"}
               aria-hidden
             />
             {gated && (

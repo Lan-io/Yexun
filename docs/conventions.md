@@ -214,12 +214,17 @@ python scripts/serve_cockpit_api.py --port 8766
   `reports/` 目录。退出码：`0` 进程结束 / `2` 参数错误。无 `run_cockpit.py` / 无 8765。采集机启动 = 拉代码 + `.venv` +
   `run_cockpit_api.ps1`，见 `docs/ops-windows-cockpit.md`。换机见 `docs/ops-windows-migrate.md`。离线许可见上文「离线许可」；默认不强制，失败则不听端口。
   行为由 `tests/test_cockpit_api.py`、`tests/test_cockpit_deck.py`、`tests/test_cockpit_quality.py` 锁住（无 Playwright）。
-  `GET /api/days` 另返回 `dataset`（`local` / `demo`）；数据根有 `DEMO_MANIFEST.json` 时为演示根，读清单不回退到程序根。
+  `GET /api/days` 另返回 `dataset`（`local` / `demo`，演示根另有 `kind`：`demo` 脱敏 / `sample` 示例）；数据根有 `DEMO_MANIFEST.json` 时为演示根，读清单不回退到程序根。
 - 脱敏演示数据（LAN-155）：`python scripts/build_demo_dataset.py --out DIR [--source ROOT] [--days N | --all-days]`
   （`src/aion/demo/sanitize.py`）。只读数据根的 `data/` `reports/analysis.json` `reports/daily_inspection.html` 与清单，
   不读 `raw/` `backups/` `config/` 与私钥，不改源数据；替换主机名、站点、IP、MAC、序列号、账号、路径；`registration.xlsx`
   不发布。写完重建演示根的索引并做泄漏扫描，干净才写 `DEMO_MANIFEST.json`。退出码：`0` 通过 / `2` 参数或路径不安全 /
   `3` 有残留（输出清空）。云端部署见 `docs/ops-cloud-demo.md`；行为由 `tests/test_demo_sanitize.py` 锁住。
+- 示例数据（LAN-178）：`python scripts/build_sample_dataset.py --out DIR [--days N]`（`src/aion/demo/sample.py`，N 为 1–31，默认 7）。
+  不连设备：用 `tests/fixtures/` 回放给真实 `collect_batch`（替换的只有 SSH 客户端），再生成日报、登记表与索引。清单为 5 台示例设备
+  （RFC 5737 地址），配置备份为占位文本，缺 fixture 的命令记为失败。写 `DEMO_MANIFEST.json`（`"dataset": "sample"`），驾驶舱标为
+  `SAMPLE`。启动用 `AION_DATA_ROOT=DIR`，不用 `--root`。退出码：`0` 写成 / `2` 参数错误或 `--out` 非空 / `1` 某步失败（清空输出）。
+  行为由 `tests/test_sample_dataset.py` 锁住。
 
 ### 驾驶舱前端（LAN-49 / LAN-79）
 

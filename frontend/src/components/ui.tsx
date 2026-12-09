@@ -366,6 +366,18 @@ export function DataTable<T>({
 export function DatasetBadge({ block, compact }: { block?: boolean; compact?: boolean }) {
   const { dataset } = useDeck();
   if (dataset.mode !== "demo") return null;
+  if (dataset.kind === "sample") {
+    return (
+      <span
+        className={`ds-badge${block ? " block" : ""}`}
+        title="示例数据：由仓库 tests/fixtures 中的设备输出回放生成，主机名与地址为示例值，配置备份为占位文本。不是现场数据，本环境不连接设备、不执行采集。"
+      >
+        <i aria-hidden />
+        <b>SAMPLE</b>
+        {!compact && <span>示例数据 · 测试样例回放{dataset.last_day ? ` · 截至 ${dataset.last_day}` : ""}</span>}
+      </span>
+    );
+  }
   return (
     <span className={`ds-badge${block ? " block" : ""}`} title="现场真实巡检结果；主机名、站点、IP、MAC、序列号与账号已替换。本环境不连接设备、不执行采集。">
       <i aria-hidden />

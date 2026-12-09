@@ -14,6 +14,8 @@ backups/**
 !backups/.gitkeep
 reports/**
 !reports/.gitkeep
+# Sample data root from scripts/build_sample_dataset.py (LAN-178)
+/sample-data/
 
 # Local settings (may contain key paths)
 config/settings.yaml
