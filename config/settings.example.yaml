@@ -4,7 +4,7 @@
 ssh:
   # DEPRECATED: private keys are no longer configured here.
   # Each device must declare ssh_key (filename only under ~/.ssh/) in
-  # docs/device-inventory.json, e.g. "ssh_key": "nmclaw_rsa".
+  # config/device-inventory.json, e.g. "ssh_key": "nmclaw_rsa".
   # This field is ignored by collectors; kept only for YAML compatibility.
   private_key_path: ""
 
@@ -47,10 +47,10 @@ ssh:
   max_more_pages: 5000
 
 paths:
-  # Program root (repo) is inferred from this package. Inventory stays here.
+  # Program root (repo) is inferred from this package. Inventory path is relative to it.
   # The real inventory is gitignored and kept on each machine; the repo only
   # carries docs/device-inventory.example.json (documentation addresses).
-  inventory: "docs/device-inventory.json"
+  inventory: "config/device-inventory.json"
   # Runtime data root: raw/ data/ reports/ backups/ logs/ and data/cockpit.sqlite.
   # Empty / omitted = program root (same as today). Absolute path, or relative
   # to the program root. Do not put a drive letter in this file as an example.

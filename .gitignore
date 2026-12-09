@@ -18,7 +18,9 @@ reports/**
 /sample-data/
 
 # Real device inventory (hostnames, management addresses, account, key names).
-# Kept on each machine only; docs/device-inventory.example.json is the tracked sample.
+# Kept on each machine only at config/device-inventory.json; the old docs/ path stays
+# ignored so a stray copy is never committed. docs/device-inventory.example.json is the tracked sample.
+config/device-inventory.json
 docs/device-inventory.json
 
 # Local settings (may contain key paths)

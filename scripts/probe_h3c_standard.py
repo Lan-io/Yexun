@@ -257,7 +257,7 @@ def write_fixtures_and_report(
     lines: list[str] = [
         f"# H3C S10506 standard 命令点名结果（{device_id}）",
         "",
-        f"- 设备：`{device_id}`（从 `docs/device-inventory.json` 读取）",
+        f"- 设备：`{device_id}`（从 `config/device-inventory.json` 读取）",
         f"- 探测时间：{now}",
         "- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 nmclaw",
         "- **本轮不实现** H3C standard 采集/解析；`collect --profile standard` 对 H3C 仍为未实现",

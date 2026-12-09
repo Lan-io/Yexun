@@ -28,7 +28,7 @@ from aion.cockpit.queries import (
     open_index_readonly,
 )
 from aion.health import analysis_fleet_health, device_score
-from aion.inventory import InventoryError, load_inventory
+from aion.inventory import InventoryError, inventory_file, load_inventory
 from aion.paths import (
     cockpit_index_file,
     is_demo_root,
@@ -123,10 +123,10 @@ def _load_json_object(path: Path) -> dict[str, Any] | None:
 def load_inventory_meta(
     root: Path, program_root: Path | None = None
 ) -> list[dict[str, Any]]:
-    path = root / "docs" / "device-inventory.json"
+    path = inventory_file(root)
     # A sanitized demo root never falls back to the program root's real inventory.
     if not path.is_file() and program_root is not None and not is_demo_root(root):
-        alt = Path(program_root) / "docs" / "device-inventory.json"
+        alt = inventory_file(Path(program_root))
         if alt.is_file():
             path = alt
     try:

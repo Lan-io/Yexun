@@ -135,7 +135,7 @@ npm run dev      # 在 127.0.0.1 启动开发服务器
 
 将 `config/settings.example.yaml` 复制为 `config/settings.yaml`（已加入 gitignore），其中包括 SSH 超时、数据路径、
 保留期限、风险阈值及报告署名。对真实设备采集还需要设备清单、只读账号与 SSH 密钥：把
-[`docs/device-inventory.example.json`](docs/device-inventory.example.json) 复制为 `docs/device-inventory.json`
+[`docs/device-inventory.example.json`](docs/device-inventory.example.json) 复制为 `config/device-inventory.json`
 （已加入 gitignore）后填入自己的设备，参见
 [`docs/conventions.md`](docs/conventions.md) 与 [`docs/ops-ssh-hostkeys.md`](docs/ops-ssh-hostkeys.md)。
 

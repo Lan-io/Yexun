@@ -47,7 +47,7 @@
 | 目录、CLI、依赖、类型、ignore | `docs/conventions.md` |
 | Profile 命令边界与成功标准 | `docs/profiles.md` |
 | 日报与风险规则 | `docs/reporting.md` |
-| 设备清单 | 本机 `docs/device-inventory.json`（gitignore，不入库）；结构样例 `docs/device-inventory.example.json` |
+| 设备清单 | 本机 `config/device-inventory.json`（gitignore，不入库）；结构样例 `docs/device-inventory.example.json` |
 | SSH 主机密钥 / legacy | `docs/ops-ssh-hostkeys.md` |
 | 生产机 aiom（采集 + 驾驶舱 443） | `docs/ops-migrate-gw-to-vm.md` |
 | 驾驶舱本机启动 / 云端脱敏演示 | `docs/ops-windows-cockpit.md` / `docs/ops-cloud-demo.md` |
@@ -61,7 +61,7 @@
   代码侧护栏是 `tests/test_readonly_commands.py`：采集表、series 命令、探测脚本和 SSH 会话会发出的每条命令，
   只能是厂商只读动词（Huawei / H3C `display`、DPtech `show`）开头的单行，外加两条会话级分页命令。
   新增厂商、动词或分页命令，必须先有意识地改这个测试，不得为了让命令通过而放宽它。
-- 设备列表必须从 docs/device-inventory.json 读取，禁止猜测或硬编码。该文件只在每台机器本地（gitignore），不得再提交；
+- 设备列表必须从 `config/device-inventory.json` 读取（`paths.inventory`），禁止猜测或硬编码。该文件只在每台机器本地（gitignore），不得再提交；
   仓库只放脱敏样例 `docs/device-inventory.example.json`（RFC 5737 地址、`SITE-*` 主机名）。测试读样例，不读真实清单。
 - 厂商差异通过 vendor 字段 + 解析策略处理，禁止写死单一厂商逻辑。
 - 所有采集结果必须同时保存：原始输出（raw/）+ 结构化 JSON（data/）。
@@ -164,7 +164,7 @@
 | 改 parser / profile / 命令边界 | `docs/profiles.md`、`docs/conventions.md`、对应 fixtures |
 | 改日报 / 风险 / 登记表 | `docs/reporting.md`、`docs/conventions.md` |
 | 改 SSH / 主机密钥 / 算法 | `docs/conventions.md`、`docs/ops-ssh-hostkeys.md` |
-| 新增或修改设备 | 本机 `docs/device-inventory.json`（结构变了同步改 `.example.json`）、`docs/conventions.md` |
+| 新增或修改设备 | 本机 `config/device-inventory.json`（结构变了同步改 `.example.json`）、`docs/conventions.md` |
 | 改架构或阶段目标 | `PROJECT.md`、`PROGRESS.md` |
 
 ## Planning & Audit

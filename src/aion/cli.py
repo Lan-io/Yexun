@@ -46,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--device-id",
         default=None,
-        help="Collect one device id from docs/device-inventory.json",
+        help="Collect one device id from config/device-inventory.json",
     )
     parser.add_argument(
         "--all",
@@ -63,7 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--inventory",
         type=Path,
         default=None,
-        help="Path to device-inventory.json (default: from settings / docs/)",
+        help="Path to device-inventory.json (default: from settings / config/)",
     )
     parser.add_argument(
         "--config",

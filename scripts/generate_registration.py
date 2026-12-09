@@ -5,7 +5,7 @@ Generate reports/YYYY-MM-DD/registration.xlsx from inventory + optional day data
 Examples:
   python scripts/generate_registration.py
   python scripts/generate_registration.py --date 2026-08-20
-  python scripts/generate_registration.py --date 2026-08-20 --inventory docs/device-inventory.json
+  python scripts/generate_registration.py --date 2026-08-20 --inventory config/device-inventory.json
 
 Exit codes:
   0 — workbook written (missing data/ still writes all inventory rows)

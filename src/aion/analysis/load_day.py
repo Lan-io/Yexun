@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from aion.analysis.backup_continuity import apply_backup_continuity
+from aion.inventory import inventory_file
 from aion.paths import backups_device_file, data_day_dir
 
 PROFILES = ("basic", "standard")
@@ -649,9 +650,9 @@ def _as_tags(value: Any) -> list[str]:
 def _load_inventory(
     root: Path, program_root: Path | None = None
 ) -> list[dict[str, Any]]:
-    path = root / "docs" / "device-inventory.json"
+    path = inventory_file(root)
     if not path.is_file() and program_root is not None:
-        alt = Path(program_root) / "docs" / "device-inventory.json"
+        alt = inventory_file(Path(program_root))
         if alt.is_file():
             path = alt
     data = _load_json(path)

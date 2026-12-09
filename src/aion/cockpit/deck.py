@@ -23,7 +23,7 @@ from aion.cockpit.read_model import (
     load_analysis,
 )
 from aion.health import analysis_fleet_health
-from aion.inventory import InventoryError, load_inventory
+from aion.inventory import InventoryError, inventory_file, load_inventory
 from aion.paths import (
     daily_analysis_file,
     daily_inspection_html_file,
@@ -219,10 +219,10 @@ def _seconds_between(start: Any, end: Any) -> int | None:
 def load_inventory_full(
     root: Path, program_root: Path | None = None
 ) -> list[dict[str, Any]]:
-    path = root / "docs" / "device-inventory.json"
+    path = inventory_file(root)
     # A sanitized demo root never falls back to the program root's real inventory.
     if not path.is_file() and program_root is not None and not is_demo_root(root):
-        alt = Path(program_root) / "docs" / "device-inventory.json"
+        alt = inventory_file(Path(program_root))
         if alt.is_file():
             path = alt
     try:

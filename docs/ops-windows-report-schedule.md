@@ -33,7 +33,7 @@ python scripts/generate_daily_report.py --no-markdown
 | 真源 / 产物 | `summary_basic.json` | `summary_standard.json` | `analysis.json` + `daily_inspection.html` |
 | 超时 | 3 小时 | 4 小时 | 30 分钟 |
 
-日报只读当日 `data/YYYY-MM-DD/` 与 `docs/device-inventory.json`，不登录设备、不调用模型。
+日报只读当日 `data/YYYY-MM-DD/` 与 `config/device-inventory.json`，不登录设备、不调用模型。
 
 ## 前提
 
