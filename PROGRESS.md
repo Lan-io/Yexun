@@ -25,6 +25,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| docs | — | — | README rewrite (formal tone, platform + CLI tables) and SVG architecture diagram (EN + zh-CN) replacing Mermaid |
 | docs + config | — | — | Report footer / registration owner name + phone moved to gitignored `settings.report`; repo keeps a neutral default. aiom needs the `report` section before deploy |
 | docs | — | — | MIT `LICENSE` added (owner decision 2026-12-09); READMEs updated; bundled fonts stay SIL OFL 1.1 |
 | docs | — | — | Public README (EN + zh-CN) under the new name Yexun; vendor manuals (`资料库/`) untracked; public uplink IPs in ADX fixtures → RFC 5737 |

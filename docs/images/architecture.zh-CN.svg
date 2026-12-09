@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="590" viewBox="0 0 1240 590" role="img" aria-label="夜巡 系统架构">
+<defs>
+<marker id="ah-sig" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ff6a2b"/></marker>
+<marker id="ah-dawn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f6c28b"/></marker>
+<marker id="ah-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4b5366"/></marker>
+<pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#21252d" stroke-width="0.6" opacity="0.55"/></pattern>
+</defs>
+<rect x="0.5" y="0.5" width="1239" height="589" rx="16" fill="#08090c" stroke="#21252d"/>
+<rect x="1" y="1" width="1238" height="588" rx="16" fill="url(#grid)"/>
+<text x="40" y="52" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="24" font-weight="700" fill="#f2f1ec">夜巡<tspan fill="#92918a" font-weight="400" dx="10">系统架构</tspan></text>
+<rect x="40" y="62" width="28" height="3" fill="#ff6a2b"/>
+<text x="40" y="86" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#92918a">夜间批处理 · 只读 · 离线：所有报告都由本地落盘文件计算得出。</text>
+<rect x="40" y="158" width="180" height="254" rx="10" fill="#0c0e13" stroke="#313744"/>
+<rect x="40" y="172" width="3" height="14" rx="1.5" fill="#5494f7"/>
+<text x="54" y="183" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1" fill="#5494f7">NETWORK</text>
+<text x="54" y="207" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f2f1ec">网络设备</text>
+<rect x="54" y="224" width="152" height="42" rx="7" fill="#101217" stroke="#21252d"/>
+<circle cx="68" cy="238" r="3.5" fill="#2d8a61"/>
+<text x="78" y="242" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#f2f1ec">华为</text>
+<text x="64" y="258" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11" fill="#92918a">交换机 · 防火墙 · AC</text>
+<rect x="54" y="274" width="152" height="42" rx="7" fill="#101217" stroke="#21252d"/>
+<circle cx="68" cy="288" r="3.5" fill="#2d8a61"/>
+<text x="78" y="292" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#f2f1ec">华三</text>
+<text x="64" y="308" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11" fill="#92918a">交换机 · 防火墙</text>
+<rect x="54" y="324" width="152" height="42" rx="7" fill="#101217" stroke="#21252d"/>
+<circle cx="68" cy="338" r="3.5" fill="#2d8a61"/>
+<text x="78" y="342" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#f2f1ec">迪普</text>
+<text x="64" y="358" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11" fill="#92918a">交换机 · 应用交付</text>
+<text x="54" y="398" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11" fill="#92918a">22 台 · 3 个厂商</text>
+<rect x="340" y="108" width="590" height="382" rx="14" fill="#0c0e13" fill-opacity="0.85" stroke="#4b5366"/>
+<text x="362" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" letter-spacing="1.5" fill="#f6c28b">PRODUCTION HOST</text>
+<text x="908" y="134" text-anchor="end" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">Windows Server 2022 · 任务计划程序</text>
+<line x1="362" y1="146" x2="908" y2="146" stroke="#21252d"/>
+<rect x="362" y="158" width="160" height="94" rx="10" fill="#101217" stroke="#313744"/>
+<rect x="362" y="172" width="3" height="14" rx="1.5" fill="#ff6a2b"/>
+<text x="376" y="183" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1" fill="#ff6a2b">COLLECT · 02:30</text>
+<text x="376" y="207" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f2f1ec">采集</text>
+<text x="376" y="226" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">basic + standard</text>
+<text x="376" y="242" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">厂商插件注册表</text>
+<rect x="552" y="158" width="160" height="94" rx="10" fill="#101217" stroke="#313744"/>
+<rect x="552" y="172" width="3" height="14" rx="1.5" fill="#ff6a2b"/>
+<text x="566" y="183" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1" fill="#ff6a2b">STORE</text>
+<text x="566" y="207" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f2f1ec">文件真源</text>
+<text x="566" y="226" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">raw/  backups/  data/</text>
+<text x="566" y="242" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">按日期 + 设备 id</text>
+<rect x="742" y="158" width="160" height="94" rx="10" fill="#101217" stroke="#313744"/>
+<rect x="742" y="172" width="3" height="14" rx="1.5" fill="#ff6a2b"/>
+<text x="756" y="183" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1" fill="#ff6a2b">ANALYZE · 04:00</text>
+<text x="756" y="207" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f2f1ec">分析与报告</text>
+<text x="756" y="226" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">P0–P3 风险、跨日趋势</text>
+<text x="756" y="242" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">HTML · JSON · xlsx</text>
+<rect x="362" y="320" width="160" height="94" rx="10" fill="#101217" stroke="#313744"/>
+<rect x="362" y="334" width="3" height="14" rx="1.5" fill="#f6c28b"/>
+<text x="376" y="345" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1" fill="#f6c28b">INDEX</text>
+<text x="376" y="369" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f2f1ec">cockpit.sqlite</text>
+<text x="376" y="388" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">由文件重建</text>
+<text x="376" y="404" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">可随时丢弃的缓存</text>
+<rect x="552" y="320" width="160" height="94" rx="10" fill="#101217" stroke="#313744"/>
+<rect x="552" y="334" width="3" height="14" rx="1.5" fill="#f6c28b"/>
+<text x="566" y="345" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1" fill="#f6c28b">SERVE</text>
+<text x="566" y="369" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f2f1ec">只读 API</text>
+<text x="566" y="388" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">Python 标准库 HTTP</text>
+<text x="566" y="404" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">127.0.0.1 · 仅 GET</text>
+<rect x="742" y="320" width="160" height="94" rx="10" fill="#101217" stroke="#313744"/>
+<rect x="742" y="334" width="3" height="14" rx="1.5" fill="#f6c28b"/>
+<text x="756" y="345" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1" fill="#f6c28b">EDGE</text>
+<text x="756" y="369" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f2f1ec">nginx :443</text>
+<text x="756" y="388" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">TLS + 门禁码</text>
+<text x="756" y="404" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">静态单页应用（React）</text>
+<path d="M522,205 L552,205" stroke="#ff6a2b" stroke-width="1.6" fill="none" marker-end="url(#ah-sig)"/>
+<path d="M712,205 L742,205" stroke="#ff6a2b" stroke-width="1.6" fill="none" marker-end="url(#ah-sig)"/>
+<path d="M632.0,252 V286 M822.0,252 V286 H442.0 V320" stroke="#f6c28b" stroke-width="1.6" fill="none" marker-end="url(#ah-dawn)"/>
+<circle cx="632.0" cy="286" r="3" fill="#f6c28b"/>
+<path d="M522,367 L552,367" stroke="#f6c28b" stroke-width="1.6" fill="none" marker-end="url(#ah-dawn)"/>
+<path d="M712,367 L742,367" stroke="#f6c28b" stroke-width="1.6" fill="none" marker-end="url(#ah-dawn)"/>
+<rect x="362" y="438" width="546" height="32" rx="8" fill="#101217" stroke="#21252d"/>
+<text x="635.0" y="459" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#c5c3ba">02:30 basic  →  03:30 standard  →  04:00 日报  →  04:15 登记表 + 索引  ·  文件锁保证任务互斥</text>
+<path d="M220,205 L362,205" stroke="#ff6a2b" stroke-width="1.6" fill="none" marker-end="url(#ah-sig)"/>
+<text x="280.0" y="196" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11" fill="#c5c3ba">只读 SSH</text>
+<text x="280.0" y="223" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#92918a">display / show</text>
+<rect x="1020" y="158" width="180" height="94" rx="10" fill="#101217" stroke="#313744" stroke-dasharray="5 4"/>
+<rect x="1020" y="172" width="3" height="14" rx="1.5" fill="#f6c28b"/>
+<text x="1034" y="183" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1" fill="#f6c28b">DEMO</text>
+<text x="1034" y="207" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f2f1ec">公开演示</text>
+<text x="1034" y="226" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">独立云主机</text>
+<text x="1034" y="242" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">同一驾驶舱 · 脱敏数据</text>
+<rect x="1020" y="320" width="180" height="94" rx="10" fill="#101217" stroke="#313744"/>
+<rect x="1020" y="334" width="3" height="14" rx="1.5" fill="#5494f7"/>
+<text x="1034" y="345" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1" fill="#5494f7">USERS</text>
+<text x="1034" y="369" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f2f1ec">运维团队</text>
+<text x="1034" y="388" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">驾驶舱、/wall 汇报</text>
+<text x="1034" y="404" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#92918a">日报、登记表</text>
+<path d="M902,205 L1020,205" stroke="#f6c28b" stroke-width="1.6" fill="none" stroke-dasharray="6 5" marker-end="url(#ah-dawn)"/>
+<text x="975.0" y="196" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11" fill="#c5c3ba">脱敏</text>
+<text x="975.0" y="223" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#92918a">泄漏扫描</text>
+<path d="M902,367 L1020,367" stroke="#ff6a2b" stroke-width="1.6" fill="none" marker-end="url(#ah-sig)"/>
+<text x="975.0" y="358" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="11" fill="#c5c3ba">HTTPS</text>
+<text x="975.0" y="385" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#92918a">办公网</text>
+<rect x="40" y="516" width="134.0" height="30" rx="15" fill="#101217" stroke="#313744"/>
+<circle cx="55" cy="531" r="3" fill="#ff6a2b"/>
+<text x="65" y="535.5" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="12" fill="#c5c3ba">只读，由测试强制</text>
+<rect x="186.0" y="516" width="121.5" height="30" rx="15" fill="#101217" stroke="#313744"/>
+<circle cx="201.0" cy="531" r="3" fill="#ff6a2b"/>
+<text x="211.0" y="535.5" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="12" fill="#c5c3ba">文件是唯一真源</text>
+<rect x="319.5" y="516" width="134.0" height="30" rx="15" fill="#101217" stroke="#313744"/>
+<circle cx="334.5" cy="531" r="3" fill="#ff6a2b"/>
+<text x="344.5" y="535.5" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="12" fill="#c5c3ba">运行时不调用模型</text>
+<rect x="465.5" y="516" width="121.5" height="30" rx="15" fill="#101217" stroke="#313744"/>
+<circle cx="480.5" cy="531" r="3" fill="#ff6a2b"/>
+<text x="490.5" y="535.5" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, 'Segoe UI', sans-serif" font-size="12" fill="#c5c3ba">生产机无需外网</text>
+</svg>
