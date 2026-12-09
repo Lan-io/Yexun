@@ -512,7 +512,7 @@ class SSHClient:
         if not self.private_key_path:
             raise SSHError(
                 "No SSH private key configured. Each device must set "
-                "ssh_key (filename under ~/.ssh/) in docs/device-inventory.json."
+                "ssh_key (filename under ~/.ssh/) in config/device-inventory.json."
             )
         key_path = Path(self.private_key_path)
         if not key_path.is_file():

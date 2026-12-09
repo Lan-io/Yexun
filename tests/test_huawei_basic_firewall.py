@@ -217,7 +217,7 @@ class TestInventorySshKey(unittest.TestCase):
         self.assertIn("filename only", str(ctx.exception).lower())
 
     def test_dev07_inventory_ssh_key_is_filename(self) -> None:
-        inv_path = _ROOT / "docs" / "device-inventory.json"
+        inv_path = _ROOT / "docs" / "device-inventory.example.json"
         devices = json.loads(inv_path.read_text(encoding="utf-8"))
         dev07 = next(d for d in devices if d.get("id") == "dev-07")
         key = dev07.get("ssh_key")

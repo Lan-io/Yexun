@@ -10,6 +10,8 @@ from typing import Any
 
 import yaml
 
+from aion.inventory import INVENTORY_REL, LEGACY_INVENTORY_REL, inventory_file
+
 # Program root (repo): src/aion/config.py -> src/aion -> src -> project
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_ROOT_ENV = "AION_DATA_ROOT"
@@ -183,7 +185,8 @@ def _default_settings() -> dict[str, Any]:
             "known_hosts": "~/.ssh/known_hosts",
         },
         "paths": {
-            "inventory": "docs/device-inventory.json",
+            # Real inventory, gitignored (repo has docs/device-inventory.example.json).
+            "inventory": INVENTORY_REL,
             # Empty = program root (repo). Non-empty = data root (LAN-72).
             "data_root": "",
         },
@@ -225,7 +228,7 @@ def load_settings(config_path: Path | None = None) -> dict[str, Any]:
     ``report`` / ``license.required`` types raise ``ConfigError`` (CLI exit 2).
 
     SSH private keys are NOT configured here. Each device must declare
-    ``ssh_key`` (filename under ``~/.ssh/``) in ``docs/device-inventory.json``.
+    ``ssh_key`` (filename under ``~/.ssh/``) in ``config/device-inventory.json``.
     """
     defaults = _default_settings()
 
@@ -331,6 +334,11 @@ def known_hosts_path(settings: dict[str, Any]) -> Path:
 def inventory_path(settings: dict[str, Any], override: Path | None = None) -> Path:
     if override is not None:
         return override if override.is_absolute() else PROJECT_ROOT / override
-    rel = settings.get("paths", {}).get("inventory", "docs/device-inventory.json")
+    rel = settings.get("paths", {}).get("inventory", INVENTORY_REL)
     path = Path(rel)
-    return path if path.is_absolute() else PROJECT_ROOT / path
+    if path.is_absolute():
+        return path
+    if Path(rel).as_posix() in (INVENTORY_REL, LEGACY_INVENTORY_REL):
+        # Either standard location: config/ first, then the legacy docs/ path.
+        return inventory_file(PROJECT_ROOT)
+    return PROJECT_ROOT / path

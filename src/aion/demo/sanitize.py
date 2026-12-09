@@ -45,6 +45,7 @@ from typing import Any, cast
 
 from aion.analysis.backup_continuity import redact_change_summary
 from aion.demo import DEMO_MANIFEST
+from aion.inventory import INVENTORY_REL, LEGACY_INVENTORY_REL, inventory_file
 
 _DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -555,9 +556,11 @@ def build_demo_dataset(
     rerender_reports: bool = False,
 ) -> BuildReport:
     _check_paths(source, out)
-    inventory_raw = _load_json(source / "docs" / "device-inventory.json")
+    inventory_raw = _load_json(inventory_file(source))
     if not isinstance(inventory_raw, list):
-        raise SanitizeError("source docs/device-inventory.json is missing or not a list")
+        raise SanitizeError(
+            f"source inventory ({INVENTORY_REL} or {LEGACY_INVENTORY_REL}) is missing or not a list"
+        )
     inventory = [row for row in inventory_raw if isinstance(row, dict)]
     plan = build_plan(inventory, salt or os.urandom(16))
     chosen = _pick_days(source, days)

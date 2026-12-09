@@ -19,6 +19,10 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
   `https://172.16.18.246/` behind the gate. Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
+- **sec (no ticket yet)**: repo sanitization. Real inventory moved to `config/device-inventory.json` (gitignored, on
+  each machine); tracked `docs/device-inventory.example.json`; fixtures use placeholders. History rewritten with
+  `git filter-repo` and force-pushed 2026-12-10. Next (owner): make the repo public again, ask GitHub Support to purge
+  cached old PR refs.
 - **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
@@ -69,9 +73,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-147 | `d007dd5` | #87 | Remaining H3C environment tables |
 | LAN-146 | `5396e60` | #86 | Per-port Down counts in grouped port-down rows |
 | LAN-144 | `d9f8610` | #80 | DPtech backup false diffs; H3C legend counts |
-| LAN-143 | docs | — | Ops notes: `StartWhenAvailable` is not ordered recovery |
-| LAN-142 | — | — | Recovery preflight: `READY_FOR_OPERATOR_DECISION` (not a deploy approval) |
-| LAN-132 | `ad25ff4` | #66 | Pager and prompt judged on the visible screen |
 
 Keep at most ~20 rows. Move older rows to the archive.
 
@@ -105,6 +106,7 @@ These hold until an explicit owner decision changes them.
 
 ## 4. Pitfalls (keep short; one line each)
 
+- The real inventory is `config/device-inventory.json` (gitignored, per machine; a fresh clone has none — copy it in). Tests read `docs/device-inventory.example.json`. Clones from before the 2026-12-10 history rewrite must not push: re-clone.
 - Collect passes only ok outputs to parsers. Every parser section must declare its
   `inputs`, or command failures stay silent.
 - Wire every new parsed field into `load_day` / risk, or it is dead signal.

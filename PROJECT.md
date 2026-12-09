@@ -9,8 +9,8 @@
 - **厂商**：Huawei、H3C、DPtech（保持可扩展架构）
 - **设备类型**：交换机（switch）、防火墙（firewall）、负载均衡（loadbalancer）、无线控制器（wlc）
 - **接入权限**：只读 SSH（基于 ED25519/ECDSA 公钥认证，账号 `nmclaw`）
-- **站点**：SITE-A（主中心）、LT
-- **纳入清单设备数**：22 台（以 `docs/device-inventory.json` 为准）
+- **站点**：SITE-A（主中心）、SITE-B
+- **纳入清单设备数**：22 台（以 `config/device-inventory.json` 为准）
 
 ## 系统架构
 
@@ -52,7 +52,7 @@
 ## 核心架构约束
 
 1. **只读安全原则**：使用只读账号，严禁任何配置写入、保存（`save`）或非只读命令。
-2. **设备清单唯一事实源**：以 `docs/device-inventory.json` 为准，严禁代码硬编码或推测设备参数。
+2. **设备清单唯一事实源**：以 `config/device-inventory.json` 为准，严禁代码硬编码或推测设备参数。
 3. **严格主机密钥安全**：Paramiko 客户端使用 TOFU 首次信任或失配拒绝，严禁自动忽略主机密钥校验。
 4. **依赖极简控制**：严禁引入 Netmiko、ntc-templates、pandas、matplotlib、playwright 等庞大第三方依赖；SSH 客户端基于 Paramiko（`>=3.5,<4`）自研。
 5. **单一事实源指引**：

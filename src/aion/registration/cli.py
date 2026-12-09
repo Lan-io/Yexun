@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from aion.config import PROJECT_ROOT, ConfigError, load_settings, resolve_data_root
-from aion.inventory import InventoryError
+from aion.inventory import INVENTORY_REL, LEGACY_INVENTORY_REL, InventoryError, inventory_file
 from aion.license import enforce_license
 from aion.paths import registration_xlsx_file
 from aion.registration.assemble import assemble_rows
@@ -41,9 +41,14 @@ def _inventory_path(
 ) -> Path:
     if override is not None:
         return override if override.is_absolute() else root / override
-    rel = settings.get("paths", {}).get("inventory", "docs/device-inventory.json")
+    rel = settings.get("paths", {}).get("inventory", INVENTORY_REL)
     path = Path(rel)
-    return path if path.is_absolute() else root / path
+    if path.is_absolute():
+        return path
+    if Path(rel).as_posix() in (INVENTORY_REL, LEGACY_INVENTORY_REL):
+        # Either standard location: config/ first, then the legacy docs/ path.
+        return inventory_file(root)
+    return root / path
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -69,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--inventory",
         type=Path,
         default=None,
-        help="Path to device-inventory.json (default: from settings / docs/)",
+        help="Path to device-inventory.json (default: from settings / config/)",
     )
     parser.add_argument(
         "--config",

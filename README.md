@@ -158,7 +158,9 @@ Each command supports `--help`.
 
 Copy `config/settings.example.yaml` to `config/settings.yaml` (gitignored). It covers SSH timeouts,
 data paths, retention, risk thresholds and the owner notice printed on reports. Collecting from
-real devices also requires a device inventory, a read-only account and SSH keys; see
+real devices also requires a device inventory, a read-only account and SSH keys. Copy
+[`docs/device-inventory.example.json`](docs/device-inventory.example.json) to
+`config/device-inventory.json` (gitignored) and fill in your own devices; see
 [`docs/conventions.md`](docs/conventions.md) and
 [`docs/ops-ssh-hostkeys.md`](docs/ops-ssh-hostkeys.md).
 

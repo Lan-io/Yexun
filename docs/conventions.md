@@ -48,7 +48,7 @@ temp/
 
 ## 程序根与数据根（LAN-72）
 
-**程序根** = 仓库根：源码、`frontend/dist`、`docs/device-inventory.json`、`config/`（含 gitignore 的
+**程序根** = 仓库根：源码、`frontend/dist`、`config/device-inventory.json`（本机文件，gitignore；仓库只有 `docs/device-inventory.example.json`）、`config/`（含 gitignore 的
 `settings.yaml`）、`.venv`、包装脚本。
 
 **数据根** = `raw/` `data/` `reports/` `backups/` `logs/` 以及 `data/cockpit.sqlite` 的父级。上面的「日期优先 + 设备
@@ -145,7 +145,7 @@ python scripts/serve_cockpit_api.py --port 8766
   也不调用 `collect_one` / `collect_batch`，不写 `raw/`、`data/`、`backups/`。没有 `--force-date`，也没有环境变量可以越过。
   `collect_basic.py` 走同一个入口。历史日报用 `generate_daily_report.py --date` 读已经落盘的 `data/`，不是再登录设备补采。
   日期字符串非法时仍是 argparse 用法错误（退出码 2）
-- 批量按 `docs/device-inventory.json` **数组顺序**、单进程顺序执行；单台失败默认继续
+- 批量按 `config/device-inventory.json` **数组顺序**、单进程顺序执行；单台失败默认继续
 - 批量只采集：`enabled: true` + 非空文件名 `ssh_key` + 已实现该 profile 的 vendor
 - 可选 `--fail-fast`：遇首台失败即停
 - 退出码：`0` 全部应采成功 / `1` 至少一台采集失败 / `2` 参数、清单或配置错误（含 JSON 非法、id 重复/非法、`--config` 指定但不存在、settings 语法或
@@ -158,7 +158,7 @@ python scripts/serve_cockpit_api.py --port 8766
   `--no-markdown` 关闭）。不调用模型、不采集。规则见 `docs/reporting.md`。退出码：`0` 已写出正式文件（缺摘要/单机 JSON 则该段降级）/ `2`
   参数错误或该日 `data/` 目录不存在
 - 登记表：`python scripts/generate_registration.py [--date YYYY-MM-DD] [--inventory PATH] [--config
-  PATH]`，以 `docs/device-inventory.json` 数组顺序输出全量行到 `reports/YYYY-MM-DD/registration.xlsx`。当日 `data/`
+  PATH]`，以 `config/device-inventory.json` 数组顺序输出全量行到 `reports/YYYY-MM-DD/registration.xlsx`。当日 `data/`
   与 `backups/` 可选叠加（basic/standard 状态、配置备份、CPU/内存/温度/电源）；风险列优先读当日 `analysis.json`，没有则轻量调用现有
   `risk_engine`。「配置备份」列优先读当日 `analysis.json` 的 `inspected[].backup_status`（有备份 / 缺当日 / 与上次相同 /
   有变更，中文与日报一致；`changed` 可附短摘要，不落全量 diff），无 analysis 时才回退旧有/无；缺当日仍标红，变更不改 `risk_engine` 扣分。「解析提示」列读当日
@@ -181,7 +181,7 @@ python scripts/serve_cockpit_api.py --port 8766
   `docs/ops-windows-cockpit.md`。换机见 `docs/ops-windows-migrate.md`（LAN-73 已落地；LAN-72 已落地可拆数据根）。
 - 换机（LAN-73 已落地；LAN-72 已落地可拆数据根）：默认仍是仓库根 = 程序 + 数据。拆开后程序走 Git，数据根整棵拷（仍不拷
   `cockpit.sqlite`，新机 `--all-days`）。必移 Git 仓库（含已提交的 `frontend/dist`）、`.venv` 或按
-  `requirements.txt` 重装、`docs/device-inventory.json`，以及运行时 `data/` `reports/` `raw/` `backups/`
+  `requirements.txt` 重装、`config/device-inventory.json`，以及运行时 `data/` `reports/` `raw/` `backups/`
   `logs/`（若要历史）。不移 / 不交付：`config/settings.yaml`（新机按 example 现写；已拆则填 `paths.data_root` 或任务环境
   `AION_DATA_ROOT`）、`config/license.json`（gitignore；许可文件跟程序走，不跟数据根；默认不强制，现网可不放）、`~/.ssh`
   私钥、`node_modules`、资料库 PDF、`data/cockpit.sqlite`。新机四个日批按
