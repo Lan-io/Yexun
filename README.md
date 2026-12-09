@@ -160,6 +160,14 @@ real devices also requires a device inventory, a read-only account and SSH keys;
 [`docs/conventions.md`](docs/conventions.md) and
 [`docs/ops-ssh-hostkeys.md`](docs/ops-ssh-hostkeys.md).
 
+### Trying the cockpit
+
+The cockpit shows data collected from real devices, and a fresh clone contains none:
+`scripts/serve_cockpit_api.py` starts, but the workbench is empty. `scripts/build_demo_dataset.py`
+sanitizes an existing data root; it does not generate data. Until a sample dataset built from the
+test fixtures is available, the [screenshots](#screenshots) below show the cockpit on sanitized
+production data.
+
 ## Screenshots
 
 Captured from the public demo host. Hostnames, sites and addresses are sanitized.
@@ -237,6 +245,8 @@ repository.
 | [`docs/reporting.md`](docs/reporting.md) | Risk rules, scoring, trends, backup comparison |
 | [`docs/conventions.md`](docs/conventions.md) | Directory layout, CLI, encoding rules |
 | [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | Building, publishing and gating the sanitized demo |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development setup, ground rules, pull requests |
+| [`SECURITY.md`](SECURITY.md) | Reporting vulnerabilities; read-only and SSH security design |
 | [`AGENTS.md`](AGENTS.md) | Rules for the coding agents that work on this repository |
 
 Most project documents are written in Chinese.

@@ -135,6 +135,12 @@ npm run dev      # 在 127.0.0.1 启动开发服务器
 保留期限、风险阈值及报告署名。对真实设备采集还需要设备清单、只读账号与 SSH 密钥，参见
 [`docs/conventions.md`](docs/conventions.md) 与 [`docs/ops-ssh-hostkeys.md`](docs/ops-ssh-hostkeys.md)。
 
+### 体验驾驶舱
+
+驾驶舱展示的是从真实设备采集的数据，新 clone 的仓库里没有任何数据：`scripts/serve_cockpit_api.py` 可以启动，
+但工作台是空的。`scripts/build_demo_dataset.py` 只对已有数据根做脱敏，不生成数据。在基于测试 fixtures 的示例数据集
+提供之前，可参考下方[界面截图](#界面截图)（脱敏后的生产数据）。
+
 ## 界面截图
 
 截取自公开演示站，主机名、站点与地址均已脱敏。
@@ -201,6 +207,8 @@ tests/           pytest 测试集；fixtures 来自真实设备回显
 | [`docs/reporting.md`](docs/reporting.md) | 风险规则、计分、趋势、备份比对 |
 | [`docs/conventions.md`](docs/conventions.md) | 目录结构、CLI、编码规范 |
 | [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | 脱敏演示的构建、发布与门禁 |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 开发环境、基本规则、PR 流程（英文） |
+| [`SECURITY.md`](SECURITY.md) | 漏洞报告方式；只读与 SSH 安全设计（英文） |
 | [`AGENTS.md`](AGENTS.md) | 在本仓库工作的编程 Agent 须遵守的规则 |
 
 ## 许可证
