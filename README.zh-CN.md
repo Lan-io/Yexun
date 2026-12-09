@@ -103,7 +103,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/lint_markdown.py
 ```
 
-测试集目前包含 865 个 pytest 用例，覆盖只读命令守卫、模块导入边界、三厂商解析器、风险引擎、日报与脱敏扫描。
+测试集目前包含 894 个 pytest 用例，覆盖只读命令守卫、模块导入边界、三厂商解析器、风险引擎、日报与脱敏扫描。
 Windows 上使用 `.venv\Scripts\python.exe`，与 [CI](.github/workflows/ci.yml) 一致。Windows 专属测试（文件锁、
 PowerShell 包装脚本）在 macOS 与 Linux 上自动跳过。
 
@@ -160,7 +160,8 @@ AION_DATA_ROOT=sample-data .venv/bin/python scripts/serve_cockpit_api.py
 
 ## 界面截图
 
-截取自公开演示站，主机名、站点与地址均已脱敏。
+截取自 `scripts/build_sample_dataset.py` 用测试 fixtures 生成的示例数据根（见[无设备体验驾驶舱](#无设备体验驾驶舱)），
+新 clone 跑出来的就是这些界面。主机名与地址为示例值。
 
 | 风险台账 | 设备群 |
 | --- | --- |

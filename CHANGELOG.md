@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### docs: README screenshots from the sample data (2026-12-09)
+
+- **Changed**: the five cockpit screenshots in `docs/images/` (overview, risk ledger, fleet, device record, `/wall`) are retaken from the LAN-178 sample data root instead of the sanitized public demo, so a fresh clone shows the same screens; both READMEs say so. Risk ledger and fleet are 800×310 (the sample has few rows); the others keep 800×500 / 800×450.
+- **Fixed**: README test count 865 → 894 (collected).
+- **Captured**: headless Edge at 1600 px wide, scaled to 800 px; data from `build_sample_dataset.py --out <tmp>` (7 days, 5 devices), served with `AION_DATA_ROOT`. No production data involved.
+
 ### LAN-178: sample data root from test fixtures (2026-12-09)
 
 - **Added**: `scripts/build_sample_dataset.py` / `aion.demo.sample`: writes a sample inventory (5 devices: Huawei S12700E, USG9560, AC6005, DPtech LSW6600, ADX3000; `sample-*` hostnames, `192.0.2.0/24`), runs the real `collect_batch` (basic + standard) for N days (default 7, max 31) with only the SSH client replaced by a fixture replay, then the daily report, registration workbook and cockpit index; writes `DEMO_MANIFEST.json` with `"dataset": "sample"`. Exit 0 / 2 (args, non-empty `--out`) / 1 (step failed, output removed).

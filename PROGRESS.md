@@ -25,6 +25,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| docs | — | — | README screenshots retaken from the LAN-178 sample data root (no production data); test count 894 |
 | LAN-178 | `443de87` | #180 | `build_sample_dataset.py`: `tests/fixtures/` replayed through the real collector into a `SAMPLE` root (5 devices, RFC 5737); README no-device quick start (`AION_DATA_ROOT`, not `--root`) |
 | LAN-177 | `82c6d0e` | #179 | Surface rename to Yexun: doc titles, frontend package `yexun-cockpit`, CLI help. `aion`, `AI-OM-*` tasks, systemd units unchanged |
 | LAN-176 | `9566443` | #178 | CI `frontend` job (ubuntu, Node 24): tests, build, committed `dist/` must equal a fresh build; README Node 22.18+ |
