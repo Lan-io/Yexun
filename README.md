@@ -6,131 +6,115 @@
 ![Read-only](https://img.shields.io/badge/device%20access-read--only-orange)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Read-only, offline network inspection for a small multi-vendor campus network:
-nightly SSH collection, deterministic risk analysis, daily reports, and a local web cockpit.
+Read-only, offline inspection for multi-vendor campus networks: nightly SSH collection,
+deterministic risk analysis, daily reports and a local web cockpit.
 
 English · [简体中文](README.zh-CN.md)
 
----
+![Yexun cockpit overview](docs/images/cockpit-overview.png)
 
-Yexun ("night patrol") checks a network while nobody is watching it. Every night it logs in to
-each switch, firewall, load balancer and wireless controller with a read-only account, saves what
-the device printed, parses it, scores the risks, and has a report and an asset sheet ready before
-the team arrives in the morning. A local web cockpit lets the team browse devices, risks, history
-and configuration backups.
+## Overview
 
-It is a working tool for one real network, not a framework or a product. It was built by a
-network engineer for their own team, and it has been in daily use since autumn 2026.
+Yexun collects device state over read-only SSH every night, keeps the raw device output, parses it
+with vendor-specific parsers and evaluates it against deterministic risk rules. The results are
+delivered as a printable daily report, an Excel asset register and a read-only web cockpit. No
+language model is involved at runtime: the same input files always produce the same report.
 
-> The project was first called **AI-OM-Platform** and was renamed Yexun after the cockpit was
-> rebuilt. The Python package is still called `aion`, and older docs and the changelog use the old
-> name.
+The system has been in nightly production use since September 2026.
 
-## Screenshots
-
-The cockpit on the public demo host (sanitized data: hostnames, sites and addresses are replaced).
-
-![Cockpit overview](docs/images/cockpit-overview.png)
-
-| Risk ledger | Device fleet |
+| Aspect | Details |
 | --- | --- |
-| ![Risk ledger](docs/images/cockpit-risks.png) | ![Device fleet](docs/images/cockpit-fleet.png) |
-| **Device record** | **Presentation mode (`/wall`)** |
-| ![Device record](docs/images/cockpit-device.png) | ![Presentation mode](docs/images/cockpit-wall.png) |
+| Scope | 22 devices from 3 vendors on the campus and metro network of a public-sector IT center |
+| Host | A single Windows Server 2022 VM runs collection, file store, index and cockpit; no internet access required |
+| Schedule | Four Windows Task Scheduler jobs, run nightly |
+| Access | Office network only, through nginx (TLS) and an access code |
+| Public demo | A separate cloud host serves the same cockpit on sanitized data, also behind an access code |
 
-## Where it runs today
+> Formerly **AI-OM-Platform**. The Python package is still named `aion`, and older documents and
+> changelog entries use the former name.
 
-| | |
-| --- | --- |
-| Network | A campus / metro network of a public-sector IT center |
-| Devices | 22, from 3 vendors (Huawei, H3C, DPtech) |
-| Production host | One Windows Server 2022 VM; collection, files, index and cockpit all on that host |
-| Schedule | Four Windows Task Scheduler jobs, every night since late September 2026 |
-| Cockpit access | Office network only, behind nginx (TLS) and an access code |
-| Public demo | A separate cloud host serves the same cockpit on a sanitized copy of the data, also behind an access code |
+## Features
 
-Device models covered by collection and parser tests: Huawei S12700E, S5720 / S5735 series,
-USG9560, AC6005; H3C S10506, S9810, S5130S, S5120 EI / SI, SecPath M9006; DPtech LSW6600,
-ADX3000.
-
-## What it does
-
-- **Collects, read-only.** A small SSH client of its own (on Paramiko) logs in with public keys
-  and strict host-key checking and sends only `display` / `show` commands. A CI test,
-  [`tests/test_readonly_commands.py`](tests/test_readonly_commands.py), fails the build if any
-  command the code can send starts with any other verb.
-- **Keeps the raw output.** What each device printed goes to `raw/`, parsed JSON to `data/`, and
-  running configurations to `backups/`, by date and device id. Everything later is computed from
-  those files.
-- **Parses three vendors.** Parsers are written in-house for each vendor and command set. Each
-  vendor is one plugin in a registry (`supports` / `commands` / `parse`), so the collector does no
-  per-vendor branching.
-- **Scores risk deterministically.** Plain Python rules turn alarms, power, fans, temperature,
-  flapping ports, OSPF state, CPU / memory, NTP and missing backups into P0–P3 risks, with filters
-  for planned shutdowns, empty optic slots and similar noise. A parse failure is reported as
-  "needs checking", never counted as healthy. Rules: [`docs/reporting.md`](docs/reporting.md).
-- **Compares days.** New, still-open (for N days) and cleared risks; CPU / memory changes;
-  configuration changes against the last non-empty backup, with timestamps and ciphertext noise
-  filtered out.
-- **Writes the morning report.** `analysis.json`, a printable A4 HTML report (「拂晓简报」,
-  "Dawn Brief") and an Excel asset/inspection sheet.
-- **Serves a local cockpit.** A React + TypeScript single-page app, built to static files and
-  served by a small Python standard-library HTTP server that only answers `GET` and only binds
-  `127.0.0.1`. It reads a SQLite index that is rebuilt from the files and can be thrown away at any
-  time. Pages: overview, device fleet, risk ledger, timeline, collection jobs, configuration
-  backups (month calendar, gated download), architecture, per-device record, and a
-  1920×1080 presentation mode (`/wall`). Fonts and charts are bundled; it loads nothing from the
-  internet.
-- **Builds a sanitized demo.** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py)
-  rewrites hostnames, sites, addresses, MACs, serials and account names, then scans every output
-  byte for leftovers and refuses to publish if it finds any.
-
-No language model is called at runtime. Collection, parsing, scoring and reports are plain Python,
-so the same files always give the same report.
+- **Read-only collection.** An in-house SSH client built on Paramiko authenticates with public keys
+  and verifies host keys strictly. Only `display` / `show` commands are permitted:
+  [`tests/test_readonly_commands.py`](tests/test_readonly_commands.py) fails CI if any command the
+  code can send starts with another verb.
+- **Raw evidence retention.** Device output is stored verbatim in `raw/`, parsed results in
+  `data/` and running configurations in `backups/`, organized by date and device ID. Every
+  downstream result is derived from these files.
+- **Vendor plugins.** Each vendor registers `supports`, `commands` and `parse` in a plugin
+  registry, so the collector contains no vendor-specific branches. Parsers are written in-house for
+  each vendor and command.
+- **Deterministic risk engine.** Rules map alarms, power supplies, fans, temperature, interface
+  flapping, OSPF state, CPU and memory, NTP and missing backups to P0–P3 risks. Planned shutdowns,
+  empty optic slots and similar noise are filtered out. A parse failure is reported as "needs
+  verification" and never counted as healthy. Rules are documented in
+  [`docs/reporting.md`](docs/reporting.md).
+- **Day-over-day comparison.** New, persisting (with age in days) and resolved risks; CPU and
+  memory changes; configuration diffs against the last non-empty backup, with timestamps and
+  re-encrypted secrets ignored.
+- **Daily deliverables.** `analysis.json`, a printable A4 HTML report (「拂晓简报」, Dawn Brief)
+  and an Excel asset register.
+- **Read-only cockpit.** A React + TypeScript single-page application, served as static files by a
+  Python standard-library HTTP server that binds to `127.0.0.1` and answers `GET` only. It reads a
+  SQLite index rebuilt from the file store. Views: overview, device fleet, risk ledger, timeline,
+  collection jobs, configuration backups (calendar view, gated download), architecture,
+  per-device record and a 1920×1080 presentation mode (`/wall`). Fonts and chart code are bundled,
+  so the cockpit loads nothing from the internet.
+- **Sanitized demo data.** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py)
+  replaces hostnames, sites, addresses, MAC addresses, serial numbers and account names, then scans
+  every output file for leftover identifiers and refuses to publish on any match.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    DEV["Network devices<br/>Huawei / H3C / DPtech"] -->|"read-only SSH<br/>public key, strict host keys"| COL["Collector<br/>profiles: basic, standard"]
-    COL --> RAW["raw/ and backups/<br/>device output as printed"]
-    COL --> DATA["data/YYYY-MM-DD/<br/>parsed JSON"]
-    DATA --> ANA["Analysis<br/>P0-P3 risks, trends, backup diff"]
-    ANA --> REP["reports/YYYY-MM-DD/<br/>analysis.json, HTML report, xlsx"]
-    DATA --> IDX["cockpit.sqlite<br/>rebuildable read-only index"]
-    REP --> IDX
-    IDX --> API["Python stdlib HTTP<br/>127.0.0.1, GET only"]
-    API --> UI["Cockpit SPA<br/>React + TypeScript"]
-    DATA -.->|"sanitize + leak scan"| DEMO["Cloud demo<br/>nginx 443 + access code"]
-```
+![Yexun architecture](docs/images/architecture.svg)
 
-Nightly batch on the production host:
+The file store is the system of record. Analysis, reports and the cockpit index are derived from
+it and can be regenerated for any past date without contacting a device.
 
 | Time | Job | Output |
 | --- | --- | --- |
-| 02:30 | `basic` collection: identity, version, CPU / memory, interfaces, config backup | `raw/`, `backups/`, `data/` |
-| 03:30 | `standard` collection: stack / HA, power, fans, temperature, active alarms, log sample, clock / NTP | `data/` |
+| 02:30 | `basic` collection: identity, version, CPU / memory, interfaces, configuration backup | `raw/`, `backups/`, `data/` |
+| 03:30 | `standard` collection: stacking / HA, power, fans, temperature, active alarms, log sample, clock / NTP | `data/` |
 | 04:00 | Analysis and daily report | `reports/<date>/analysis.json`, `daily_inspection.html` |
-| 04:15 | Asset sheet, cockpit index rebuild | `registration.xlsx`, `cockpit.sqlite` |
+| 04:15 | Asset register, cockpit index rebuild | `registration.xlsx`, `cockpit.sqlite` |
 
-A cross-process file lock keeps the jobs from overlapping.
+A cross-process file lock ensures that only one job runs at a time.
 
-## Design choices
+## Design principles
 
-- **Read-only, enforced in code.** No configuration commands, no `save`, no remediation. Yexun
-  reports and suggests; people decide.
-- **Files are the source of truth.** The SQLite index is a cache. Deleting it loses nothing.
-- **Small dependency list.** The runtime needs `paramiko`, `PyYAML`, `jinja2` and `openpyxl`.
-  No Netmiko, no ntc-templates (they do not cover DPtech or several commands used here), no pandas.
-  The production host has no Node.js and needs no internet access.
-- **Never skip host-key checks.** Old devices that need legacy SSH algorithms get them per device,
-  not globally.
+- **Read-only by construction.** No configuration commands, no `save`, no automated remediation.
+  Yexun reports and recommends; operators decide.
+- **Files as the system of record.** The SQLite index is a derived cache. Deleting it loses no
+  data.
+- **Minimal runtime dependencies.** `paramiko`, `PyYAML`, `Jinja2` and `openpyxl`. Netmiko,
+  ntc-templates and pandas are not used; ntc-templates has no DPtech templates and does not cover
+  several of the commands used here. The production host needs neither Node.js nor internet
+  access.
+- **Strict host-key verification.** Legacy SSH algorithms are enabled per device for older
+  hardware, never globally, and host-key checks are never skipped.
 
-## Quick start (development)
+## Supported platforms
 
-You can run the tests, the type check and the frontend build without any network device.
+| Vendor | Models | Device roles |
+| --- | --- | --- |
+| Huawei | S12700E, S5720 / S5735 series, USG9560, AC6005 | Switch, firewall, WLAN controller |
+| H3C | S10506, S9810, S5130S, S5120 EI / SI, SecPath M9006 | Switch, firewall |
+| DPtech | LSW6600, ADX3000 | Switch, application delivery controller |
 
-Requirements: Python 3.11+. Node.js 20+ only if you change `frontend/`.
+Each model listed is covered by parser tests based on captured device output. Other models of the
+same vendors may work but have not been validated.
+
+## Getting started
+
+The test suite, type check and frontend build run without access to any network device.
+
+### Requirements
+
+- Python 3.11 or later
+- Node.js 20 or later, only for changes under `frontend/`
+
+### Install and test
 
 ```bash
 python3 -m venv .venv
@@ -139,27 +123,50 @@ python3 -m venv .venv
 .venv/bin/python -m pyright src scripts tests
 ```
 
-On Windows, use `.venv\Scripts\python.exe` (as [CI](.github/workflows/ci.yml) does). A few
-Windows-only tests (file locks, PowerShell wrappers) are skipped on macOS / Linux.
+On Windows, use `.venv\Scripts\python.exe`, as [CI](.github/workflows/ci.yml) does. Windows-only
+tests (file locks, PowerShell wrappers) are skipped on macOS and Linux.
 
-Frontend:
+### Frontend
 
 ```bash
 cd frontend
 npm ci
 npm run build    # type check, then build to frontend/dist/
-npm run dev      # local preview on 127.0.0.1
+npm run dev      # development server on 127.0.0.1
 ```
 
-Command-line entry points (each has `--help`): `scripts/collect.py`,
-`scripts/generate_daily_report.py`, `scripts/generate_registration.py`,
-`scripts/rebuild_cockpit_index.py`, `scripts/serve_cockpit_api.py`,
-`scripts/build_demo_dataset.py`.
+### Command-line tools
 
-Collecting from real devices needs a device inventory, a read-only account and SSH keys; see
-[`docs/conventions.md`](docs/conventions.md) and [`docs/ops-ssh-hostkeys.md`](docs/ops-ssh-hostkeys.md).
+| Command | Purpose |
+| --- | --- |
+| `scripts/collect.py` | Collect a profile from the devices in the inventory |
+| `scripts/generate_daily_report.py` | Build `analysis.json` and the HTML report for a date |
+| `scripts/generate_registration.py` | Build the Excel asset register for a date |
+| `scripts/rebuild_cockpit_index.py` | Rebuild the cockpit SQLite index from the file store |
+| `scripts/serve_cockpit_api.py` | Serve the cockpit and its read-only API on `127.0.0.1` |
+| `scripts/build_demo_dataset.py` | Produce a sanitized dataset for the public demo |
 
-## Repository layout
+Each command supports `--help`.
+
+### Configuration
+
+Copy `config/settings.example.yaml` to `config/settings.yaml` (gitignored). It covers SSH timeouts,
+data paths, retention, risk thresholds and the owner notice printed on reports. Collecting from
+real devices also requires a device inventory, a read-only account and SSH keys; see
+[`docs/conventions.md`](docs/conventions.md) and
+[`docs/ops-ssh-hostkeys.md`](docs/ops-ssh-hostkeys.md).
+
+## Screenshots
+
+Captured from the public demo host. Hostnames, sites and addresses are sanitized.
+
+| Risk ledger | Device fleet |
+| --- | --- |
+| ![Risk ledger](docs/images/cockpit-risks.png) | ![Device fleet](docs/images/cockpit-fleet.png) |
+| **Device record** | **Presentation mode (`/wall`)** |
+| ![Device record](docs/images/cockpit-device.png) | ![Presentation mode](docs/images/cockpit-wall.png) |
+
+## Project layout
 
 ```text
 src/aion/
@@ -169,47 +176,49 @@ src/aion/
   parsers/       Huawei / H3C / DPtech parsers
   analysis/      risk engine, cross-day trends, backup continuity
   report/        daily report rendering (Jinja2)
-  registration/  Excel asset sheet
+  registration/  Excel asset register
   cockpit/       SQLite index, read model, HTTP server
   recovery/      file locks, stage status
   demo/          demo sanitizer, leak scan, access gate
 frontend/        cockpit source (React + TypeScript + Vite) and built dist/
-scripts/         CLI entry points and Task Scheduler wrappers
+scripts/         command-line tools and Task Scheduler wrappers
 deploy/          nginx / systemd / fail2ban / Windows setup templates (no secrets)
 docs/            conventions, profiles, risk rules, runbooks
-tests/           865 pytest tests; fixtures captured from real devices
+tests/           pytest suite; fixtures captured from real devices
 ```
 
-## How it was built
+## Development process
 
-One network engineer wrote the requirements, reviewed every change and ran it against the real
-network. Most of the code was written with AI coding agents (Claude Code, Grok and others),
-working under the rules in [`AGENTS.md`](AGENTS.md): read-only commands only, no guessed device
-data, tests and type check green before every pull request, and the status board and changelog
-updated with each ticket. About 320 commits and 168 pull requests since August 2026; the full
-history is in [`CHANGELOG.md`](CHANGELOG.md).
+A single network engineer defines the requirements, reviews every change and validates it on the
+production network. Most of the code is written with AI coding agents (Claude Code, Grok and
+others) under the rules in [`AGENTS.md`](AGENTS.md): read-only commands only, no fabricated device
+data, tests and type checks passing before every pull request, and the status board and changelog
+updated with each ticket. The full change history is in [`CHANGELOG.md`](CHANGELOG.md).
 
-Test fixtures are real device output. Public IP addresses in them are replaced with
-documentation ranges (RFC 5737); vendor manuals used during development are not in the repository.
+Test fixtures are captured device output. Public IP addresses in them are replaced with RFC 5737
+documentation ranges. Vendor manuals consulted during development are not distributed with the
+repository.
 
 ## Limitations
 
-- Three vendors, and only the models listed above have been tested.
-- Deployment is Windows-first (Task Scheduler, PowerShell wrappers). The code itself runs on
-  macOS / Linux, but there is no Linux scheduling setup.
-- It inspects once a night. It is not real-time monitoring and does not replace Zabbix or an NMS.
-- No topology view. The planned `deep` profile (routing tables, BGP, NAT sessions, optical power)
-  is not implemented.
-- The cockpit and reports are in Chinese only.
-- Rules and thresholds fit this one network; another network would need its own inventory and
-  probably its own tuning.
+- Three vendors are supported, and only the models listed above have been validated.
+- Deployment targets Windows (Task Scheduler, PowerShell wrappers). The code runs on macOS and
+  Linux, but no Linux scheduling setup is provided.
+- Inspection runs once per night. Yexun is not a real-time monitoring system and does not replace
+  Zabbix or an NMS.
+- There is no topology view. The planned `deep` profile (routing tables, BGP, NAT sessions, optical
+  power) is not implemented.
+- The cockpit and reports are available in Chinese only.
+- Rules and thresholds are tuned for one network. Another deployment needs its own inventory and
+  likely its own thresholds.
 
 ## Roadmap
 
-- **Phase 6 (now):** hardening and handover: production host migration, program / data root
-  split, offline license check, batch fault tolerance, SSH robustness.
-- **Phase 7 (planned):** a local knowledge base built from vendor manuals, and an offline
-  private model to help analyse hard faults. The nightly batch will stay model-free.
+- **Phase 6 (current): hardening and handover.** Production host migration, separation of program
+  and data roots, offline license check, batch fault tolerance, SSH robustness.
+- **Phase 7 (planned): assisted fault analysis.** A local knowledge base built from vendor
+  documentation and an offline, self-hosted model to assist with complex faults. The nightly
+  pipeline will remain model-free.
 
 ## Documentation
 
@@ -217,17 +226,17 @@ documentation ranges (RFC 5737); vendor manuals used during development are not 
 | --- | --- |
 | [`PROJECT.md`](PROJECT.md) | Goals, architecture, phases |
 | [`PROGRESS.md`](PROGRESS.md) | Current status board |
-| [`CHANGELOG.md`](CHANGELOG.md) | Per-ticket change history |
-| [`docs/profiles.md`](docs/profiles.md) | What each collection profile runs and when it counts as success |
+| [`CHANGELOG.md`](CHANGELOG.md) | Change history by ticket |
+| [`docs/profiles.md`](docs/profiles.md) | Commands per collection profile and success criteria |
 | [`docs/reporting.md`](docs/reporting.md) | Risk rules, scoring, trends, backup comparison |
 | [`docs/conventions.md`](docs/conventions.md) | Directory layout, CLI, encoding rules |
-| [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | How the sanitized demo is built and gated |
+| [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | Building, publishing and gating the sanitized demo |
 | [`AGENTS.md`](AGENTS.md) | Rules for the coding agents that work on this repository |
 
 Most project documents are written in Chinese.
 
 ## License
 
-[MIT](LICENSE). The bundled fonts in `frontend/src/assets/fonts/` (Noto Serif SC subsets and
-Yexun Mono, a renamed IBM Plex Mono subset) are under the SIL Open Font License 1.1; see the
-license files next to them.
+Released under the [MIT License](LICENSE). The fonts bundled in `frontend/src/assets/fonts/`
+(Noto Serif SC subsets and Yexun Mono, a renamed IBM Plex Mono subset) are licensed under the SIL
+Open Font License 1.1; see the license files in that directory.

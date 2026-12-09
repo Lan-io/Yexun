@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### docs: README polish and architecture diagram (2026-12-09)
+
+- **Changed**: `README.md` and `README.zh-CN.md` rewritten in a more formal register; restructured as overview (with deployment table), features, architecture, design principles, supported platforms (vendor / model / role table), getting started (requirements, install, frontend, CLI table, configuration), screenshots, layout, development process, limitations, roadmap, documentation, license.
+- **Changed**: the Mermaid flowchart is replaced by `docs/images/architecture.svg` and `architecture.zh-CN.svg` (self-contained SVG in the cockpit's dark palette: devices → production host pipeline → users and the sanitized demo, with the nightly schedule).
+- **Removed**: counts that go stale (test count, commit / PR totals).
+- **Boundary**: docs and images only; no code, config or deploy changes.
+- **Verified**: markdown lint ok; both SVGs parse as XML and were checked rendered.
+
 ### config: report owner notice from local settings (2026-12-09)
 
 - **Changed**: the organisation name and contact phone in the daily report footer (HTML + debug Markdown) and in `registration.xlsx` (title row 2, print footer) are no longer hard-coded. They come from the new `report` section (`org_name`, `team_name`, `contact_phone`) of the gitignored `config/settings.yaml`; `aion.report.branding` formats them.
