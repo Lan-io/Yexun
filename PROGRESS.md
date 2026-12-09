@@ -19,6 +19,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
   `https://172.16.18.246/` behind the gate. Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
+- **LAN-176** (In Review): CI `frontend` job (ubuntu, Node 24): `npm ci` → `npm test` → build → fail if committed
+  `frontend/dist/` differs. README Node requirement 20 → 22.18+. Existing Windows `tests` job unchanged.
 - **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)

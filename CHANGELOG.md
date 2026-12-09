@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-176: frontend CI job (2026-12-09)
+
+- **Added**: `frontend` job in `.github/workflows/ci.yml` on `ubuntu-latest` with Node 24: `npm ci`, `npm test`, `npm run build`, then fail if `git status --porcelain -- dist` is not empty (committed `frontend/dist/` must equal a fresh build; untracked new asset files count too).
+- **Added**: `"test": "node --test tests/"` in `frontend/package.json`.
+- **Fixed**: both READMEs said Node.js 20; the frontend tests import `.ts` directly and need native type stripping, so the requirement is now 22.18+. Frontend command block lists `npm test`.
+- **Boundary**: the existing Windows `tests` job is unchanged; no source or `dist/` change.
+- **Verified**: locally (Node 26) clean `npm ci` → 15 tests pass → build → dist unchanged; changing one source line without rebuilding makes the check report 37 dist entries.
+
 ### docs: README polish and architecture diagram (2026-12-09)
 
 - **Changed**: `README.md` and `README.zh-CN.md` rewritten in a more formal register; restructured as overview (with deployment table), features, architecture, design principles, supported platforms (vendor / model / role table), getting started (requirements, install, frontend, CLI table, configuration), screenshots, layout, development process, limitations, roadmap, documentation, license.
