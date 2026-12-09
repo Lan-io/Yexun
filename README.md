@@ -113,7 +113,7 @@ The test suite, type check and frontend build run without access to any network 
 ### Requirements
 
 - Python 3.11 or later
-- Node.js 20 or later, only for changes under `frontend/`
+- Node.js 22.18 or later, only for changes under `frontend/` (the frontend tests import TypeScript directly)
 
 ### Install and test
 
@@ -135,6 +135,7 @@ Windows-only tests (file locks, PowerShell wrappers) are skipped on macOS and Li
 ```bash
 cd frontend
 npm ci
+npm test         # unit tests (node --test)
 npm run build    # type check, then build to frontend/dist/
 npm run dev      # development server on 127.0.0.1
 ```

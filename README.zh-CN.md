@@ -91,7 +91,7 @@
 ### 环境要求
 
 - Python 3.11 及以上
-- Node.js 20 及以上，仅在修改 `frontend/` 时需要
+- Node.js 22.18 及以上，仅在修改 `frontend/` 时需要（前端测试直接导入 TypeScript）
 
 ### 安装与测试
 
@@ -112,6 +112,7 @@ PowerShell 包装脚本）在 macOS 与 Linux 上自动跳过。
 ```bash
 cd frontend
 npm ci
+npm test         # 单元测试（node --test）
 npm run build    # 类型检查后构建到 frontend/dist/
 npm run dev      # 在 127.0.0.1 启动开发服务器
 ```
