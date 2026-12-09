@@ -348,7 +348,7 @@ def write_fixtures_and_report(
     lines: list[str] = [
         f"# Huawei standard 命令点名结果（{device_id}）",
         "",
-        f"- 设备：`{device_id}`（从 `config/device-inventory.json` 读取，禁止写死 IP）",
+        f"- 设备：`{device_id}`（从 `docs/device-inventory.json` 读取，禁止写死 IP）",
         f"- 探测时间：{now}",
         "- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 nmclaw",
         "- 本轮不实现 `profiles/standard.py`，不改 basic",

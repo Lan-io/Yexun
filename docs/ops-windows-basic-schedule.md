@@ -28,7 +28,7 @@ python scripts/collect.py --profile basic --all
 
 - 工作目录：程序根 / 仓库根
 - Python 3.11+，依赖已装在仓库 `.venv`（含 paramiko 3.x）
-- 只读账号 `nmclaw` 的私钥在当前用户 `~/.ssh/`，文件名写在 `config/device-inventory.json` 的 `ssh_key`
+- 只读账号 `nmclaw` 的私钥在当前用户 `~/.ssh/`，文件名写在 `docs/device-inventory.json` 的 `ssh_key`
 - 产物与日志在数据根（`data/`、`logs/`）；未配置时数据根就是仓库根。不要把盘符写进脚本
 - **禁止**把私钥写进脚本或任务参数
 - 任务以**当前登录用户**运行（Interactive），以便读到该用户的 `~/.ssh`。若需“不论是否登录都跑”，须改 LogonType 并在本文件改写账户原则（本机未启用）
@@ -121,7 +121,7 @@ Unregister-ScheduledTask -TaskName "AI-OM-basic-daily" -Confirm:$false
 | LastTaskResult ≠ 0，日志无 collect SUMMARY | 包装脚本是否把 Python stderr 当成终止错误 | Windows PowerShell 5.1 上 `$ErrorActionPreference = Stop` 与原生 stderr 的 `2>&1` 管道会在 SUMMARY 和 `exit=` 之前打断脚本。日志只有 start、没有正文和 `exit=` 时先看这个，不要先归因到策略、脚本路径或工作目录。动作仍须 `-ExecutionPolicy Bypass`，工作目录仍是仓库根，入口仍是 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_basic_all.ps1` |
 | 日志有 `[error] unexpected` / 找不到 python | `.venv` 被删或未装依赖 | 恢复 `.venv` 并 `pip install -r requirements.txt`；脚本回退的 `python` 须在该账户 PATH 上 |
 | `summary_basic.json` 的 `failed>0` | 单台 SSH / 命令失败，不是调度器假成功 | 看 `devices[].status=fail` 的 id 与 `message`；看当日 `data/YYYY-MM-DD/<id>/meta_basic.json`。环境/账号问题记失败 id，禁止改 required 伪装成功 |
-| 退出码 2 | 参数或清单错误（profile / inventory / `--date` 不是本机当天） | 确认动作未改成 `--profile standard`；`config/device-inventory.json` 可读。`--date` 只能省略或等于本机当天。历史日报走 `generate_daily_report.py`，不要用采集命令补历史目录 |
+| 退出码 2 | 参数或清单错误（profile / inventory / `--date` 不是本机当天） | 确认动作未改成 `--profile standard`；`docs/device-inventory.json` 可读。`--date` 只能省略或等于本机当天。历史日报走 `generate_daily_report.py`，不要用采集命令补历史目录 |
 | 认证失败、读不到私钥 | 任务账户与 `~/.ssh` 不一致；`ssh_key` 不是文件名 | 私钥只放用户 `~/.ssh/<ssh_key>`；禁止在任务参数里写密钥或口令 |
 | 日志在但 `summary_basic.json` 没有 | 看日志是否写到别的盘符/旧工作目录 | 包装脚本用 `$PSScriptRoot` 定位仓库根；不要从别的目录复制一份脚本单独跑 |
 

@@ -13,7 +13,7 @@ python scripts/generate_daily_report.py --date YYYY-MM-DD
 python scripts/generate_daily_report.py --date YYYY-MM-DD --no-markdown
 ```
 
-只读 `data/YYYY-MM-DD/` 与 `config/device-inventory.json`。
+只读 `data/YYYY-MM-DD/` 与 `docs/device-inventory.json`。
 退出码：`0` 已写出正式文件（缺摘要/单机 JSON 则该段降级）/ `2` 参数错误或当日 `data/` 不存在。
 
 `generate_daily_report.py --date` 只根据已经落盘的 `data/YYYY-MM-DD/` 重出那一天的日报，不登录设备。

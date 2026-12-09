@@ -26,7 +26,7 @@ class TestMigrateOpsDoc(unittest.TestCase):
         self.assertNotIn("禁止 LAN-74", text)
         self.assertIn("frontend/dist", text)
         self.assertIn("requirements.txt", text)
-        self.assertIn("config/device-inventory.json", text)
+        self.assertIn("docs/device-inventory.json", text)
         self.assertIn("`data/`", text)
         self.assertIn("`reports/`", text)
         self.assertIn("`raw/`", text)

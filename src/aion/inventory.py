@@ -1,9 +1,4 @@
-"""Load devices from the device inventory (single source of truth).
-
-The real inventory lives at ``config/device-inventory.json`` on each machine and is
-gitignored. The repo only carries ``docs/device-inventory.example.json``.
-Sample and demo data roots may still carry ``docs/device-inventory.json``.
-"""
+"""Load devices from docs/device-inventory.json (single source of truth)."""
 
 from __future__ import annotations
 
@@ -14,24 +9,6 @@ from typing import Any
 
 # Device directory names use this id; reject path traversal and odd characters.
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-
-
-# Real inventory, relative to a root (program root or data root). Gitignored.
-INVENTORY_REL = "config/device-inventory.json"
-# Older location; sample / demo data roots still write it there.
-LEGACY_INVENTORY_REL = "docs/device-inventory.json"
-
-
-def inventory_file(root: Path) -> Path:
-    """Inventory file under ``root``: ``config/`` first, then the legacy ``docs/`` path.
-
-    Returns the ``config/`` path when neither exists, so error messages name it.
-    """
-    primary = Path(root) / INVENTORY_REL
-    if primary.is_file():
-        return primary
-    legacy = Path(root) / LEGACY_INVENTORY_REL
-    return legacy if legacy.is_file() else primary
 
 
 class InventoryError(Exception):

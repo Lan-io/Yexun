@@ -19,10 +19,10 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
   `https://172.16.18.246/` behind the gate. Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
-- **sec (no ticket yet)**: repo sanitization. Real inventory moved to `config/device-inventory.json` (gitignored, on
-  each machine); tracked `docs/device-inventory.example.json`; fixtures use placeholders. History rewritten with
-  `git filter-repo` and force-pushed 2026-12-10. Next (owner): make the repo public again, ask GitHub Support to purge
-  cached old PR refs.
+- **sec (no ticket yet)**: public-repo sanitization. Real inventory untracked (gitignored, kept on each machine),
+  tracked `docs/device-inventory.example.json`; site code and device serials in fixtures replaced. One-time before
+  pulling/pushing this change: copy `docs/device-inventory.json` aside on every clone and on aiom, restore after.
+  History rewritten + force-pushed 2026-12-10 (CLEAN); old clones re-clone. Next (owner): go public, GitHub Support purge.
 - **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
@@ -106,7 +106,7 @@ These hold until an explicit owner decision changes them.
 
 ## 4. Pitfalls (keep short; one line each)
 
-- The real inventory is `config/device-inventory.json` (gitignored, per machine; a fresh clone has none — copy it in). Tests read `docs/device-inventory.example.json`. Clones from before the 2026-12-10 history rewrite must not push: re-clone.
+- `docs/device-inventory.json` is gitignored and lives only on each machine; the first pull / `git push aiom main` after it was untracked deletes the local copy, so copy it aside first. Tests read `docs/device-inventory.example.json`.
 - Collect passes only ok outputs to parsers. Every parser section must declare its
   `inputs`, or command failures stay silent.
 - Wire every new parsed field into `load_day` / risk, or it is dead signal.

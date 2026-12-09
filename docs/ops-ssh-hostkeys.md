@@ -42,7 +42,7 @@ Rollback if a session-layer change locks out many devices: revert the
 - `false`: no SHA-1 KEX; rsa-sha2 stays enabled.
 
 Per-device override: an optional inventory boolean `legacy_algorithms` on a device in
-`config/device-inventory.json` replaces the global value for that device only. Absent or
+`docs/device-inventory.json` replaces the global value for that device only. Absent or
 `null` keeps the global setting; any non-boolean value fails that device with an inventory
 error. The global default stays `true` and no device sets the field yet. Before setting
 `legacy_algorithms: false` on a real device, verify it with one approved single-device

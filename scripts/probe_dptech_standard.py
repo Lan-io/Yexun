@@ -251,7 +251,7 @@ def write_fixtures_and_report(
     lines: list[str] = [
         f"# DPtech LSW6600 standard 命令点名结果（{device_id}）",
         "",
-        f"- 设备：`{device_id}`（从 `config/device-inventory.json` 读取）",
+        f"- 设备：`{device_id}`（从 `docs/device-inventory.json` 读取）",
         f"- 探测时间：{now}",
         "- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 nmclaw",
         "- 手册：`资料库/迪普LSW6600交换机/` 命令手册 v6.2.3",

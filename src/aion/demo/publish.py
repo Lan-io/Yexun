@@ -50,7 +50,6 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 
 from aion.demo import DEMO_MANIFEST
-from aion.inventory import inventory_file
 
 EXIT_OK = 0
 EXIT_USAGE = 2
@@ -697,7 +696,7 @@ class Publisher:
             rc, _ = self.git(["merge-base", "--is-ancestor", "HEAD", "origin/main"])
             if rc != 0:
                 raise PublishError(EXIT_USAGE, "--with-app needs HEAD on origin/main (merge and pull first)")
-        inventory = inventory_file(self.opts.repo)
+        inventory = self.opts.repo / "docs" / "device-inventory.json"
         if not inventory.is_file():
             raise PublishError(EXIT_USAGE, f"repo inventory not found for the local recheck: {inventory}")
         if self.opts.public_url is None:
@@ -712,7 +711,7 @@ class Publisher:
             + (" · with-app" if o.with_app else "")
             + (" · migrate-app-dir" if o.migrate_app_dir else ""),
             f"[plan] aiom: build_demo_dataset.py --days {o.days} --rerender-reports -> %TEMP%\\aion-demo-{st} (leak -> exit 3)",
-            "[plan] local: pull the sanitized tarball, delete the aiom temp dir, recheck against the repo's real inventory (config/)",
+            "[plan] local: pull the sanitized tarball, delete the aiom temp dir, recheck against docs/device-inventory.json",
         ]
         if o.with_app:
             steps.append(f"[plan] local: git archive HEAD {' '.join(APP_PACKAGE_PATHS)}")
@@ -789,7 +788,7 @@ class Publisher:
         if not isinstance(manifest, dict) or cast(dict[str, Any], manifest).get("sanitized") is not True:
             raise PublishError(EXIT_LEAK, f"{DEMO_MANIFEST} does not declare sanitized output")
         self.state.last_day = str(cast(dict[str, Any], manifest).get("last_day") or "")
-        hits = recheck_output(dest, inventory_file(self.opts.repo))
+        hits = recheck_output(dest, self.opts.repo / "docs" / "device-inventory.json")
         if hits:
             self.say(f"[error] local recheck: {len(hits)} inventory value(s) found in the sanitized output")
             for line in hits[:40]:

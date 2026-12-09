@@ -21,7 +21,7 @@
 
 ## 布局：已拆
 
-程序根仍是仓库根：源码、`frontend/dist`、`config/device-inventory.json`、`config/`、`.venv`、包装脚本。  
+程序根仍是仓库根：源码、`frontend/dist`、`docs/device-inventory.json`、`config/`、`.venv`、包装脚本。  
 数据根是 `raw/` `data/` `reports/` `backups/` `logs/` 以及 `data/cockpit.sqlite` 的父级。日期优先 + 设备 id 不变。
 
 解析顺序（全仓库同一处，不要各脚本各算）：
@@ -41,9 +41,9 @@
 | --- | --- |
 | Git 仓库 | `git clone` 或整目录拷。须含已提交的 `frontend/dist/`（LAN-79）。日常启动不要从开发机另拷 dist |
 | `.venv` 或重装 | 可把旧机仓库 `.venv` 拷过来；Python 版本或路径对不上，就在新机建 3.11+ 虚拟环境，再 `pip install -r requirements.txt` |
-| `config/device-inventory.json` | 本机文件（gitignore），拉代码**没有**，从旧机拷过来 |
+| `docs/device-inventory.json` | 在程序根，拉代码就有。若旧机有**未提交**的清单改动，把该文件一并拷过来 |
 
-确认新机程序根能看到 `frontend/dist/index.html` 和 `config/device-inventory.json`。不要装 Node，不要跑 npm。
+确认新机程序根能看到 `frontend/dist/index.html` 和 `docs/device-inventory.json`。不要装 Node，不要跑 npm。
 
 ## 必移：运行时目录（不入库）
 

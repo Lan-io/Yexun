@@ -196,4 +196,4 @@ ssh gw 'tar -cf - -C D:/ai-om-platform --exclude "data/cockpit.sqlite*" raw data
 - 从 aiom 到设备 ping 通而 TCP 22 超时：是设备侧 SSH 放行（vty / 管理口 ACL、中间防火墙）没包含 `172.16.18.246`，不是 VM 问题。
 - Windows PowerShell 5.1 往原生程序的 stdin 写 UTF-8 时会带 BOM（`$OutputEncoding`）。给 `demo_gate.py set-code --stdin` 喂码要用无 BOM 文件，或直接交互输入。
 - aiom 上的代理 TUN 对 `github.com` 返回 fake-ip，ssh 检查主机 IP 时会卡住（现已不在 aiom 上访问 GitHub）。
-- 复算对比要用 `AION_DATA_ROOT` 指向临时目录。`--root` 会把那个目录同时当程序根，读不到 `config/device-inventory.json`，角色列为空。临时目录还要带上 `backups/` 和前几天的 `reports/`，否则配置变更与环比对不上。
+- 复算对比要用 `AION_DATA_ROOT` 指向临时目录。`--root` 会把那个目录同时当程序根，读不到 `docs/device-inventory.json`，角色列为空。临时目录还要带上 `backups/` 和前几天的 `reports/`，否则配置变更与环比对不上。

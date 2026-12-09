@@ -2,7 +2,7 @@
 """
 Build a sanitized cockpit demo data root from real field data (LAN-155).
 
-Reads data/, reports/ and the inventory (config/, or legacy docs/) of the source data root only
+Reads data/, reports/ and docs/device-inventory.json of the source data root only
 (never raw/, backups/, config/ or SSH keys). Replaces hostnames, sites, IPs, MACs,
 serials, accounts and paths; rebuilds the demo cockpit index; scans the output for
 every original identifier; writes DEMO_MANIFEST.json only when the scan is clean.

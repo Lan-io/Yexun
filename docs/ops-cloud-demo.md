@@ -70,7 +70,7 @@ cd C:\ai-om-platform
 
 ## 第二步：准备云端程序包
 
-云端**不需要整个仓库**。本机 `config/device-inventory.json` 是真实清单（gitignore），不要带上云。只打包运行所需：
+云端**不需要整个仓库**。仓库里的 `docs/device-inventory.json` 是真实清单，不要带上云。只打包运行所需：
 
 ```text
 git archive --format=tar -o aion-demo-app.tar HEAD src scripts/serve_cockpit_api.py scripts/demo_gate.py frontend/dist requirements.txt deploy/cloud-demo
@@ -172,7 +172,7 @@ python scripts/publish_demo.py --with-app         # 数据 + 当前 HEAD 的程�
 02:30–04:30 日批窗口内拒绝执行（`--force-window` 可越过）。
 
 脚本按顺序：aiom 生成（带 `--rerender-reports`；泄漏即停）→ 只取回脱敏输出并删掉 aiom 临时目录 →
-本机用 `config/device-inventory.json` 独立复检（主机名、管理地址、站点、账号、密钥名、备注逐字节搜索，命中必须为 0；
+本机用仓库 `docs/device-inventory.json` 独立复检（主机名、管理地址、站点、账号、密钥名、备注逐字节搜索，命中必须为 0；
 型号、厂商、角色、标签按设计保留，不搜）→ 云端预检（记录 `gate.json` 的 sha256，不读内容）→ 上传、解压到新时间戳目录 →
 原子切换软链（`ln -sfn` 临时名 + `mv -T`），`aion-demo` 站点与两个 systemd 单元和模板不同才替换（先备份，`nginx -t` 不过就恢复）
 → 重启服务 → 自检 → 列出并删除旧程序目录、旧数据批次和本次备份，只留当前版本。
@@ -228,7 +228,7 @@ systemctl list-timers aion-healthcheck.timer
 ## 禁止
 
 - 禁止把未经 `build_demo_dataset.py` 处理的 `data/` `reports/` 发布到云端
-- 禁止把本机 `config/device-inventory.json`、`config/` 其它文件、SSH 私钥放到云端
+- 禁止把仓库里的 `docs/device-inventory.json`、`config/`、SSH 私钥放到云端
 - 禁止在云端执行采集、日批或任何连接现场设备的脚本
 - 禁止把服务改为监听 `0.0.0.0`；对外一律经反向代理与门禁
 - 禁止把门禁码明文写进仓库、文档、工单或服务器上的文件
