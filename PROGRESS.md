@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-12
 **Current Phase**: Phase 6 — Hardening, Stabilization & Packaging
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -19,16 +19,16 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
   `https://172.16.18.246/` behind the gate. Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
-- **sec (no ticket yet)**: repo sanitization. Real inventory moved to `config/device-inventory.json` (gitignored, on
-  each machine); tracked `docs/device-inventory.example.json`; fixtures use placeholders. History rewritten with
-  `git filter-repo` and force-pushed 2026-12-10. Next (owner): make the repo public again, ask GitHub Support to purge
-  cached old PR refs.
+- **LAN-179** (In Progress): CI was registered as deleted after the 2026-12-10 force-push and stopped running.
+  `ci.yml` gains `workflow_dispatch`, read-only `permissions`, job timeouts and a pip cache. Closes when `tests` and
+  `frontend` run green on the PR and on `main`.
 - **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| sec | `54077b6` | #183 | Real inventory to gitignored `config/`; history rewritten (2026-12-10); GitHub Support purged old PR refs; repo public again 2026-12-12 |
 | docs | — | — | README screenshots retaken from the LAN-178 sample data root (no production data); test count 894 |
 | LAN-178 | `443de87` | #180 | `build_sample_dataset.py`: `tests/fixtures/` replayed through the real collector into a `SAMPLE` root (5 devices, RFC 5737); README no-device quick start (`AION_DATA_ROOT`, not `--root`) |
 | LAN-177 | `82c6d0e` | #179 | Surface rename to Yexun: doc titles, frontend package `yexun-cockpit`, CLI help. `aion`, `AI-OM-*` tasks, systemd units unchanged |

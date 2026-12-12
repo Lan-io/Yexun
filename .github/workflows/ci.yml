@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+# Read-only token: the jobs only check out code and run checks.
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -16,6 +21,7 @@ jobs:
     # tests cannot run on a Linux runner, and pyrightconfig.json sets
     # pythonPlatform: Windows.
     runs-on: windows-latest
+    timeout-minutes: 30
     env:
       # windows-latest points TEMP/TMP at the 8.3 short form
       # (C:\Users\RUNNER~1\...). tempfile then yields short-name paths while
@@ -33,6 +39,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.txt
       - name: Create venv and install dependencies
         # pyrightconfig.json resolves imports through venvPath "." / venv ".venv".
         # Install into .venv and run every check from it, so the runner matches
@@ -54,6 +62,7 @@ jobs:
     # dist/ is exactly what the sources build to. Linux runner: the frontend has no Windows-only
     # parts, and an LF checkout keeps the dist/ comparison free of line-ending noise.
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
