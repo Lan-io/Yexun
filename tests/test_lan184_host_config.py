@@ -168,6 +168,13 @@ class TestGetAiomHostOnWindows(unittest.TestCase):
                        "TrustedCidrs entry '192.0.2.0/33'", "TrustedCidrs entry 'x'", "HostName must be"):
             self.assertIn(needle, err)
 
+    def test_code_in_the_file_is_refused(self) -> None:
+        path = self._write("@{ OfficeIp = (Get-Date).ToString(); ZeroTierIp = '198.51.100.10'; "
+                           "TrustedCidrs = @('192.0.2.0/24'); HostName = 'A' }")
+        proc = _get_aiom_host(path)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("only plain values are allowed", proc.stderr)
+
     def test_empty_network_list_is_rejected(self) -> None:
         path = self._write("@{ OfficeIp = '192.0.2.10'; ZeroTierIp = '198.51.100.10'; TrustedCidrs = @(); HostName = 'A' }")
         proc = _get_aiom_host(path)

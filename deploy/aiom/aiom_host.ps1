@@ -10,7 +10,15 @@ function Get-AiomHost {
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
     throw "aiom host config not found: $Path. Copy deploy\aiom\aiom-host.example.psd1 there and fill in this host's values (docs/ops-migrate-gw-to-vm.md)."
   }
-  $cfg = Import-PowerShellDataFile -LiteralPath $Path
+  # Parse as data the way Import-PowerShellDataFile does, without that cmdlet: Windows PowerShell 5.1 started
+  # from pwsh 7 (aiom's SSH shell) inherits pwsh's module path and cannot load it. SafeGetValue rejects code.
+  $full = (Resolve-Path -LiteralPath $Path).ProviderPath
+  $tokens = $null; $errs = $null
+  $ast = [System.Management.Automation.Language.Parser]::ParseFile($full, [ref]$tokens, [ref]$errs)
+  if ($errs.Count -gt 0) { throw "aiom host config ${Path}: not a valid data file: $($errs[0].Message)" }
+  $table = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.HashtableAst] }, $false)
+  if ($null -eq $table) { throw "aiom host config ${Path}: expected one @{ ... } table" }
+  try { $cfg = $table.SafeGetValue() } catch { throw "aiom host config ${Path}: only plain values are allowed: $($_.Exception.Message)" }
   $problems = @()
   $known = @('OfficeIp', 'ZeroTierIp', 'TrustedCidrs', 'HostName')
   foreach ($k in $cfg.Keys) { if ($known -notcontains $k) { $problems += "unknown key '$k'" } }

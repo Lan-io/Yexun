@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### LAN-184: aiom addresses and host name out of Git (2026-12-12)
 
-- **Added**: `deploy/aiom/aiom_host.ps1` (`Get-AiomHost`) and the template `deploy/aiom/aiom-host.example.psd1` (RFC 5737 addresses). The real file stays on aiom at `C:\ProgramData\aiom-setup\aiom-host.psd1`.
+- **Added**: `deploy/aiom/aiom_host.ps1` (`Get-AiomHost`; parses the file as data like `Import-PowerShellDataFile`, which Windows PowerShell 5.1 cannot load when started from pwsh 7) and the template `deploy/aiom/aiom-host.example.psd1` (RFC 5737 addresses). The real file stays on aiom at `C:\ProgramData\aiom-setup\aiom-host.psd1`.
 - **Changed**: `setup_aion_web.ps1` takes the office and ZeroTier addresses, allowed networks and host name from that file (`-HostConfig` to override) and stops before any change when it is missing, has an unknown key or a bad value. Same certificate, CA constraint and firewall rule values as before once the file holds the old values.
 - **Changed**: `docs/ops-migrate-gw-to-vm.md` new section “主机配置” (one-time setup; read the old values back from the CA and the firewall rule); the aiom address in that runbook, `ops-windows-cockpit.md`, `ops-cloud-demo.md` and `PROGRESS.md` is now a placeholder. `AGENTS.md` hard rule added.
 - **Added**: `.gitignore` for key, certificate and SSH client files, `.claude/settings.local.json` and `aiom-host.psd1`.
