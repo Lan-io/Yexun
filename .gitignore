@@ -56,6 +56,20 @@ Thumbs.db
 # Agent configurations that may contain secrets
 .agents/mcp_config.json
 .agents/mcp_servers.json
+.claude/settings.local.json
+
+# Keys, certificates and SSH client files (LAN-184): never commit, even by accident.
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ecdsa*
+id_ed25519*
+known_hosts
+known_hosts.old
+# aiom host config (addresses, host name); the tracked template is deploy/aiom/aiom-host.example.psd1.
+aiom-host.psd1
 
 
 # Vendor manuals and datasheets: copyrighted, kept locally for reference only (not redistributed)

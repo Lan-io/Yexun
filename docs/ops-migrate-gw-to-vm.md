@@ -10,9 +10,9 @@
 | 系统 | Windows 11 | Windows Server 2022 21H2，VMware 虚拟机 |
 | SSH 别名 | `ssh gw` | `ssh aiom`（ZeroTier + 密钥，口令登录已关，默认 shell 为 pwsh 7） |
 | 程序根 | `D:\ai-om-platform`（未拆布局） | `C:\ai-om-platform`（未拆布局，同 gw） |
-| 办公网地址 | — | `172.16.18.246`（设备侧 ACL 要放行的源地址） |
+| 办公网地址 | — | 主机配置的 `OfficeIp`（设备侧 ACL 要放行的源地址；不入库，见「主机配置」），下文写作 `<aiom 办公网地址>` |
 | 日批 | 2026-11-24 起**停用**（留作回退） | 2026-11-24 起启用，是唯一真源 |
-| 驾驶舱 | 本机手动启动 `127.0.0.1:8766` | `https://172.16.18.246/`，门禁码后进入，见「驾驶舱」 |
+| 驾驶舱 | 本机手动启动 `127.0.0.1:8766` | `https://<aiom 办公网地址>/`，门禁码后进入，见「驾驶舱」 |
 
 aiom 的系统准备记录（加固前配置备份、安装包、安装日志、私有 CA）在 `C:\ProgramData\aiom-setup\`，仅管理员与 SYSTEM 可读。  
 部署模板在仓库 `deploy/aiom/`。
@@ -31,7 +31,30 @@ aiom 的系统准备记录（加固前配置备份、安装包、安装日志、
 
 - 账户与目录权限：`deploy/aiom/setup_aiomsvc.ps1`（程序根、开发副本对 Users 只读，C 盘根默认的「任意用户可新建文件」已去掉）
 - 日批：`deploy/aiom/register_aiom_tasks.ps1`（每次都重注册四个任务并保留启停状态；`-Test` 加跑临时数据根试跑；`-Enable` 仅切换时用；`-Disable` 回退用）
-- Web：`deploy/aiom/setup_aion_web.ps1`
+- Web：`deploy/aiom/setup_aion_web.ps1`（先要有本机主机配置，见下节）
+
+## 主机配置（LAN-184）
+
+aiom 的办公网地址、ZeroTier 地址、放行网段和主机名不写进仓库，只放在 aiom 本机 `C:\ProgramData\aiom-setup\aiom-host.psd1`（目录仅管理员与 SYSTEM 可读）。
+`setup_aion_web.ps1` 每次运行先读它；文件缺失、有未知键或取值不是 IPv4 地址 / 网段 / 主机名时，在改动任何东西之前报错退出。
+仓库只放模板 `deploy/aiom/aiom-host.example.psd1`（文档地址）。本文用 `<aiom 办公网地址>` 指代其中的 `OfficeIp`。
+
+首次准备（在 aiom 上用管理员 PowerShell 做一次）：
+
+```powershell
+Copy-Item C:\ai-om-platform\deploy\aiom\aiom-host.example.psd1 C:\ProgramData\aiom-setup\aiom-host.psd1
+notepad C:\ProgramData\aiom-setup\aiom-host.psd1
+```
+
+取值必须与现有私有 CA 和防火墙规则一致（CA 的名称约束只允许当初写进去的 IP 与主机名），可以这样读回：
+
+```powershell
+& 'C:\Program Files\Git\ucrt64\bin\openssl.exe' x509 -in C:\ProgramData\aiom-setup\ca\ca.crt -noout -ext nameConstraints
+(Get-NetFirewallRule -DisplayName 'AIOM cockpit HTTPS 80/443 (trusted only)' | Get-NetFirewallAddressFilter).RemoteAddress
+$env:COMPUTERNAME
+```
+
+名称约束里第一个 IP 是 `OfficeIp`，第二个是 `ZeroTierIp`（`127.0.0.1` 不用填），DNS 里 `localhost` 以外的是 `HostName`；`TrustedCidrs` 抄防火墙规则的远端地址，前缀写法（`/24`）或掩码写法（`/255.255.255.0`）都可以。
 
 ## 采集闸门
 
@@ -44,19 +67,19 @@ aiom 的系统准备记录（加固前配置备份、安装包、安装日志、
 
 ## 驾驶舱（owner 决定，2026-11-20）
 
-aiom 上驾驶舱作为常驻服务，地址 `https://172.16.18.246/`（不带端口；`http://` 自动跳转）：
+aiom 上驾驶舱作为常驻服务，地址 `https://<aiom 办公网地址>/`（不带端口；`http://` 自动跳转）：
 
 ```text
 浏览器 → nginx :80/:443（aionweb）→ 门禁 demo_gate.py 127.0.0.1:8767 → serve_cockpit_api.py 127.0.0.1:8766
 ```
 
 - 三个开机任务 `AION-web-nginx` / `AION-web-gate` / `AION-web-cockpit`，崩溃后每分钟重启。不是日批，不进 `AI-OM-*`。
-- 两个 Python 服务仍只绑 `127.0.0.1`；对外只有 nginx，防火墙只放 ZeroTier 网段与 `172.16.0.0/12`。
+- 两个 Python 服务仍只绑 `127.0.0.1`；对外只有 nginx，防火墙只放主机配置 `TrustedCidrs` 里的网段（ZeroTier 网段与办公网段）。
 - 门禁与云端演示是同一套代码（`src/aion/demo/gate.py`）：同一地址输错 2 次即锁定；`AION-web-gate` 显式传入 `--mode prod` 显示夜巡内网生产门禁页（云端默认 `demo`）。配置与状态在 `C:\ProgramData\aion-gate\`。
 - 配置备份下载（LAN-170，`/export/backup/<日>/<设备id>.cfg`）：`AION-web-cockpit` 是计划任务直接起 `python.exe`，它写到 stderr 的 `backup-download …` 行不落盘；aiom 上的下载记录以 nginx `C:\aion-web\nginx\logs\access.log` 为准（时间、来源地址、带日期与设备 id 的请求路径、状态码）；stderr 行里的 `ip` 来自 `X-Real-IP`，只作参考。已知边界：8766 不鉴权，本机账户可绕过门禁直连下载；aiom 上只有 Administrator、`aiomsvc`（本就能读 `backups/`）与 `aionweb`，两个服务账户拒绝交互 / RDP / 网络登录，不要再加可登录账户。
 - 未设门禁码时门禁服务起不来，页面返回 503「夜巡暂不可用」访客提示页，`/api/*` 返回 503 JSON，即默认拒绝；首次部署设置门禁码见下文命令。
 - 访问端导入 CA 时要选「登录」或「系统」钥匙串；选 iCloud 会报 `-25294`（找不到钥匙串）。
-- 证书：本机私有 CA（`C:\ProgramData\aiom-setup\ca\`，名称约束只允许本机 IP 与主机名）签发的服务器证书，825 天。到期前跑 `setup_aion_web.ps1 -RenewCert`。
+- 证书：本机私有 CA（`C:\ProgramData\aiom-setup\ca\`，名称约束只允许主机配置里的两个 IP 与主机名）签发的服务器证书，825 天。到期前跑 `setup_aion_web.ps1 -RenewCert`。
 - 访问端信任一次 CA：把 `C:\aion-web\aion-local-ca.crt` 导入本机信任（macOS：钥匙串 → 系统 → 始终信任）。
 
 门禁码只由 owner 设置，不写进仓库、工单或文件。在 aiom 上以管理员运行（交互输入两次），然后启动门禁任务：
@@ -81,7 +104,7 @@ Start-ScheduledTask -TaskName AION-web-gate
 4. 验证：三个任务 Running，`AION-web-gate` 参数含 `--mode prod`；8766 / 8767 只绑 `127.0.0.1`；`gate.json` sha256 不变；
    `https://127.0.0.1/_gate/` 200 且是「内网生产环境 · 请输入门禁码」，未登录 `/api/days` 401；
    `http://127.0.0.1:8766/` 的 `index.html` 与仓库 `frontend/dist/index.html` 是同一 blob（aiom `core.autocrlf=true`，按 `git hash-object` 比，不按文件哈希）。
-5. owner 用原门禁码登录 `https://172.16.18.246/` 确认。
+5. owner 用原门禁码登录 `https://<aiom 办公网地址>/` 确认。
 
 ## 代码更新与开发
 
@@ -131,7 +154,7 @@ aiom 现有 `settings.yaml` 没有这一段。部署这次改动前，owner 先�
 | 日报一致 | 临时数据根（`AION_DATA_ROOT`）复算 11-18 至 11-20，比对 gw 产出的 `analysis.json` | 只差 `generated_at` |
 | 登记表一致 | 同上，逐格比对 `registration.xlsx` | 只差表头生成时间 |
 | 包装脚本 | `register_aiom_tasks.ps1 -Test`：以 `aiomsvc` 跑 report / registration 包装脚本，数据根指向临时目录 | 退出码 0，正式目录未改 |
-| 驾驶舱 | 开发机经 `https://172.16.18.246/`：未登录跳门禁、`/api/*` 401；临时码登录后 `/`、`/api/days`、静态资源 200 | 通过；测试码已删除 |
+| 驾驶舱 | 开发机经 `https://<aiom 办公网地址>/`：未登录跳门禁、`/api/*` 401；临时码登录后 `/`、`/api/days`、静态资源 200 | 通过；测试码已删除 |
 
 basic / standard 包装脚本**没有**在 aiom 上跑过（无设备访问，也不应采集），留到切换后首轮验证。
 
@@ -149,7 +172,7 @@ ssh gw 'tar -cf - -C D:/ai-om-platform --exclude "data/cockpit.sqlite*" raw data
 
 2026-11-24 已按下列步骤执行，记录见本节末「执行记录」。
 
-前置条件：网络侧已放行 `172.16.18.246` 到 22 台设备的 TCP 22；选在当天四个日批都已结束之后的白天。
+前置条件：网络侧已放行 `<aiom 办公网地址>` 到 22 台设备的 TCP 22；选在当天四个日批都已结束之后的白天。
 
 1. gw：确认当天四个任务 `LastTaskResult=0`，然后 `Disable-ScheduledTask` 四个 `AI-OM-*`（不删，留作回退）。
 2. 开发机：按阶段 B 做最后一次全量同步，并重新比对 sha256 清单；aiom 跑 `--all-days`。
@@ -193,7 +216,7 @@ ssh gw 'tar -cf - -C D:/ai-om-platform --exclude "data/cockpit.sqlite*" raw data
 - sshd 默认 shell 为 cmd 时，git over SSH 传来的 `'C:/…'` 单引号原样保留，仓库找不到；默认 shell 已改为 pwsh。cmd 下长命令也会超长。
 - 替其他本地账户注册 S4U 任务被拒（管理员与 SYSTEM 都一样），改用 Password 登录类型。
 - `icacls <目录> /inheritance:r /grant:r ...(OI)(CI)... /T` 会让目录下的**文件**变成空 DACL（谁都读不了）。只保护目录本身，再对子项 `icacls <目录>\* /reset /T`。
-- 从 aiom 到设备 ping 通而 TCP 22 超时：是设备侧 SSH 放行（vty / 管理口 ACL、中间防火墙）没包含 `172.16.18.246`，不是 VM 问题。
+- 从 aiom 到设备 ping 通而 TCP 22 超时：是设备侧 SSH 放行（vty / 管理口 ACL、中间防火墙）没包含 `<aiom 办公网地址>`，不是 VM 问题。
 - Windows PowerShell 5.1 往原生程序的 stdin 写 UTF-8 时会带 BOM（`$OutputEncoding`）。给 `demo_gate.py set-code --stdin` 喂码要用无 BOM 文件，或直接交互输入。
 - aiom 上的代理 TUN 对 `github.com` 返回 fake-ip，ssh 检查主机 IP 时会卡住（现已不在 aiom 上访问 GitHub）。
 - 复算对比要用 `AION_DATA_ROOT` 指向临时目录。`--root` 会把那个目录同时当程序根，读不到 `config/device-inventory.json`，角色列为空。临时目录还要带上 `backups/` 和前几天的 `reports/`，否则配置变更与环比对不上。

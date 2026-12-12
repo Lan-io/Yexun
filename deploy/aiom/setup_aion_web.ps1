@@ -5,12 +5,19 @@
   program/data roots but cannot write them, cannot log on interactively, by RDP or over the network, and has no
   access to the collection account's SSH keys. Task password: random, given to Task Scheduler only, never shown.
   Re-run safe. TLS: private CA (name-constrained to this host) + 825-day server certificate.
-  Host-specific template (paths, IPs) for aiom; runbook: docs/ops-migrate-gw-to-vm.md.
-  Inputs: nginx-aion-aiom.conf next to this script; the signature-checked nginx zip in C:\ProgramData\aiom-setup\dl.
+  Host-specific template (paths) for aiom; runbook: docs/ops-migrate-gw-to-vm.md.
+  Inputs: nginx-aion-aiom.conf and aiom_host.ps1 next to this script; the signature-checked nginx zip in
+  C:\ProgramData\aiom-setup\dl; the host config (addresses, host name; not in Git, LAN-184) at -HostConfig,
+  default C:\ProgramData\aiom-setup\aiom-host.psd1 (template: aiom-host.example.psd1). Stops before any change
+  when the host config is missing or invalid.
   Usage (elevated, on aiom): powershell -NoProfile -ExecutionPolicy Bypass -File deploy\aiom\setup_aion_web.ps1 [-RenewCert]
 #>
-param([switch]$RenewCert)
+param([switch]$RenewCert, [string]$HostConfig = 'C:\ProgramData\aiom-setup\aiom-host.psd1')
 $ErrorActionPreference = 'Continue'
+# LAN-184: host values come from a local file; load and check them before anything changes.
+. (Join-Path $PSScriptRoot 'aiom_host.ps1')
+if (-not (Get-Command Get-AiomHost -ErrorAction SilentlyContinue)) { throw "aiom_host.ps1 not found next to $PSCommandPath" }
+$hostCfg = Get-AiomHost -Path $HostConfig
 $setup = 'C:\ProgramData\aiom-setup'; $web = 'C:\aion-web'; $ng = "$web\nginx"; $gate = 'C:\ProgramData\aion-gate'
 $repo = 'C:\ai-om-platform'; $py = "$repo\.venv\Scripts\python.exe"; $u = 'aionweb'; $ver = 'nginx-1.30.7'
 $openssl = 'C:\Program Files\Git\ucrt64\bin\openssl.exe'
@@ -65,7 +72,7 @@ if (-not (Test-Path "$ca\ca.crt")) {
   Set-Content "$ca\ca.cnf" -Encoding ascii -Value @(
     '[req]','distinguished_name=dn','x509_extensions=v3_ca','prompt=no','[dn]','CN=AION Local CA (aiom)','[v3_ca]',
     'basicConstraints=critical,CA:TRUE,pathlen:0','keyUsage=critical,keyCertSign,cRLSign','subjectKeyIdentifier=hash',
-    'nameConstraints=critical,permitted;IP:172.16.18.246/255.255.255.255,permitted;IP:10.111.106.192/255.255.255.255,permitted;IP:127.0.0.1/255.255.255.255,permitted;DNS:localhost,permitted;DNS:WIN-2VGEO9OMJF1')
+    "nameConstraints=critical,permitted;IP:$($hostCfg.OfficeIp)/255.255.255.255,permitted;IP:$($hostCfg.ZeroTierIp)/255.255.255.255,permitted;IP:127.0.0.1/255.255.255.255,permitted;DNS:localhost,permitted;DNS:$($hostCfg.HostName)")
   & $openssl req -x509 -new -newkey rsa:3072 -nodes -keyout "$ca\ca.key" -out "$ca\ca.crt" -days 3650 -sha256 -config "$ca\ca.cnf" 2>$null | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "CA creation failed rc=$LASTEXITCODE" }
   'created private CA'
@@ -73,8 +80,8 @@ if (-not (Test-Path "$ca\ca.crt")) {
 if ($RenewCert -or -not (Test-Path "$tls\server.crt")) {
   Set-Content "$ca\server.ext" -Encoding ascii -Value @(
     'basicConstraints=CA:FALSE','keyUsage=critical,digitalSignature,keyEncipherment','extendedKeyUsage=serverAuth',
-    'subjectAltName=IP:172.16.18.246,IP:10.111.106.192,IP:127.0.0.1,DNS:localhost,DNS:WIN-2VGEO9OMJF1')
-  & $openssl req -new -newkey rsa:2048 -nodes -keyout "$ca\server.key" -out "$ca\server.csr" -subj '/CN=172.16.18.246' 2>$null | Out-Null
+    "subjectAltName=IP:$($hostCfg.OfficeIp),IP:$($hostCfg.ZeroTierIp),IP:127.0.0.1,DNS:localhost,DNS:$($hostCfg.HostName)")
+  & $openssl req -new -newkey rsa:2048 -nodes -keyout "$ca\server.key" -out "$ca\server.csr" -subj "/CN=$($hostCfg.OfficeIp)" 2>$null | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "CSR failed rc=$LASTEXITCODE" }
   & $openssl x509 -req -in "$ca\server.csr" -CA "$ca\ca.crt" -CAkey "$ca\ca.key" -CAcreateserial -out "$ca\server.crt" -days 825 -sha256 -extfile "$ca\server.ext" 2>$null | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "signing failed rc=$LASTEXITCODE" }
@@ -92,7 +99,7 @@ icacls $gate /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)
 
 # 5. firewall
 Get-NetFirewallRule -DisplayName 'AIOM cockpit HTTPS 80/443 (trusted only)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-New-NetFirewallRule -DisplayName 'AIOM cockpit HTTPS 80/443 (trusted only)' -Direction Inbound -Protocol TCP -LocalPort 80,443 -RemoteAddress 10.111.106.0/24,172.16.0.0/12 -Profile Any -Action Allow | Out-Null
+New-NetFirewallRule -DisplayName 'AIOM cockpit HTTPS 80/443 (trusted only)' -Direction Inbound -Protocol TCP -LocalPort 80,443 -RemoteAddress $hostCfg.TrustedCidrs -Profile Any -Action Allow | Out-Null
 
 # 6. startup tasks (all three re-registered together with one fresh password)
 $p = New-RandomPassword
