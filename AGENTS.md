@@ -53,6 +53,7 @@
 | 驾驶舱本机启动 / 云端脱敏演示 | `docs/ops-windows-cockpit.md` / `docs/ops-cloud-demo.md` |
 | 当前活跃任务 | `PROGRESS.md` §1；票据状态以 Linear 为准 |
 | Linear 票据写法、标签、优先级、PR 关联 | `docs/conventions.md`「Linear 票据与 PR」 |
+| 分支、PR 标题与正文、开 PR 前自查（CI `pr-lint` 检查） | `docs/conventions.md`「开发流程」 |
 
 不要把上述文档中的摘要扩展成新规则，也不要把命令表、进度、阈值数字复制进本文件。
 
@@ -97,7 +98,8 @@
 - 禁止一上来就写全量多厂商大脚本。
 - basic 冻结后：standard 先实机点名验证命令，再写 `profiles/standard.py` 与对应 parser。
 - **任务交接闭环**（提交 PR 前）：(1) 相关/全量测试 100% 通过，pyright 0 errors；(2) 写清楚的 Git Commit；
-  (3) 按「文档同步与写入预算」更新文档；(4) 必要时同步 Linear 票据状态。
+  (3) 按「文档同步与写入预算」更新文档；(4) 必要时同步 Linear 票据状态；
+  (5) PR 标题、正文按 `docs/conventions.md`「开发流程」写，用 `gh pr create --body-file` 带上填好的模板，CI 的 `pr-lint` 不过不能合并。
 
 ## Commands
 
@@ -133,7 +135,7 @@
 
 - 主目录有其它 Agent 的未提交改动或其它票正在进行时，在**独立 git worktree / 分支**里工作，不要切换主目录分支、不要改动别人正在改的文件。
 - 文档整理类改动（`PROGRESS.md` / `CHANGELOG.md` 重排）应避开正在进行的票，在其合并后再 rebase 落地。
-- PR 门禁只有 CI（`ci.yml`：pytest + pyright），没有自动审查机器人。
+- PR 门禁是 CI 的 `tests`、`frontend`、`pr-lint` 与 CodeQL，没有自动审查机器人。
 
 ## Testing & QA
 

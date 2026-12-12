@@ -66,3 +66,7 @@ These come from [`AGENTS.md`](AGENTS.md), which holds the full set:
 - Maintainers track work in Linear (`LAN-xxx`). A maintainer pull request says `Fixes LAN-xxx`
   or `Refs LAN-xxx` in its description; the rules are in
   [`docs/conventions.md`](docs/conventions.md) under “Linear 票据与 PR”.
+- Pull request titles follow `<type>(<scope>): <summary>`, for example
+  `fix(parsers): keep column spaces in raw output`, and the description fills in every section of
+  the template. The `pr-lint` check enforces both; an external contributor may link a GitHub issue
+  (`Fixes #<n>`) instead of a Linear ticket. Details: `docs/conventions.md` under “开发流程”.

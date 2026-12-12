@@ -1,0 +1,30 @@
+name: PR lint
+
+# Title, Linear ticket and template checks (LAN-183). Rules: docs/conventions.md
+# 开发流程. The script reads the event JSON; no title or body text is passed
+# through the shell.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-lint-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout the checker
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: scripts/check_pr.py
+          sparse-checkout-cone-mode: false
+      - name: Check title, ticket and template
+        run: python3 scripts/check_pr.py --event "$GITHUB_EVENT_PATH"

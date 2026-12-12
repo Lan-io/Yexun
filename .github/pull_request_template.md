@@ -1,11 +1,11 @@
-<!-- Fill in each section. One pull request does one thing. -->
+<!-- Title: <type>(LAN-<n>): <summary>. Fill in each section; the pr-lint check reads them. One pull request does one thing. Rules: docs/conventions.md (开发流程). -->
 
 <!-- pyml disable-next-line md041 -->
 ## What changed
 
 ## Related ticket
 
-<!-- `Fixes LAN-xxx` closes the Linear ticket on merge; `Refs LAN-xxx` links without closing. GitHub issue number or "none" otherwise. -->
+<!-- `Fixes LAN-xxx` closes the Linear ticket on merge; `Refs LAN-xxx` or `Part of LAN-xxx` links without closing. Outside contributors: `Fixes #<issue>`. -->
 
 Fixes LAN-xxx
 

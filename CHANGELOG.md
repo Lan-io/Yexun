@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-183: Development workflow and the pr-lint check (2026-12-12)
+
+- **Added**: `scripts/check_pr.py` (stdlib only) and `.github/workflows/pr-lint.yml`: every pull request needs a `<type>(<scope>): <summary>` title, a `Fixes` / `Refs` / `Part of LAN-<n>` link (outside contributors: `Fixes #<n>`), the four template sections with "What changed" and "Related ticket" filled in, and at least one ticked verification box. Dependabot pull requests are skipped. The script also runs locally with `--title` and `--body-file`.
+- **Added**: `docs/conventions.md` section “开发流程”: ticket first, branch names, PR title types, template sections, `gh pr create --body-file` (not `--body`), local self-check, required checks.
+- **Changed**: `AGENTS.md` Source of Truth row and hand-off step (5) point to the new section; the PR gate line lists `tests`, `frontend`, `pr-lint` and CodeQL. `CONTRIBUTING.md` and the PR template mention the title format and `pr-lint`.
+- **Boundary**: no collection, report or device-command change; no third-party Action. Making `pr-lint` a required check in the `main` ruleset is a repository setting, done after merge.
+- **Verified**: `tests/test_check_pr.py`; full tests, pyright and markdown lint; `pr-lint` on this pull request.
+
 ### LAN-182: Actions pinned to commit SHAs, Dependabot config (2026-12-12)
 
 - **Changed**: `ci.yml` pins `actions/checkout` (v5.1.0), `actions/setup-python` (v5.6.0) and `actions/setup-node` (v7.2.0) to commit SHAs, the same commits the `@v5` / `@v7` tags point to today; no behavior change.
