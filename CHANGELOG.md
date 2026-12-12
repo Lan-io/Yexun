@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-179: CI registered again and hardened (2026-12-12)
+
+- **Fixed**: after the 2026-12-10 history rewrite GitHub listed the CI workflow as deleted and ran nothing; editing `ci.yml` in a pull request registers it again.
+- **Changed**: `ci.yml` adds `workflow_dispatch`, a read-only token (`permissions: contents: read`), `timeout-minutes` (tests 30, frontend 15) and a pip cache keyed on `requirements.txt`.
+- **Boundary**: no test, collection or report change. Pinning actions to commit SHAs and `dependabot.yml` come in a separate ticket.
+- **Verified**: both jobs on the pull request; markdown lint.
+
 ### sec: real inventory out of the repo (2026-12-10)
 
 - **Changed**: the real inventory moved to `config/device-inventory.json` (gitignored; `docs/device-inventory.json` stays ignored too). `paths.inventory` defaults to it; new `aion.inventory.inventory_file(root)` reads `config/` first and falls back to the legacy `docs/` path, used by `analysis.load_day`, cockpit `deck` / `read_model`, `demo.sanitize` and the `publish_demo` recheck (sample / demo data roots still write `docs/`). Each machine's `config/settings.yaml` must point `paths.inventory` at the new path. Added `docs/device-inventory.example.json`: same 22 ids, vendors, models, device types, roles, tags and key-file pattern, with `SITE-A` / `SITE-B` hostnames, `192.0.2.0/24` addresses and a `readonly` account.
