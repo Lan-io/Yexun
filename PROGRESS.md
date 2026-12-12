@@ -25,9 +25,10 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-182 | — | — | `ci.yml` Actions pinned to commit SHAs; `dependabot.yml`: monthly grouped Actions, pip/npm security only |
+| LAN-183 | — | — | Dev workflow in `docs/conventions.md` 开发流程; `pr-lint` CI check (`scripts/check_pr.py`): PR title, Linear link, template |
+| LAN-182 | `8e1abfd` | #189 | `ci.yml` Actions pinned to commit SHAs; `dependabot.yml`: monthly grouped Actions, pip/npm security only |
 | LAN-181 | `013eeb4` | #188 | Linear ticket and PR conventions in `docs/conventions.md`; PR template uses `Fixes` / `Refs LAN-xxx` |
-| LAN-180 | — | — | v0.6.0: `[Unreleased]` cut to `[0.6.0]`, tag `v0.6.0` and the first GitHub Release |
+| LAN-180 | `d75f41e` | #187 | v0.6.0: `[Unreleased]` cut to `[0.6.0]`, tag `v0.6.0` and the first GitHub Release |
 | LAN-179 | `74c9365` | #186 | CI registered again after the history rewrite; `workflow_dispatch`, read-only token, job timeouts, pip cache |
 | sec | `54077b6` | #183 | Real inventory to gitignored `config/`; history rewritten (2026-12-10); GitHub Support purged old PR refs; repo public again 2026-12-12 |
 | docs | — | — | README screenshots retaken from the LAN-178 sample data root (no production data); test count 894 |

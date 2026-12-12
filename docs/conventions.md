@@ -305,6 +305,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cockpit_api.ps
 - **PR 关联**：PR 正文写 `Fixes LAN-xxx`（合并即关票）或 `Refs LAN-xxx`（只关联、不关票）。一张票有多个 PR 时，只有最后一个写 `Fixes`。
 - **状态**：开工即 `In Progress`；PR 合并后由 Linear 自动转 `Done`；不做的票用 `Canceled`，重复的用 `Duplicate` 并关联原票。
 
+## 开发流程（LAN-183）
+
+人和各个 Agent（Claude Code、T3、Grok 等）改仓库时走同一套流程。CI 的 `pr-lint` 检查标题、票号和模板，不合格的 PR 合不进 `main`。
+
+- **先有票**：开工前在 Linear 建票或认领票（上一节），一个分支、一个 PR 只做一张票。
+- **分支**：从最新 `main` 开分支，名字建议 `lan-<n>-<短描述>`（小写英文、连字符）；工具强制前缀时照用（如 Claude Code 的 `claude/...`）。`main` 由规则集保护，不能直接推，只能经 PR 合并。
+- **PR 标题**：`<type>(LAN-<n>): <summary>`，英文、祈使句、不超过 100 个字符。`type` 取 `feat` `fix` `docs` `test` `refactor` `perf` `ci` `build` `deps` `sec` `chore` `revert` 之一；不兼容的改动在冒号前加 `!`。PR 以 squash 方式合并，标题就是 `main` 上的提交说明。
+- **PR 正文**：按 `.github/pull_request_template.md` 填满四节：What changed、Related ticket（`Fixes` / `Refs` / `Part of LAN-<n>`）、How it was verified（勾上实际跑过的检查，写命令和结果）、Scope。
+- **开 PR 的方式**：网页会自动带模板；`gh pr create` 要先把模板复制成文件填好，再用 `--body-file` 传入，`--body` 会跳过模板。
+- **开 PR 前自查**：本地跑测试、类型检查和 Markdown lint（`AGENTS.md`「Commands」），再跑 `python scripts/check_pr.py --title "<标题>" --body-file <正文文件>`，与 CI 的 `pr-lint` 是同一个检查。
+- **必过检查**：`main` 合并前要 `tests`、`frontend`、`pr-lint` 和 CodeQL 全部通过。Dependabot 的 PR 不查标题和模板，按「依赖与兼容范围」处理；外部贡献者没有 Linear 票，写 `Fixes #<issue>` 即可。
+- **改规则**：要改这些约定，先改本节，再改 `scripts/check_pr.py` 和 `tests/test_check_pr.py`，同一个 PR 提交。
+
 ## 类型、编码与第三方库（开发约定）
 
 > 目的：减少 Pylance/pyright 噪音，并避免 paramiko 等网络库在 bytes/str 边界上的运行时错误。
