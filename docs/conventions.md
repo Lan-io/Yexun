@@ -203,7 +203,8 @@ python scripts/serve_cockpit_api.py --port 8766
   当前清单里，演示数据根关闭（404 `backup_download_disabled`）；其余接口不读 `.cfg` 正文。
   JSON（LAN-155 起）：`GET /api/days|fleet|timeline`、`GET /api/device/{id}`、`GET /api/device/{id}/trend`
   （`src/aion/cockpit/deck.py`），`GET /api/backups?month=YYYY-MM`（配置备份月历，`src/aion/cockpit/backups.py`，只用
-  `analysis.json` 的备份状态与字节数）；导出仅已有 `GET /export/daily_inspection.html`、`GET
+  `analysis.json` 的备份状态与字节数），`GET /api/pipeline`（LAN-110，今晚四段日批状态，`src/aion/cockpit/pipeline.py`：
+  每次请求现算，只读 `logs/` 阶段日志与落盘产物，不拿锁、不写文件、不进索引）；导出仅已有 `GET /export/daily_inspection.html`、`GET
   /export/registration.xlsx` 与上面的单个配置备份。为了消费全部采集结果，驾驶舱读取 `data/YYYY-MM-DD/<id>/*.json` 结构化文件与
   `summary_*.json`，但不返回 SSH 凭据字段（`username` / `auth_method` / `ssh_key` / `ssh_port`）与本机绝对路径
   （`*_path` / `*_dir`）。显示状态与风险级别复用 `read_model.assemble_day`，不另算。`DeviceDay` 含设备级

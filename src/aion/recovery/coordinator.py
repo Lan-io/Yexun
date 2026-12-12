@@ -10,7 +10,7 @@ artifacts return exit 4 and do not run ``--all``.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, time
+from datetime import datetime
 from pathlib import Path
 from typing import Callable, TextIO
 
@@ -24,6 +24,7 @@ from aion.recovery.lock import (
 from aion.recovery.probe import ProbeFn, ProbeResult, ProbeRules, evaluate
 from aion.recovery.run import CommandRejected, run_commands, stage_commands, stage_output_capture
 from aion.recovery.state import (
+    DUE_AT,
     STAGES,
     Decision,
     classify_stage,
@@ -36,13 +37,6 @@ EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_LOCK = 3
 EXIT_CLOSED = 4
-
-DUE_AT: dict[str, time] = {
-    "basic": time(2, 30),
-    "standard": time(3, 30),
-    "report": time(4, 0),
-    "registration": time(4, 15),
-}
 
 DEFAULT_INTERVAL_SECONDS = 300
 # A watch that starts at 00:00 needs about 51 wait intervals to reach the last

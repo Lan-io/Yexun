@@ -5,6 +5,8 @@ Export is limited to already-written daily_inspection.html / registration.xlsx, 
 (LAN-170) one config backup at a time via /export/backup/<day>/<id>.cfg, returned as
 stored, never parsed, off on a demo data root.
 Does not host raw/ / data/ / backups/ / reports/ as static files.
+/api/pipeline (LAN-110) reads tonight's wrapper logs and artifacts per request; it never
+takes the pipeline lock and never starts a stage.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from aion.cockpit.deck import (
     list_available_days,
 )
 from aion.cockpit.index import parse_iso_date
+from aion.cockpit.pipeline import assemble_pipeline
 from aion.cockpit.read_model import clamp_history_days
 from aion.paths import (
     daily_inspection_html_file,
@@ -337,11 +340,16 @@ def _dispatch_api(
     query: dict[str, list[str]],
     *,
     today: date,
+    now: datetime,
     program_root: Path,
 ) -> ApiResponse:
     """Cockpit JSON (LAN-155). GET only; date / days validated before any read."""
     if path == "/api/days":
         return _json_body(list_available_days(root))
+
+    if path == "/api/pipeline":
+        # Always the local day of ``now``: tonight's run, not the selected date.
+        return _json_body(assemble_pipeline(root, now=now, program_root=program_root))
 
     if path == "/api/backups":
         raw_month = _first(query, "month")
@@ -411,9 +419,11 @@ def dispatch(
     raw_path: str,
     *,
     today: date | None = None,
+    now: datetime | None = None,
     program_root: Path | None = None,
 ) -> ApiResponse:
-    today = today or date.today()
+    now = now or datetime.now()
+    today = today or now.date()
     program_root = program_root or root
     parsed = urlparse(raw_path)
     path = unquote(parsed.path or "/")
@@ -425,7 +435,9 @@ def dispatch(
     query = parse_qs(parsed.query, keep_blank_values=True)
 
     if path == "/api" or path.startswith("/api/"):
-        return _dispatch_api(root, path, query, today=today, program_root=program_root)
+        return _dispatch_api(
+            root, path, query, today=today, now=now, program_root=program_root
+        )
 
     if path == "/export/backup" or path.startswith(_BACKUP_EXPORT_PREFIX):
         return export_backup(root, path, program_root=program_root)

@@ -63,6 +63,9 @@ icacls $web /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F
 foreach ($d in 'logs','temp') { New-Item -ItemType Directory -Force "$ng\$d" | Out-Null; icacls "$ng\$d" /grant "${u}:(OI)(CI)M" /Q | Out-Null }
 # LAN-170: read-only on backups/ for /export/backup/<day>/<id>.cfg (setup_aiomsvc.ps1 adds the same). Never raw/.
 if (Test-Path "$repo\backups") { icacls "$repo\backups" /grant "${u}:(OI)(CI)RX" /Q | Out-Null }
+# LAN-110: read-only on logs/ for /api/pipeline (tonight's wrapper start / exit / skip=lock lines). The program root
+# already gives Users RX by inheritance; this grant states it explicitly. Never write access.
+if (Test-Path "$repo\logs") { icacls "$repo\logs" /grant "${u}:(OI)(CI)RX" /Q | Out-Null }
 
 # 3. TLS
 $ca = "$setup\ca"; $tls = "$ng\conf\tls"

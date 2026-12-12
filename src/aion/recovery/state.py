@@ -11,6 +11,12 @@ masquerade as a finished run.
 Report and registration may be stale after an earlier exit. One later repair
 is allowed only when every previous start already has an exit. A second stale
 repair, or any start that is still open, stops.
+
+``accept_rerun=True`` is for display only (the cockpit pipeline status, LAN-110).
+A person who reran a failed collection stage on purpose leaves two closed starts
+in the log; that mode judges such a log by its last start / exit pair, which the
+summary must still agree with (``finished_at`` not before that start). The
+coordinator never passes it: it cannot tell whether the first run half-wrote.
 """
 
 from __future__ import annotations
@@ -20,11 +26,20 @@ import shutil
 import sqlite3
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time
 from pathlib import Path
 from typing import Any
 
 STAGES: tuple[str, ...] = ("basic", "standard", "report", "registration")
+
+# Task Scheduler start times of the four daily wrappers (docs/ops-windows-*-schedule.md).
+# The recovery coordinator and the cockpit pipeline status both read this table.
+DUE_AT: dict[str, time] = {
+    "basic": time(2, 30),
+    "standard": time(3, 30),
+    "report": time(4, 0),
+    "registration": time(4, 15),
+}
 
 LOG_PREFIX: dict[str, str] = {
     "basic": "basic-all",
@@ -50,13 +65,15 @@ class LogParse:
     error: bool = False
 
 
-def classify_stage(root: Path, day: str, stage: str) -> Decision:
+def classify_stage(
+    root: Path, day: str, stage: str, *, accept_rerun: bool = False
+) -> Decision:
     if stage in _PROFILES:
-        return _classify_collection(root, day, stage)
+        return _classify_collection(root, day, stage, accept_rerun=accept_rerun)
     if stage == "report":
-        return _classify_report(root, day)
+        return _classify_report(root, day, accept_rerun=accept_rerun)
     if stage == "registration":
-        return _classify_registration(root, day)
+        return _classify_registration(root, day, accept_rerun=accept_rerun)
     return Decision("ambiguous", "unknown_stage")
 
 
@@ -104,10 +121,14 @@ def parse_wrapper_log(path: Path) -> LogParse:
     return LogParse(tuple(starts), tuple(exits), False)
 
 
-def _classify_collection(root: Path, day: str, profile: str) -> Decision:
+def _classify_collection(
+    root: Path, day: str, profile: str, *, accept_rerun: bool = False
+) -> Decision:
     log = parse_wrapper_log(stage_log_path(root, profile, day))
     if log.error:
         return Decision("ambiguous", "log_unreadable")
+    if accept_rerun and len(log.starts) > 1 and _pairing(log, strict_single=False) is None:
+        log = LogParse(log.starts[-1:], log.exits[-1:], False)
     problem = _pairing(log, strict_single=True)
     if problem:
         return Decision("ambiguous", problem)
@@ -131,9 +152,9 @@ def _classify_collection(root: Path, day: str, profile: str) -> Decision:
     return Decision("not_started", "no_batch")
 
 
-def _classify_report(root: Path, day: str) -> Decision:
-    basic = _classify_collection(root, day, "basic")
-    standard = _classify_collection(root, day, "standard")
+def _classify_report(root: Path, day: str, *, accept_rerun: bool = False) -> Decision:
+    basic = _classify_collection(root, day, "basic", accept_rerun=accept_rerun)
+    standard = _classify_collection(root, day, "standard", accept_rerun=accept_rerun)
     if basic.kind == "ambiguous" or standard.kind == "ambiguous":
         return Decision("blocked", "collection_ambiguous")
     if basic.kind != "complete" or standard.kind != "complete":
@@ -158,8 +179,10 @@ def _classify_report(root: Path, day: str) -> Decision:
     return Decision("complete", "report_current")
 
 
-def _classify_registration(root: Path, day: str) -> Decision:
-    report = _classify_report(root, day)
+def _classify_registration(
+    root: Path, day: str, *, accept_rerun: bool = False
+) -> Decision:
+    report = _classify_report(root, day, accept_rerun=accept_rerun)
     if report.kind == "ambiguous":
         return Decision("blocked", "report_ambiguous")
     if report.kind != "complete":
