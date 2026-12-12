@@ -25,6 +25,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-181 | — | — | Linear ticket and PR conventions in `docs/conventions.md`; PR template uses `Fixes` / `Refs LAN-xxx` |
 | LAN-180 | — | — | v0.6.0: `[Unreleased]` cut to `[0.6.0]`, tag `v0.6.0` and the first GitHub Release |
 | LAN-179 | `74c9365` | #186 | CI registered again after the history rewrite; `workflow_dispatch`, read-only token, job timeouts, pip cache |
 | sec | `54077b6` | #183 | Real inventory to gitignored `config/`; history rewritten (2026-12-10); GitHub Support purged old PR refs; repo public again 2026-12-12 |
@@ -70,8 +71,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-149 | `0f6a474` | #90 | Series-scoped standard command (USG9560 temperature); H3C alarm header parsing |
 | LAN-148 | `38208d9` | — | Huawei USG9560 / AC6005 environment tables |
 | LAN-147 | `d007dd5` | #87 | Remaining H3C environment tables |
-| LAN-146 | `5396e60` | #86 | Per-port Down counts in grouped port-down rows |
-| LAN-144 | `d9f8610` | #80 | DPtech backup false diffs; H3C legend counts |
 
 Keep at most ~20 rows. Move older rows to the archive.
 

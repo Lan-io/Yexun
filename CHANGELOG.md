@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-181: Linear ticket and PR conventions (2026-12-12)
+
+- **Added**: `docs/conventions.md` section “Linear 票据与 PR”: one project, one type label per ticket, current phase milestone, priority meanings, title and description style, parent/child tickets, `Fixes` / `Refs LAN-xxx` in pull requests, status flow.
+- **Changed**: `.github/pull_request_template.md` asks for `Fixes LAN-xxx` or `Refs LAN-xxx`; `AGENTS.md` Source of Truth points to the new section; `CONTRIBUTING.md` says how maintainers link Linear.
+- **Changed**: `PROGRESS.md` §2 oldest rows (LAN-146, LAN-144) moved to `docs/archive/progress-phase6.md` §8 to stay within the 150-line budget.
+- **Boundary**: documentation only; no code, test or CI change. Linear issue templates and auto-archive are web settings, not in this ticket.
+
 ## [0.6.0] - 2026-12-12
 
 First tagged version: Phase 6 (hardening, stabilization and packaging) from 2026-09-22 to 2026-12-12, and the first public release under the name Yexun. Earlier work is listed further down by phase name.

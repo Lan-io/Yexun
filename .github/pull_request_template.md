@@ -5,7 +5,9 @@
 
 ## Related ticket
 
-LAN-xxx, issue number, or "none"
+<!-- `Fixes LAN-xxx` closes the Linear ticket on merge; `Refs LAN-xxx` links without closing. GitHub issue number or "none" otherwise. -->
+
+Fixes LAN-xxx
 
 ## How it was verified
 
