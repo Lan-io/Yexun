@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-182: Actions pinned to commit SHAs, Dependabot config (2026-12-12)
+
+- **Changed**: `ci.yml` pins `actions/checkout` (v5.1.0), `actions/setup-python` (v5.6.0) and `actions/setup-node` (v7.2.0) to commit SHAs, the same commits the `@v5` / `@v7` tags point to today; no behavior change.
+- **Added**: `.github/dependabot.yml`: GitHub Actions monthly in one grouped PR; pip and npm security updates only (`open-pull-requests-limit: 0`); paramiko major versions ignored (SHA-1 KEX).
+- **Changed**: `docs/conventions.md` 依赖与兼容范围: npm Dependabot PRs must rebuild and commit `frontend/dist/`; Dependabot PRs need no `PROGRESS.md` / `CHANGELOG.md` edit.
+- **Boundary**: no version upgrade, no test change. Dependabot alerts and security updates are repository settings for the owner.
+
 ### LAN-181: Linear ticket and PR conventions (2026-12-12)
 
 - **Added**: `docs/conventions.md` section “Linear 票据与 PR”: one project, one type label per ticket, current phase milestone, priority meanings, title and description style, parent/child tickets, `Fixes` / `Refs LAN-xxx` in pull requests, status flow.

@@ -371,6 +371,8 @@ cast(Any, self.transport)._send_message(msg)
 
 - `requirements.txt` 中明确版本范围（当前：`paramiko>=3.5,<4`）
 - 锁定原因：较新的 Paramiko 主版本移除了 SHA-1 KEX，部分接入交换机（如 S5720）无法连接；设备侧 SSH 算法升级前保持 3.x
+- `.github/dependabot.yml`（LAN-182）：GitHub Actions 每月一个合并 PR；pip、npm 只收安全更新；paramiko 不升大版本。`ci.yml` 的 Actions 固定到提交 SHA，行尾注释写版本号
+- Dependabot 的 npm PR 要在同一分支重建并提交 `frontend/dist/`，否则 CI `frontend` 的 dist 校验不过；Dependabot PR 不要求改 `PROGRESS.md` / `CHANGELOG.md`
 - 不引入 netmiko
 - 不引入 ntc-templates；解析自研
 - 日报允许 **jinja2**；登记表允许 **openpyxl**；禁止 pandas / matplotlib / playwright / weasyprint

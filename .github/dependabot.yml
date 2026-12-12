@@ -1,0 +1,37 @@
+# Dependabot (LAN-182). Rules: docs/conventions.md "依赖与兼容范围".
+version: 2
+updates:
+  # Actions are pinned to commit SHAs in ci.yml; one grouped PR a month moves them.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  # pip and npm: security updates only. open-pull-requests-limit 0 turns off
+  # routine version PRs; security update PRs are not affected by it.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    ignore:
+      # Paramiko 4 drops SHA-1 KEX that some access switches still need.
+      - dependency-name: paramiko
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: deps
+
+  # A frontend PR must also rebuild and commit frontend/dist/, or the CI
+  # frontend job fails its committed-dist check.
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: deps
