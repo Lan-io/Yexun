@@ -12,6 +12,8 @@ const row = (stage, due, state, reason = "") => ({
   exit_code: null,
   skip_count: 0,
   last_skip_at: null,
+  lock_wait_s: null,
+  wait_started_at: null,
 });
 
 const payload = (level, stages, extra = {}) => ({
@@ -120,4 +122,44 @@ test("demo and log-less roots say no data and never invent a count", () => {
 
 test("an unknown reason code is shown as is", () => {
   assert.equal(stageReason(row("basic", "02:30", "ambiguous", "summary_partial")), "summary_partial");
+});
+
+// LAN-186: bounded lock wait and the basic hard limit.
+
+test("a stage waiting for the lock is not an alert", () => {
+  const s = pipelineSummary(
+    payload("pending", [
+      done("basic", "02:30"),
+      row("standard", "03:30", "waiting", "lock_wait"),
+      row("report", "04:00", "pending", "not_due"),
+      row("registration", "04:15", "pending", "not_due"),
+    ]),
+  );
+  assert.equal(s.tone, "wait");
+  assert.equal(s.headline, "标准巡检等待上一段释放锁");
+  assert.deepEqual(s.problems, []);
+  assert.equal(stageTone(row("standard", "03:30", "waiting", "lock_wait")), "wait");
+  assert.equal(stageLabel(row("standard", "03:30", "waiting", "lock_wait")), "等锁中");
+});
+
+test("completed after a wait shows how long it waited", () => {
+  const waited = { ...done("standard", "03:30"), lock_wait_s: 668 };
+  assert.equal(stageLabel(waited), "完成 · 等锁 12 分");
+  assert.equal(stageLabel({ ...done("report", "04:00"), lock_wait_s: 5 }), "完成 · 等锁 1 分");
+  assert.equal(stageLabel(done("basic", "02:30")), "完成");
+  assert.equal(stageTone(waited), "ok");
+});
+
+test("wait timeout and basic timeout read as their own problems", () => {
+  const s = pipelineSummary(
+    payload("alert", [
+      { ...row("basic", "02:30", "failed", "timeout"), exit_code: 5 },
+      row("standard", "03:30", "skipped", "wait_timeout"),
+      done("report", "04:00"),
+      done("registration", "04:15"),
+    ]),
+  );
+  assert.equal(s.tone, "bad");
+  assert.deepEqual(s.problems, ["02:30 基础巡检 超时（已终止，锁已释放）", "03:30 标准巡检 跳过（等锁超时）"]);
+  assert.equal(stageReason(row("basic", "02:30", "failed", "exit_5")), "退出码 5");
 });

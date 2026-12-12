@@ -4,6 +4,15 @@
 # Windows PowerShell 5.1: $ErrorActionPreference Stop plus native stderr in a
 # 2>&1 pipeline is a terminating NativeCommandError. The helpers below break
 # that combination for the Python call only.
+# LAN-186: when the pipeline lock is busy, wait for it (poll every
+# LockPollSeconds) up to LockWaitSeconds, then skip with exit 3 as before.
+# 1500 s: a 03:30 start gives up by 03:55, five minutes before report (04:00).
+# Task Scheduler passes no arguments; the parameters exist for tests.
+
+param(
+    [ValidateRange(0, 3600)][int]$LockWaitSeconds = 1500,
+    [ValidateRange(1, 300)][int]$LockPollSeconds = 15
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -87,18 +96,23 @@ function Invoke-AionWrapperStep {
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $RepoRoot
 
-# Pipeline lock before any stage Python and before the start line.
+# Pipeline lock (bounded wait, LAN-186) before any stage Python and before the start line.
 # Conflict exits 3 with skip=lock. Exit 1 stays "devices failed".
 . (Join-Path $PSScriptRoot "_pipeline_lock.ps1")
-$PipelineLock = Enter-AionExclusiveLock -Path (Join-Path $RepoRoot "temp\recovery\pipeline.lock")
-if ($PipelineLock -eq "error") {
-    Write-AionLockSkip -RepoRoot $RepoRoot -Stage "standard" -LogPrefix "standard-all" -Reason "lock_error"
+$LockWait = Wait-AionPipelineLock -Path (Join-Path $RepoRoot "temp\recovery\pipeline.lock") -RepoRoot $RepoRoot -Stage "standard" -LogPrefix "standard-all" -MaxWaitSeconds $LockWaitSeconds -PollSeconds $LockPollSeconds
+if ($LockWait.Outcome -eq "error") {
+    Write-AionLockSkip -RepoRoot $RepoRoot -Stage "standard" -LogPrefix "standard-all" -Reason "lock_error" -WaitedSeconds $LockWait.Waited
     exit 4
 }
-if ($null -eq $PipelineLock) {
-    Write-AionLockSkip -RepoRoot $RepoRoot -Stage "standard" -LogPrefix "standard-all" -Reason "pipeline_busy"
+if ($LockWait.Outcome -ne "acquired") {
+    if ($LockWaitSeconds -gt 0) {
+        Write-AionLockSkip -RepoRoot $RepoRoot -Stage "standard" -LogPrefix "standard-all" -Reason "wait_timeout" -WaitedSeconds $LockWait.Waited
+    } else {
+        Write-AionLockSkip -RepoRoot $RepoRoot -Stage "standard" -LogPrefix "standard-all" -Reason "pipeline_busy"
+    }
     exit 3
 }
+$PipelineLock = $LockWait.Lock
 
 try {
 $VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"

@@ -142,8 +142,10 @@ Unregister-ScheduledTask -TaskName "AI-OM-report-daily" -Confirm:$false
 日报退出码：`0` 已写出正式文件（缺摘要/单机 JSON 则该段降级）/ `2` 参数错误或当日 `data/` 不存在。  
 调度器 `LastTaskResult` 与包装脚本 exit 一致。包装脚本若拿不到 `$LASTEXITCODE` 则按 `1` 退出。
 
-四个日批包装在写 `start` 之前共用程序根 `temp/recovery/pipeline.lock`。锁被占用则退出码 3，日志含
-`skip=lock`，此时还不启动 Python。退出码 3 不是日报失败，也不是完成（0）。打不开锁是退出码 4。
+四个日批包装在写 `start` 之前共用程序根 `temp/recovery/pipeline.lock`。锁被占用时本段先等锁（LAN-186）：
+每 15 秒重试，最多 600 秒，日志先写 `wait=lock`，拿到锁写 `lock=acquired` 再照常 `start`。等满仍拿不到则退出码 3，
+日志含 `skip=lock reason=wait_timeout`，此时还不启动 Python。退出码 3 不是日报失败，也不是完成（0）。打不开锁是退出码 4。
+细则见 `docs/ops-windows-recovery.md`「等锁与 basic 时限」。
 漏窗协调器代码已合入 main，暂不部署（2026-12-05 决定，LAN-110）。驾驶舱总览「今晚流水线」显示当晚四段状态；
 被跳过或失败时按 `docs/ops-windows-recovery.md`「手动恢复」处置。
 不改 04:00，也不另开第五个日批任务。本文件不是注册、改任务或回填的授权。

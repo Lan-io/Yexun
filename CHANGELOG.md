@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-186: Bounded lock wait for the later stages, hard limit for basic (2026-12-12)
+
+- **Added**: `Wait-AionPipelineLock` in `scripts/_pipeline_lock.ps1`: standard, report and registration retry a busy pipeline lock every 15 s for at most 1500 / 600 / 1200 s (ending 5 min before the next trigger; inside the 30-minute task limits), logging `wait=lock` and `lock=acquired`; when the wait runs out they skip with exit 3 and `skip=lock reason=wait_timeout ... waited=Ns`. An uncontended night logs exactly as before.
+- **Added**: `scripts/_stage_timeout.ps1`: `run_basic_all.ps1` kills its `python*.exe` subtree after 3000 s (a 02:30 run ends by 03:20), logs `timeout=stage` and `exit=5`, and releases the lock. Collection writes are temp file + `os.replace`, so a kill leaves no half-written JSON.
+- **Changed**: `/api/pipeline` and the overview strip: new non-alert state 等锁中, 「完成 · 等锁 N 分」 (`lock_wait_s`), 等锁超时 skips, basic 超时 (exit 5 with the timeout line); a wait with no outcome past its budget is ambiguous. `frontend/dist` rebuilt.
+- **Changed**: `docs/ops-windows-recovery.md` 「等锁与 basic 时限」 and the status table; four schedule docs and `docs/conventions.md`. `PROGRESS.md` LAN-151 row archived.
+- **Boundary**: owner-approved (2026-12-12) relaxation of LAN-110's 「不改时限」 for basic only; no trigger, task, `ExecutionTimeLimit` or `StartWhenAvailable` change, no new task, coordinator not deployed, no dependency. Not deployed to aiom.
+- **Verified**: `tests/test_lan186_lock_wait.py` (cockpit states, marker lines are not starts/exits, budgets vs schedule and task limits; Windows: real wrappers in a temp repo with a held lock: wait then run, wait timeout, zero-wait skip, basic killed and lock freed); `tests/test_lan130_recovery.py` wrapper check updated; full tests, pyright, markdown lint, frontend tests and build.
+
 ### LAN-110: Tonight's pipeline status on the cockpit, manual recovery runbook (2026-12-12)
 
 - **Added**: `src/aion/cockpit/pipeline.py` and `GET /api/pipeline`: per-request status of the four daily stages for the local day (complete, pending, running, skipped on `skip=lock`, failed, blocked, missing, ambiguous). Reads the wrapper logs (data root, plus the program root's `logs/` for `skip=lock` lines) and the artifacts via `classify_stage`; never takes the pipeline lock, never starts a stage, writes nothing, not stored in the index. Demo roots and roots without `logs/` are `unavailable`.
