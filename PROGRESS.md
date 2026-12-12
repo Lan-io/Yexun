@@ -18,14 +18,15 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
   `exit=0`, basic ≈ 4 min (56 min margin). Closes when live and the owner accepts the residual risk.
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
-  `https://172.16.18.246/` behind the gate. Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
+  `https://<aiom office IP>/` behind the gate (addresses in aiom's local host config, LAN-184). Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
 - **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-183 | — | — | Dev workflow in `docs/conventions.md` 开发流程; `pr-lint` CI check (`scripts/check_pr.py`): PR title, Linear link, template |
+| LAN-184 | — | — | aiom addresses and host name out of Git: `setup_aion_web.ps1` reads aiom's local host config (`deploy/aiom/aiom-host.example.psd1`); docs use placeholders; test guards docs and `deploy/` |
+| LAN-183 | `5cb8ea1` | #191 | Dev workflow in `docs/conventions.md` 开发流程; `pr-lint` CI check (`scripts/check_pr.py`): PR title, Linear link, template |
 | LAN-182 | `8e1abfd` | #189 | `ci.yml` Actions pinned to commit SHAs; `dependabot.yml`: monthly grouped Actions, pip/npm security only |
 | LAN-181 | `013eeb4` | #188 | Linear ticket and PR conventions in `docs/conventions.md`; PR template uses `Fixes` / `Refs LAN-xxx` |
 | LAN-180 | `d75f41e` | #187 | v0.6.0: `[Unreleased]` cut to `[0.6.0]`, tag `v0.6.0` and the first GitHub Release |
@@ -133,7 +134,7 @@ These hold until an explicit owner decision changes them.
 - Fleet health is the healthy-device rate (`aion.health`); never sum deductions across devices again.
 - Cloud demo port 22 is ufw `LIMIT` (6 new connections / 30 s): reuse one SSH connection (ControlMaster), as `publish_demo.py` does.
 - The cockpit resolves its data root once at start-up: after switching `current`, restart `aion-cockpit`.
-- ZeroTier to aiom down: jump via gw to `172.16.18.246` with `HostKeyAlias=10.111.106.192` (strict check); `publish_demo.py --aiom-host` takes the alias.
+- ZeroTier to aiom down: jump via gw to aiom's office IP with `HostKeyAlias=<aiom ZeroTier IP>` (strict check); `publish_demo.py --aiom-host` takes the alias.
 
 ## 5. Open Follow-ups (not tickets yet)
 

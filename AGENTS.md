@@ -65,6 +65,7 @@
   新增厂商、动词或分页命令，必须先有意识地改这个测试，不得为了让命令通过而放宽它。
 - 设备列表必须从 `config/device-inventory.json` 读取（`paths.inventory`），禁止猜测或硬编码。该文件只在每台机器本地（gitignore），不得再提交；
   仓库只放脱敏样例 `docs/device-inventory.example.json`（RFC 5737 地址、`SITE-*` 主机名）。测试读样例，不读真实清单。
+- aiom 的地址、放行网段与主机名只放 aiom 本机主机配置（`docs/ops-migrate-gw-to-vm.md`「主机配置」，LAN-184）；根目录 Markdown、`docs/**/*.md` 与 `deploy/` 不得写内网地址，`tests/test_lan184_host_config.py` 守护。
 - 厂商差异通过 vendor 字段 + 解析策略处理，禁止写死单一厂商逻辑。
 - 所有采集结果必须同时保存：原始输出（raw/）+ 结构化 JSON（data/）。
 - 目录结构必须严格遵循 docs/conventions.md（日期优先 + 设备 id），禁止自行发明其他组织方式。
