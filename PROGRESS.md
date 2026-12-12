@@ -19,15 +19,14 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
   `https://172.16.18.246/` behind the gate. Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
-- **LAN-179** (In Progress): CI was registered as deleted after the 2026-12-10 force-push and stopped running.
-  `ci.yml` gains `workflow_dispatch`, read-only `permissions`, job timeouts and a pip cache. Closes when `tests` and
-  `frontend` run green on the PR and on `main`.
 - **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-180 | — | — | v0.6.0: `[Unreleased]` cut to `[0.6.0]`, tag `v0.6.0` and the first GitHub Release |
+| LAN-179 | `74c9365` | #186 | CI registered again after the history rewrite; `workflow_dispatch`, read-only token, job timeouts, pip cache |
 | sec | `54077b6` | #183 | Real inventory to gitignored `config/`; history rewritten (2026-12-10); GitHub Support purged old PR refs; repo public again 2026-12-12 |
 | docs | — | — | README screenshots retaken from the LAN-178 sample data root (no production data); test count 894 |
 | LAN-178 | `443de87` | #180 | `build_sample_dataset.py`: `tests/fixtures/` replayed through the real collector into a `SAMPLE` root (5 devices, RFC 5737); README no-device quick start (`AION_DATA_ROOT`, not `--root`) |

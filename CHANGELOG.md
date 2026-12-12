@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-12
+
+First tagged version: Phase 6 (hardening, stabilization and packaging) from 2026-09-22 to 2026-12-12, and the first public release under the name Yexun. Earlier work is listed further down by phase name.
+
+### LAN-180: v0.6.0 release (2026-12-12)
+
+- **Changed**: `[Unreleased]` cut to `[0.6.0]`; version compare links added at the end of this file. `PROGRESS.md` moves LAN-179 to Recently Done.
+- **Release**: tag `v0.6.0` on `main` after this merge, with a GitHub Release listing the main changes.
+- **Boundary**: documentation and version marks only; no code, test or deployment change.
+
 ### LAN-179: CI registered again and hardened (2026-12-12)
 
 - **Fixed**: after the 2026-12-10 history rewrite GitHub listed the CI workflow as deleted and ran nothing; editing `ci.yml` in a pull request registers it again.
@@ -1506,3 +1516,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Built analysis engine, risk evaluation, and automated daily reporting (HTML/JSON) and asset registration (Excel).
 - Automated daily batch execution via Windows Task Scheduler.
 - Complete historical details archived in [`docs/archive/progress-phase0-5.md`](docs/archive/progress-phase0-5.md).
+
+[Unreleased]: https://github.com/Lan-io/Yexun/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Lan-io/Yexun/releases/tag/v0.6.0
