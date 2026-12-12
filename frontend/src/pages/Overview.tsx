@@ -5,6 +5,7 @@ import type { DayRow, DeviceCard, FleetPayload, RiskRow, TimelinePayload } from 
 import { Columns, HBars, LineChart } from "../components/charts/Charts";
 import { DeviceDrawer } from "../components/DeviceDrawer";
 import { OverviewBoard } from "../components/Fleetviz";
+import { PipelineStrip } from "../components/PipelineStrip";
 import { Shell } from "../components/Shell";
 import { CellBar, Empty, ErrorNote, Kpi, Loader, MiniMeters, MiniStack, Panel, Seg, Sev, loadTone } from "../components/ui";
 import { nightlyChain } from "../lib/chain";
@@ -165,6 +166,7 @@ function Body({
             <h1>全网态势</h1>
           </div>
         </header>
+        <PipelineStrip />
         <Empty title="NO DATA FOR THIS DAY" hint="用顶部日期选择器切换到有巡检数据的日期" />
         <DeviceDrawer
           deviceId={inspectId}
@@ -293,6 +295,9 @@ function Body({
           })}
         </Link>
       </header>
+
+      {/* LAN-110: tonight's run, live from the wrapper logs (not the selected date) */}
+      <PipelineStrip />
 
       {/* Brief Band: 3-col with analysis, 2-col without analysis */}
       {a ? (

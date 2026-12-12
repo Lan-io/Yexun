@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-110: Tonight's pipeline status on the cockpit, manual recovery runbook (2026-12-12)
+
+- **Added**: `src/aion/cockpit/pipeline.py` and `GET /api/pipeline`: per-request status of the four daily stages for the local day (complete, pending, running, skipped on `skip=lock`, failed, blocked, missing, ambiguous). Reads the wrapper logs (data root, plus the program root's `logs/` for `skip=lock` lines) and the artifacts via `classify_stage`; never takes the pipeline lock, never starts a stage, writes nothing, not stored in the index. Demo roots and roots without `logs/` are `unavailable`.
+- **Added**: overview strip 「今晚流水线 n/4」 (`PipelineStrip`, `lib/pipeline.ts`); any stage not complete shows a bar with the reason and points at the runbook. `frontend/dist` rebuilt.
+- **Changed**: `classify_stage(..., accept_rerun=True)` (display only): a collection log with two closed starts is judged by its last start / exit pair, so a deliberate manual rerun reads complete; the coordinator keeps the strict default. `DUE_AT` moved to `aion.recovery.state` and shared.
+- **Changed**: `docs/ops-windows-recovery.md`: coordinator 暂不部署 (2026-12-05 decision) with re-evaluation triggers, cockpit status table, 手动恢复 runbook. Four schedule docs, `docs/conventions.md` API list and the aiom account table updated.
+- **Changed**: `deploy/aiom/setup_aion_web.ps1` grants `aionweb` read-only on `logs/` (already inherited from the program root's Users RX).
+- **Boundary**: no task, trigger, `StartWhenAvailable`, lock or collection change; coordinator not registered; nothing deployed to aiom or the cloud demo.
+- **Verified**: `tests/test_lan110_pipeline_status.py`, `frontend/tests/pipeline.test.mjs`; full tests, pyright, markdown lint, frontend tests and build; checked in a browser against a synthetic root (skipped + blocked) and the sample demo root (无数据).
+
 ### LAN-185: Code owners, code of conduct, squash-only merging (2026-12-12)
 
 - **Added**: `.github/CODEOWNERS` (every path owned by the maintainer, so each pull request requests a review) and `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1 by reference; private reports through the Security tab's private reporting, no email address).

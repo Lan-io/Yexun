@@ -496,3 +496,38 @@ export interface BackupsPayload {
   };
   devices: BackupDevice[];
 }
+
+/** LAN-110: /api/pipeline, tonight's four wrapper stages (read-only, per request). */
+export type PipelineStageState =
+  | "complete"
+  | "pending"
+  | "running"
+  | "skipped"
+  | "failed"
+  | "blocked"
+  | "missing"
+  | "ambiguous";
+
+export interface PipelineStage {
+  stage: "basic" | "standard" | "report" | "registration";
+  due: string;
+  state: PipelineStageState;
+  reason: string;
+  started_at: string | null;
+  finished_at: string | null;
+  exit_code: number | null;
+  skip_count: number;
+  last_skip_at: string | null;
+}
+
+export interface PipelinePayload {
+  day: string;
+  now: string;
+  runbook: string;
+  total: number;
+  available: boolean;
+  reason: "demo_root" | "no_logs" | "logs_unreadable" | null;
+  level: "ok" | "pending" | "alert" | "unavailable";
+  complete_count: number | null;
+  stages: PipelineStage[];
+}

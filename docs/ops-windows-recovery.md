@@ -1,14 +1,88 @@
-# Windows 漏窗恢复协调器（代码已合并，尚未部署）
+# Windows 日批手动恢复与漏窗恢复协调器（协调器暂不部署）
 
-本文描述已合入 main 的漏窗串行恢复代码与测试（`78b48d7`，PR #62）。
-协调器没有注册到任务计划程序。现场没有指向 `scripts/run_recovery_check.ps1` 的任务。
-四个日批的名称、时刻（02:30 / 03:30 / 04:00 / 04:15）、时限和 `StartWhenAvailable` 都没有改。
-`config/recovery.yaml` 不存在，也没有被批准。仓库里只有未批准的 `config/recovery.example.yaml`。
+**2026-12-05 决定（LAN-110）：恢复协调器暂不部署。** 日批链的残余风险改为「驾驶舱只读监测 + 本文手动恢复」：
+
+- 驾驶舱总览显示「今晚流水线 n/4」，任何一段不是完成就亮警示条并指向本文，见下文「今晚流水线（驾驶舱）」。
+- 出问题时由人按下文「手动恢复」处置。驾驶舱不补跑，不自动采集，不跑 `--all`。
+- 重新考虑部署协调器的触发条件：某天出现 `skip=lock`，或 basic 时长超过 30 分钟。
+  依据：aiom 2026-11-24 → 2026-12-05 共 48 段全部 `exit=0`，basic 约 4 分钟，离 standard 还有约 56 分钟。
+
+协调器代码（LAN-130，`78b48d7`，PR #62）仍在 main，没有注册到任务计划程序，`config/recovery.yaml` 不存在，
+仓库里只有未批准的 `config/recovery.example.yaml`。四个日批的名称、时刻（02:30 / 03:30 / 04:00 / 04:15）、
+时限和 `StartWhenAvailable` 都没有改，也没有 `EndBoundary`。
+
+## 今晚流水线（驾驶舱，LAN-110）
+
+驾驶舱 API `/api/pipeline` 在每次请求时现算采集机本地今天的四段状态（`src/aion/cockpit/pipeline.py`），
+不写进索引（索引本身由可能被跳过的登记段重建）。它只读阶段日志 `logs/<前缀>-<日>.log` 和落盘产物，
+完成与否用协调器同一套判定 `aion.recovery.state.classify_stage`。它不拿 pipeline 锁，不启动任何阶段，
+不写数据根，索引只读临时副本。
+
+| 状态 | 含义 | 警示 |
+| --- | --- | --- |
+| 完成 | 产物齐且自洽（采集 exit 1 但计数一致，即部分设备失败，也算完成） | 否 |
+| 未到点 / 待启动 | 还没到计划时刻，或过点不到 10 分钟、日志里还没有记录 | 否 |
+| 运行中 | 有 `start` 无 `exit`，且 `start` 不到 60 分钟 | 否 |
+| 跳过 | 日志里有 `skip=lock`（`pipeline_busy` 锁被占用 / `lock_error` 锁打不开），之后没有再启动 | 是 |
+| 失败 | 最后一次 `exit` 不是 0，产物不完整 | 是 |
+| 受阻 | 上游采集或简报未完成，本段产物不能算数 | 是 |
+| 未运行 | 过点 10 分钟以上，日志和产物都没有 | 是 |
+| 含糊 | 开放 `start` 超过 60 分钟、日志读不出、exit 0 但产物不是最新等 | 是 |
+
+- 云端演示与示例数据根（有 `DEMO_MANIFEST.json`）、没有 `logs/` 的数据根显示「无数据」，不伪造状态。
+- aiom 上驾驶舱服务账户 `aionweb` 对 `logs/` 只读：程序根的 Users 只读继承已覆盖，`deploy/aiom/setup_aion_web.ps1`
+  另外显式授权（LAN-110）。显示「驾驶舱账户读不了 logs/」时，在 aiom 上用管理员重跑该脚本。
+- 包装在解析数据根之前写 `skip=lock`：设了 `$env:AION_DATA_ROOT` 就写那里的 `logs/`，否则写程序根的 `logs/`。
+  驾驶舱两处都读。aiom 是未拆布局，两处是同一目录。
+
+## 手动恢复（runbook）
+
+先看驾驶舱「今晚流水线」哪一段不是完成，再按顺序处理：上游没完成，下游不要先补。所有操作在 aiom 上做，
+避开 02:30–04:30（手动启动的阶段会占住 pipeline 锁，让当晚后面的计划阶段 `skip=lock`）。
+本节不授权回采历史日期，也不授权绕过包装直接跑 `collect.py`。
+
+1. **先确认没有正在跑的阶段。** 状态是「运行中」就等它结束。查锁和任务：
+
+   ```powershell
+   Get-ScheduledTask -TaskName 'AI-OM-*' | Get-ScheduledTaskInfo | Format-Table TaskName,LastRunTime,LastTaskResult
+   Get-Content C:\ai-om-platform\logs\standard-all-$(Get-Date -Format yyyy-MM-dd).log -Tail 20
+   ```
+
+2. **日报或登记缺失 / 受阻 / 失败，且两段采集都是完成。** 只从已落盘数据重建，不采集，随时可做，
+   历史日期也可以（带 `--date`；2026-10-08 仍待负责人决定，见 `PROGRESS.md` §3）。在 aiom 程序根用管理员 PowerShell：
+
+   ```powershell
+   cd C:\ai-om-platform
+   .venv\Scripts\python.exe scripts\generate_daily_report.py --date <YYYY-MM-DD> --no-markdown
+   .venv\Scripts\python.exe scripts\generate_registration.py --date <YYYY-MM-DD>
+   .venv\Scripts\python.exe scripts\rebuild_cockpit_index.py --date <YYYY-MM-DD>
+   ```
+
+   当天的也可以直接启动对应任务（以 `aiomsvc` 身份、拿 pipeline 锁、写阶段日志，驾驶舱随之变为完成）：
+   `Start-ScheduledTask -TaskName AI-OM-report-daily`，结束后再 `Start-ScheduledTask -TaskName AI-OM-registration-daily`。
+
+3. **standard 或 basic 被跳过 / 未运行 / 失败。** 只允许**当天**、由负责人明确要求后补跑一次，用对应任务：
+
+   ```powershell
+   Start-ScheduledTask -TaskName AI-OM-standard-daily   # basic 用 AI-OM-basic-daily
+   ```
+
+   它会重写当天该 profile 的 `raw/` 与 `data/`，所以先按 `PROGRESS.md` §4 复制并记下哈希。
+   等它写出 `exit=` 行，再按第 2 步顺序启动 report、registration 两个任务。补跑前失败过一次的，日志里会有两次
+   `start`：驾驶舱按最后一对 `start` / `exit` 与 summary 判定，协调器的严格判定仍视为含糊（它不部署）。
+   不要直接跑 `collect.py --all`（绕过锁和阶段日志）。**不回采历史日期**：过了当天的漏采只记录，不补。
+4. **含糊。** 不要补跑。先读阶段日志和 `data/<日>/summary_*.json`，弄清是中断、重复启动还是日志读不出，
+   把结论记到 Linear 再由负责人决定。日志里有 `start` 无 `exit` 且早已结束的，是被中断的批次。
+5. 处理完刷新驾驶舱，四段应为 4/4。在 Linear 记一笔（日期、哪一段、原因、做了什么）。
+   出现 `skip=lock` 或 basic 超过 30 分钟时，按上文触发条件重新评估协调器。
+
+## 协调器背景（代码已合并，暂不部署）
 
 2026-10-19 的部署前只读预检结论是 `READY_FOR_OPERATOR_DECISION`。
 现有配置和设备清单里没有可安全推荐的办公网探测锚点。
-负责人尚未批准 host、port、timeout，以及失败时是否允许备用目标。
-该预检不是部署批准。LAN-121 仍未完成最终验收。
+负责人没有批准 host、port、timeout，以及失败时是否允许备用目标。
+该预检不是部署批准。这个锚点是为旧采集机 gw（会离开办公网的笔记本）设计的；
+现行采集机 aiom 常驻办公网，前提已经变了，重新考虑部署时应先重评是否还需要探测。
 
 `StartWhenAvailable` 开着，不等于四个独立任务会按依赖顺序自动补跑，也不是本协调器。
 2026-10-15 的 standard、日报、登记没有被补上。16:46 与 2026-10-16 00:23，
@@ -20,8 +94,8 @@
 
 这不是 `READY_FOR_PRODUCTION`。main 上的阅读器修改不证明现网 dev-05 的分页遗漏已经消失，
 也不关闭 LAN-121。不回补 2026-10-15 已经落盘的 basic 产物，也不补造该日缺失的 standard、
-日报、登记或索引。修改本文不是授权：不得据此注册恢复任务、修改任务计划程序、手动补采，
-或回填 2026-10-15。
+日报、登记或索引。修改本文不是授权：不得据此注册恢复任务、修改任务计划程序，或回填 2026-10-15。
+当天的手动补跑只按上文「手动恢复」的条件做。
 
 ## 两把锁
 
@@ -143,7 +217,7 @@ not_started，稍后可重试。收尾写失败只记 `stage_log_error`，不吞
 `allow_fallback` 默认 false，只探列表里的第一个目标。仓库里不写猜测的办公网地址、网关或设备。
 测试用注入的探测函数，不打生产网络。
 
-## 部署（尚未执行；本文不授权）
+## 部署（暂不部署，2026-12-05 决定；本文不授权）
 
 下列步骤是以后若负责人另行批准时要核对的记录，不是现在要做的事。
 本文不注册任务，不创建 `config/recovery.yaml`，不改四个日批，不回填 2026-10-15。
