@@ -9,6 +9,7 @@ taking the time to improve it.
 - Search the [existing issues](https://github.com/Lan-io/Yexun/issues) before opening a new one.
 - Report security problems privately, as described in [`SECURITY.md`](SECURITY.md), not in a
   public issue.
+- Follow the [Code of Conduct](CODE_OF_CONDUCT.md) in issues, pull requests and reviews.
 - For anything larger than a small fix, open an issue first so the approach can be agreed.
 
 ## Development setup

@@ -25,7 +25,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-184 | — | — | aiom addresses and host name out of Git: `setup_aion_web.ps1` reads aiom's local host config (`deploy/aiom/aiom-host.example.psd1`); docs use placeholders; test guards docs and `deploy/` |
+| LAN-185 | — | — | `.github/CODEOWNERS`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1); squash-only merging written into 开发流程 |
+| LAN-184 | `6cde732` | #192 | aiom addresses and host name out of Git: `setup_aion_web.ps1` reads aiom's local host config (`deploy/aiom/aiom-host.example.psd1`); docs use placeholders; test guards docs and `deploy/` |
 | LAN-183 | `5cb8ea1` | #191 | Dev workflow in `docs/conventions.md` 开发流程; `pr-lint` CI check (`scripts/check_pr.py`): PR title, Linear link, template |
 | LAN-182 | `8e1abfd` | #189 | `ci.yml` Actions pinned to commit SHAs; `dependabot.yml`: monthly grouped Actions, pip/npm security only |
 | LAN-181 | `013eeb4` | #188 | Linear ticket and PR conventions in `docs/conventions.md`; PR template uses `Fixes` / `Refs LAN-xxx` |
@@ -71,8 +72,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-153 | `bbd52fb` | #99 | Import boundary test; `plumbed_sections` in `VendorPlugin` |
 | LAN-151 | `8ac01d4` | #94 | CI runs pytest/pyright from a workspace `.venv` |
 | LAN-150 | `db79593` | #92 | CI on push/PR (`windows-latest`, long-form TEMP) |
-| LAN-149 | `0f6a474` | #90 | Series-scoped standard command (USG9560 temperature); H3C alarm header parsing |
-| LAN-148 | `38208d9` | — | Huawei USG9560 / AC6005 environment tables |
 
 Keep at most ~20 rows. Move older rows to the archive.
 
