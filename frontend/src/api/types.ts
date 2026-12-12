@@ -506,7 +506,8 @@ export type PipelineStageState =
   | "failed"
   | "blocked"
   | "missing"
-  | "ambiguous";
+  | "ambiguous"
+  | "waiting";
 
 export interface PipelineStage {
   stage: "basic" | "standard" | "report" | "registration";
@@ -518,6 +519,10 @@ export interface PipelineStage {
   exit_code: number | null;
   skip_count: number;
   last_skip_at: string | null;
+  /** LAN-186: seconds the last run waited for the pipeline lock; null when it did not wait. */
+  lock_wait_s: number | null;
+  /** LAN-186: when the current lock wait began (state "waiting" only). */
+  wait_started_at: string | null;
 }
 
 export interface PipelinePayload {

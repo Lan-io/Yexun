@@ -128,8 +128,10 @@ Unregister-ScheduledTask -TaskName "AI-OM-basic-daily" -Confirm:$false
 collect 退出码：`0` 应采全部成功 / `1` 至少一台采集失败 / `2` 参数、清单或非当天 `--date`。  
 调度器 `LastTaskResult` 与包装脚本 exit 一致。包装脚本不传 `--date`。
 
-四个日批包装在写 `start` 之前共用程序根 `temp/recovery/pipeline.lock`。锁被占用则退出码 3，日志含
+四个日批包装在写 `start` 之前共用程序根 `temp/recovery/pipeline.lock`。basic 是第一段，锁被占用则立即退出码 3，日志含
 `skip=lock`，此时还不启动 Python。退出码 3 不是设备失败（1），也不是完成（0）。打不开锁是退出码 4。
+basic 有 3000 秒硬时限（LAN-186）：到时结束采集进程、写 `timeout=stage` 与 `exit=5`、放锁，退出码 5。
+细则见 `docs/ops-windows-recovery.md`「等锁与 basic 时限」。
 漏窗协调器代码已合入 main，暂不部署（2026-12-05 决定，LAN-110）。驾驶舱总览「今晚流水线」显示当晚四段状态；
 被跳过或失败时按 `docs/ops-windows-recovery.md`「手动恢复」处置。
 不改 02:30，也不另开第五个日批任务。本文件不是注册、改任务或回填的授权。

@@ -4,12 +4,36 @@
 
 - 驾驶舱总览显示「今晚流水线 n/4」，任何一段不是完成就亮警示条并指向本文，见下文「今晚流水线（驾驶舱）」。
 - 出问题时由人按下文「手动恢复」处置。驾驶舱不补跑，不自动采集，不跑 `--all`。
+- 2026-12-12（LAN-186）起，锁冲突先有限等锁、basic 有硬时限，见下文「等锁与 basic 时限」。
+  这样前一段晚结束时后一段不再直接跳过；只有等过上限仍拿不到锁，或 basic 被时限终止，才需要人处置。
 - 重新考虑部署协调器的触发条件：某天出现 `skip=lock`，或 basic 时长超过 30 分钟。
   依据：aiom 2026-11-24 → 2026-12-05 共 48 段全部 `exit=0`，basic 约 4 分钟，离 standard 还有约 56 分钟。
 
 协调器代码（LAN-130，`78b48d7`，PR #62）仍在 main，没有注册到任务计划程序，`config/recovery.yaml` 不存在，
 仓库里只有未批准的 `config/recovery.example.yaml`。四个日批的名称、时刻（02:30 / 03:30 / 04:00 / 04:15）、
-时限和 `StartWhenAvailable` 都没有改，也没有 `EndBoundary`。
+任务计划的执行时限和 `StartWhenAvailable` 都没有改，也没有 `EndBoundary`。basic 包装自己的 50 分钟硬时限
+（LAN-186）在任务的 3 小时执行时限之内，是负责人 2026-12-12 同意的。
+
+## 等锁与 basic 时限（LAN-186）
+
+四个包装仍在写 `start` 之前抢程序根 `temp/recovery/pipeline.lock`。
+
+| 阶段 | 锁被占用时 | 上限 | 依据 |
+| --- | --- | --- | --- |
+| basic 02:30 | 立即跳过，退出码 3（第一段，不等） | 采集硬时限 3000 秒 | 02:30 起最晚 03:20 结束，离 standard 还有 10 分钟；平时约 4–5 分钟 |
+| standard 03:30 | 每 15 秒重试 | 等 1500 秒 | 最晚 03:55 放弃，留 5 分钟给 report |
+| report 04:00 | 每 15 秒重试 | 等 600 秒 | 最晚 04:10 放弃，留 5 分钟给 registration；任务时限 30 分钟 |
+| registration 04:15 | 每 15 秒重试 | 等 1200 秒 | 末段；等满后仍剩 10 分钟任务时限给登记与重建索引 |
+
+- 要等时，先在阶段日志写 `wait=lock stage=<段> max=<秒>s`；拿到锁写 `lock=acquired stage=<段> waited=<秒>s`，再照常写 `start`。
+  第一次就拿到锁时不写这两行，日志与以前一样。
+- 等满仍拿不到：`skip=lock reason=wait_timeout stage=<段> waited=<秒>s`，退出码 3，不启动 Python（以前的立即跳过是 `pipeline_busy`）。
+  打不开锁仍是 `lock_error`，退出码 4，不重试。
+- basic 到时限：包装结束 Python 进程树（只结束 `python*.exe` 子进程，不动 PowerShell 和控制台），写
+  `timeout=stage stage=basic limit=3000s` 和 `exit=5`，在 `finally` 里放锁。退出码 5 与设备失败（1）区分开。
+  采集文件都是临时文件加 `os.replace` 写入，中途结束最多留下 `*.tmp`，不会有写了一半的 JSON；当天 basic 不完整，按下文手动恢复。
+- 时限与等待上限是包装脚本参数的默认值（`-TimeoutSeconds`、`-LockWaitSeconds`、`-LockPollSeconds`），任务计划不传参数；参数只给测试用。
+- 守护测试：`tests/test_lan186_lock_wait.py` 核对上表的上限与计划时刻、任务时限是否相容，并在 Windows 上用临时仓库跑真包装。
 
 ## 今晚流水线（驾驶舱，LAN-110）
 
@@ -23,11 +47,14 @@
 | 完成 | 产物齐且自洽（采集 exit 1 但计数一致，即部分设备失败，也算完成） | 否 |
 | 未到点 / 待启动 | 还没到计划时刻，或过点不到 10 分钟、日志里还没有记录 | 否 |
 | 运行中 | 有 `start` 无 `exit`，且 `start` 不到 60 分钟 | 否 |
-| 跳过 | 日志里有 `skip=lock`（`pipeline_busy` 锁被占用 / `lock_error` 锁打不开），之后没有再启动 | 是 |
+| 等锁中 | 有 `wait=lock`、还没有结果，且没超过 `max` 加 5 分钟（LAN-186） | 否 |
+| 完成 · 等锁 N 分 | 完成，但这一次先等了 N 分钟锁 | 否 |
+| 跳过 | 日志里有 `skip=lock`（`wait_timeout` 等锁超时 / `pipeline_busy` 锁被占用 / `lock_error` 锁打不开），之后没有再启动 | 是 |
+| 超时 | basic 到硬时限被终止（`timeout=stage` + `exit=5`），锁已释放 | 是 |
 | 失败 | 最后一次 `exit` 不是 0，产物不完整 | 是 |
 | 受阻 | 上游采集或简报未完成，本段产物不能算数 | 是 |
 | 未运行 | 过点 10 分钟以上，日志和产物都没有 | 是 |
-| 含糊 | 开放 `start` 超过 60 分钟、日志读不出、exit 0 但产物不是最新等 | 是 |
+| 含糊 | 开放 `start` 超过 60 分钟、`wait=lock` 超过上限仍无结果（`wait_without_outcome`）、日志读不出、exit 0 但产物不是最新等 | 是 |
 
 - 云端演示与示例数据根（有 `DEMO_MANIFEST.json`）、没有 `logs/` 的数据根显示「无数据」，不伪造状态。
 - aiom 上驾驶舱服务账户 `aionweb` 对 `logs/` 只读：程序根的 Users 只读继承已覆盖，`deploy/aiom/setup_aion_web.ps1`
@@ -38,7 +65,7 @@
 ## 手动恢复（runbook）
 
 先看驾驶舱「今晚流水线」哪一段不是完成，再按顺序处理：上游没完成，下游不要先补。所有操作在 aiom 上做，
-避开 02:30–04:30（手动启动的阶段会占住 pipeline 锁，让当晚后面的计划阶段 `skip=lock`）。
+避开 02:30–04:30（手动启动的阶段会占住 pipeline 锁，当晚后面的计划阶段只能等锁，等满就 `skip=lock`）。
 本节不授权回采历史日期，也不授权绕过包装直接跑 `collect.py`。
 
 1. **先确认没有正在跑的阶段。** 状态是「运行中」就等它结束。查锁和任务：
@@ -128,8 +155,8 @@ pipeline 锁，再重读当天产物：已经完成就跳过，含糊就停止�
 | 3 | 锁被占用而跳过，或开放 `start` 属于正持锁运行的活跃阶段（`stage_running`）。不是阶段失败，也不是完成。稍后的检查可以再试 |
 | 4 | fail-closed：锁错误、跨本地午夜、探测未批准或失败、产物含糊（含阶段日志存在但读不出来的 `log_unreadable`）、跑完仍不完整、检查预算耗尽但当天仍有阶段未完成（`checks_exhausted`）、阶段输出日志无法落盘（`stage_log_open_error`） |
 
-四个包装仍回传原来的 0 / 1 / 2。新增的 3 是 pipeline 忙，4 是打不开锁。3 和 4 都写在正常
-`start` 行之前，日志里是 `skip=lock`，不会看起来像阶段已经开始。
+四个包装仍回传原来的 0 / 1 / 2。新增的 3 是 pipeline 忙（含等锁超时），4 是打不开锁。3 和 4 都写在正常
+`start` 行之前，日志里是 `skip=lock`，不会看起来像阶段已经开始。5 只有 basic 会回传：到硬时限被终止（LAN-186）。
 
 ## 状态机
 

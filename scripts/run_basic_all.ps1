@@ -4,6 +4,15 @@
 # Windows PowerShell 5.1: $ErrorActionPreference Stop plus native stderr in a
 # 2>&1 pipeline is a terminating NativeCommandError. The helpers below break
 # that combination for the Python call only.
+# LAN-186: hard limit. After TimeoutSeconds the python tree is killed, the log
+# gets a timeout= line and exit=5, and the pipeline lock is released, so
+# standard (03:30) is never blocked by a hung basic. 3000 s ends a 02:30 run
+# by 03:20; a normal run takes about 4-5 minutes. Task Scheduler passes no
+# arguments; the parameter exists for tests.
+
+param(
+    [ValidateRange(1, 10800)][int]$TimeoutSeconds = 3000
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -121,7 +130,20 @@ $Header = "[{0}] start python={1} cwd={2} profile=basic --all" -f (Get-Date -For
 Add-Content -LiteralPath $LogFile -Value $Header -Encoding utf8
 
 $Collect = Join-Path $RepoRoot "scripts\collect.py"
-$Code = Invoke-AionWrapperStep -Python $Python -ScriptPath $Collect -ArgumentList @($Collect, "--profile", "basic", "--all") -LogFile $LogFile
+. (Join-Path $PSScriptRoot "_stage_timeout.ps1")
+Start-AionStageTimeout -Seconds $TimeoutSeconds
+try {
+    $Code = Invoke-AionWrapperStep -Python $Python -ScriptPath $Collect -ArgumentList @($Collect, "--profile", "basic", "--all") -LogFile $LogFile
+} finally {
+    Stop-AionStageTimeout
+}
+if (Test-AionStageTimedOut) {
+    # Exit 5 = stage hit its hard limit (distinct from 1 = devices failed).
+    $Code = 5
+    $Over = "[{0}] timeout=stage stage=basic limit={1}s" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $TimeoutSeconds
+    Add-Content -LiteralPath $LogFile -Value $Over -Encoding utf8
+    Write-Host $Over
+}
 
 $Footer = "[{0}] exit={1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Code
 Add-Content -LiteralPath $LogFile -Value $Footer -Encoding utf8

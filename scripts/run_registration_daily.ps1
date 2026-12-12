@@ -5,6 +5,16 @@
 # Windows PowerShell 5.1: $ErrorActionPreference Stop plus native stderr in a
 # 2>&1 pipeline is a terminating NativeCommandError. The helpers below break
 # that combination for the Python call only. Exit 1 still rebuilds; exit 2 does not.
+# LAN-186: when the pipeline lock is busy, wait for it (poll every
+# LockPollSeconds) up to LockWaitSeconds, then skip with exit 3 as before.
+# 1200 s: last stage; 20 minutes of waiting still leaves 10 minutes of the
+# task's 30-minute ExecutionTimeLimit for registration + index rebuild (seconds).
+# Task Scheduler passes no arguments; the parameters exist for tests.
+
+param(
+    [ValidateRange(0, 3600)][int]$LockWaitSeconds = 1200,
+    [ValidateRange(1, 300)][int]$LockPollSeconds = 15
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -88,18 +98,23 @@ function Invoke-AionWrapperStep {
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $RepoRoot
 
-# Pipeline lock before any stage Python and before the start line.
+# Pipeline lock (bounded wait, LAN-186) before any stage Python and before the start line.
 # Conflict exits 3 with skip=lock. The registration/rebuild steps below are unchanged.
 . (Join-Path $PSScriptRoot "_pipeline_lock.ps1")
-$PipelineLock = Enter-AionExclusiveLock -Path (Join-Path $RepoRoot "temp\recovery\pipeline.lock")
-if ($PipelineLock -eq "error") {
-    Write-AionLockSkip -RepoRoot $RepoRoot -Stage "registration" -LogPrefix "registration" -Reason "lock_error"
+$LockWait = Wait-AionPipelineLock -Path (Join-Path $RepoRoot "temp\recovery\pipeline.lock") -RepoRoot $RepoRoot -Stage "registration" -LogPrefix "registration" -MaxWaitSeconds $LockWaitSeconds -PollSeconds $LockPollSeconds
+if ($LockWait.Outcome -eq "error") {
+    Write-AionLockSkip -RepoRoot $RepoRoot -Stage "registration" -LogPrefix "registration" -Reason "lock_error" -WaitedSeconds $LockWait.Waited
     exit 4
 }
-if ($null -eq $PipelineLock) {
-    Write-AionLockSkip -RepoRoot $RepoRoot -Stage "registration" -LogPrefix "registration" -Reason "pipeline_busy"
+if ($LockWait.Outcome -ne "acquired") {
+    if ($LockWaitSeconds -gt 0) {
+        Write-AionLockSkip -RepoRoot $RepoRoot -Stage "registration" -LogPrefix "registration" -Reason "wait_timeout" -WaitedSeconds $LockWait.Waited
+    } else {
+        Write-AionLockSkip -RepoRoot $RepoRoot -Stage "registration" -LogPrefix "registration" -Reason "pipeline_busy"
+    }
     exit 3
 }
+$PipelineLock = $LockWait.Lock
 
 try {
 $VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"

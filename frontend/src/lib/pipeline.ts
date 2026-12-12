@@ -18,11 +18,16 @@ export const PIPELINE_STATE_LABEL: Record<PipelineStageState, string> = {
   blocked: "受阻",
   missing: "未运行",
   ambiguous: "含糊",
+  waiting: "等锁中",
 };
 
 const REASON_LABEL: Record<string, string> = {
   pipeline_busy: "锁被占用",
   lock_error: "锁打不开",
+  wait_timeout: "等锁超时",
+  timeout: "已终止，锁已释放",
+  wait_without_outcome: "等锁中断",
+  acquired_without_start: "拿到锁后未启动",
   skip_lock: "锁被占用",
   start_without_exit: "有开始无结束",
   not_run: "过点未启动",
@@ -52,21 +57,29 @@ const STATE_TONE: Record<PipelineStageState, PipelineTone> = {
   blocked: "bad",
   missing: "bad",
   ambiguous: "bad",
+  waiting: "wait",
 };
 
 export function stageTone(row: PipelineStage): PipelineTone {
   return STATE_TONE[row.state] ?? "bad";
 }
 
+/** Whole minutes, rounded up, for a lock wait in seconds (LAN-186). */
+export function waitMinutes(seconds: number): number {
+  return Math.max(1, Math.ceil(seconds / 60));
+}
+
 /** Short state word for one stage chip. */
 export function stageLabel(row: PipelineStage): string {
   if (row.state === "pending" && row.reason === "starting") return "待启动";
+  if (row.state === "complete" && row.lock_wait_s) return `完成 · 等锁 ${waitMinutes(row.lock_wait_s)} 分`;
+  if (row.state === "failed" && row.reason === "timeout") return "超时";
   return PIPELINE_STATE_LABEL[row.state] ?? row.state;
 }
 
 /** Why a stage is not complete, in words; "" when complete or not yet due. */
 export function stageReason(row: PipelineStage): string {
-  if (row.state === "complete" || row.state === "pending" || row.state === "running") return "";
+  if (row.state === "complete" || row.state === "pending" || row.state === "running" || row.state === "waiting") return "";
   const exit = /^exit_(\d+)$/.exec(row.reason);
   if (exit) return `退出码 ${exit[1]}`;
   return REASON_LABEL[row.reason] ?? row.reason;
@@ -112,6 +125,10 @@ export function pipelineSummary(p: PipelinePayload): PipelineSummary {
   const running = p.stages.find((row) => row.state === "running");
   if (running) {
     return { count, tone: "wait", headline: `${PIPELINE_STAGE_NAME[running.stage]}运行中`, problems: [] };
+  }
+  const waiting = p.stages.find((row) => row.state === "waiting");
+  if (waiting) {
+    return { count, tone: "wait", headline: `${PIPELINE_STAGE_NAME[waiting.stage]}等待上一段释放锁`, problems: [] };
   }
   const next = p.stages.find((row) => row.state === "pending");
   return {

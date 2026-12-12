@@ -1362,7 +1362,9 @@ class TestWrappers(unittest.TestCase):
         lock_expr = 'Join-Path $RepoRoot "temp\\recovery\\pipeline.lock"'
         for name, prefix in expected.items():
             text = (scripts / name).read_text(encoding="utf-8")
-            self.assertLess(text.index("Enter-AionExclusiveLock"), text.index("start python="), name)
+            # LAN-186: basic still tries once; the later stages wait a bounded time.
+            lock_call = "Enter-AionExclusiveLock" if name == "run_basic_all.ps1" else "Wait-AionPipelineLock"
+            self.assertLess(text.index(lock_call), text.index("start python="), name)
             self.assertLess(text.index("exit 3"), text.index("start python="), name)
             self.assertIn(lock_expr, text, name)
             self.assertIn("skip=lock", (scripts / "_pipeline_lock.ps1").read_text(encoding="utf-8"))

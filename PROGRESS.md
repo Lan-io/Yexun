@@ -13,10 +13,11 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **LAN-110** (In Review): cockpit 「今晚流水线 n/4」 (`/api/pipeline`, read-only, per request) + 手动恢复 runbook in
-  `docs/ops-windows-recovery.md`; coordinator 暂不部署 (2026-12-05). Next: owner deploys to aiom (`git pull`, rerun
-  `setup_aion_web.ps1` for the `logs/` grant, restart `AION-web-cockpit`) and cloud (`publish_demo.py`, shows 无数据),
-  sees a real 4/4 on aiom, then accepts the residual risk in Linear. Closes Phase 6.
+- **LAN-110** (In Review, blocked by LAN-186): 「今晚流水线 n/4」 + 手动恢复 runbook merged (`71cb075`, #195), deployed to aiom
+  and the cloud demo 2026-12-12 (aiom 4/4 for 12-12). Owner chose 「做完再收口」: close after LAN-186. Closes Phase 6.
+- **LAN-186** (In Progress): bounded lock wait (standard 1500 s / report 600 s / registration 1200 s, then exit 3
+  `wait_timeout`) + basic hard limit 3000 s (exit 5, lock released); cockpit shows 等锁中 / 等锁超时 / 超时. No trigger, task
+  or limit change. Next: PR, CI green, merge; aiom deploy only on the owner's yes; one real 4/4 night.
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
   `https://<aiom office IP>/` behind the gate (addresses in aiom's local host config, LAN-184). Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
@@ -71,7 +72,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-155 | `1392cbc` | #105 | Cockpit rebuilt at `/`; old workbench removed; sanitized demo datasets |
 | LAN-154 | `ecf063f` (+`ce14222`) | #100, #101 | Planned command table into `plugin.parse`; reverse name derivation removed |
 | LAN-153 | `bbd52fb` | #99 | Import boundary test; `plumbed_sections` in `VendorPlugin` |
-| LAN-151 | `8ac01d4` | #94 | CI runs pytest/pyright from a workspace `.venv` |
 
 Keep at most ~20 rows. Move older rows to the archive.
 
@@ -82,8 +82,8 @@ These hold until an explicit owner decision changes them.
 - Daily chain: basic 02:30 → standard 03:30 → report 04:00 → registration 04:15
   (Windows Task Scheduler). `StartWhenAvailable` is set; it is **not** ordered
   catch-up. Do not add `EndBoundary`.
-- The four wrappers take `temp/recovery/pipeline.lock`; a conflict exits 3 and
-  **skips** the stage (no queueing).
+- The four wrappers take `temp/recovery/pipeline.lock`; on a conflict standard / report / registration wait a bounded time
+  (LAN-186), then exit 3 and **skip**; basic skips at once and has a 3000 s hard limit (exit 5).
 - Recovery coordinator (LAN-130) is on main but **not registered**; 暂不部署 (2026-12-05, LAN-110). Missed or skipped
   stages are handled by hand: `docs/ops-windows-recovery.md` 手动恢复.
   `config/recovery.yaml` does not exist; the example is `approved: false`.
