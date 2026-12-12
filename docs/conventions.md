@@ -291,6 +291,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cockpit_api.ps
 - 不提交 raw/、data/、logs/、temp/、backups/ 运行时数据（含 `data/cockpit.sqlite`）
 - 重要变更同步更新 PROGRESS.md 与 CHANGELOG.md
 
+## Linear 票据与 PR（LAN-181）
+
+任务规格以 Linear 为准。人和各个 Agent 建票、写 PR 时按同一套约定：
+
+- **项目**：所有票挂项目 `AI-OM-Platform`，团队 `Lan-io`（前缀 `LAN-`）；本仓库以外的事不进这个项目。
+- **类型标签**：每张票恰好一个：`Bug`（行为错误）、`Feature`（新能力）、`Improvement`（已有能力变好）、`Docs`（只改文档）、`Research`（调研、审阅，不直接改代码）、`Operations`（部署、发布、生产机操作）。`模块`、`厂商` 标签按需加，可多选。
+- **里程碑**：挂当前阶段（现为 `Phase 6 — 硬化与授权`）；跨阶段的规划挂目标阶段。
+- **优先级**：`Urgent` 日批中断或日报数据错误；`High` 本周要做；`Medium` 默认；`Low` 有空再做。不留 `No priority`。
+- **标题**：一句话写清改什么和范围，不带票号、日期或 PR 号。
+- **描述**：先写人读的部分（背景、目标、边界、验收），每段短句；实现计划、文件清单、复现日志放末尾折叠的 `Agent notes`。
+- **父子票**：父票只做分组；子票 PR 正文写 `Part of LAN-xxx`，分支名和 PR 标题不带父票号，避免合并时关掉父票。
+- **PR 关联**：PR 正文写 `Fixes LAN-xxx`（合并即关票）或 `Refs LAN-xxx`（只关联、不关票）。一张票有多个 PR 时，只有最后一个写 `Fixes`。
+- **状态**：开工即 `In Progress`；PR 合并后由 Linear 自动转 `Done`；不做的票用 `Canceled`，重复的用 `Duplicate` 并关联原票。
+
 ## 类型、编码与第三方库（开发约定）
 
 > 目的：减少 Pylance/pyright 噪音，并避免 paramiko 等网络库在 bytes/str 边界上的运行时错误。

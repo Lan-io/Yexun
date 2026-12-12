@@ -52,6 +52,7 @@
 | 生产机 aiom（采集 + 驾驶舱 443） | `docs/ops-migrate-gw-to-vm.md` |
 | 驾驶舱本机启动 / 云端脱敏演示 | `docs/ops-windows-cockpit.md` / `docs/ops-cloud-demo.md` |
 | 当前活跃任务 | `PROGRESS.md` §1；票据状态以 Linear 为准 |
+| Linear 票据写法、标签、优先级、PR 关联 | `docs/conventions.md`「Linear 票据与 PR」 |
 
 不要把上述文档中的摘要扩展成新规则，也不要把命令表、进度、阈值数字复制进本文件。
 

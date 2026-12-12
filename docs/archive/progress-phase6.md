@@ -792,3 +792,10 @@ Earlier phases: [`progress-phase0-5.md`](progress-phase0-5.md).
 | LAN-130 | `78b48d7` | #62 | Serial recovery coordinator (code only; not registered) |
 
 F-9 (cockpit P1 label vs report HIGH) was resolved by LAN-155: `frontend/src/lib/status.ts` labels name the P level directly.
+
+## 8. Done-index rows moved from PROGRESS.md (2026-12-12)
+
+| Ticket | Main commit | PR | Summary |
+| --- | --- | --- | --- |
+| LAN-146 | `5396e60` | #86 | Per-port Down counts in grouped port-down rows |
+| LAN-144 | `d9f8610` | #80 | DPtech backup false diffs; H3C legend counts |

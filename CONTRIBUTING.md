@@ -63,3 +63,6 @@ These come from [`AGENTS.md`](AGENTS.md), which holds the full set:
 - Tests, type check and Markdown lint must pass; CI runs them on every pull request.
 - External contributors do not need to edit `PROGRESS.md` or `CHANGELOG.md`; the maintainer
   updates them when merging.
+- Maintainers track work in Linear (`LAN-xxx`). A maintainer pull request says `Fixes LAN-xxx`
+  or `Refs LAN-xxx` in its description; the rules are in
+  [`docs/conventions.md`](docs/conventions.md) under “Linear 票据与 PR”.
