@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-185: Code owners, code of conduct, squash-only merging (2026-12-12)
+
+- **Added**: `.github/CODEOWNERS` (every path owned by the maintainer, so each pull request requests a review) and `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1 by reference; private reports through the Security tab's private reporting, no email address).
+- **Changed**: `CONTRIBUTING.md` links the code of conduct; `docs/conventions.md` 开发流程 says only squash merging is enabled and the squash commit title is the PR title, and names CODEOWNERS and the code of conduct.
+- **Changed**: `PROGRESS.md` §2 LAN-148 and LAN-149 rows moved to `docs/archive/progress-phase6.md` §8; LAN-184 row filled in.
+- **Boundary**: docs and GitHub metadata only; no code, test or ruleset change. The merge-method setting is a repository setting changed by the maintainer in Settings → General.
+- **Verified**: full tests, pyright and markdown lint; `pr-lint` on this pull request.
+
 ### LAN-184: aiom addresses and host name out of Git (2026-12-12)
 
 - **Added**: `deploy/aiom/aiom_host.ps1` (`Get-AiomHost`; parses the file as data like `Import-PowerShellDataFile`, which Windows PowerShell 5.1 cannot load when started from pwsh 7) and the template `deploy/aiom/aiom-host.example.psd1` (RFC 5737 addresses). The real file stays on aiom at `C:\ProgramData\aiom-setup\aiom-host.psd1`.

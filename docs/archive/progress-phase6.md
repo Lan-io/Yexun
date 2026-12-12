@@ -797,6 +797,8 @@ F-9 (cockpit P1 label vs report HIGH) was resolved by LAN-155: `frontend/src/lib
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-149 | `0f6a474` | #90 | Series-scoped standard command (USG9560 temperature); H3C alarm header parsing |
+| LAN-148 | `38208d9` | — | Huawei USG9560 / AC6005 environment tables |
 | LAN-147 | `d007dd5` | #87 | Remaining H3C environment tables |
 | LAN-146 | `5396e60` | #86 | Per-port Down counts in grouped port-down rows |
 | LAN-144 | `d9f8610` | #80 | DPtech backup false diffs; H3C legend counts |
