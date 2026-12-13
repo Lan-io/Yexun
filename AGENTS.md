@@ -24,7 +24,7 @@
   - `scripts/`：CLI 入口、调度包装、独立工具
   - `tests/`：测试与设备输出 fixtures
 - **默认部署**：单台 Windows 采集机一体运行（采集 + 文件真源 + 驾驶舱只读索引 + 驾驶舱 Web）。
-  现行生产机是 aiom（Windows Server 2022 虚拟机，唯一采集机；旧机 gw 日批停用、留作回退），见 `docs/ops-migrate-gw-to-vm.md`。
+  现行生产机是 aiom（Windows Server 2022 虚拟机，唯一采集机；旧机 gw 已于 2026-12-13 退役，只作 ZeroTier 断开时到 aiom 的跳板），见 `docs/ops-migrate-gw-to-vm.md`。
   不另设独立平台服务器，不以麒麟 VM 为现行方案。
   驾驶舱 Web 为离线只读工作台（Python stdlib HTTP + `frontend/dist`，无 Node / 无外网 / 无采集 / 无模型）。
   aiom 上以开机任务常驻：对外只有 nginx 443（TLS + 门禁码），门禁与只读 API 两个 Python 服务只绑 `127.0.0.1`。

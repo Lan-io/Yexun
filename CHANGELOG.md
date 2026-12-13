@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-187: gw retired, move phase D (2026-12-13)
+
+- **Ops** (owner-confirmed step by step, recorded in LAN-187): gw's four `AI-OM-*` tasks exported to XML on gw and unregistered; the two device read-only keys and the GitHub account key deleted from gw (fingerprints matched the dev-machine copies first); `D:\ai-om-platform` and the pre-rewrite clone backup deleted; gw `~/.ssh/config` entries for the deleted keys removed (backup kept on gw). No archive kept: aiom holds all 2026-08-10..11-24 data, code is on GitHub.
+- **Changed**: `docs/ops-migrate-gw-to-vm.md`: machine table and phase C rollback marked historical; phase D rewritten as the execution record plus post-retirement rules (no standby collector; gw is only the ZeroTier-down jump to aiom; GitHub account key not rotated, with the rotation order); pitfall: `ssh.exe` started over SSH on gw hangs.
+- **Changed**: `PROGRESS.md` (ops item out of §1, LAN-187 row in §2, §3 says there is no gw rollback, Phase 7 queued line says LAN-75–78 are reference only), `AGENTS.md` deployment line, the four schedule docs + cleanup doc (Interactive snippets are for an attended Windows collector, not aiom), `docs/ops-windows-recovery.md` (gw retired).
+- **Boundary**: docs only. No code, no deploy; aiom, the cloud demo and the GitHub account key untouched. No internal addresses added.
+- **Verified**: full tests, pyright, markdown lint, `check_pr.py`.
+
 ### LAN-110: Phase 6 close-out (2026-12-13)
 
 - **Changed**: `PROGRESS.md`: Phase 6 marked closed 2026-12-13; LAN-110 and LAN-186 moved from §1 to §2 (`71cb075` #195, `d30e999` #196); Phase 7 queued for planning.
