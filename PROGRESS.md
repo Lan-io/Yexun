@@ -1,7 +1,7 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-12
-**Current Phase**: Phase 6 — Hardening, Stabilization & Packaging
+**Last Updated**: 2026-12-13
+**Current Phase**: Phase 6 — Hardening, Stabilization & Packaging: **closed 2026-12-13** (LAN-110 + LAN-186). Phase 7 not started; next work is being planned.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6 to 2026-10-29](docs/archive/progress-phase6.md) ·
@@ -13,20 +13,17 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **LAN-110** (In Review, blocked by LAN-186): 「今晚流水线 n/4」 + 手动恢复 runbook merged (`71cb075`, #195), deployed to aiom
-  and the cloud demo 2026-12-12 (aiom 4/4 for 12-12). Owner chose 「做完再收口」: close after LAN-186. Closes Phase 6.
-- **LAN-186** (In Progress): bounded lock wait (standard 1500 s / report 600 s / registration 1200 s, then exit 3
-  `wait_timeout`) + basic hard limit 3000 s (exit 5, lock released); cockpit shows 等锁中 / 等锁超时 / 超时. No trigger, task
-  or limit change. Next: PR, CI green, merge; aiom deploy only on the owner's yes; one real 4/4 night.
 - **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
   gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
   `https://<aiom office IP>/` behind the gate (addresses in aiom's local host config, LAN-184). Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
-- **Queued**: Phase 7 LAN-75–78 wait for Phase 6.
+- **Queued**: Phase 7 LAN-75–78 (Phase 6 closed 2026-12-13); next tasks to be planned with the owner.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-186 | `d30e999` | #196 | Bounded lock wait (standard 1500 s / report 600 s / registration 1200 s, then exit 3 `wait_timeout`) + basic 3000 s hard limit (exit 5); on aiom 2026-12-12, first night 12-13 4/4 with no wait or timeout |
+| LAN-110 | `71cb075` | #195 | Cockpit 「今晚流水线 n/4」 (`/api/pipeline`) + 手动恢复 runbook; coordinator stays undeployed; residual risk accepted by the owner. Closes Phase 6 |
 | LAN-185 | `292ae54` | #193 | `.github/CODEOWNERS`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1); squash-only merging written into 开发流程 |
 | LAN-184 | `6cde732` | #192 | aiom addresses and host name out of Git: `setup_aion_web.ps1` reads aiom's local host config (`deploy/aiom/aiom-host.example.psd1`); docs use placeholders; test guards docs and `deploy/` |
 | LAN-183 | `5cb8ea1` | #191 | Dev workflow in `docs/conventions.md` 开发流程; `pr-lint` CI check (`scripts/check_pr.py`): PR title, Linear link, template |

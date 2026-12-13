@@ -250,9 +250,9 @@ repository.
 
 ## Roadmap
 
-- **Phase 6 (current): hardening and handover.** Production host migration, separation of program
+- **Phase 6 (complete, December 2026): hardening and handover.** Production host migration, separation of program
   and data roots, offline license check, batch fault tolerance, SSH robustness.
-- **Phase 7 (planned): assisted fault analysis.** A local knowledge base built from vendor
+- **Phase 7 (next, planned): assisted fault analysis.** A local knowledge base built from vendor
   documentation and an offline, self-hosted model to assist with complex faults. The nightly
   pipeline will remain model-free.
 
