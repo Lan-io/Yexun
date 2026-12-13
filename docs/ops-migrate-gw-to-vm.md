@@ -1,18 +1,18 @@
 # 采集机换机：gw → aiom（2026-11）
 
-这是这一次换机的手册：机器、闸门、顺序、验收、切换与回退。  
+这是这一次换机的手册：机器、闸门、顺序、验收、切换与 gw 退役。换机已于 2026-12-13 全部完成（阶段 D，LAN-187），gw 不再是回退目标。  
 通用换机规则仍以 `docs/ops-windows-migrate.md` 为准，本文不重复，只记这一次的事实与 owner 决定。
 
 ## 机器
 
-| 项 | gw（旧，生产中） | aiom（新） |
+| 项 | gw（旧，2026-12-13 退役） | aiom（现行生产机） |
 | --- | --- | --- |
 | 系统 | Windows 11 | Windows Server 2022 21H2，VMware 虚拟机 |
-| SSH 别名 | `ssh gw` | `ssh aiom`（ZeroTier + 密钥，口令登录已关，默认 shell 为 pwsh 7） |
-| 程序根 | `D:\ai-om-platform`（未拆布局） | `C:\ai-om-platform`（未拆布局，同 gw） |
+| SSH 别名 | `ssh gw`（现在只作 ZeroTier 断开时到 aiom 的跳板） | `ssh aiom`（ZeroTier + 密钥，口令登录已关，默认 shell 为 pwsh 7） |
+| 程序根 | `D:\ai-om-platform`（未拆布局；2026-12-13 已删除） | `C:\ai-om-platform`（未拆布局，同 gw） |
 | 办公网地址 | — | 主机配置的 `OfficeIp`（设备侧 ACL 要放行的源地址；不入库，见「主机配置」），下文写作 `<aiom 办公网地址>` |
-| 日批 | 2026-11-24 起**停用**（留作回退） | 2026-11-24 起启用，是唯一真源 |
-| 驾驶舱 | 本机手动启动 `127.0.0.1:8766` | `https://<aiom 办公网地址>/`，门禁码后进入，见「驾驶舱」 |
+| 日批 | 2026-11-24 起停用，2026-12-13 四个任务已删除 | 2026-11-24 起启用，是唯一真源 |
+| 驾驶舱 | 曾在本机手动启动 `127.0.0.1:8766` | `https://<aiom 办公网地址>/`，门禁码后进入，见「驾驶舱」 |
 
 aiom 的系统准备记录（加固前配置备份、安装包、安装日志、私有 CA）在 `C:\ProgramData\aiom-setup\`，仅管理员与 SYSTEM 可读。  
 部署模板在仓库 `deploy/aiom/`。
@@ -181,7 +181,7 @@ ssh gw 'tar -cf - -C D:/ai-om-platform --exclude "data/cockpit.sqlite*" raw data
 5. aiom：`register_aiom_tasks.ps1 -Enable`。
 6. 次日：四个任务 `LastTaskResult=0`；`summary_basic.json` / `summary_standard.json` 设备数对；日报、登记表、驾驶舱当天正常。
 
-回退：aiom 跑 `register_aiom_tasks.ps1 -Disable` 并移走私钥，gw 重新启用四个任务。  
+回退（只适用于阶段 D 之前）：aiom 跑 `register_aiom_tasks.ps1 -Disable` 并移走私钥，gw 重新启用四个任务。2026-12-13 gw 退役后这条路径已不存在。  
 **同一天只能有一台在跑日批**，两台同时采集会重复登录设备，数据也分叉。
 
 执行记录（2026-11-24，owner 批准）：
@@ -196,17 +196,32 @@ ssh gw 'tar -cf - -C D:/ai-om-platform --exclude "data/cockpit.sqlite*" raw data
 | 5 启用 | `register_aiom_tasks.ps1 -Enable`：四个任务 Ready，首轮 11-25 02:30 |
 | 6 次日验收 | 11-25：四个任务均为 0；basic / standard 22/22；日报、登记表已生成。owner 定 11-28 进入阶段 D |
 
-## 阶段 D：gw 下线
+## 阶段 D：gw 退役（2026-12-13 完成，LAN-187）
 
-- aiom 首轮日批验收通过，并连续观察至少 3 天后再动 gw。
-- 先把 gw 整个程序根（含 `temp/`、`资料库/`）归档到别处，校验后再清机。
-- 设备私钥：开发机 `~/.ssh/keys/` 已有同一份（2026-11-25 核对文件哈希与 aiom 一致，覆盖 inventory 全部 22 台），删 gw 上的私钥前不必再另备。
-- gw 是办公机，只清 AI-OM 相关内容（程序根、四个 `AI-OM-*` 任务、上述密钥），其它软件不动。
+前置条件（已满足）：aiom 首轮日批验收通过，并连续观察至少 3 天后再动 gw；gw 是 owner 的办公机，只清 AI-OM 相关内容，其它软件、服务、密钥都不动，不关机。
+
+每一步都由 owner 单独确认后执行。执行记录：
+
+| 步骤 | 结果 |
+| --- | --- |
+| 盘点（只读） | 四个 `AI-OM-*` 任务停用中（最后运行 11-24）；无 AI-OM 进程、服务、监听端口或防火墙规则；gw 的代码停在 `54077b6`，且没有设备清单，已不能接班 |
+| D1 归档 | owner 决定**不单独归档**：程序根里 2026-08-10 至 11-24 的 `raw/` `data/` `backups/` aiom 上都有，代码在 GitHub。旧仓库克隆备份（含重写前历史，内有真实清单）直接删，不归档、不推送到任何地方 |
+| D2 任务 | 先把四个任务导出为 XML（gw 本机 `D:\yexun-gw-retire-20261213\scheduled-tasks\`），再注销；gw 上 `AI-OM-*` 剩 0 个，其它计划任务未动 |
+| D3 密钥 | 删 gw 上的两把设备只读私钥与 GitHub 账号密钥（连同 `.pub`）；删前核对指纹与开发机 `~/.ssh/keys/` 的副本一致 |
+| D4 清理 | 删程序根 `D:\ai-om-platform` 与旧仓库克隆备份目录；`~/.ssh/config` 先备份，再删去指向已删密钥的条目（设备与 `github.com`），其余条目原样保留 |
+| 核对 | 开发机 `ssh gw`、`ssh -J gw aiom`、直连 `ssh aiom` 都正常；gw 上 sshd 与 ZeroTier 在运行 |
+
+退役后的约定：
+
+- aiom 是唯一采集机，**没有备用采集机**。aiom 出问题时按 `docs/ops-windows-recovery.md` 在 aiom 上恢复；要另起一台，按 `docs/ops-windows-migrate.md` 重新换机，不要指望 gw。
+- gw 只保留一个用途：ZeroTier 到 aiom 不通时，开发机经 gw 跳到 aiom 的办公网地址（主机密钥按 aiom 的 ZeroTier 地址严格校验，见 `PROGRESS.md` 踩坑）。这条路不需要设备私钥。
+- gw 上的任务 XML 只用于核对旧配置；不要据此在 gw 上重新注册日批。
+- GitHub 账号 SSH 密钥（曾放在 gw，开发机现在仍用它推送）owner 决定暂不更换。若要更换：先把开发机的新公钥加到 GitHub，开发机改用新密钥并试连，再在 GitHub 上删掉旧密钥。
 
 ## 待决
 
 - Windows 激活：KMS 客户端尚未激活，owner 暂缓。
-- 清理任务（`docs/ops-windows-cleanup-schedule.md`）：gw 也没有注册，aiom 维持一致，不注册。
+- 清理任务（`docs/ops-windows-cleanup-schedule.md`）：aiom 不注册（gw 当年也没有注册）。
 
 ## 踩坑
 
@@ -218,5 +233,6 @@ ssh gw 'tar -cf - -C D:/ai-om-platform --exclude "data/cockpit.sqlite*" raw data
 - `icacls <目录> /inheritance:r /grant:r ...(OI)(CI)... /T` 会让目录下的**文件**变成空 DACL（谁都读不了）。只保护目录本身，再对子项 `icacls <目录>\* /reset /T`。
 - 从 aiom 到设备 ping 通而 TCP 22 超时：是设备侧 SSH 放行（vty / 管理口 ACL、中间防火墙）没包含 `<aiom 办公网地址>`，不是 VM 问题。
 - Windows PowerShell 5.1 往原生程序的 stdin 写 UTF-8 时会带 BOM（`$OutputEncoding`）。给 `demo_gate.py set-code --stdin` 喂码要用无 BOM 文件，或直接交互输入。
+- 在 gw 上经 SSH 远程启动的 `ssh.exe`（连 `ssh -G` 与空配置）会一直挂住，不能用它在远程会话里校验 gw 的 `~/.ssh/config`；改用逐行比对或在 gw 本机终端里跑。
 - aiom 上的代理 TUN 对 `github.com` 返回 fake-ip，ssh 检查主机 IP 时会卡住（现已不在 aiom 上访问 GitHub）。
 - 复算对比要用 `AION_DATA_ROOT` 指向临时目录。`--root` 会把那个目录同时当程序根，读不到 `config/device-inventory.json`，角色列为空。临时目录还要带上 `backups/` 和前几天的 `reports/`，否则配置变更与环比对不上。

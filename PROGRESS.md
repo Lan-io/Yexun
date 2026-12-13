@@ -13,15 +13,13 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **ops (no ticket yet)**: collector move gw → aiom (Windows Server 2022 VM). Cut over 2026-11-24 (phase C):
-  gw's four tasks Disabled (kept online for rollback, reachable via `ssh gw` → `ssh aiom`); aiom tasks enabled under non-admin `aiomsvc`. Cockpit on
-  `https://<aiom office IP>/` behind the gate (addresses in aiom's local host config, LAN-184). Runbook: `docs/ops-migrate-gw-to-vm.md`. Next: phase D decision (gw retire).
-- **Queued**: Phase 7 LAN-75–78 (Phase 6 closed 2026-12-13); next tasks to be planned with the owner.
+- **Queued**: Phase 7 direction to be discussed with the owner; LAN-75–78 (planned months ago) are reference only, not a fixed plan.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-187 | — | #198 | gw retired (move phase D): AI-OM tasks, keys and folders removed from gw; no archive kept (aiom holds all data); gw is only the ZeroTier-down jump to aiom; GitHub account key not rotated (owner) |
 | LAN-186 | `d30e999` | #196 | Bounded lock wait (standard 1500 s / report 600 s / registration 1200 s, then exit 3 `wait_timeout`) + basic 3000 s hard limit (exit 5); on aiom 2026-12-12, first night 12-13 4/4 with no wait or timeout |
 | LAN-110 | `71cb075` | #195 | Cockpit 「今晚流水线 n/4」 (`/api/pipeline`) + 手动恢复 runbook; coordinator stays undeployed; residual risk accepted by the owner. Closes Phase 6 |
 | LAN-185 | `292ae54` | #193 | `.github/CODEOWNERS`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1); squash-only merging written into 开发流程 |
@@ -93,8 +91,8 @@ These hold until an explicit owner decision changes them.
 - LAN-132 reader tests are synthetic; they do not prove the live dev-05 pager miss is gone.
 - Cloud demo security red lines (sanitized output only, LAN-156 gate, `127.0.0.1` bind, gate code never in a file)
   moved to `AGENTS.md` Hard Rules on 2026-12-05.
-- aiom is the only collector since 2026-11-24. Never re-enable gw's `AI-OM-*` tasks while aiom's are enabled
-  (rollback = aiom `register_aiom_tasks.ps1 -Disable` + move keys off, then enable gw).
+- aiom is the only collector since 2026-11-24, with no standby: gw was retired 2026-12-13 (LAN-187) and holds no AI-OM
+  tasks, code or keys, so there is no gw rollback. Recover on aiom (`docs/ops-windows-recovery.md`) or move per `docs/ops-windows-migrate.md`.
 - aiom holds no GitHub credentials; code reaches it only by `git push` from the dev machine (`main` only for
   `C:\ai-om-platform`). Its cockpit runs as `AION-web-*` startup tasks (owner decision 2026-11-20), never `0.0.0.0`
   for the Python services.
