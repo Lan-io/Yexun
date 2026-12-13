@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-110: Phase 6 close-out (2026-12-13)
+
+- **Changed**: `PROGRESS.md`: Phase 6 marked closed 2026-12-13; LAN-110 and LAN-186 moved from §1 to §2 (`71cb075` #195, `d30e999` #196); Phase 7 queued for planning.
+- **Changed**: `PROJECT.md`, `AGENTS.md`, `README.md`, `README.zh-CN.md`: Phase 6 complete, Phase 7 next.
+- **Changed**: `docs/ops-windows-recovery.md` records the aiom deploy of `d30e999` (2026-12-12) and the first night (2026-12-13: four stages `exit=0`, no lock wait, no timeout); `docs/ops-cloud-demo.md` 上线记录 adds the 2026-12-12 release (`71cb075`, batch `20261212-180924`).
+- **Boundary**: docs only; nothing deployed, aiom and the cloud demo untouched.
+- **Verified**: full tests, pyright, markdown lint, `check_pr.py`.
+
 ### LAN-186: Bounded lock wait for the later stages, hard limit for basic (2026-12-12)
 
 - **Added**: `Wait-AionPipelineLock` in `scripts/_pipeline_lock.ps1`: standard, report and registration retry a busy pipeline lock every 15 s for at most 1500 / 600 / 1200 s (ending 5 min before the next trigger; inside the 30-minute task limits), logging `wait=lock` and `lock=acquired`; when the wait runs out they skip with exit 3 and `skip=lock reason=wait_timeout ... waited=Ns`. An uncontended night logs exactly as before.
