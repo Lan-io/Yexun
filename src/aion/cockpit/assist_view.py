@@ -13,6 +13,7 @@ two equal.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,11 @@ _MAX_GROUPS = 8
 
 
 LOGS = "log_triage"
+CONFIG_CHANGE = "config_change"  # LAN-195, config level
+BASELINE = "baseline_explain"  # LAN-195, config level
+_SAFE = re.compile(r"[^A-Za-z0-9_.-]+")  # same as the queue's item id rule
+_MAX_CHANGES = 8
+_MAX_RULES = 16
 
 
 def briefing_item_id(day: str) -> str:
@@ -35,6 +41,16 @@ def briefing_item_id(day: str) -> str:
 def logs_item_id(day: str) -> str:
     """Same id the daytime queue gives the log triage item of ``day`` (LAN-193)."""
     return f"{day}_{LOGS}_day"
+
+
+def config_item_id(day: str, device_id: str) -> str:
+    """Same id the daytime queue gives the config change item of one device (LAN-195)."""
+    return _SAFE.sub("_", f"{day}_{CONFIG_CHANGE}_{device_id}")[:120]
+
+
+def baseline_item_id(day: str) -> str:
+    """Same id the daytime queue gives the baseline explanation item of ``day`` (LAN-195)."""
+    return f"{day}_{BASELINE}_day"
 
 
 def _read_json(path: Path) -> Any:
@@ -166,6 +182,78 @@ def _logs(root: Path, day: str, status: Any, names: dict[str, str]) -> dict[str,
     }
 
 
+def _config_change(root: Path, day: str, status: Any, device_id: str) -> dict[str, Any]:
+    iid = config_item_id(day, device_id)
+    state, last_error = _state(status, iid)
+    out: dict[str, Any] = {"state": state, "last_error": last_error}
+    kept = _kept(root, day, iid)
+    if kept is None:
+        return out
+    answer, prov = kept
+    summary = _text(answer.get("summary"), _MAX_TEXT)
+    if not summary:
+        return out
+    changes = []
+    for c in (answer.get("changes") or [])[:_MAX_CHANGES]:
+        if isinstance(c, dict) and _text(c.get("what"), 200):
+            changes.append(
+                {
+                    "what": _text(c.get("what"), 200),
+                    "impact": _text(c.get("impact"), 200),
+                    "sections": _strings(c.get("sections"), 120, 8),
+                }
+            )
+    return {
+        **_done(prov),
+        "summary": summary,
+        "changes": changes,
+        "previous_date": _text(answer.get("previous_date"), 10),
+    }
+
+
+def _config_changes(root: Path, day: str, status: Any) -> dict[str, dict[str, Any]]:
+    """Per device id: the config change commentary of ``day`` (queued, failed or kept)."""
+    ids: set[str] = set()
+    if isinstance(status, dict):
+        for row in status.get("items") or []:
+            if isinstance(row, dict) and row.get("use_case") == CONFIG_CHANGE and row.get("day") == day:
+                key = row.get("key")
+                if isinstance(key, str) and _SAFE.sub("_", key) == key:
+                    ids.add(key)
+    folder = root / "reports" / day / "assist"
+    prefix = f"{day}_{CONFIG_CHANGE}_"
+    if folder.is_dir():
+        for path in folder.glob(f"{prefix}*.json"):
+            key = path.stem[len(prefix):]
+            if key and _SAFE.sub("_", key) == key:
+                ids.add(key)
+    return {d: _config_change(root, day, status, d) for d in sorted(ids)[:200]}
+
+
+def _baseline(root: Path, day: str, status: Any) -> dict[str, Any]:
+    iid = baseline_item_id(day)
+    state, last_error = _state(status, iid)
+    out: dict[str, Any] = {"state": state, "last_error": last_error}
+    kept = _kept(root, day, iid)
+    if kept is None:
+        return out
+    answer, prov = kept
+    summary = _text(answer.get("summary"), _MAX_TEXT)
+    if not summary:
+        return out
+    rules = []
+    for e in (answer.get("explanations") or [])[:_MAX_RULES]:
+        if isinstance(e, dict) and _text(e.get("rule_id"), 48) and _text(e.get("explanation"), 240):
+            rules.append(
+                {
+                    "rule_id": _text(e.get("rule_id"), 48),
+                    "title": _text(e.get("title"), 60),
+                    "explanation": _text(e.get("explanation"), 240),
+                }
+            )
+    return {**_done(prov), "summary": summary, "rules": rules}
+
+
 def assemble_assist(root: Path, day: str, hostnames: dict[str, str] | None = None) -> dict[str, Any]:
     """Commentary for ``day``: each use case's answer when there is one, else its queue state."""
     root = Path(root)
@@ -177,4 +265,6 @@ def assemble_assist(root: Path, day: str, hostnames: dict[str, str] | None = Non
         "configured": isinstance(status, dict),
         "briefing": _briefing(root, day, status, names),
         "logs": _logs(root, day, status, names),
+        "config_changes": _config_changes(root, day, status),
+        "baseline": _baseline(root, day, status),
     }

@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-195: Config change and baseline explanations, config level (2026-12-14)
+
+- **Added**: `aion.assist.config_change` (`config-change-v2`): per device and change day, the masked / redacted diff against the previous backup (1 line of context, ≤ 120 lines, section header per hunk, never the whole file) → summary + what changed / possible impact per hunk group.
+- **Added**: `aion.assist.baseline_explain` (`baseline-explain-v1`): per day, LAN-194 hits grouped by rule (title, note, device ids, ≤ 3 redacted example lines) → why each rule matters; compliance stays with the rules.
+- **Added**: shared checks: hunk / rule ids from the input; no blame wording (责任, 集成商, 失误 …); no `system-view`, newlines or backticks, `undo` only when quoted from the diff. Program copies sections, rule titles and devices into kept answers.
+- **Added**: `eval_only` host flag: the only way a personal host may list `config`; refused by the queue (`stopped:eval_only`) and by `run_use_case` unless `evaluate` (which now also refuses non-demo roots itself).
+- **Changed**: `run_once` and default `evaluate` skip use cases the current host may not receive (not built, not queued; `skipped` in the run line / `skipped_use_cases`). `build_sample_dataset.py --fictional-configs` writes `aion.demo.configs` configs changing every other day.
+- **Added**: `/api/assist` `config_changes` (by device) and `baseline`; AI blocks in the 配置备份 diff panel and section 03, hidden while nothing is queued.
+- **Boundary**: not enabled in production until the Windows compute host (the current Mac host does not accept `config`); no risk / report change.
+- **Verified**: `tests/test_lan195_config_explain.py` (a Mac-kind host never receives either use case: nothing built, queued or sent; eval_only refused by the queue; bad answers dropped; fragments masked and pseudonymized); Mac eval with ornith on fictional configs: baseline 7/7, config change 3/3 after v2; full pytest, pyright, frontend green.
+
 ### LAN-194: Configuration baseline check (2026-12-14)
 
 - **Added**: `config/baseline-rules.yaml` (tracked, `version: 1`): first batch of 11 rules chosen by the owner, Huawei and H3C only (DPtech after its syntax is checked on aiom): Telnet on, SSH off, VTY not SSH-only, VTY without ACL (global `ssh server acl` counts), plain passwords, idle-timeout 0, HTTP (not HTTPS) on, FTP on, no NTP server, no loghost, SNMP v1/v2c community.

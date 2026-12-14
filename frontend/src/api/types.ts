@@ -608,6 +608,30 @@ export interface AssistLogs {
   prompt_version?: string | null;
 }
 
+/** LAN-195: config change explanation for one device and day (config level). */
+export interface AssistConfigChange {
+  state: AssistState;
+  last_error: string | null;
+  summary?: string;
+  /** Sections are copied from the diff by the program, not written by the model. */
+  changes?: { what: string; impact: string | null; sections: string[] }[];
+  previous_date?: string | null;
+  model?: string | null;
+  finished_at?: string | null;
+  prompt_version?: string | null;
+}
+
+/** LAN-195: why baseline hits matter (config level). Compliance itself is decided by the rules. */
+export interface AssistBaseline {
+  state: AssistState;
+  last_error: string | null;
+  summary?: string;
+  rules?: { rule_id: string; title: string | null; explanation: string }[];
+  model?: string | null;
+  finished_at?: string | null;
+  prompt_version?: string | null;
+}
+
 export interface AssistPayload {
   day: string;
   label: string;
@@ -615,6 +639,9 @@ export interface AssistPayload {
   configured: boolean;
   briefing: AssistBriefing;
   logs?: AssistLogs;
+  /** By device id; only devices that had a config change item that day. */
+  config_changes?: Record<string, AssistConfigChange>;
+  baseline?: AssistBaseline;
 }
 
 // GET /api/backups/baseline?date=YYYY-MM-DD (LAN-194). Deterministic rules on the newest

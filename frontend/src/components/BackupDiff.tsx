@@ -4,6 +4,7 @@ import { api, useResource } from "../api/client";
 import type { BackupDiffPayload } from "../api/types";
 import { diffCountText, diffEmptyText, hunkLabel, type DiffSelection } from "../lib/backups";
 import { shortDate, weekday } from "../lib/format";
+import { AssistConfigChange } from "./AssistConfig";
 import { ErrorNote, Loader } from "./ui";
 
 const OP_LABEL: Record<string, string> = { "+": "新增", "-": "删除", " ": "" };
@@ -91,6 +92,7 @@ export function BackupDiff({
           比较时忽略时间戳、横幅与重新加密的密文；密文显示为 &lt;CIPHER&gt;，可能含凭据的行整行隐藏。行号是备份文件中的行号。
           {data?.dataset.mode === "demo" ? " 演示环境的配置是虚构的。" : ""}
         </p>
+        {diff && diff.hunks.length > 0 && <AssistConfigChange date={sel.date} deviceId={sel.deviceId} />}
       </div>
     </section>
   );

@@ -52,3 +52,28 @@ test("LAN-193: log panel never renders HTML", () => {
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
 });
+
+test("LAN-195: config commentary hidden until a config-level host produced it", async () => {
+  const { configChangeView, baselineAssistView } = await import("../src/lib/assist.ts");
+  const base = { day: "2026-12-14", label: "AI 解读 · 仅供参考", configured: true, briefing: { state: "none", last_error: null } };
+  assert.equal(configChangeView(base, "dev-01").show, false);
+  assert.equal(baselineAssistView(base).show, false);
+  const none = { ...base, config_changes: { "dev-01": { state: "none", last_error: null } }, baseline: { state: "none", last_error: null } };
+  assert.equal(configChangeView(none, "dev-01").show, false);
+  assert.equal(baselineAssistView(none).show, false);
+  const done = {
+    ...base,
+    config_changes: { "dev-01": { state: "done", last_error: null, summary: "新增一条静态路由。", model: "m", changes: [] } },
+    baseline: { state: "done", last_error: null, summary: "集中在管理面。", model: "m", rules: [] },
+  };
+  assert.deepEqual(configChangeView(done, "dev-01"), { show: true, tone: "ai", head: "AI 解读 · 仅供参考 · m", note: "" });
+  assert.equal(configChangeView(done, "dev-02").show, false);
+  assert.equal(baselineAssistView(done).tone, "ai");
+  const queued = { ...base, config_changes: { "dev-01": { state: "queued", last_error: null } } };
+  assert.equal(configChangeView(queued, "dev-01").tone, "wait");
+});
+
+test("LAN-195: config commentary renders text only", () => {
+  const src = readFileSync(new URL("../src/components/AssistConfig.tsx", import.meta.url), "utf8");
+  assert.ok(!src.includes("dangerouslySetInnerHTML"));
+});

@@ -209,7 +209,7 @@ python scripts/serve_cockpit_api.py --port 8766
   JSON（LAN-155 起）：`GET /api/days|fleet|timeline`、`GET /api/device/{id}`、`GET /api/device/{id}/trend`
   （`src/aion/cockpit/deck.py`），`GET /api/backups?month=YYYY-MM`（配置备份月历，`src/aion/cockpit/backups.py`，只用
   `analysis.json` 的备份状态与字节数），`GET /api/pipeline`（LAN-110，今晚四段日批状态，`src/aion/cockpit/pipeline.py`：
-  每次请求现算，只读 `logs/` 阶段日志与落盘产物，不拿锁、不写文件、不进索引）；`GET /api/assist?date=YYYY-MM-DD`（LAN-192 / LAN-193，模型旁路解读的简报摘要与日志归类建议，或各自的队列状态，`src/aion/cockpit/assist_view.py`：只读 `reports/<日>/assist/` 与 `assist/status.json`，不调用模型）；导出仅已有 `GET /export/daily_inspection.html`、`GET
+  每次请求现算，只读 `logs/` 阶段日志与落盘产物，不拿锁、不写文件、不进索引）；`GET /api/assist?date=YYYY-MM-DD`（LAN-192 / LAN-193 / LAN-195，模型旁路解读的简报摘要、日志归类建议、各设备配置变更解读与基线不合规解释，或各自的队列状态，`src/aion/cockpit/assist_view.py`：只读 `reports/<日>/assist/` 与 `assist/status.json`，不调用模型）；导出仅已有 `GET /export/daily_inspection.html`、`GET
   /export/registration.xlsx` 与上面的单个配置备份。为了消费全部采集结果，驾驶舱读取 `data/YYYY-MM-DD/<id>/*.json` 结构化文件与
   `summary_*.json`，但不返回 SSH 凭据字段（`username` / `auth_method` / `ssh_key` / `ssh_port`）与本机绝对路径
   （`*_path` / `*_dir`）。显示状态与风险级别复用 `read_model.assemble_day`，不另算。`DeviceDay` 含设备级
@@ -226,9 +226,9 @@ python scripts/serve_cockpit_api.py --port 8766
   不读 `raw/` `backups/` `config/` 与私钥，不改源数据；替换主机名、站点、IP、MAC、序列号、账号、路径；`registration.xlsx`
   不发布。写完重建演示根的索引并做泄漏扫描，干净才写 `DEMO_MANIFEST.json`。退出码：`0` 通过 / `2` 参数或路径不安全 /
   `3` 有残留（输出清空）。云端部署见 `docs/ops-cloud-demo.md`；行为由 `tests/test_demo_sanitize.py` 锁住。
-- 示例数据（LAN-178）：`python scripts/build_sample_dataset.py --out DIR [--days N]`（`src/aion/demo/sample.py`，N 为 1–31，默认 7）。
+- 示例数据（LAN-178）：`python scripts/build_sample_dataset.py --out DIR [--days N] [--fictional-configs]`（`src/aion/demo/sample.py`，N 为 1–31，默认 7）。
   不连设备：用 `tests/fixtures/` 回放给真实 `collect_batch`（替换的只有 SSH 客户端），再生成日报、登记表与索引。清单为 5 台示例设备
-  （RFC 5737 地址），配置备份为占位文本，缺 fixture 的命令记为失败。写 `DEMO_MANIFEST.json`（`"dataset": "sample"`），驾驶舱标为
+  （RFC 5737 地址），配置备份为占位文本（加 `--fictional-configs` 改为 `aion.demo.configs` 的虚构配置、每两天改一版，供配置级用例评测，LAN-195），缺 fixture 的命令记为失败。写 `DEMO_MANIFEST.json`（`"dataset": "sample"`），驾驶舱标为
   `SAMPLE`。启动用 `AION_DATA_ROOT=DIR`，不用 `--root`。退出码：`0` 写成 / `2` 参数错误或 `--out` 非空 / `1` 某步失败（清空输出）。
   行为由 `tests/test_sample_dataset.py` 锁住。
 

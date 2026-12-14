@@ -48,7 +48,10 @@ class DataLevel(str, Enum):
 
 
 _HOST_KEYS = frozenset(
-    {"base_url", "model", "token_file", "levels", "real_names", "personal", "cloud", "timeout_s", "response_format"}
+    {
+        "base_url", "model", "token_file", "levels", "real_names", "personal", "cloud", "timeout_s",
+        "response_format", "eval_only",
+    }
 )
 RESPONSE_FORMATS = frozenset({"json_schema", "prompt"})
 _TOP_KEYS = frozenset({"enabled", "current", "hosts"})
@@ -66,6 +69,10 @@ class ModelHost:
     cloud: bool
     timeout_s: float
     response_format: str = "json_schema"  # "json_schema" | "prompt"
+    # LAN-195: an evaluation-only host. Only ``eval_assist.py`` on a sample / demo root
+    # may use it (``run_use_case(..., evaluation=True)``); the queue never does. This is
+    # how a personal device evaluates config-level use cases on fictional configs.
+    eval_only: bool = False
 
     def accepts(self, level: DataLevel) -> bool:
         return level in self.levels
@@ -148,8 +155,14 @@ def _host(name: str, raw: Any, program_root: Path) -> ModelHost:
     real_names = _bool(raw.get("real_names"), f"{prefix}.real_names", False)
     personal = _bool(raw.get("personal"), f"{prefix}.personal", False)
     cloud = _bool(raw.get("cloud"), f"{prefix}.cloud", False)
-    if personal and DataLevel.CONFIG in levels:
-        raise ConfigError(f"settings {prefix}: a personal device never receives the config level")
+    eval_only = _bool(raw.get("eval_only"), f"{prefix}.eval_only", False)
+    if personal and DataLevel.CONFIG in levels and not eval_only:
+        raise ConfigError(
+            f"settings {prefix}: a personal device never receives the config level "
+            "(only an eval_only host may, and only on sample / demo roots)"
+        )
+    if eval_only and cloud:
+        raise ConfigError(f"settings {prefix}: a cloud host cannot be eval_only")
     if cloud and (levels != {DataLevel.SUMMARY} or real_names):
         raise ConfigError(f"settings {prefix}: a cloud host takes only the summary level, pseudonymized")
     timeout = raw.get("timeout_s", 120)
@@ -169,6 +182,7 @@ def _host(name: str, raw: Any, program_root: Path) -> ModelHost:
         cloud=cloud,
         timeout_s=float(timeout),
         response_format=str(response_format),
+        eval_only=eval_only,
     )
 
 

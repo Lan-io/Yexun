@@ -12,7 +12,7 @@
 | 离线队列与白天计划任务 `run_assist` | LAN-191 | 已实现（见下文「队列与运行时间」），未部署 |
 | 第一个用例：简报摘要、驾驶舱「AI 解读 · 仅供参考」、评测集 `eval_assist.py` | LAN-192 | 已实现（见下文「简报摘要」「评测集」），未部署 |
 | 日志归类建议 | LAN-193 | 已实现（见下文「日志归类建议」），未部署 |
-| 配置变更解读与基线不合规解释 | LAN-195 | 未开始 |
+| 配置变更解读与基线不合规解释 | LAN-195 | 已实现，只在开发 Mac 上用虚构配置评测；生产不启用，等 Windows 算力机（见下文） |
 
 还没实现的部分只是决定，不要当成已有能力引用。
 
@@ -42,6 +42,7 @@
 3. macOS 防火墙（或 pf）只放行 aiom 的地址访问该端口；不在办公网时关闭服务。
 4. 关闭请求日志：不开 verbose / 请求日志，不保存对话（Developer 日志只做排错时临时打开，用完清掉）。
 5. `assist` 段这台机器写 `personal: true`、`real_names: false`、`levels: [summary, log]`；个人设备不能列 `config`，`settings.py` 会拒绝。
+   唯一例外是只在 Mac 本机评测用的单独配置（`eval_only: true`，LAN-195），见「配置变更解读与基线不合规解释」。
    ornith 这类思考模型再写 `response_format: prompt`、`timeout_s: 300`：LM Studio（MLX）对思考模型加 JSON Schema 约束时不让它先思考，约束出的回答还放进 `reasoning_content`，`content` 为空；`prompt` 模式把 Schema 写进系统提示、从 `content` 取 JSON，程序侧检查不变。
 6. 先在 Mac 本机用 `eval_assist.py` 跑一次评测集确认能答、过检查，再让 aiom 的白天任务连它。
 
@@ -74,6 +75,7 @@
 - 每次先短超时探测模型机 `/v1/models`，连得上才处理；连不上记一行日志退出，等下一次。
 - 一次处理一条、从最早的开始；单条最多试 3 次；相同输入哈希只解读一次；超过 7 天未处理的作废，驾驶舱显示「已过期」。
 - 不外发任何通知，状态只在驾驶舱看。
+- 当前模型机不收某个用例的级别时，这个用例当天不构造输入、不入队（LAN-195）；`eval_only` 的模型机不服务队列，整次运行记 `stopped:eval_only`。
 
 实现（LAN-191）：
 
@@ -102,6 +104,7 @@
 不导入模型包；只取 `status: ok` 的回答，摘要截到 600 字、关注设备与命令各最多 5 条，设备名按清单补上。
 总览「拂晓简报」栏在规则引擎两行之下显示这段解读（虚线左边框，和规则文字分开）；没有回答时显示排队中 / 解读失败 / 已过期 / 尚未排队；
 数据根从未跑过白天任务（没有 `assist/status.json`）时整块不显示。
+「配置备份」页的配置差异面板与 03「配置基线检查」各有一块配置级解读（LAN-195）；当天没有排队就不显示，所以模型机不收配置级时这两块不出现。
 
 ## 简报摘要（LAN-192）
 
@@ -123,10 +126,35 @@
 - 2026-12-14 首次实测（开发 Mac，ornith 1.5 35B，7 天样例数据）：7/7 通过，平均 32 秒一天；归出 NTP 时钟同步事件、SSH 登录认证失败、DPtech 日志文件清空三组，候选关键词如 `STRATUM_CHANGE`、`SSH_FAIL`。
 - 采纳流程：人看过某一组、认为值得识别，就按候选关键词在 `src/aion/analysis/alarm_text.py` 加规则（附对应 fixture 测试），走 PR；模型不改规则、不改告警和风险。
 
+## 配置变更解读与基线不合规解释（LAN-195）
+
+两个用例都声明「配置级」，只有声明 `levels` 含 `config` 的模型机能收到：
+
+- **配置变更解读**（`src/aion/assist/config_change.py`，`config-change-v1`）：每台设备每个变更日一条。输入是与上一份备份的遮挡后逐行差异（与驾驶舱差异视图同一口径，`config_diff`），只带 1 行上下文、最多 120 行，每段标上所在段落标题（如 `interface GigabitEthernet1/0/4`；全局命令记「（全局）」），不发整份配置。
+  回答：概括 + 每条改动「改了什么 / 可能影响什么」，引用差异段 id。只陈述改了什么，不判断是谁改的、是否合规、谁的责任，不给命令或配置。
+- **基线不合规解释**（`src/aion/assist/baseline_explain.py`，`baseline-explain-v1`）：每天一条。合不合规由 LAN-194 的规则判定，模型只解释原因；输入按规则汇总：规则标题与说明、命中的设备 id、最多 3 行遮挡后的命中行（整行隐藏的不发）。
+- 两个用例共用的检查（在通用检查之后）：引用的差异段 / 规则必须在输入里；回答里出现「责任」「集成商」「过错」「失误」等判断责任的字样即丢弃；出现 `system-view`、换行、反引号即丢弃，`undo` 开头的写法只有在差异里本来就有时才允许引用。
+- 过检后程序把段落标题（变更解读）、规则标题和设备（不合规解释）从输入附进结果，驾驶舱显示的这些都不是模型文字。
+
+生产边界：Windows 算力机到位前不在生产上启用。做法不是另加开关，而是现行模型机（开发 Mac）不收配置级，队列根本不构造这两个用例；
+算力机到位后在 `assist` 段加一台 `levels` 含 `config` 的机器（不能是 `personal`）、评测后切 `current`，不改代码。
+
+Mac 上评测：把 `eval_only: true` 加进**单独的评测配置**里那台 Mac（`levels: [summary, log, config]`、`personal: true`），只给 `eval_assist.py` 用；
+`eval_only` 的模型机被白天任务拒绝（`stopped:eval_only`），评测本身也只接受带 `DEMO_MANIFEST.json` 的数据根。样例数据加 `--fictional-configs`
+就会写入虚构配置（`aion.demo.configs`，每两天改一版），有变更日可评：
+
+```text
+.venv/bin/python scripts/build_sample_dataset.py --out temp/assist-eval/sample-cfg --days 7 --fictional-configs
+.venv/bin/python scripts/eval_assist.py --root temp/assist-eval/sample-cfg --config temp/assist-eval/settings-eval.yaml --use-case config_change
+.venv/bin/python scripts/eval_assist.py --root temp/assist-eval/sample-cfg --config temp/assist-eval/settings-eval.yaml --use-case baseline_explain
+```
+
+2026-12-14 首次实测（开发 Mac，ornith 1.5 35B，`eval_only` 评测配置，7 天虚构配置样例）：基线不合规解释 7/7，平均 14 秒；配置变更解读 v1 1/3（模型把掩码换算成 `/24`，数字检查拒收），提示词加「数字照抄、不换算」改为 `config-change-v2` 后 3/3，平均 17 秒。
+
 ## 评测集（LAN-192）
 
 `scripts/eval_assist.py`（LAN-193 起默认跑所有已登记用例，`--use-case` 只跑一个）在样例或演示数据根上（`build_sample_dataset.py` / `build_demo_dataset.py` 的输出，必须有 `DEMO_MANIFEST.json`，否则拒绝）
-对每一天跑一次各用例（简报摘要用 `analysis.json`，日志归类用当天日志行），走与白天任务相同的闸门和检查，不往数据根写任何东西。
+对每一天跑一次各用例（简报摘要用 `analysis.json`，日志归类用当天日志行，配置级两个用例见上一节；默认只跑当前模型机收得到级别的用例，其余记在 `skipped_use_cases`），走与白天任务相同的闸门和检查，不往数据根写任何东西。
 换模型、换模型机或改提示词前后各跑一次，用 `--compare` 对比通过率、平均耗时和逐日变化：
 
 ```text
@@ -145,13 +173,13 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `settings.py` | 解析 `assist` 段；个人设备列 `config` 级、云端机列摘要以外的级别或收真名、`base_url` 带账号 / 查询串、未知键都报 `ConfigError` |
+| `settings.py` | 解析 `assist` 段；个人设备列 `config` 级（`eval_only` 评测配置除外，LAN-195）、云端机列摘要以外的级别或收真名、`base_url` 带账号 / 查询串、未知键都报 `ConfigError` |
 | `client.py` | OpenAI 兼容客户端：`GET /v1/models` 短探测、`POST /v1/chat/completions`（默认 `json_schema` strict；模型机 `response_format: prompt` 时改为 Schema 写进系统提示，LAN-192）；回答被 `max_tokens` 截断记「answer cut off」；不走系统代理、不跟随重定向、回答上限 2 MiB |
 | `pseudonym.py` | 复用 `aion.demo.sanitize` 化名，泄漏扫描（原主机名 / 序列号 / 账号 / 非 198.18.0.0/15 的地址），回答换回真名 |
 | `check.py` | 回答检查：JSON Schema 子集、设备在清单内、命令过只读判定（与 `tests/test_readonly_commands.py` 同一判定，测试比对两者）、无写命令字样、数字都出现在输入里 |
 | `run.py` | `run_use_case` 依次：级别闸门 → 密文未遮挡拒发 → 化名与泄漏扫描 → 读令牌 → 探测 → 请求 → 换回真名 → 检查；`write_result` 原子写结果文件，带来源记录与「AI 解读 · 仅供参考」 |
 
-发送前拒绝（什么都不发）的代码：`disabled`、`no_host`、`level_refused`、`unmasked_secret`、`leak`、`no_token`、`offline`（只发了探测）。发出后传输失败或检查不过记 `status: failed`，不保留回答文字。
+发送前拒绝（什么都不发）的代码：`disabled`、`no_host`、`eval_only`（LAN-195）、`level_refused`、`unmasked_secret`、`leak`、`no_token`、`offline`（只发了探测）。发出后传输失败或检查不过记 `status: failed`，不保留回答文字。
 
 ## 安全要点
 

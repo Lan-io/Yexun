@@ -53,7 +53,7 @@ EXPIRED = "expired"
 FINAL = frozenset({DONE, FAILED, EXPIRED})
 
 # Refusals that stop the whole run and leave the item queued (host or settings side).
-_STOP_REFUSALS = frozenset({"disabled", "no_host", "no_token", "offline"})
+_STOP_REFUSALS = frozenset({"disabled", "no_host", "no_token", "offline", "eval_only"})
 # Refusals that the same input would hit again: the item fails at once.
 _FINAL_REFUSALS = frozenset({"level_refused", "leak", "unmasked_secret"})
 
@@ -85,6 +85,7 @@ class RunReport:
     failed: int = 0
     retried: int = 0
     errors: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)  # use cases the host may not receive
 
     def line(self) -> str:
         parts = [
@@ -95,6 +96,8 @@ class RunReport:
             f"retried={self.retried}",
             f"expired={self.expired}",
         ]
+        if self.skipped:
+            parts.append("skipped=" + ",".join(self.skipped))
         if self.errors:
             parts.append("errors=" + ";".join(self.errors)[:300])
         return " ".join(parts)
@@ -243,7 +246,7 @@ def write_status(root: Path, items: list[dict[str, Any]], *, now: datetime, repo
         {
             "schema_version": QUEUE_SCHEMA_VERSION,
             "updated_at": _iso(now),
-            "last_run": {"at": _iso(now), "outcome": report.outcome},
+            "last_run": {"at": _iso(now), "outcome": report.outcome, "skipped": list(report.skipped)},
             "counts": counts,
             "items": rows,
         },
@@ -268,12 +271,23 @@ def run_once(
     if lock_busy():
         return RunReport("pipeline_busy")
 
+    host = settings.current_host()
+    if host is not None and host.eval_only:
+        # LAN-195: an evaluation-only host never serves the queue.
+        return RunReport("stopped:eval_only")
+
     report = RunReport("idle")
     items = load_items(root)
     day = now.date().isoformat()
 
     for name in sorted(registry):
         reg = registry[name]
+        if host is None or not host.accepts(reg.use_case.level):
+            # LAN-195: a use case the current host may not receive is not even built, so
+            # its (e.g. config-level) input never lands in the queue. Switching
+            # ``assist.current`` to a host that accepts the level turns it on.
+            report.skipped.append(name)
+            continue
         try:
             entries = reg.builder(Path(root), day, inventory)
         except Exception as exc:  # a builder bug must not stop the other use cases
