@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from aion.cockpit.backups import (
     DEVICE_ID_RE,
+    assemble_backup_diff,
     assemble_backups,
     default_month,
     inventory_ids,
@@ -351,6 +352,22 @@ def _dispatch_api(
     if path == "/api/pipeline":
         # Always the local day of ``now``: tonight's run, not the selected date.
         return _json_body(assemble_pipeline(root, now=now, program_root=program_root))
+
+    if path == "/api/backups/diff":
+        raw_device = _first(query, "device") or ""
+        raw_day = _first(query, "date") or ""
+        if not _BACKUP_DAY_RE.fullmatch(raw_day):
+            return _error(400, "invalid_date", "date must be YYYY-MM-DD", date=raw_day)
+        try:
+            diff_day = parse_iso_date(raw_day)
+        except ValueError:
+            return _error(400, "invalid_date", "date must be YYYY-MM-DD", date=raw_day)
+        diff = assemble_backup_diff(
+            root, diff_day, raw_device, program_root=program_root
+        )
+        if diff is None:
+            return _error(404, "unknown_device", "device not in inventory")
+        return _json_body(diff)
 
     if path == "/api/backups":
         raw_month = _first(query, "month")

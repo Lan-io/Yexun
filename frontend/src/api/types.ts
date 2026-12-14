@@ -497,6 +497,39 @@ export interface BackupsPayload {
   devices: BackupDevice[];
 }
 
+// GET /api/backups/diff?device=<id>&date=YYYY-MM-DD (LAN-189). Redacted on the server.
+export interface BackupDiffLine {
+  op: " " | "+" | "-";
+  text: string;
+  old_no: number | null;
+  new_no: number | null;
+}
+
+export interface BackupDiffHunk {
+  old_start: number | null;
+  new_start: number | null;
+  lines: BackupDiffLine[];
+}
+
+export interface BackupDiff {
+  added: number;
+  removed: number;
+  hunks: BackupDiffHunk[];
+  shown_lines: number;
+  total_lines: number;
+  truncated: boolean;
+  redacted_lines: number;
+}
+
+export interface BackupDiffPayload {
+  device_id: string;
+  date: string;
+  previous_date: string | null;
+  dataset: Dataset;
+  status: "changed" | "unchanged" | "first" | "missing";
+  diff: BackupDiff | null;
+}
+
 /** LAN-110: /api/pipeline, tonight's four wrapper stages (read-only, per request). */
 export type PipelineStageState =
   | "complete"

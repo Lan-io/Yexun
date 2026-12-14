@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-189: Config diff view (2026-12-14)
+
+- **Added**: `src/aion/analysis/config_diff.py` (`diff_config_text`, stdlib `difflib`): lines matched on the same canonical form as the changed / unchanged decision (clock tokens, banners, re-encrypted ciphers ignored); shown lines are the stored lines with ciphers as `<CIPHER>`, every shown line (context too) through `redact_snippet`, 300-char line cap, 400-line output cap with full `+/-` counts; stored-file line numbers.
+- **Changed**: `backup_continuity.normalized_lines` returns `(canonical, masked, line_no)`; `normalize_backup_text` is built on it (output unchanged).
+- **Added**: `GET /api/backups/diff?device=&date=` (`assemble_backup_diff` in `cockpit/backups.py`): inventory-checked id, reads both files through `open_backup_file` (same containment as the download), previous = newest older backup day with a readable `.cfg`; returns status (changed / unchanged / first / missing) and the redacted diff only, never a body. Works on demo roots; download stays off there.
+- **Added**: cockpit 05 配置备份: a change-day square opens 「02 配置差异」 under the calendar (`?diff=<id>@<date>`, plain-text rendering, hunk headers, truncation notice); the day's `.cfg` download moves into that panel; other days still download on click. `frontend/dist` rebuilt.
+- **Added**: `src/aion/demo/configs.py`: demo roots get fictional vendor-flavoured configs (one revision per `changed` day in the demo's own `analysis.json`, 198.18.0.0/15 addresses, header says fictional); `build_demo_dataset` writes them before the leak scan. The field `backups/` is still never read.
+- **Docs**: `docs/conventions.md` API list, `docs/ops-cloud-demo.md` demo table.
+- **Boundary**: no model, no device access, no dependency, no change to the calendar status, risk rules or reports. Not deployed.
+- **Verified**: `tests/test_lan189_config_diff.py` (hand-written Huawei / H3C / DPtech fixture pairs: add / remove / modify lines, no cipher or plaintext secret in output, re-encryption and clock lines not a change, truncation, API statuses and rejections, symlink refusal, demo generator follows analysis and stays in the demo range); `frontend/tests/backups.test.mjs`; full tests, pyright, markdown lint, frontend tests and build; checked in a browser on a scratch demo root.
+
 ### LAN-188: Phase 7 rules for daytime model commentary (2026-12-14)
 
 - **Changed**: `AGENTS.md`: runtime principle and a new Hard Rules block 「模型旁路解读」 (owner decision 2026-12-14): the nightly batch, daily report and registration still never call a model; a separate daytime job may call model hosts declared in `config/settings.yaml` `assist` (OpenAI-compatible, `enabled: false` by default, token in its own file). The model never touches devices, runs commands or changes risk levels, scores or report text; results are side files shown in the cockpit as 「AI 解读 · 仅供参考」, no outbound notifications. Data tiers (summary / log / config) per model host, default deny; personal devices never get production config; pseudonymize + leak scan before hosts that do not take real names; answers checked by program before they are kept. Source-of-truth row and planning ban updated.

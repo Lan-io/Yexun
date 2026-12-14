@@ -90,7 +90,8 @@ export function cellAriaLabel(
   today?: string,
 ): string {
   const parts = [deviceId, monthDayZh(cell.date), statusText(cell, today)];
-  if (cell.downloadable) parts.push("下载");
+  if (cell.status === "changed") parts.push("查看差异");
+  else if (cell.downloadable) parts.push("下载");
   else if (demo && cell.status !== "none" && cell.status !== "missing") parts.push("演示环境不提供下载");
   return parts.join(" ");
 }
@@ -122,4 +123,47 @@ export function moveFocus(
 export function parseMonthParam(raw: string | null): string | null {
   if (!raw) return null;
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : null;
+}
+
+// ---- LAN-189: config diff selection and labels ----
+
+export interface DiffSelection {
+  deviceId: string;
+  date: string;
+}
+
+/** `?diff=<device-id>@<YYYY-MM-DD>` -> selection, or null when malformed. */
+export function parseDiffParam(raw: string | null): DiffSelection | null {
+  if (!raw) return null;
+  const m = /^([A-Za-z0-9_-]+)@(\d{4}-\d{2}-\d{2})$/.exec(raw);
+  return m ? { deviceId: m[1], date: m[2] } : null;
+}
+
+export function formatDiffParam(sel: DiffSelection): string {
+  return `${sel.deviceId}@${sel.date}`;
+}
+
+/** A square opens the diff panel only on a change day. */
+export function opensDiff(cell: Pick<BackupCell, "status">): boolean {
+  return cell.status === "changed";
+}
+
+export function diffCountText(d: { added: number; removed: number }): string {
+  return `+${d.added} / −${d.removed} 行`;
+}
+
+/** Hunk header: stored-file line numbers of the first old / new line shown. */
+export function hunkLabel(h: { old_start: number | null; new_start: number | null }): string {
+  const parts: string[] = [];
+  if (h.old_start !== null) parts.push(`旧 第 ${h.old_start} 行`);
+  if (h.new_start !== null) parts.push(`新 第 ${h.new_start} 行`);
+  return parts.length ? `@@ ${parts.join(" · ")}` : "@@";
+}
+
+/** Why there is no diff to show for a selected day. */
+export function diffEmptyText(status: "changed" | "unchanged" | "first" | "missing"): string {
+  if (status === "unchanged") return "与上一份备份相比没有变化（已忽略时间戳、横幅与重新加密的密文）。";
+  if (status === "first") return "这是该设备最早的一份备份，没有可比较的上一份。";
+  if (status === "missing") return "当天没有这台设备的配置备份文件。";
+  return "没有差异。";
 }

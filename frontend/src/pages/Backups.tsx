@@ -3,10 +3,11 @@ import { useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
 import type { BackupsPayload } from "../api/types";
 import { BackupCalendar } from "../components/BackupCalendar";
+import { BackupDiff } from "../components/BackupDiff";
 import { DatePicker } from "../components/DatePicker";
 import { Shell } from "../components/Shell";
 import { Empty, ErrorNote, Kpi, Loader, PageHead, SecHead } from "../components/ui";
-import { parseMonthParam } from "../lib/backups";
+import { formatDiffParam, parseDiffParam, parseMonthParam } from "../lib/backups";
 import { useDeck } from "../state";
 
 function Legend() {
@@ -27,6 +28,7 @@ export default function Backups() {
   const [params, setParams] = useSearchParams();
   const month = parseMonthParam(params.get("month")) ?? deck.date.slice(0, 7);
   const changedOnly = params.get("changed") === "1";
+  const diffSel = parseDiffParam(params.get("diff"));
   const setParam = useCallback(
     (key: string, value: string | null) => {
       const next = new URLSearchParams(params);
@@ -46,6 +48,8 @@ export default function Backups() {
     () => (data ? (changedOnly ? data.devices.filter((d) => d.month_changes > 0) : data.devices) : []),
     [data, changedOnly],
   );
+  const diffDevice = diffSel && data ? data.devices.find((d) => d.device_id === diffSel.deviceId) ?? null : null;
+  const diffCell = diffDevice?.days.find((c) => c.date === diffSel?.date) ?? null;
 
   return (
     <Shell crumbs={[{ label: "配置备份" }]}>
@@ -55,7 +59,7 @@ export default function Backups() {
           title="配置备份"
           sub={
             <span className="mono">
-              {demo ? "DEMO · 只显示状态，不提供下载" : "CLICK A SQUARE → DOWNLOAD THAT DAY'S .CFG"}
+              {demo ? "DEMO · 点变更日看差异，不提供下载" : "CLICK A CHANGE DAY → DIFF · OTHER DAYS → DOWNLOAD .CFG"}
             </span>
           }
         >
@@ -104,9 +108,29 @@ export default function Backups() {
             ) : (
               <section className="panel">
                 <div className="panel-bd bk-panel">
-                  <BackupCalendar month={data.month} today={data.today} dates={data.dates} devices={devices} demo={demo} />
+                  <BackupCalendar
+                    month={data.month}
+                    today={data.today}
+                    dates={data.dates}
+                    devices={devices}
+                    demo={demo}
+                    selected={diffSel ? formatDiffParam(diffSel) : null}
+                    onOpenDiff={(deviceId, date) => setParam("diff", formatDiffParam({ deviceId, date }))}
+                  />
                 </div>
               </section>
+            )}
+            {diffSel && (
+              <>
+                <SecHead idx="02" title="配置差异" en="CONFIG DIFF" />
+                <BackupDiff
+                  key={formatDiffParam(diffSel)}
+                  sel={diffSel}
+                  hostname={diffDevice?.hostname ?? null}
+                  downloadable={Boolean(diffCell?.downloadable)}
+                  onClose={() => setParam("diff", null)}
+                />
+              </>
             )}
           </>
         )}

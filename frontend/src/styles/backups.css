@@ -450,3 +450,108 @@
     background: ButtonText;
   }
 }
+
+/* ---- LAN-189: config diff panel ---- */
+.bk-sq.sel {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.bk-diff {
+  margin-top: 12px;
+}
+
+.bk-diff-hd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bk-diff-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.bk-diff-act {
+  display: flex;
+  gap: 8px;
+}
+
+.bk-diff-bd {
+  padding: 12px 16px 16px;
+}
+
+.bk-diff-code {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  background: var(--bg-sunk);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.bk-hunk + .bk-hunk {
+  border-top: 1px solid var(--line-2);
+}
+
+.bk-hunk-hd {
+  padding: 4px 12px;
+  color: var(--ink-3);
+  background: var(--panel-2);
+}
+
+.bk-ln {
+  display: grid;
+  grid-template-columns: 4.5ch 4.5ch 2ch minmax(0, 1fr);
+  min-width: max-content;
+  color: var(--ink-2);
+}
+
+.bk-ln > span {
+  padding: 0 6px;
+  white-space: pre;
+}
+
+.bk-no-old,
+.bk-no-new {
+  text-align: right;
+  color: var(--ink-4);
+  user-select: none;
+}
+
+.bk-op {
+  user-select: none;
+}
+
+.bk-ln.add {
+  color: var(--ink);
+  background: rgba(45, 138, 97, 0.18);
+}
+
+.bk-ln.add .bk-op {
+  color: var(--st-healthy);
+}
+
+.bk-ln.del {
+  color: var(--ink);
+  background: rgba(255, 69, 58, 0.14);
+}
+
+.bk-ln.del .bk-op {
+  color: var(--st-critical);
+}
+
+.bk-diff-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+
+.bk-diff-empty {
+  margin: 4px 0;
+}
