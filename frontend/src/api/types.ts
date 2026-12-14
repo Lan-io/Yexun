@@ -573,3 +573,25 @@ export interface PipelinePayload {
   /** LAN-196: today's sequential run, if any. */
   nightly?: { started_at: string; ended_at: string | null; open: boolean } | null;
 }
+
+/** LAN-192: model side-commentary, read from files the daytime task wrote. Plain text only. */
+export type AssistState = "none" | "queued" | "done" | "failed" | "expired";
+
+export interface AssistBriefing {
+  state: AssistState;
+  last_error: string | null;
+  summary?: string;
+  focus?: { device_id: string; hostname: string; note: string }[];
+  commands?: { device_id: string; hostname: string; command: string }[];
+  model?: string | null;
+  finished_at?: string | null;
+  prompt_version?: string | null;
+}
+
+export interface AssistPayload {
+  day: string;
+  label: string;
+  /** False when the daytime task never ran on this data root (no assist/status.json). */
+  configured: boolean;
+  briefing: AssistBriefing;
+}

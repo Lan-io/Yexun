@@ -1239,6 +1239,51 @@
   max-width: 38em;
 }
 
+/* LAN-192: AI side-commentary; set apart from the rule-engine text */
+.ov-ai {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-left: 2px dashed var(--ink-3);
+  background: color-mix(in srgb, var(--ink-3) 6%, transparent);
+  max-width: 38em;
+}
+
+.ov-ai[data-tone="wait"] {
+  border-left-color: var(--st-warning);
+}
+
+.ov-ai-hd .label {
+  font: 11px/1.2 var(--font-mono);
+  color: var(--ink-3);
+}
+
+.ov-ai-text,
+.ov-ai-note {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ov-ai-note {
+  color: var(--ink-3);
+}
+
+.ov-ai-list {
+  margin: 4px 0 0;
+  padding-left: 1.1em;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ov-ai-cmd code {
+  font: 11.5px/1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
 .ov-cta {
   margin-top: auto;
   display: flex;

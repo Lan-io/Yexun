@@ -9,8 +9,8 @@
 | --- | --- | --- |
 | 规则与本文件 | LAN-188 | 本文件 |
 | 底座 `aion.assist`：客户端、模型机配置与数据分级、化名、回答检查、来源记录 | LAN-190 | 已实现（见下文「底座」），尚无调用方 |
-| 离线队列与白天计划任务 `run_assist` | LAN-191 | 已实现（见下文「队列与运行时间」），尚无注册用例，未部署 |
-| 第一个用例：简报摘要、驾驶舱「AI 解读 · 仅供参考」、评测集 `eval_assist.py` | LAN-192 | 未开始 |
+| 离线队列与白天计划任务 `run_assist` | LAN-191 | 已实现（见下文「队列与运行时间」），未部署 |
+| 第一个用例：简报摘要、驾驶舱「AI 解读 · 仅供参考」、评测集 `eval_assist.py` | LAN-192 | 已实现（见下文「简报摘要」「评测集」），未部署 |
 | 日志归类建议 | LAN-193 | 未开始 |
 | 配置变更解读与基线不合规解释 | LAN-195 | 未开始 |
 
@@ -34,6 +34,15 @@
 - 云端模型机：接口兼容、能力保留，默认关闭，只允许化名后的摘要。
 
 模型机侧要做的设置（地址不写进仓库）：开启 API 令牌认证；防火墙只放行 aiom；关闭请求日志与对话保存。
+
+开发 Mac 上 LM Studio 的设置清单（LAN-192）：
+
+1. Developer 页加载基准模型，开启本地服务（默认端口 1234）；Server Settings 打开「Serve on Local Network」才让 aiom 连得到（只在需要时开）。
+2. Developer 页 Server Settings 打开「Require Authentication」，生成的令牌只保存到 aiom 上 `assist` 段 `token_file` 指向的文件，不入库、不贴进聊天或工单。
+3. macOS 防火墙（或 pf）只放行 aiom 的地址访问该端口；不在办公网时关闭服务。
+4. 关闭请求日志：不开 verbose / 请求日志，不保存对话（Developer 日志只做排错时临时打开，用完清掉）。
+5. `assist` 段这台机器写 `personal: true`、`real_names: false`、`levels: [summary, log]`；个人设备不能列 `config`，`settings.py` 会拒绝。
+6. 先在 Mac 本机用 `eval_assist.py` 跑一次评测集确认能答、过检查，再让 aiom 的白天任务连它。
 
 ## 数据分级
 
@@ -87,6 +96,33 @@
 - 驾驶舱只读解读结果文件，自己不调用模型。
 - 显示「AI 解读 · 仅供参考 · 模型名」；未解读时显示「排队中」或「已过期」。
 - AI 文字一律按纯文本转义显示，不按 HTML 或 Markdown 渲染。
+
+实现（LAN-192）：`GET /api/assist?date=YYYY-MM-DD`（`src/aion/cockpit/assist_view.py`）读当天结果文件与 `assist/status.json`，
+不导入模型包；只取 `status: ok` 的回答，摘要截到 600 字、关注设备与命令各最多 5 条，设备名按清单补上。
+总览「拂晓简报」栏在规则引擎两行之下显示这段解读（虚线左边框，和规则文字分开）；没有回答时显示排队中 / 解读失败 / 已过期 / 尚未排队；
+数据根从未跑过白天任务（没有 `assist/status.json`）时整块不显示。
+
+## 简报摘要（LAN-192）
+
+- `src/aion/assist/briefing.py`，级别「摘要」，提示词版本 `briefing-v1`（改提示词或 Schema 必须同时改版本号）。
+- 输入只取当天 `analysis.json` 已有的数：风险等级、巡检计数、健康设备率、两档采集完成情况、风险条目（按 P0→P3 取前 12 条：设备 id、主机名、厂商、角色、级别、问题、趋势）、
+  新增 / 持续 / 消失计数、CPU 与内存前 3、备份摘要。不含管理地址、告警原文、解析告警、配置。
+- 回答：2–4 句摘要、最多 5 台关注设备（各一句原因）、最多 5 条只读核实命令（Huawei / H3C `display`、DPtech `show`）。数字、设备、命令都过程序检查。
+- 日报生成后，当天白天任务把它入队；一天一条，同一输入只解读一次。
+
+## 评测集（LAN-192）
+
+`scripts/eval_assist.py` 在样例或演示数据根上（`build_sample_dataset.py` / `build_demo_dataset.py` 的输出，必须有 `DEMO_MANIFEST.json`，否则拒绝）
+对每一天的 `analysis.json` 跑一次简报摘要，走与白天任务相同的闸门和检查，不往数据根写任何东西。
+换模型、换模型机或改提示词前后各跑一次，用 `--compare` 对比通过率、平均耗时和逐日变化：
+
+```text
+.venv/bin/python scripts/build_sample_dataset.py --out temp/assist-eval/sample --days 7
+.venv/bin/python scripts/eval_assist.py --root temp/assist-eval/sample --host dev-mac --out temp/assist-eval/before.json
+.venv/bin/python scripts/eval_assist.py --root temp/assist-eval/sample --host dev-mac --compare temp/assist-eval/before.json
+```
+
+评测不看 `enabled`（默认关时也能评测），其余闸门照旧（级别、化名、令牌）。退出码：0 评测完成（不论通过率）、2 参数或配置、3 模型机不在线。
 
 ## 底座（LAN-190）
 

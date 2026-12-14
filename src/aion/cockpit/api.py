@@ -1,7 +1,8 @@
 """Read-only cockpit HTTP API + static frontend/dist. stdlib only; bind 127.0.0.1.
 
 Does not start collect, does not call a model, does not bind 0.0.0.0.
-(Phase 7 model commentary is produced by a separate daytime job; the cockpit only reads its files.)
+(Phase 7 model commentary is produced by a separate daytime job; the cockpit only reads its
+files: /api/assist, LAN-192.)
 Export is limited to already-written daily_inspection.html / registration.xlsx, plus
 (LAN-170) one config backup at a time via /export/backup/<day>/<id>.cfg, returned as
 stored, never parsed, off on a demo data root.
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
+from aion.cockpit.assist_view import assemble_assist
 from aion.cockpit.backups import (
     DEVICE_ID_RE,
     assemble_backup_diff,
@@ -43,7 +45,7 @@ from aion.cockpit.deck import (
 )
 from aion.cockpit.index import parse_iso_date
 from aion.cockpit.pipeline import assemble_pipeline
-from aion.cockpit.read_model import clamp_history_days
+from aion.cockpit.read_model import clamp_history_days, load_inventory_meta
 from aion.paths import (
     daily_inspection_html_file,
     is_demo_root,
@@ -389,6 +391,14 @@ def _dispatch_api(
 
     if path == "/api/fleet":
         return _json_body(assemble_fleet(root, day, program_root=program_root))
+
+    if path == "/api/assist":
+        # LAN-192: model side-commentary written by the daytime task; read only.
+        names = {
+            str(row["id"]): str(row.get("hostname") or row["id"])
+            for row in load_inventory_meta(root, program_root=program_root)
+        }
+        return _json_body(assemble_assist(root, day.isoformat(), names))
 
     if path == "/api/timeline":
         days = _parse_days(_first(query, "days"))
