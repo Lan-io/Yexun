@@ -30,18 +30,19 @@
 - 令牌放单独文件，只给运行任务的账号读，永不入库。
 - 换机器只改配置、不改代码：新机器加进列表，用评测集对比后再切「当前用哪台」。
 - 一次只发一个请求，串行；只连配置里声明的地址。
-- 当前基准模型：Qwen3.6-35B-A3B。现在用开发 Mac（LM Studio）跑通，后期换专门的 Windows 算力机。
+- 当前基准模型：ornith 1.5 35B（LM Studio 里的模型名 `ornith-1.5-35b-a3b-uncensored-mlx`，MLX 格式，开发 Mac 上已装好；2026-12-14 负责人决定改用它，不再要求 Qwen3.6-35B-A3B）。现在用开发 Mac（LM Studio）跑通，后期换专门的 Windows 算力机；换模型先用评测集对比。
 - 云端模型机：接口兼容、能力保留，默认关闭，只允许化名后的摘要。
 
 模型机侧要做的设置（地址不写进仓库）：开启 API 令牌认证；防火墙只放行 aiom；关闭请求日志与对话保存。
 
 开发 Mac 上 LM Studio 的设置清单（LAN-192）：
 
-1. Developer 页加载基准模型，开启本地服务（默认端口 1234）；Server Settings 打开「Serve on Local Network」才让 aiom 连得到（只在需要时开）。
+1. Developer 页加载基准模型（`ornith-1.5-35b-a3b-uncensored-mlx`，上下文长度至少 8192：简报摘要的思考加回答上限 6000 token），开启本地服务（默认端口 1234）；Server Settings 打开「Serve on Local Network」才让 aiom 连得到（只在需要时开）。
 2. Developer 页 Server Settings 打开「Require Authentication」，生成的令牌只保存到 aiom 上 `assist` 段 `token_file` 指向的文件，不入库、不贴进聊天或工单。
 3. macOS 防火墙（或 pf）只放行 aiom 的地址访问该端口；不在办公网时关闭服务。
 4. 关闭请求日志：不开 verbose / 请求日志，不保存对话（Developer 日志只做排错时临时打开，用完清掉）。
 5. `assist` 段这台机器写 `personal: true`、`real_names: false`、`levels: [summary, log]`；个人设备不能列 `config`，`settings.py` 会拒绝。
+   ornith 这类思考模型再写 `response_format: prompt`、`timeout_s: 300`：LM Studio（MLX）对思考模型加 JSON Schema 约束时不让它先思考，约束出的回答还放进 `reasoning_content`，`content` 为空；`prompt` 模式把 Schema 写进系统提示、从 `content` 取 JSON，程序侧检查不变。
 6. 先在 Mac 本机用 `eval_assist.py` 跑一次评测集确认能答、过检查，再让 aiom 的白天任务连它。
 
 ## 数据分级
@@ -122,6 +123,8 @@
 .venv/bin/python scripts/eval_assist.py --root temp/assist-eval/sample --host dev-mac --compare temp/assist-eval/before.json
 ```
 
+2026-12-14 首次实测（开发 Mac，ornith 1.5 35B，`response_format: prompt`，7 天样例数据）：6/7 通过，平均 35 秒一天；未通过的一天是思考超过 6000 token 被截断，程序按失败处理。
+
 评测不看 `enabled`（默认关时也能评测），其余闸门照旧（级别、化名、令牌）。退出码：0 评测完成（不论通过率）、2 参数或配置、3 模型机不在线。
 
 ## 底座（LAN-190）
@@ -131,7 +134,7 @@
 | 模块 | 职责 |
 | --- | --- |
 | `settings.py` | 解析 `assist` 段；个人设备列 `config` 级、云端机列摘要以外的级别或收真名、`base_url` 带账号 / 查询串、未知键都报 `ConfigError` |
-| `client.py` | OpenAI 兼容客户端：`GET /v1/models` 短探测、`POST /v1/chat/completions`（`json_schema` strict）；不走系统代理、不跟随重定向、回答上限 2 MiB |
+| `client.py` | OpenAI 兼容客户端：`GET /v1/models` 短探测、`POST /v1/chat/completions`（默认 `json_schema` strict；模型机 `response_format: prompt` 时改为 Schema 写进系统提示，LAN-192）；回答被 `max_tokens` 截断记「answer cut off」；不走系统代理、不跟随重定向、回答上限 2 MiB |
 | `pseudonym.py` | 复用 `aion.demo.sanitize` 化名，泄漏扫描（原主机名 / 序列号 / 账号 / 非 198.18.0.0/15 的地址），回答换回真名 |
 | `check.py` | 回答检查：JSON Schema 子集、设备在清单内、命令过只读判定（与 `tests/test_readonly_commands.py` 同一判定，测试比对两者）、无写命令字样、数字都出现在输入里 |
 | `run.py` | `run_use_case` 依次：级别闸门 → 密文未遮挡拒发 → 化名与泄漏扫描 → 读令牌 → 探测 → 请求 → 换回真名 → 检查；`write_result` 原子写结果文件，带来源记录与「AI 解读 · 仅供参考」 |

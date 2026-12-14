@@ -8,13 +8,20 @@ Default deny. Shape::
       hosts:
         dev-mac:
           base_url: "http://<host>:<port>/v1"   # OpenAI-compatible; never in the repo
-          model: "qwen3.6-35b-a3b"
+          model: "ornith-1.5-35b-a3b-uncensored-mlx"
           token_file: "<path to a file holding only the API token>"
           levels: [summary, log]                 # data levels this host may receive
           real_names: false                      # false = pseudonymize before sending
           personal: true                         # personal device: never the config level
           cloud: false                           # cloud host: summary only, pseudonymized
           timeout_s: 120
+          response_format: json_schema           # or "prompt" (LAN-192): schema in the prompt
+
+``response_format: prompt`` is for thinking models whose server cannot constrain the
+answer to a schema and still let the model think first (LM Studio MLX with the
+ornith / Qwen3.5 family returns the constrained answer in ``reasoning_content`` and
+skips the thinking). The schema then goes into the system prompt and the answer is
+parsed from ``content``; the program-side schema and fact checks are the same.
 
 Rules enforced here (``ConfigError`` on violation): ``personal`` hosts never list
 ``config``; ``cloud`` hosts list only ``summary`` and keep ``real_names: false``;
@@ -41,8 +48,9 @@ class DataLevel(str, Enum):
 
 
 _HOST_KEYS = frozenset(
-    {"base_url", "model", "token_file", "levels", "real_names", "personal", "cloud", "timeout_s"}
+    {"base_url", "model", "token_file", "levels", "real_names", "personal", "cloud", "timeout_s", "response_format"}
 )
+RESPONSE_FORMATS = frozenset({"json_schema", "prompt"})
 _TOP_KEYS = frozenset({"enabled", "current", "hosts"})
 
 
@@ -57,6 +65,7 @@ class ModelHost:
     personal: bool
     cloud: bool
     timeout_s: float
+    response_format: str = "json_schema"  # "json_schema" | "prompt"
 
     def accepts(self, level: DataLevel) -> bool:
         return level in self.levels
@@ -146,6 +155,9 @@ def _host(name: str, raw: Any, program_root: Path) -> ModelHost:
     timeout = raw.get("timeout_s", 120)
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 1 <= timeout <= 1800:
         raise ConfigError(f"settings {prefix}.timeout_s must be a number between 1 and 1800")
+    response_format = raw.get("response_format", "json_schema")
+    if response_format not in RESPONSE_FORMATS:
+        raise ConfigError(f"settings {prefix}.response_format must be one of {sorted(RESPONSE_FORMATS)}")
     return ModelHost(
         name=name,
         base_url=_base_url(raw.get("base_url"), f"{prefix}.base_url"),
@@ -156,6 +168,7 @@ def _host(name: str, raw: Any, program_root: Path) -> ModelHost:
         personal=personal,
         cloud=cloud,
         timeout_s=float(timeout),
+        response_format=str(response_format),
     )
 
 

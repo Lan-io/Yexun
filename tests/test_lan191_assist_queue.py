@@ -55,7 +55,7 @@ def _settings(dir_: Path, *, enabled: bool = True) -> AssistSettings:
             "hosts": {
                 "dev-mac": {
                     "base_url": "http://192.0.2.200:1234/v1",
-                    "model": "qwen3.6-35b-a3b",
+                    "model": "ornith-1.5-35b-a3b-uncensored-mlx",
                     "token_file": str(token),
                     "levels": ["summary", "log"],
                     "personal": True,
