@@ -73,7 +73,8 @@ try {
         $set = @{ StartWhenAvailable=$true; AllowStartIfOnBatteries=$true; DontStopIfGoingOnBatteries=$true; ExecutionTimeLimit=$d.L }
         $existing = Get-ScheduledTask -TaskName $d.N -ErrorAction SilentlyContinue
         $keepOn = $existing -and $existing.State -ne 'Disabled'
-        $keepManual = $existing -and @($existing.Triggers).Count -eq 0
+        # @($null).Count is 1: count real triggers only, or a trigger-less task reads as scheduled.
+        $keepManual = $existing -and @($existing.Triggers | Where-Object { $_ }).Count -eq 0
         if ($d.Mode -eq 'assist') {
           if ($EnableAssist) { $on = $true } elseif ($DisableAssist) { $on = $false } else { $on = [bool]$keepOn }
         }
@@ -108,7 +109,7 @@ try {
       try { Set-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -User $user -Password $pw | Out-Null; "password updated: $($t.TaskPath)$($t.TaskName)" }
       catch { $stale += "$($t.TaskPath)$($t.TaskName)"; "password update failed: $($t.TaskName): $($_.Exception.Message)" }
     }
-    Get-ScheduledTask -TaskName 'AI-OM-*' | ForEach-Object { '{0,-26} {1,-9} triggers={2} {3} {4} {5}' -f $_.TaskName,$_.State,@($_.Triggers).Count,$_.Principal.UserId,$_.Principal.LogonType,$_.Principal.RunLevel }
+    Get-ScheduledTask -TaskName 'AI-OM-*' | ForEach-Object { '{0,-26} {1,-9} triggers={2} {3} {4} {5}' -f $_.TaskName,$_.State,@($_.Triggers | Where-Object { $_ }).Count,$_.Principal.UserId,$_.Principal.LogonType,$_.Principal.RunLevel }
     if ($stale.Count -gt 0) {
       "STALE PASSWORD (will fail to log on): $($stale -join ', '). Rerun this script."
       exit 1

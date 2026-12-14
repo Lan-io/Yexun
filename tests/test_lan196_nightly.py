@@ -253,6 +253,13 @@ class TestBudgets(unittest.TestCase):
         self.assertIn("if (-not $manualOnly) { $reg.Trigger = New-ScheduledTaskTrigger -Daily -At $d.T }", text)
         self.assertIn("else { $on = [bool]$keepOn }", text)
 
+    def test_trigger_count_ignores_the_null_of_a_trigger_less_task(self) -> None:
+        # A task with no trigger has Triggers = $null and @($null).Count is 1: the plain
+        # count made a rotation-only run put the stage triggers back next to AI-OM-nightly.
+        text = _REGISTER.read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"@\(\$\w+\.Triggers\)\.Count")
+        self.assertIn("$keepManual = $existing -and @($existing.Triggers | Where-Object { $_ }).Count -eq 0", text)
+
     def test_orchestrator_does_not_hold_the_pipeline_lock(self) -> None:
         self.assertIn("nightly.lock", self.text)
         self.assertNotIn("pipeline.lock", self.text)
