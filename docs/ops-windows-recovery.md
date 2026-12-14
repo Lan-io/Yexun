@@ -36,6 +36,30 @@
 - 时限与等待上限是包装脚本参数的默认值（`-TimeoutSeconds`、`-LockWaitSeconds`、`-LockPollSeconds`），任务计划不传参数；参数只给测试用。
 - 守护测试：`tests/test_lan186_lock_wait.py` 核对上表的上限与计划时刻、任务时限是否相容，并在 Windows 上用临时仓库跑真包装。
 
+## 顺序日批（LAN-196，代码已合并，部署须负责人点头）
+
+四个固定时刻的任务靠锁和等锁互相让路，前一段一慢后一段就要等锁或跳过。顺序日批用一个入口按序跑四段，去掉这类撞车：
+
+- 入口 `scripts/run_nightly.ps1`（任务 `AI-OM-nightly`，02:30，任务时限 4 小时）：basic → standard → report → registration，
+  上一段退出才开始下一段。每段仍是原包装（自己拿 pipeline 锁、写 `start` / `exit`、basic 仍有 3000 秒硬时限），日志与以前一样。
+- 某段失败，后面的照样跑；每段结果写进数据根 `logs/nightly-<日>.log`（`start mode=sequential`、`stage=<段> begin` / `end code=<码>`、`end failed=<段或 none>`）。
+- 每段另有外层时限（basic 3300 / standard 3000 / report 1800 / registration 1800 秒，合计不到 3 小时）。超时结束该段整个进程树（连带释放 pipeline 锁），
+  在该段日志补 `timeout=stage ... by=nightly` 与 `exit=5`，然后继续下一段。
+- 入口自己只拿 `temp/recovery/nightly.lock`（两次顺序日批不会重叠，被占退出码 3），段与段之间不占 pipeline 锁。
+- 驾驶舱：顺序日批进行中，还没轮到的段显示「排队中」，刚开始还没写 `start` 的段显示「启动中」，不再按旧的固定时刻判「未运行」或「受阻」；
+  除 basic 外时刻栏显示「随后」。当天或前一天有顺序日批记录即视为顺序模式（`/api/pipeline` 的 `mode`）。
+
+切换与回退（`deploy/aiom/register_aiom_tasks.ps1`，管理员 PowerShell，在 aiom 上；切换须负责人点头）：
+
+| 命令 | 结果 |
+| --- | --- |
+| `-Sequential` | 启用 `AI-OM-nightly`；四个阶段任务保持启用但**去掉触发器**，只供手动单段重跑 |
+| `-Fixed`（同 `-Enable`） | 回退：四个阶段任务恢复 02:30 / 03:30 / 04:00 / 04:15 触发，停用 `AI-OM-nightly` |
+| 不带开关 | 只轮换密码，各任务的启用状态与触发器保持原样 |
+
+顺序模式下手动单段重跑照旧：`Start-ScheduledTask -TaskName AI-OM-report-daily` 等（任务仍启用，只是没有触发器）。
+不要在顺序日批还在跑时手动启动单段：它会等 pipeline 锁，并可能挤到顺序日批的下一段。守护测试：`tests/test_lan196_nightly.py`。
+
 ## 今晚流水线（驾驶舱，LAN-110）
 
 驾驶舱 API `/api/pipeline` 在每次请求时现算采集机本地今天的四段状态（`src/aion/cockpit/pipeline.py`），

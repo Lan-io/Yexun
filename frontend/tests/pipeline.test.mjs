@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pipelineSummary, stageLabel, stageReason, stageTone } from "../src/lib/pipeline.ts";
+import { pipelineSummary, stageDue, stageLabel, stageReason, stageTone } from "../src/lib/pipeline.ts";
 
 const row = (stage, due, state, reason = "") => ({
   stage,
@@ -162,4 +162,38 @@ test("wait timeout and basic timeout read as their own problems", () => {
   assert.equal(s.tone, "bad");
   assert.deepEqual(s.problems, ["02:30 基础巡检 超时（已终止，锁已释放）", "03:30 标准巡检 跳过（等锁超时）"]);
   assert.equal(stageReason(row("basic", "02:30", "failed", "exit_5")), "退出码 5");
+});
+
+test("sequential mode: later stages are queued behind a slow one, not missed (LAN-196)", () => {
+  const p = payload(
+    "pending",
+    [
+      done("basic", "02:30"),
+      row("standard", "03:30", "running", "start_without_exit"),
+      row("report", "04:00", "pending", "queued"),
+      row("registration", "04:15", "pending", "queued"),
+    ],
+    { mode: "sequential", nightly: { started_at: "2026-12-12T02:30:00", ended_at: null, open: true } },
+  );
+  const s = pipelineSummary(p);
+  assert.equal(s.tone, "wait");
+  assert.equal(s.headline, "标准巡检运行中");
+  assert.equal(stageLabel(p.stages[2]), "排队中");
+  assert.equal(stageTone(p.stages[2]), "wait");
+  assert.equal(stageReason(p.stages[2]), "");
+  assert.equal(stageDue(p, p.stages[0]), "02:30");
+  assert.equal(stageDue(p, p.stages[2]), "随后");
+  assert.equal(stageLabel(row("standard", "03:30", "running", "nightly_started")), "启动中");
+});
+
+test("sequential mode: next-stage headline has no fixed time, fixed mode keeps it", () => {
+  const stages = [done("basic", "02:30"), row("standard", "03:30", "pending", "queued"), row("report", "04:00", "pending", "queued"), row("registration", "04:15", "pending", "queued")];
+  assert.equal(pipelineSummary(payload("pending", stages, { mode: "sequential" })).headline, "下一段 标准巡检（顺序执行）");
+  assert.equal(pipelineSummary(payload("pending", stages, { mode: "fixed" })).headline, "下一段 03:30 标准巡检");
+  assert.equal(stageDue(payload("pending", stages, { mode: "fixed" }), stages[1]), "03:30");
+});
+
+test("sequential mode: a failed stage reads without a clock time", () => {
+  const p = payload("alert", [done("basic", "02:30"), done("standard", "03:30"), row("report", "04:00", "failed", "exit_2"), done("registration", "04:15")], { mode: "sequential" });
+  assert.deepEqual(pipelineSummary(p).problems, ["随后 拂晓简报 失败（退出码 2）"]);
 });

@@ -568,4 +568,8 @@ export interface PipelinePayload {
   level: "ok" | "pending" | "alert" | "unavailable";
   complete_count: number | null;
   stages: PipelineStage[];
+  /** LAN-196: "sequential" when run_nightly.ps1 ran today or yesterday; null when unavailable. Older servers omit it. */
+  mode?: "sequential" | "fixed" | null;
+  /** LAN-196: today's sequential run, if any. */
+  nightly?: { started_at: string; ended_at: string | null; open: boolean } | null;
 }

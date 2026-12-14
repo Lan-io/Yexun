@@ -69,9 +69,20 @@ export function waitMinutes(seconds: number): number {
   return Math.max(1, Math.ceil(seconds / 60));
 }
 
+/**
+ * Time label for one stage. In sequential mode (LAN-196) only basic has a clock
+ * time; the later stages start when the previous one ends.
+ */
+export function stageDue(p: PipelinePayload, row: PipelineStage): string {
+  if (p.mode === "sequential" && row.stage !== "basic") return "随后";
+  return row.due;
+}
+
 /** Short state word for one stage chip. */
 export function stageLabel(row: PipelineStage): string {
   if (row.state === "pending" && row.reason === "starting") return "待启动";
+  if (row.state === "pending" && row.reason === "queued") return "排队中";
+  if (row.state === "running" && row.reason === "nightly_started") return "启动中";
   if (row.state === "complete" && row.lock_wait_s) return `完成 · 等锁 ${waitMinutes(row.lock_wait_s)} 分`;
   if (row.state === "failed" && row.reason === "timeout") return "超时";
   return PIPELINE_STATE_LABEL[row.state] ?? row.state;
@@ -118,7 +129,7 @@ export function pipelineSummary(p: PipelinePayload): PipelineSummary {
       .filter((row) => stageTone(row) === "bad")
       .map((row) => {
         const why = stageReason(row);
-        return `${row.due} ${PIPELINE_STAGE_NAME[row.stage]} ${stageLabel(row)}${why ? `（${why}）` : ""}`;
+        return `${stageDue(p, row)} ${PIPELINE_STAGE_NAME[row.stage]} ${stageLabel(row)}${why ? `（${why}）` : ""}`;
       });
     return { count, tone: "bad", headline: "有阶段未完成，需人工处置", problems };
   }
@@ -131,10 +142,15 @@ export function pipelineSummary(p: PipelinePayload): PipelineSummary {
     return { count, tone: "wait", headline: `${PIPELINE_STAGE_NAME[waiting.stage]}等待上一段释放锁`, problems: [] };
   }
   const next = p.stages.find((row) => row.state === "pending");
+  const nextText = next
+    ? p.mode === "sequential" && next.stage !== "basic"
+      ? `下一段 ${PIPELINE_STAGE_NAME[next.stage]}（顺序执行）`
+      : `下一段 ${next.due} ${PIPELINE_STAGE_NAME[next.stage]}`
+    : "进行中";
   return {
     count,
     tone: "wait",
-    headline: next ? `下一段 ${next.due} ${PIPELINE_STAGE_NAME[next.stage]}` : "进行中",
+    headline: nextText,
     problems: [],
   };
 }

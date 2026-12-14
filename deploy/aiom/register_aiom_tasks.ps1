@@ -9,14 +9,21 @@
   The password change cannot be atomic: one failed registration does not stop the others, and the
   script ends with exit 1 listing the tasks still on the old password. Rerun it until it exits 0.
   -Test    : also run report/registration wrappers once as aiomsvc against a scratch data root.
-  -Enable  : register all four enabled (cutover only, owner-approved).
-  -Disable : register all four disabled (rollback).
+  -Enable  : register all four enabled (cutover only, owner-approved). Same as -Fixed.
+  -Disable : register all five (four fixed + nightly) disabled (rollback).
+  LAN-196 sequential nightly batch: one more task, AI-OM-nightly (02:30, run_nightly.ps1), runs the
+  four wrappers in order. It is created Disabled. The two schedules are never both on:
+  -Sequential : AI-OM-nightly enabled; the four stage tasks stay enabled with NO trigger, so they only
+                run when started by hand (single-stage rerun, docs/ops-windows-recovery.md). Owner-approved switch.
+  -Fixed      : the four stage tasks back on their daily triggers, AI-OM-nightly disabled (rollback).
+  No switch keeps every task's current state and trigger (password rotation only).
   Host-specific template for aiom; runbook: docs/ops-migrate-gw-to-vm.md.
-  Usage (elevated, on aiom): powershell -NoProfile -ExecutionPolicy Bypass -File deploy\aiom\register_aiom_tasks.ps1 [-Test] [-Enable|-Disable]
+  Usage (elevated, on aiom): powershell -NoProfile -ExecutionPolicy Bypass -File deploy\aiom\register_aiom_tasks.ps1 [-Test] [-Fixed|-Enable|-Sequential|-Disable]
 #>
-param([switch]$Test, [switch]$Enable, [switch]$Disable, [string]$ScratchRoot = 'C:\aiom-migration\parity')
+param([switch]$Test, [switch]$Enable, [switch]$Disable, [switch]$Sequential, [switch]$Fixed, [string]$ScratchRoot = 'C:\aiom-migration\parity')
 $ErrorActionPreference = 'Stop'
-if ($Enable -and $Disable) { throw '-Enable and -Disable are exclusive' }
+if ($Enable) { $Fixed = [switch]$true }
+if (@($Fixed, $Disable, $Sequential | Where-Object { $_ }).Count -gt 1) { throw '-Enable/-Fixed, -Sequential and -Disable are exclusive' }
 $repo = 'C:\ai-om-platform'; $user = "$env:COMPUTERNAME\aiomsvc"
 $chars = [char[]]'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#%^*-_=+'
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $b = New-Object byte[] 40; $rng.GetBytes($b)
@@ -47,6 +54,11 @@ try {
       @{N='AI-OM-report-daily';       S='run_report_daily.ps1';       T='04:00'; L=(New-TimeSpan -Minutes 30); D='AI-OM-Platform daily inspection report (HTML + analysis.json, no markdown)'},
       @{N='AI-OM-registration-daily'; S='run_registration_daily.ps1'; T='04:15'; L=(New-TimeSpan -Minutes 30); D='AI-OM-Platform daily registration.xlsx then rebuild cockpit index (after report 04:00)'}
     )
+    # LAN-196: the four stages in order from one task. Stage limits in run_nightly.ps1 add up to under 3 hours.
+    $nightlyDef = @{N='AI-OM-nightly'; Script='run_nightly.ps1'; At='02:30'; L=(New-TimeSpan -Hours 4); D='AI-OM-Platform nightly batch: basic, standard, report, registration in order (LAN-196)'}
+    foreach ($d in $defs) { $d.Mode = 'fixed' }
+    $nightlyDef.S = $nightlyDef.Script; $nightlyDef.T = $nightlyDef.At; $nightlyDef.Mode = 'sequential'
+    $defs += $nightlyDef
     # LAN-172: a failure must not leave the remaining tasks on the old password.
     $stale = @()
     foreach ($d in $defs) {
@@ -54,9 +66,22 @@ try {
         $set = @{ StartWhenAvailable=$true; AllowStartIfOnBatteries=$true; DontStopIfGoingOnBatteries=$true; ExecutionTimeLimit=$d.L }
         $existing = Get-ScheduledTask -TaskName $d.N -ErrorAction SilentlyContinue
         $keepOn = $existing -and $existing.State -ne 'Disabled'
-        if ($Disable -or (-not $Enable -and -not $keepOn)) { $set.Disable = $true }
+        $keepManual = $existing -and @($existing.Triggers).Count -eq 0
+        if ($Disable) { $on = $false }
+        elseif ($Fixed) { $on = $d.Mode -eq 'fixed' }
+        elseif ($Sequential) { $on = $true }
+        else { $on = [bool]$keepOn }
+        # A stage task is manual-only (no trigger) while the sequential schedule is in use.
+        $manualOnly = $false
+        if ($d.Mode -eq 'fixed') {
+          if ($Sequential) { $manualOnly = $true }
+          elseif (-not $Fixed) { $manualOnly = [bool]$keepManual }
+        }
+        if (-not $on) { $set.Disable = $true }
+        $reg = @{ TaskName=$d.N; Action=(Wrapper-Action $d.S $null); User=$user; Password=$pw; RunLevel='Limited'; Description=$d.D; Force=$true }
+        if (-not $manualOnly) { $reg.Trigger = New-ScheduledTaskTrigger -Daily -At $d.T }
         $settings = New-ScheduledTaskSettingsSet @set
-        Register-ScheduledTask -TaskName $d.N -Action (Wrapper-Action $d.S $null) -Trigger (New-ScheduledTaskTrigger -Daily -At $d.T) -Settings $settings -User $user -Password $pw -RunLevel Limited -Description $d.D -Force | Out-Null
+        Register-ScheduledTask @reg -Settings $settings | Out-Null
       } catch { $stale += $d.N; "register failed: $($d.N): $($_.Exception.Message)" }
     }
     # Other tasks stored with the aiomsvc password (not created by this script): update the password in place.
@@ -66,7 +91,7 @@ try {
       try { Set-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -User $user -Password $pw | Out-Null; "password updated: $($t.TaskPath)$($t.TaskName)" }
       catch { $stale += "$($t.TaskPath)$($t.TaskName)"; "password update failed: $($t.TaskName): $($_.Exception.Message)" }
     }
-    Get-ScheduledTask -TaskName 'AI-OM-*' | ForEach-Object { '{0,-26} {1,-9} {2} {3} {4}' -f $_.TaskName,$_.State,$_.Principal.UserId,$_.Principal.LogonType,$_.Principal.RunLevel }
+    Get-ScheduledTask -TaskName 'AI-OM-*' | ForEach-Object { '{0,-26} {1,-9} triggers={2} {3} {4} {5}' -f $_.TaskName,$_.State,@($_.Triggers).Count,$_.Principal.UserId,$_.Principal.LogonType,$_.Principal.RunLevel }
     if ($stale.Count -gt 0) {
       "STALE PASSWORD (will fail to log on): $($stale -join ', '). Rerun this script."
       exit 1
