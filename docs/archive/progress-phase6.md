@@ -797,6 +797,7 @@ F-9 (cockpit P1 label vs report HIGH) was resolved by LAN-155: `frontend/src/lib
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-155 | `1392cbc` | #105 | Cockpit rebuilt at `/`; old workbench removed; sanitized demo datasets |
 | LAN-154 | `ecf063f` (+`ce14222`) | #100, #101 | Planned command table into `plugin.parse`; reverse name derivation removed |
 | LAN-153 | `bbd52fb` | #99 | Import boundary test; `plumbed_sections` in `VendorPlugin` |
 | LAN-151 | `8ac01d4` | #94 | CI runs pytest/pyright from a workspace `.venv` |

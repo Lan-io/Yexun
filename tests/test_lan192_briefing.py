@@ -76,6 +76,10 @@ class BriefingHost:
         assert body is not None
         user = json.loads(json.loads(body.decode("utf-8"))["messages"][1]["content"])
         self.sent.append(user)
+        if "lines" in user:  # LAN-193 log triage: one plain group, always valid
+            first = user["lines"][0]
+            logs = {"summary": "未识别日志一类。", "groups": [{"label": "样例", "line_ids": [first["id"]], "device_ids": [first["device_id"]], "keywords": [], "why": "同一类。"}]}
+            return 200, json.dumps({"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": json.dumps(logs, ensure_ascii=False)}}]}, ensure_ascii=False).encode("utf-8")
         risk = user["risks"][0]
         summary = f"{user['date']} 全网风险等级 {user['risk_level']}，{risk['hostname']} {risk['problem']}，{risk.get('trend_label', '')}。"
         command = "show ntp status" if risk["vendor"] == "DPtech" else "display ntp-service status"
@@ -175,7 +179,7 @@ class QueueToCockpitTests(_SampleRoot):
     def test_answer_lands_next_to_the_report_and_shows_in_the_cockpit(self) -> None:
         host = BriefingHost()
         report = self.run_queue(host)
-        self.assertEqual(report.done, 1, report.line())
+        self.assertEqual(report.done, 2, report.line())  # briefing + log triage
         # Sent pseudonymized: no real hostname leaves.
         sent = json.dumps(host.sent, ensure_ascii=False)
         for row in self.inventory:
@@ -184,7 +188,7 @@ class QueueToCockpitTests(_SampleRoot):
         result = self.root / "reports" / _DAY / "assist" / f"{briefing_item_id(_DAY)}.json"
         self.assertTrue(result.is_file())
         status = json.loads(status_path(self.root).read_text(encoding="utf-8"))
-        self.assertEqual([i["state"] for i in status["items"]], [DONE])
+        self.assertEqual([i["state"] for i in status["items"]], [DONE, DONE])
 
         names = {str(r["id"]): str(r["hostname"]) for r in self.inventory}
         view = assemble_assist(self.root, _DAY, names)
@@ -324,18 +328,19 @@ class EvalTests(_SampleRoot):
     def test_reports_pass_rate_and_compares(self) -> None:
         cfg = self._config()
         before = self.dir / "before.json"
-        code, text = self._main(["--root", str(self.root), "--config", str(cfg), "--out", str(before)], BriefingHost())
+        one = ["--use-case", "briefing"]
+        code, text = self._main(["--root", str(self.root), "--config", str(cfg), "--out", str(before), *one], BriefingHost())
         self.assertEqual(code, 0, text)
         report = json.loads(before.read_text(encoding="utf-8"))
-        self.assertEqual(report["days"], 2)
+        self.assertEqual(report["runs"], 2)
         self.assertEqual(report["passed"], 2)
-        self.assertEqual(report["prompt_version"], briefing.PROMPT_VERSION)
+        self.assertEqual(report["use_cases"]["briefing"]["prompt_version"], briefing.PROMPT_VERSION)
         self.assertFalse((self.root / "assist").exists())  # nothing written under the data root
 
-        code, text = self._main(["--root", str(self.root), "--config", str(cfg), "--compare", str(before)], BriefingHost("invented_number"))
+        code, text = self._main(["--root", str(self.root), "--config", str(cfg), "--compare", str(before), *one], BriefingHost("invented_number"))
         self.assertEqual(code, 0, text)
-        self.assertIn("0/2 passed", text)
-        self.assertIn(f"{_DAY}: ok -> failed", text)
+        self.assertIn("briefing briefing-v1 0/2", text)
+        self.assertIn(f"{_DAY} briefing: ok -> failed", text)
 
     def test_offline_host(self) -> None:
         code, _text = self._main(["--root", str(self.root), "--config", str(self._config())], BriefingHost(probe_status=503))

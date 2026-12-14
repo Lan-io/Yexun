@@ -1,9 +1,11 @@
-"""``scripts/eval_assist.py``: run the briefing use case over an evaluation set (LAN-192).
+"""``scripts/eval_assist.py``: run use cases over an evaluation set (LAN-192, logs LAN-193).
 
 The evaluation set is a sample or demo data root only (``build_sample_dataset.py``
 from LAN-178, or ``build_demo_dataset.py``); a root without ``DEMO_MANIFEST.json``
 is refused, so a development machine never sends production data while
-evaluating. One request per day, one at a time, through the same gates and checks
+evaluating. Every registered use case by default (``--use-case`` picks one): the
+briefing per day's ``analysis.json``, log triage per day's log lines. One request
+per day and use case, one at a time, through the same gates and checks
 as the daytime task (``run_use_case``). Nothing is written under the data root.
 
 Use it before and after changing the model, the model host or the prompt::
@@ -32,15 +34,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from aion.assist import briefing
 from aion.assist.client import Transport, urllib_transport
 from aion.assist.run import AssistRefused, run_use_case
+from aion.assist.queue import Registered
 from aion.assist.settings import AssistSettings, parse_assist
+from aion.assist.usecases import REGISTRY
 from aion.config import PROJECT_ROOT, ConfigError, load_settings
 from aion.inventory import InventoryError, inventory_file, load_inventory
 from aion.paths import is_demo_root
 
-EVAL_SCHEMA_VERSION = 1
+EVAL_SCHEMA_VERSION = 2
 
 
 def eval_days(root: Path) -> list[str]:
@@ -52,27 +55,38 @@ def eval_days(root: Path) -> list[str]:
     )
 
 
+def _row_text(answer: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {"summary": answer.get("summary")}
+    for key in ("focus", "commands", "groups"):
+        if isinstance(answer.get(key), list):
+            out[f"{key[:-1] if key.endswith('s') else key}_count"] = len(answer[key])
+    return out
+
+
 def evaluate(
     root: Path,
     settings: AssistSettings,
     inventory: list[dict[str, Any]],
     *,
+    use_cases: dict[str, Registered] | None = None,
     transport: Transport = urllib_transport,
     monotonic: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
     """One row per day; raises ``AssistRefused`` only for ``offline`` / settings refusals."""
     host = settings.current_host()
+    chosen = REGISTRY if use_cases is None else use_cases
     rows: list[dict[str, Any]] = []
-    for day in eval_days(root):
-        entries = briefing.build(root, day, inventory)
+    for day, name in ((d, n) for d in eval_days(root) for n in sorted(chosen)):
+        reg = chosen[name]
+        entries = reg.builder(root, day, inventory)
         if not entries:
             continue
         _key, model_input = entries[0]
         started = monotonic()
-        row: dict[str, Any] = {"day": day}
+        row: dict[str, Any] = {"day": day, "use_case": name}
         try:
             result = run_use_case(
-                settings, briefing.USE_CASE, model_input, inventory=inventory, transport=transport
+                settings, reg.use_case, model_input, inventory=inventory, transport=transport
             )
         except AssistRefused as refused:
             if refused.code in ("offline", "disabled", "no_host", "no_token", "level_refused"):
@@ -81,12 +95,18 @@ def evaluate(
         else:
             row.update(status=result.status, errors=result.errors)
             if result.answer is not None:
-                row["summary"] = result.answer.get("summary")
-                row["focus_count"] = len(result.answer.get("focus") or [])
-                row["command_count"] = len(result.answer.get("commands") or [])
+                row.update(_row_text(result.answer))
         row["seconds"] = round(monotonic() - started, 2)
         rows.append(row)
 
+    by_use_case = {
+        name: {
+            "prompt_version": chosen[name].use_case.prompt_version,
+            "days": sum(1 for r in rows if r["use_case"] == name),
+            "passed": sum(1 for r in rows if r["use_case"] == name and r["status"] == "ok"),
+        }
+        for name in sorted(chosen)
+    }
     ok = [r for r in rows if r["status"] == "ok"]
     reasons: Counter[str] = Counter()
     for r in rows:
@@ -95,12 +115,11 @@ def evaluate(
     seconds = [r["seconds"] for r in rows]
     return {
         "schema_version": EVAL_SCHEMA_VERSION,
-        "use_case": briefing.NAME,
-        "prompt_version": briefing.PROMPT_VERSION,
+        "use_cases": by_use_case,
         "host": host.name if host else None,
         "model": host.model if host else None,
         "evaluated_at": datetime.now().replace(microsecond=0).isoformat(),
-        "days": len(rows),
+        "runs": len(rows),
         "passed": len(ok),
         "pass_rate": round(len(ok) / len(rows), 3) if rows else None,
         "mean_seconds": round(sum(seconds) / len(seconds), 2) if seconds else None,
@@ -109,29 +128,35 @@ def evaluate(
     }
 
 
-def compare_text(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
-    def fmt(report: dict[str, Any]) -> str:
-        return (
-            f"{report.get('model')} {report.get('prompt_version')}: "
-            f"{report.get('passed')}/{report.get('days')} passed, "
-            f"mean {report.get('mean_seconds')} s"
-        )
+def _summary_line(report: dict[str, Any]) -> str:
+    parts = [
+        f"{name} {uc.get('prompt_version')} {uc.get('passed')}/{uc.get('days')}"
+        for name, uc in sorted((report.get("use_cases") or {}).items())
+    ]
+    return f"{report.get('model')}: {', '.join(parts) or 'nothing run'}; mean {report.get('mean_seconds')} s"
 
-    lines = [f"before  {fmt(before)}", f"after   {fmt(after)}"]
-    old = {r["day"]: r for r in before.get("rows") or [] if isinstance(r, dict) and "day" in r}
+
+def compare_text(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    lines = [f"before  {_summary_line(before)}", f"after   {_summary_line(after)}"]
+
+    def key(row: dict[str, Any]) -> tuple[str, str]:
+        return str(row.get("day")), str(row.get("use_case", "briefing"))  # v1 reports were briefing only
+
+    old = {key(r): r for r in before.get("rows") or [] if isinstance(r, dict) and "day" in r}
     for row in after.get("rows") or []:
-        prev = old.get(row["day"])
+        prev = old.get(key(row))
         if prev is not None and prev.get("status") != row.get("status"):
-            lines.append(f"  {row['day']}: {prev.get('status')} -> {row.get('status')}")
+            lines.append(f"  {row['day']} {row['use_case']}: {prev.get('status')} -> {row.get('status')}")
     return lines
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Evaluate the briefing use case on a sample data root (LAN-192).")
+    parser = argparse.ArgumentParser(description="Evaluate model use cases on a sample data root (LAN-192 / LAN-193).")
     parser.add_argument("--root", type=Path, required=True, help="sample or demo data root (has DEMO_MANIFEST.json)")
     parser.add_argument("--config", type=Path, default=None, help="settings.yaml with the assist section")
     parser.add_argument("--host", default=None, help="host name in assist.hosts (default: assist.current)")
     parser.add_argument("--out", type=Path, default=None, help="write the report JSON here")
+    parser.add_argument("--use-case", choices=sorted(REGISTRY), default=None, help="one use case (default: all)")
     parser.add_argument("--compare", type=Path, default=None, help="an earlier report JSON to compare with")
     return parser
 
@@ -156,18 +181,16 @@ def main(argv: list[str] | None = None, *, transport: Transport = urllib_transpo
         return 2
 
     try:
-        report = evaluate(root, assist, inventory, transport=transport)
+        chosen = {args.use_case: REGISTRY[args.use_case]} if args.use_case else None
+        report = evaluate(root, assist, inventory, use_cases=chosen, transport=transport)
     except AssistRefused as refused:
         print(f"[error] {refused}", file=sys.stderr)
         return 3 if refused.code == "offline" else 2
 
     for row in report["rows"]:
         tail = row.get("summary") or "; ".join(row.get("errors") or [])
-        print(f"{row['day']}  {row['status']:<7} {row['seconds']:>6.1f}s  {str(tail)[:100]}")
-    print(
-        f"[ok] {report['model']} {report['prompt_version']}: {report['passed']}/{report['days']} passed, "
-        f"mean {report['mean_seconds']} s, reasons {report['failure_reasons']}"
-    )
+        print(f"{row['day']}  {row['use_case']:<10} {row['status']:<7} {row['seconds']:>6.1f}s  {str(tail)[:90]}")
+    print(f"[ok] {_summary_line(report)}, reasons {report['failure_reasons']}")
     if before is not None:
         for line in compare_text(before, report):
             print(line)

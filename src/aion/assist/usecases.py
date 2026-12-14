@@ -8,9 +8,10 @@ send time.
 
 from __future__ import annotations
 
-from aion.assist import briefing
+from aion.assist import briefing, logs
 from aion.assist.queue import Registered
 
 REGISTRY: dict[str, Registered] = {
     briefing.NAME: briefing.REGISTERED,  # LAN-192
+    logs.NAME: logs.REGISTERED,  # LAN-193
 }
