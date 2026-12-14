@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-188: Phase 7 rules for daytime model commentary (2026-12-14)
+
+- **Changed**: `AGENTS.md`: runtime principle and a new Hard Rules block 「模型旁路解读」 (owner decision 2026-12-14): the nightly batch, daily report and registration still never call a model; a separate daytime job may call model hosts declared in `config/settings.yaml` `assist` (OpenAI-compatible, `enabled: false` by default, token in its own file). The model never touches devices, runs commands or changes risk levels, scores or report text; results are side files shown in the cockpit as 「AI 解读 · 仅供参考」, no outbound notifications. Data tiers (summary / log / config) per model host, default deny; personal devices never get production config; pseudonymize + leak scan before hosts that do not take real names; answers checked by program before they are kept. Source-of-truth row and planning ban updated.
+- **Added**: `docs/assist.md`: domain doc (decisions, data-tier table, queue and display rules, per-ticket implementation status LAN-190–195).
+- **Changed**: Phase 7 renamed 「配置分析、故障指导与本地模型辅助」 in `PROJECT.md`, `PROGRESS.md`, `README.md`, `README.zh-CN.md` (roadmap, overview, docs table); `src/aion/cockpit/api.py` docstring notes the cockpit only reads commentary files. LAN-76 / 77 / 78 cancelled, LAN-75 optional (Linear).
+- **Boundary**: docs only (plus one docstring line); no behavior change, no internal addresses.
+- **Verified**: full tests, pyright, markdown lint, `check_pr.py`.
+
 ### LAN-187: gw retired, move phase D (2026-12-13)
 
 - **Ops** (owner-confirmed step by step, recorded in LAN-187): gw's four `AI-OM-*` tasks exported to XML on gw and unregistered; the two device read-only keys and the GitHub account key deleted from gw (fingerprints matched the dev-machine copies first); `D:\ai-om-platform` and the pre-rewrite clone backup deleted; gw `~/.ssh/config` entries for the deleted keys removed (backup kept on gw). No archive kept: aiom holds all 2026-08-10..11-24 data, code is on GitHub.

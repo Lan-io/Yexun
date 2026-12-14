@@ -1,6 +1,7 @@
 """Read-only cockpit HTTP API + static frontend/dist. stdlib only; bind 127.0.0.1.
 
 Does not start collect, does not call a model, does not bind 0.0.0.0.
+(Phase 7 model commentary is produced by a separate daytime job; the cockpit only reads its files.)
 Export is limited to already-written daily_inspection.html / registration.xlsx, plus
 (LAN-170) one config backup at a time via /export/backup/<day>/<id>.cfg, returned as
 stored, never parsed, off on a demo data root.

@@ -18,7 +18,9 @@ English · [简体中文](README.zh-CN.md)
 Yexun collects device state over read-only SSH every night, keeps the raw device output, parses it
 with vendor-specific parsers and evaluates it against deterministic risk rules. The results are
 delivered as a printable daily report, an Excel asset register and a read-only web cockpit. No
-language model is involved at runtime: the same input files always produce the same report.
+language model is involved in collection, risk evaluation or reporting: the same input files always
+produce the same report. An optional daytime job (off by default, Phase 7) can ask a self-hosted model on the
+local network for read-only commentary, shown separately in the cockpit and never fed back into risk or reports.
 
 The system has been in nightly production use since September 2026.
 
@@ -252,9 +254,11 @@ repository.
 
 - **Phase 6 (complete, December 2026): hardening and handover.** Production host migration, separation of program
   and data roots, offline license check, batch fault tolerance, SSH robustness.
-- **Phase 7 (next, planned): assisted fault analysis.** A local knowledge base built from vendor
-  documentation and an offline, self-hosted model to assist with complex faults. The nightly
-  pipeline will remain model-free.
+- **Phase 7 (in progress, from December 2026): configuration analysis, fault guidance and local model assistance.**
+  Configuration diffs between backup days and deterministic baseline checks; an optional daytime job, off by
+  default, that sends tiered, pseudonymized data to a self-hosted OpenAI-compatible model and shows its checked
+  answers as "for reference only" commentary in the cockpit; fault guidance cards later. The nightly pipeline,
+  risk levels and reports stay model-free.
 
 ## Documentation
 
@@ -266,6 +270,7 @@ repository.
 | [`docs/profiles.md`](docs/profiles.md) | Commands per collection profile and success criteria |
 | [`docs/reporting.md`](docs/reporting.md) | Risk rules, scoring, trends, backup comparison |
 | [`docs/conventions.md`](docs/conventions.md) | Directory layout, CLI, encoding rules |
+| [`docs/assist.md`](docs/assist.md) | Phase 7 model commentary: model hosts, data tiers, queue, display |
 | [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | Building, publishing and gating the sanitized demo |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development setup, ground rules, pull requests |
 | [`SECURITY.md`](SECURITY.md) | Reporting vulnerabilities; read-only and SSH security design |
