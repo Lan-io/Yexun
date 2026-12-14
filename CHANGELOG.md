@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-194: Configuration baseline check (2026-12-14)
+
+- **Added**: `config/baseline-rules.yaml` (tracked, `version: 1`): first batch of 11 rules chosen by the owner, Huawei and H3C only (DPtech after its syntax is checked on aiom): Telnet on, SSH off, VTY not SSH-only, VTY without ACL (global `ssh server acl` counts), plain passwords, idle-timeout 0, HTTP (not HTTPS) on, FTP on, no NTP server, no loghost, SNMP v1/v2c community.
+- **Added**: `src/aion/analysis/config_baseline.py`: rule loader (strict schema, regexes compiled at load) and engine with four checks (`present`, `absent`, `section_present`, `section_lacks`) on `normalized_lines` (banners and clock lines dropped, ciphers masked); shown lines pass `redact_snippet`, at most 3 per hit.
+- **Added**: `GET /api/backups/baseline?date=` (`cockpit/baseline.py`): newest stored backup on or before the day (≤ 31 days back) per inventory device, through `open_backup_file`; rule ids, line numbers and redacted lines only, never the body; states checked / no_backup / not_covered.
+- **Added**: 配置备份 section 03 「配置基线检查」 (`BackupBaseline`): hostname + management IP + vendor, hits with line refs, per-rule counts, rule notes; display only.
+- **Boundary**: hits never enter P0–P3, the health rate, the report, registration or the nightly batch (test); no device access, no model, no remediation config.
+- **Verified**: `tests/test_lan194_config_baseline.py` (each rule hits alone on one mutation of a clean fixture per vendor, clean fixtures hit nothing, secrets never shown, API states and look-back); frontend tests; full pytest and pyright green.
+
 ### LAN-193: Log triage suggestions (2026-12-14)
 
 - **Added**: `src/aion/assist/logs.py`, second registered use case (log level, prompt `logs-v1`): the day's last-24-hour log lines that no `alarm_text` rule recognises (`classify_kind == "other"`), secrets masked, one example per message pattern with a count, ≤ 8 per device and ≤ 60 overall; no item on a day without such lines.

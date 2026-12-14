@@ -35,6 +35,7 @@ from aion.cockpit.backups import (
     open_backup_file,
     parse_month,
 )
+from aion.cockpit.baseline import assemble_baseline
 from aion.cockpit.deck import (
     DEVICE_TREND_DEFAULT_DAYS,
     assemble_device_dossier,
@@ -391,6 +392,10 @@ def _dispatch_api(
 
     if path == "/api/fleet":
         return _json_body(assemble_fleet(root, day, program_root=program_root))
+
+    if path == "/api/backups/baseline":
+        # LAN-194: deterministic baseline rules on the newest stored backup per device.
+        return _json_body(assemble_baseline(root, day, program_root=program_root))
 
     if path == "/api/assist":
         # LAN-192: model side-commentary written by the daytime task; read only.

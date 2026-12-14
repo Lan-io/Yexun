@@ -800,6 +800,7 @@ F-9 (cockpit P1 label vs report HIGH) was resolved by LAN-155: `frontend/src/lib
 | LAN-155 | `1392cbc` | #105 | Cockpit rebuilt at `/`; old workbench removed; sanitized demo datasets |
 | LAN-154 | `ecf063f` (+`ce14222`) | #100, #101 | Planned command table into `plugin.parse`; reverse name derivation removed |
 | LAN-153 | `bbd52fb` | #99 | Import boundary test; `plumbed_sections` in `VendorPlugin` |
+| LAN-152 | — | — | Parser/profile architecture ADR; implemented as LAN-153/154; post-collection check passed |
 | LAN-151 | `8ac01d4` | #94 | CI runs pytest/pyright from a workspace `.venv` |
 | LAN-150 | `db79593` | #92 | CI on push/PR (`windows-latest`, long-form TEMP) |
 | LAN-149 | `0f6a474` | #90 | Series-scoped standard command (USG9560 temperature); H3C alarm header parsing |

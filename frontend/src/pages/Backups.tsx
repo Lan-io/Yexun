@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
 import type { BackupsPayload } from "../api/types";
 import { BackupCalendar } from "../components/BackupCalendar";
+import { BackupBaseline } from "../components/BackupBaseline";
 import { BackupDiff } from "../components/BackupDiff";
 import { DatePicker } from "../components/DatePicker";
 import { Shell } from "../components/Shell";
@@ -132,6 +133,8 @@ export default function Backups() {
                 />
               </>
             )}
+            <SecHead idx="03" title="配置基线检查" en="CONFIG BASELINE" />
+            <BackupBaseline date={deck.date} />
           </>
         )}
       </div>
