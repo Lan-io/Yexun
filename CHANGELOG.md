@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-196: aiom switched to the sequential nightly batch (2026-12-14)
+
+- **Changed**: aiom (owner-approved) runs `main` `37ef9a8`: cockpit upgraded (`setup_aion_web.ps1`), tasks re-registered with `-Test -Sequential`: `AI-OM-nightly` enabled at 02:30, the four stage tasks enabled without a trigger (manual reruns), `AI-OM-assist` disabled. Rollback: `-Fixed`.
+- **Fixed**: `register_aiom_tasks.ps1` counted `@($null)` as one trigger. A rotation-only run (no switch) would have put the stage triggers back next to `AI-OM-nightly`; the summary line also printed `triggers=1` for trigger-less tasks.
+- **Verified**: on aiom (PowerShell 5.1 and 7) a trigger-less stage task counts 0 with the fix, 1 without; `tests/test_lan196_nightly.py` guards the pattern. Cockpit: gate 200, `/api/days` 401 unauthenticated, `gate.json` unchanged, 8766 / 8767 on `127.0.0.1`, served `index.html` blob equals the repo's. `-Test`: registration exit 0 as `aiomsvc`; report exit 2 only because the scratch root has no data for the day.
+
 ### Phase 7 review fixes (LAN-195 follow-up, 2026-12-14)
 
 - **Fixed**: queue: an item whose data level the current host does not take stays queued (and expires after 7 days) instead of failing for good with `level_refused` after an `assist.current` switch.
