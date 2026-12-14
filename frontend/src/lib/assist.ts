@@ -1,4 +1,4 @@
-import type { AssistBriefing, AssistLogs, AssistPayload } from "../api/types";
+import type { AssistPayload, AssistState } from "../api/types";
 
 /**
  * LAN-192: what the 「AI 解读」 block shows. Pure. The text is always rendered as
@@ -19,7 +19,12 @@ const STATE_NOTE: Record<string, string> = {
   none: "尚未排队：当天简报生成后，白天任务会排队解读",
 };
 
-function sectionView(p: AssistPayload, b: AssistBriefing | AssistLogs | undefined, hasAnswer: boolean, none: string): AssistView {
+interface Section {
+  state: AssistState;
+  model?: string | null;
+}
+
+function sectionView(p: AssistPayload, b: Section | undefined, hasAnswer: boolean, none: string): AssistView {
   const hidden: AssistView = { show: false, tone: "muted", head: "", note: "" };
   if (!b) return hidden;
   if (b.state === "done" && hasAnswer) {
@@ -46,4 +51,21 @@ export function logsView(p: AssistPayload | null | undefined): AssistView {
   const v = sectionView(p, p.logs, Boolean(p.logs.summary), "");
   // No unrecognised log lines that day means nothing was queued: no panel.
   return v.show && p.logs.state === "none" ? { ...v, show: false } : v;
+}
+
+/**
+ * LAN-195: config-level commentary (config change, baseline). These run only on a model
+ * host that accepts the config level; until then nothing is queued and nothing is shown.
+ */
+export function configChangeView(p: AssistPayload | null | undefined, deviceId: string): AssistView {
+  const c = p?.config_changes?.[deviceId];
+  if (!p || !c) return { show: false, tone: "muted", head: "", note: "" };
+  const v = sectionView(p, c, Boolean(c.summary), "");
+  return v.show && c.state === "none" ? { ...v, show: false } : v;
+}
+
+export function baselineAssistView(p: AssistPayload | null | undefined): AssistView {
+  if (!p || !p.baseline) return { show: false, tone: "muted", head: "", note: "" };
+  const v = sectionView(p, p.baseline, Boolean(p.baseline.summary), "");
+  return v.show && p.baseline.state === "none" ? { ...v, show: false } : v;
 }

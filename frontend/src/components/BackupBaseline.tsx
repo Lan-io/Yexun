@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api, useResource } from "../api/client";
 import type { BaselinePayload } from "../api/types";
 import { baselineRows, baselineSummaryText, lineRef, ruleCounts } from "../lib/baseline";
+import { AssistBaseline } from "./AssistConfig";
 import { shortDate } from "../lib/format";
 import { Empty, ErrorNote, Loader } from "./ui";
 
@@ -40,6 +41,7 @@ export function BackupBaseline({ date }: { date: string }) {
           ))}
         </ul>
       )}
+      <AssistBaseline date={date} />
       {rows.length === 0 ? (
         <p className="muted bl-empty">{hitsOnly ? "没有设备命中基线规则。" : "设备清单为空。"}</p>
       ) : (

@@ -74,7 +74,21 @@ def evaluate(
 ) -> dict[str, Any]:
     """One row per day; raises ``AssistRefused`` only for ``offline`` / settings refusals."""
     host = settings.current_host()
-    chosen = REGISTRY if use_cases is None else use_cases
+    if not is_demo_root(root):
+        # Also enforced by the CLI; an eval_only host must never see field data.
+        raise AssistRefused("not_demo_root", str(root))
+    skipped: list[str] = []
+    if use_cases is None:
+        # Default run: every registered use case this host may receive (LAN-195). A use
+        # case named with --use-case is run as asked and refused if the level is wrong.
+        chosen = {}
+        for name, reg in REGISTRY.items():
+            if host is not None and host.accepts(reg.use_case.level):
+                chosen[name] = reg
+            else:
+                skipped.append(name)
+    else:
+        chosen = use_cases
     rows: list[dict[str, Any]] = []
     for day, name in ((d, n) for d in eval_days(root) for n in sorted(chosen)):
         reg = chosen[name]
@@ -86,10 +100,15 @@ def evaluate(
         row: dict[str, Any] = {"day": day, "use_case": name}
         try:
             result = run_use_case(
-                settings, reg.use_case, model_input, inventory=inventory, transport=transport
+                settings,
+                reg.use_case,
+                model_input,
+                inventory=inventory,
+                transport=transport,
+                evaluation=True,
             )
         except AssistRefused as refused:
-            if refused.code in ("offline", "disabled", "no_host", "no_token", "level_refused"):
+            if refused.code in ("offline", "disabled", "no_host", "no_token", "level_refused", "not_demo_root"):
                 raise
             row.update(status="refused", errors=[refused.code])
         else:
@@ -124,6 +143,7 @@ def evaluate(
         "pass_rate": round(len(ok) / len(rows), 3) if rows else None,
         "mean_seconds": round(sum(seconds) / len(seconds), 2) if seconds else None,
         "failure_reasons": dict(reasons.most_common()),
+        "skipped_use_cases": sorted(skipped),
         "rows": rows,
     }
 

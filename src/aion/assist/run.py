@@ -89,13 +89,19 @@ def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def gate(settings: AssistSettings, use_case: UseCase) -> ModelHost:
-    """Host for ``use_case`` or ``AssistRefused``. Sends nothing."""
+def gate(settings: AssistSettings, use_case: UseCase, *, evaluation: bool = False) -> ModelHost:
+    """Host for ``use_case`` or ``AssistRefused``. Sends nothing.
+
+    ``evaluation`` is set only by ``aion.assist.evaluate`` (sample / demo roots); an
+    ``eval_only`` host is refused everywhere else (LAN-195).
+    """
     if not settings.enabled:
         raise AssistRefused("disabled")
     host = settings.current_host()
     if host is None:
         raise AssistRefused("no_host")
+    if host.eval_only and not evaluation:
+        raise AssistRefused("eval_only", f"{host.name} is for evaluation on sample / demo roots only")
     if not host.accepts(use_case.level):
         raise AssistRefused("level_refused", f"{host.name} does not accept {use_case.level.value}")
     return host
@@ -110,13 +116,14 @@ def run_use_case(
     transport: Transport = urllib_transport,
     salt: bytes | None = None,
     clock: Callable[[], str] = _now,
+    evaluation: bool = False,
 ) -> AssistResult:
     """Run ``use_case`` on ``model_input`` (already masked and minimal, with real names).
 
     Raises ``AssistRefused`` when a gate refuses before sending. Transport and check
     problems after sending return ``status="failed"`` with provenance.
     """
-    host = gate(settings, use_case)
+    host = gate(settings, use_case, evaluation=evaluation)
     text = json.dumps(model_input, ensure_ascii=False, sort_keys=True)
     if mask_ciphers(text) != text:
         raise AssistRefused("unmasked_secret", "input holds ciphertext; mask it first")

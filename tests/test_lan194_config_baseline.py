@@ -265,7 +265,8 @@ class BoundaryTests(unittest.TestCase):
         src = ROOT / "src" / "aion"
         allowed = {src / "analysis" / "config_baseline.py", src / "cockpit" / "baseline.py", src / "cockpit" / "api.py"}
         for path in src.rglob("*.py"):
-            if path in allowed:
+            # LAN-195: the daytime model side task explains hits; it is not the nightly path.
+            if path in allowed or (src / "assist") in path.parents:
                 continue
             text = path.read_text(encoding="utf-8")
             with self.subTest(path=str(path.relative_to(ROOT))):

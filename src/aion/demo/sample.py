@@ -57,6 +57,7 @@ from unittest import mock
 
 from aion import collect as collect_mod
 from aion.config import PROJECT_ROOT
+from aion.demo.configs import fictional_config
 from aion.paths import DEMO_MANIFEST, command_to_filename, data_device_dir
 from aion.ssh.client import SSHError
 
@@ -120,6 +121,7 @@ class _ReplayContext:
     root: Path
     fixtures: Path
     devices: dict[str, SampleDevice]  # by management IP
+    config_version: int | None = None  # LAN-195: fictional config revision, None = placeholder
 
 
 class FixtureReplayClient:
@@ -159,7 +161,9 @@ class FixtureReplayClient:
             return basic.read_text(encoding="utf-8")
         name = self._names.get(command)
         if name in _CONFIG_COMMANDS:
-            return CONFIG_PLACEHOLDER
+            if self._ctx.config_version is None:
+                return CONFIG_PLACEHOLDER
+            return fictional_config(self._device.inventory_row(), self._ctx.config_version)
         if name:
             standard = self._standard_dir / f"{name}.txt"
             if standard.is_file():
@@ -223,6 +227,7 @@ def build_sample_dataset(
     today: date | None = None,
     fixtures: Path = FIXTURES_DIR,
     now: datetime | None = None,
+    fictional_configs: bool = False,
 ) -> SampleReport:
     """Write a sample data root to ``out`` (new or empty). Removes partial output on failure."""
     from aion.cockpit.cli import main as index_main
@@ -254,8 +259,13 @@ def build_sample_dataset(
             mock.patch.object(collect_mod, "SSHClient", FixtureReplayClient),
             mock.patch.object(collect_mod, "resolve_device_ssh_key", return_value=no_key),
         ):
-            for day in chosen:
-                FixtureReplayClient.context = _ReplayContext(day=day, root=out, fixtures=fixtures, devices=by_ip)
+            for index, day in enumerate(chosen):
+                # LAN-195: with fictional configs every device gets a new revision every
+                # other day, so the root has config change days for evaluation.
+                version = index // 2 if fictional_configs else None
+                FixtureReplayClient.context = _ReplayContext(
+                    day=day, root=out, fixtures=fixtures, devices=by_ip, config_version=version
+                )
                 for profile in ("basic", "standard"):
                     result = collect_mod.collect_batch(
                         profile=profile,
@@ -299,7 +309,13 @@ def build_sample_dataset(
                     "source": "tests/fixtures",
                     "note": "Sample data: captured device output from the repository's test fixtures, "
                     "replayed through the real collector for each day. Hostnames and addresses are "
-                    "placeholders; configuration backups are placeholders. Not field data. "
+                    "placeholders; "
+                    + (
+                        "configuration backups are fictional (aion.demo.configs), changing every other day. "
+                        if fictional_configs
+                        else "configuration backups are placeholders. "
+                    )
+                    + "Not field data. "
                     "No collection runs in this deployment.",
                 },
                 ensure_ascii=False,
@@ -343,6 +359,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--out", type=Path, required=True, help="New or empty directory for the sample data root")
     parser.add_argument(
+        "--fictional-configs",
+        action="store_true",
+        help="Write invented configurations (aion.demo.configs) that change every other day, "
+        "for evaluating the config-level model use cases (LAN-195); default: placeholders",
+    )
+    parser.add_argument(
         "--days",
         type=int,
         default=DEFAULT_DAYS,
@@ -365,7 +387,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[error] --out must be a new or empty directory: {out}", file=sys.stderr)
         return 2
     try:
-        report = build_sample_dataset(out, days=args.days)
+        report = build_sample_dataset(out, days=args.days, fictional_configs=args.fictional_configs)
     except SampleError as exc:
         print(f"[error] {exc}", file=sys.stderr)
         return 1

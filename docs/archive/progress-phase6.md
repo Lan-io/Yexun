@@ -797,6 +797,7 @@ F-9 (cockpit P1 label vs report HIGH) was resolved by LAN-155: `frontend/src/lib
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-156 | `e3c0980` | #109 | Public cloud demo behind an access-code gate; sanitizer log-account / owner-footer gaps |
 | LAN-155 | `1392cbc` | #105 | Cockpit rebuilt at `/`; old workbench removed; sanitized demo datasets |
 | LAN-154 | `ecf063f` (+`ce14222`) | #100, #101 | Planned command table into `plugin.parse`; reverse name derivation removed |
 | LAN-153 | `bbd52fb` | #99 | Import boundary test; `plumbed_sections` in `VendorPlugin` |
