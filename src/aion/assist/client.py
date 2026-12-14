@@ -9,6 +9,7 @@ redirecting server cannot carry the payload anywhere else. One request at a time
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -60,7 +61,7 @@ def urllib_transport(
             return int(resp.status), data
     except urllib.error.HTTPError as exc:
         return int(exc.code), b""
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
         raise AssistTransportError(f"{exc.__class__.__name__}") from exc
 
 

@@ -27,7 +27,8 @@ _WRITE_WORDS = re.compile(
     r"(?i)(?<![A-Za-z-])(?:system-view|configure\s+terminal|conf\s+t|undo\s+\S|save(?:\s+force)?\s*$"
     r"|reboot|reset\s+saved|startup\s+saved|commit\b|write\s+memory|delete\s+/?\S+\.(?:cfg|zip|cc|bin))"
 )
-_NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])")
+# ASCII word boundaries: in Python ``\w`` also matches CJK, which would hide "共3处" from the check.
+_NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])", re.ASCII)
 
 
 def command_violation(vendor: str, command: str) -> str | None:

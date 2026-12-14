@@ -139,7 +139,7 @@ sudo fail2ban-client set aion-gate unbanip 203.0.113.7
 ```
 
 HTTPS：没有域名时用 Let's Encrypt IP 证书（短期证书，约 6 天，certbot snap 自动续期，
-`certbot-reload-nginx.sh` 放到 `/etc/letsencrypt/renewal-hooks/deploy/`）：
+仓库的 `deploy/cloud-demo/certbot-reload-nginx.sh` 装成 `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh`）：
 
 ```text
 sudo snap install --classic certbot

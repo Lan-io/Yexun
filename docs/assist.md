@@ -71,7 +71,7 @@
 ## 队列与运行时间
 
 - `run_assist` 是 aiom 上独立的白天计划任务（08:00–22:00），不进日批；日批流水线锁或顺序日批锁（`temp/recovery/nightly.lock`，LAN-196）被占时不动。
-- 队列在 aiom 本地，每个待办一个文件，内容是已遮挡的最小输入（真名）。化名在发送时按当前模型机做，换模型机不用重新排队；条目结束后输入从文件里删掉。
+- 队列在 aiom 本地，每个待办一个文件，内容是已遮挡的最小输入（真名）。化名在发送时按当前模型机做，换模型机不用重新排队；当前模型机不收某条目的数据级别时，该条目留在队列里等能收的机器，7 天后照常过期；条目结束后输入从文件里删掉。
 - 每次先短超时探测模型机 `/v1/models`，连得上才处理；连不上记一行日志退出，等下一次。
 - 一次处理一条、从最早的开始；单条最多试 3 次；相同输入哈希只解读一次；超过 7 天未处理的作废，驾驶舱显示「已过期」。
 - 不外发任何通知，状态只在驾驶舱看。
@@ -176,7 +176,7 @@ Mac 上评测：把 `eval_only: true` 加进**单独的评测配置**里那台 M
 | `settings.py` | 解析 `assist` 段；个人设备列 `config` 级（`eval_only` 评测配置除外，LAN-195）、云端机列摘要以外的级别或收真名、`base_url` 带账号 / 查询串、未知键都报 `ConfigError` |
 | `client.py` | OpenAI 兼容客户端：`GET /v1/models` 短探测、`POST /v1/chat/completions`（默认 `json_schema` strict；模型机 `response_format: prompt` 时改为 Schema 写进系统提示，LAN-192）；回答被 `max_tokens` 截断记「answer cut off」；不走系统代理、不跟随重定向、回答上限 2 MiB |
 | `pseudonym.py` | 复用 `aion.demo.sanitize` 化名，泄漏扫描（原主机名 / 序列号 / 账号 / 非 198.18.0.0/15 的地址），回答换回真名 |
-| `check.py` | 回答检查：JSON Schema 子集、设备在清单内、命令过只读判定（与 `tests/test_readonly_commands.py` 同一判定，测试比对两者）、无写命令字样、数字都出现在输入里 |
+| `check.py` | 回答检查：JSON Schema 子集、设备在清单内、命令过只读判定（与 `tests/test_readonly_commands.py` 同一判定，测试比对两者）、无写命令字样、数字都出现在输入里（紧挨中文的数字也算，LAN-195 后续修复） |
 | `run.py` | `run_use_case` 依次：级别闸门 → 密文未遮挡拒发 → 化名与泄漏扫描 → 读令牌 → 探测 → 请求 → 换回真名 → 检查；`write_result` 原子写结果文件，带来源记录与「AI 解读 · 仅供参考」 |
 
 发送前拒绝（什么都不发）的代码：`disabled`、`no_host`、`eval_only`（LAN-195）、`level_refused`、`unmasked_secret`、`leak`、`no_token`、`offline`（只发了探测）。发出后传输失败或检查不过记 `status: failed`，不保留回答文字。

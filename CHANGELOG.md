@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Phase 7 review fixes (LAN-195 follow-up, 2026-12-14)
+
+- **Fixed**: queue: an item whose data level the current host does not take stays queued (and expires after 7 days) instead of failing for good with `level_refused` after an `assist.current` switch.
+- **Fixed**: queue: an answer cut off at `max_tokens` no longer ends the run as `offline`; the host answered, so the next item goes on.
+- **Fixed**: client: a dropped response (`http.client` errors such as `IncompleteRead`) is a transport error, not an uncaught exception out of `run_once`.
+- **Fixed**: fact check: numbers next to CJK text (`共3处`, `24台`) are checked against the input; Python `\w` matched CJK and hid them.
+- **Fixed**: `docs/ops-cloud-demo.md` names the certbot hook as installed (`renewal-hooks/deploy/reload-nginx.sh`).
+- **Boundary**: no change to device commands, the nightly batch, risk or report; Mac eval summaries re-checked with the new number rule: no change.
+- **Verified**: `tests/test_phase7_review_fixes.py` (each fails without its fix); full pytest, pyright, markdown lint.
+
 ### LAN-195: Config change and baseline explanations, config level (2026-12-14)
 
 - **Added**: `aion.assist.config_change` (`config-change-v2`): per device and change day, the masked / redacted diff against the previous backup (1 line of context, ≤ 120 lines, section header per hunk, never the whole file) → summary + what changed / possible impact per hunk group.

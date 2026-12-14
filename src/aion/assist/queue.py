@@ -64,6 +64,7 @@ _CONTENT_ERRORS = (
     "answer content is not text",
     "answer is not JSON",
     "answer is not a JSON object",
+    "answer cut off at max_tokens",
 )
 
 # A builder returns (key, model_input) pairs for one day; key is short and stable.
@@ -316,6 +317,10 @@ def run_once(
                 report.outcome = "pipeline_busy"
                 break
         reg = registry.get(str(it.get("use_case")))
+        if reg is not None and host is not None and not host.accepts(reg.use_case.level):
+            # Queued for a host that took this level; it waits for one again (or expires)
+            # instead of failing for good after an ``assist.current`` switch.
+            continue
         if reg is None or "input" not in it:
             it["state"] = FAILED
             it["last_error"] = "unknown_use_case" if reg is None else "no_input"
