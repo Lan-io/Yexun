@@ -69,7 +69,7 @@
 
 | 部分 | 内容 |
 | --- | --- |
-| `src/aion/assist/queue.py` | 数据根下 `assist/queue/<id>.json`（条目）、`assist/results/<日>/<id>.json`（结果）、`assist/status.json`（驾驶舱读的汇总）；状态 `queued` / `done` / `failed` / `expired`；结束超过 30 天的条目清掉 |
+| `src/aion/assist/queue.py` | 数据根下 `assist/queue/<id>.json`（条目）、`reports/<日>/assist/<id>.json`（结果，与当天日报同目录）、`assist/status.json`（驾驶舱读的汇总）；状态 `queued` / `done` / `failed` / `expired`；结束超过 30 天的条目清掉 |
 | `src/aion/assist/usecases.py` | 用例登记表：用例 + 「某天落盘数据 → 输入」的构造函数；LAN-192 加第一个用例前为空 |
 | `scripts/run_assist.py` | 一次运行：时段外、未启用、锁被占都只记一行退出；先把当天输入入队，再按序处理，单次最多 20 分钟；每次在数据根 `logs/assist-<日>.log` 记一行；模型机不在线也是退出码 0 |
 | `scripts/run_assist.ps1` | 任务计划程序用的包装，只找解释器、传退出码，不拿任何锁 |

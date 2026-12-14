@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### LAN-191: Offline queue and daytime `run_assist` (2026-12-14)
 
-- **Added**: `src/aion/assist/queue.py`: per-item files under `<data root>/assist/queue/`, results under `assist/results/<day>/`, summary `assist/status.json`; states queued / done / failed / expired; dedupe by input hash; oldest first; 3 attempts; expiry after 7 days; final items pruned after 30 days; inputs dropped once final.
+- **Added**: `src/aion/assist/queue.py`: per-item files under `<data root>/assist/queue/`, results under `reports/<day>/assist/`, summary `assist/status.json`; states queued / done / failed / expired; dedupe by input hash; oldest first; 3 attempts; expiry after 7 days; final items pruned after 30 days; inputs dropped once final.
 - **Added**: `run_once`: nothing while disabled or while `pipeline.lock` / `nightly.lock` is held (probed and released at once, also between items); enqueue today's inputs from `usecases.REGISTRY` (empty until LAN-192); offline / no token stops the run without spending an attempt; HTTP errors stop it with one attempt; bad answers retry; unmasked secret / leak / level refusals fail at once; 20-minute budget.
 - **Added**: `scripts/run_assist.py` (`aion.assist.cli`): 08:00–22:00 window, one line per run in `logs/assist-<day>.log`, exit 0 also when offline; 2 for settings / inventory / license errors. `scripts/run_assist.ps1` wrapper (no lock).
 - **Changed**: `deploy/aiom/register_aiom_tasks.ps1` registers `AI-OM-assist` (every 30 min 08:00–22:00, 25 min limit, IgnoreNew), created Disabled, only `-EnableAssist` / `-DisableAssist` switch it. `aion.recovery.lock.nightly_lock_path`.

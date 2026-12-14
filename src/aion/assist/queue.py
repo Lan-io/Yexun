@@ -7,7 +7,7 @@ whenever the host answers. Nothing here runs in the nightly batch.
 Layout under the data root::
 
     assist/queue/<id>.json            one item: input, state, attempts
-    assist/results/<day>/<id>.json    one result (``aion.assist.run.write_result``)
+    reports/<day>/assist/<id>.json    one result (``aion.assist.run.write_result``), next to that day's report
     assist/status.json                summary the cockpit reads (LAN-192)
 
 States: ``queued`` → ``done`` | ``failed`` (3 attempts, or a refusal that cannot
@@ -113,7 +113,7 @@ def status_path(root: Path) -> Path:
 
 
 def result_path(root: Path, day: str, item_id: str) -> Path:
-    return assist_dir(root) / "results" / day / f"{item_id}.json"
+    return Path(root) / "reports" / day / "assist" / f"{item_id}.json"
 
 
 _SAFE = re.compile(r"[^A-Za-z0-9_.-]+")

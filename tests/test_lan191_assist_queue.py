@@ -147,7 +147,7 @@ class TestProcessing(_Case):
         result = json.loads((self.root / item["result"]).read_text(encoding="utf-8"))
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["label"], "AI 解读 · 仅供参考")
-        self.assertEqual(item["result"], f"assist/results/2026-12-14/{item['id']}.json")
+        self.assertEqual(item["result"], f"reports/2026-12-14/assist/{item['id']}.json")
 
     def test_same_input_is_processed_once(self) -> None:
         fake = FakeTransport()
