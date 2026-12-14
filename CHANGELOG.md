@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-193: Log triage suggestions (2026-12-14)
+
+- **Added**: `src/aion/assist/logs.py`, second registered use case (log level, prompt `logs-v1`): the day's last-24-hour log lines that no `alarm_text` rule recognises (`classify_kind == "other"`), secrets masked, one example per message pattern with a count, ≤ 8 per device and ≤ 60 overall; no item on a day without such lines.
+- **Added**: answer = summary + up to 8 groups (label, line ids, devices, ≤ 3 candidate keywords, reason); no levels, no suppress / ignore advice. Use-case checks: line ids exist, every keyword occurs in the group's own lines, devices equal those lines' devices. Kept answers get the example lines copied from the input (program data).
+- **Added**: `UseCase.extra_check` / `UseCase.annotate` hooks in `aion.assist.run`.
+- **Added**: `/api/assist` `logs` section; risk ledger panel 「未识别日志归类建议」 (`AssistLogs`, plain text, hidden when nothing was queued). Adoption stays human: a reviewed group becomes an `alarm_text` rule by PR.
+- **Changed**: `eval_assist.py` runs every registered use case (or `--use-case`); report schema v2 (`runs`, per-use-case `use_cases`); `--compare` keyed by day and use case.
+- **Boundary**: alarm rules, risks and the report unchanged (tests); nightly batch untouched; not deployed.
+- **Verified**: `tests/test_lan193_logs.py` (sample root, fake host: pseudonymized send, kept answer with examples, invented keyword / unknown line / wrong devices dropped); Mac evaluation with ornith: 7/7, mean 32 s; frontend tests; full pytest and pyright green.
+
 ### LAN-192 (follow-up): ornith baseline, `response_format: prompt`, Mac evaluation (2026-12-14)
 
 - **Changed**: baseline model on the dev Mac is ornith 1.5 35B (`ornith-1.5-35b-a3b-uncensored-mlx`, already installed); Qwen3.6-35B-A3B no longer required. Docs, settings docstring and test fixtures renamed.
