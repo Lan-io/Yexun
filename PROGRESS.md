@@ -1,7 +1,7 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-13
-**Current Phase**: Phase 6 — Hardening, Stabilization & Packaging: **closed 2026-12-13** (LAN-110 + LAN-186). Phase 7 not started; next work is being planned.
+**Last Updated**: 2026-12-14
+**Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14; milestone LAN-188–LAN-196). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6 to 2026-10-29](docs/archive/progress-phase6.md) ·
@@ -13,7 +13,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **Queued**: Phase 7 direction to be discussed with the owner; LAN-75–78 (planned months ago) are reference only, not a fixed plan.
+- **Phase 7 order**: LAN-188 rules → LAN-189 config diff view + LAN-190 `aion.assist` base → LAN-191 queue / `run_assist` → LAN-192 briefing summary → LAN-193 / 194 / 195. LAN-196 (sequential nightly batch) runs in parallel; deploy needs the owner.
+- LAN-76 / 77 / 78 cancelled; LAN-75 (MarkItDown) optional. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
