@@ -5,6 +5,7 @@ import type { DayRow, DeviceCard, FleetPayload, RiskRow, TimelinePayload } from 
 import { Columns, HBars, LineChart } from "../components/charts/Charts";
 import { DeviceDrawer } from "../components/DeviceDrawer";
 import { OverviewBoard } from "../components/Fleetviz";
+import { AssistNote } from "../components/AssistNote";
 import { PipelineStrip } from "../components/PipelineStrip";
 import { Shell } from "../components/Shell";
 import { CellBar, Empty, ErrorNote, Kpi, Loader, MiniMeters, MiniStack, Panel, Seg, Sev, loadTone } from "../components/ui";
@@ -342,6 +343,8 @@ function Body({
               健康设备率 {rate === null ? "—" : `${rate}%`}
               {healthyN !== null && inspectedN !== null ? `（${healthyN}/${inspectedN} 台无 P0–P2）` : ""}。
             </p>
+            {/* LAN-192: model commentary beside the rule-engine lines; never feeds them */}
+            <AssistNote date={date} />
             <div className="ov-cta">
               <Link className="btn ink" to={link("/deck/risks")}>
                 查看风险台账 →

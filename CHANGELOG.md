@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-192: Briefing summary use case, cockpit AI note, `eval_assist.py` (2026-12-14)
+
+- **Added**: `src/aion/assist/briefing.py`, first registered use case (summary level, prompt `briefing-v1`): input is only what `reports/<day>/analysis.json` already holds (risk level, counts, health rate, collection totals, top 12 risks worst first, trend counts, top 3 CPU / memory, backup summary); no management addresses, alarm text or config. Answer: 2–4 sentence summary, up to 5 focus devices, up to 5 read-only commands; all checked.
+- **Added**: `GET /api/assist?date=` (`src/aion/cockpit/assist_view.py`, does not import the model package): reads `reports/<day>/assist/<id>.json` and `assist/status.json`; only `status: ok` answers, text capped; hostnames from the inventory.
+- **Added**: Overview 拂晓简报 column shows 「AI 解读 · 仅供参考 · 模型名」 under the rule-engine lines (`AssistNote`, React text nodes only, no HTML / Markdown); queued / failed / expired / not queued states; hidden on roots where the daytime task never ran.
+- **Added**: `scripts/eval_assist.py` (`aion.assist.evaluate`): runs the briefing over every day of a sample / demo root (refuses roots without `DEMO_MANIFEST.json`), same gates and checks, nothing written under the root; pass rate, mean time, failure reasons, `--compare` with an earlier report.
+- **Docs**: `docs/assist.md` 简报摘要 / 评测集 / LM Studio checklist (Require Authentication, Serve on Local Network only when needed, firewall to aiom, no request logs); `docs/conventions.md` API list.
+- **Boundary**: risk level, health rate, scores and the report never read the result files (test); nightly batch untouched; not deployed.
+- **Verified**: `tests/test_lan192_briefing.py` (sample root + fake host: pseudonymized send, result next to the report, cockpit view, failed checks leave no text, HTML kept as JSON text, offline stays queued, eval); frontend `assist.test.mjs`; full pytest and pyright green.
+
 ### LAN-191: Offline queue and daytime `run_assist` (2026-12-14)
 
 - **Added**: `src/aion/assist/queue.py`: per-item files under `<data root>/assist/queue/`, results under `reports/<day>/assist/`, summary `assist/status.json`; states queued / done / failed / expired; dedupe by input hash; oldest first; 3 attempts; expiry after 7 days; final items pruned after 30 days; inputs dropped once final.

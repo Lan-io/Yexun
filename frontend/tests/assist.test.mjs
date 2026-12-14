@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { assistView } from "../src/lib/assist.ts";
+
+const payload = (briefing, configured = true) => ({ day: "2026-12-14", label: "AI 解读 · 仅供参考", configured, briefing });
+
+test("an answer shows the label with the model name", () => {
+  const v = assistView(payload({ state: "done", last_error: null, summary: "全网正常。", focus: [], commands: [], model: "qwen3.6-35b-a3b" }));
+  assert.equal(v.show, true);
+  assert.equal(v.tone, "ai");
+  assert.equal(v.head, "AI 解读 · 仅供参考 · qwen3.6-35b-a3b");
+  assert.equal(v.note, "");
+});
+
+test("no answer shows the queue state", () => {
+  assert.equal(assistView(payload({ state: "queued", last_error: null })).note, "排队中：模型机连上后自动解读");
+  assert.equal(assistView(payload({ state: "queued", last_error: null })).tone, "wait");
+  assert.match(assistView(payload({ state: "failed", last_error: "x" })).note, /^解读失败/);
+  assert.match(assistView(payload({ state: "expired", last_error: null })).note, /^已过期/);
+  assert.match(assistView(payload({ state: "none", last_error: null })).note, /^尚未排队/);
+});
+
+test("assist not in use on this data root shows nothing", () => {
+  assert.equal(assistView(payload({ state: "none", last_error: null }, false)).show, false);
+  assert.equal(assistView(null).show, false);
+});
+
+test("AI text is never rendered as HTML", () => {
+  const raw = readFileSync(new URL("../src/components/AssistNote.tsx", import.meta.url), "utf8");
+  const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
+  assert.match(src, /\{b\.summary\}/);
+});

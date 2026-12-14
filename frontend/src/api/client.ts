@@ -179,6 +179,7 @@ export const api = {
     `${BASE}api/device/${encodeURIComponent(id)}/trend?date=${encodeURIComponent(date)}&days=${days}`,
   export: (name: string, date: string) => `${BASE}export/${name}?date=${encodeURIComponent(date)}`,
   pipeline: () => `${BASE}api/pipeline`,
+  assist: (date: string) => `${BASE}api/assist?date=${encodeURIComponent(date)}`,
   backups: (month: string) => `${BASE}api/backups?month=${encodeURIComponent(month)}`,
   backupDiff: (id: string, date: string) =>
     `${BASE}api/backups/diff?device=${encodeURIComponent(id)}&date=${encodeURIComponent(date)}`,
