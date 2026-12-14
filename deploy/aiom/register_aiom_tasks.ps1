@@ -17,13 +17,16 @@
                 run when started by hand (single-stage rerun, docs/ops-windows-recovery.md). Owner-approved switch.
   -Fixed      : the four stage tasks back on their daily triggers, AI-OM-nightly disabled (rollback).
   No switch keeps every task's current state and trigger (password rotation only).
+  LAN-191 daytime model side-commentary: AI-OM-assist (run_assist.ps1, every 30 minutes 08:00-22:00), created
+  Disabled and never touched by the switches above: -EnableAssist / -DisableAssist only (owner-approved).
   Host-specific template for aiom; runbook: docs/ops-migrate-gw-to-vm.md.
-  Usage (elevated, on aiom): powershell -NoProfile -ExecutionPolicy Bypass -File deploy\aiom\register_aiom_tasks.ps1 [-Test] [-Fixed|-Enable|-Sequential|-Disable]
+  Usage (elevated, on aiom): powershell -NoProfile -ExecutionPolicy Bypass -File deploy\aiom\register_aiom_tasks.ps1 [-Test] [-Fixed|-Enable|-Sequential|-Disable] [-EnableAssist|-DisableAssist]
 #>
-param([switch]$Test, [switch]$Enable, [switch]$Disable, [switch]$Sequential, [switch]$Fixed, [string]$ScratchRoot = 'C:\aiom-migration\parity')
+param([switch]$Test, [switch]$Enable, [switch]$Disable, [switch]$Sequential, [switch]$Fixed, [switch]$EnableAssist, [switch]$DisableAssist, [string]$ScratchRoot = 'C:\aiom-migration\parity')
 $ErrorActionPreference = 'Stop'
 if ($Enable) { $Fixed = [switch]$true }
 if (@($Fixed, $Disable, $Sequential | Where-Object { $_ }).Count -gt 1) { throw '-Enable/-Fixed, -Sequential and -Disable are exclusive' }
+if ($EnableAssist -and $DisableAssist) { throw '-EnableAssist and -DisableAssist are exclusive' }
 $repo = 'C:\ai-om-platform'; $user = "$env:COMPUTERNAME\aiomsvc"
 $chars = [char[]]'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#%^*-_=+'
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $b = New-Object byte[] 40; $rng.GetBytes($b)
@@ -59,6 +62,10 @@ try {
     foreach ($d in $defs) { $d.Mode = 'fixed' }
     $nightlyDef.S = $nightlyDef.Script; $nightlyDef.T = $nightlyDef.At; $nightlyDef.Mode = 'sequential'
     $defs += $nightlyDef
+    # LAN-191: daytime queue for model side-commentary; not part of the nightly batch.
+    $assistDef = @{N='AI-OM-assist'; Script='run_assist.ps1'; At='08:00'; L=(New-TimeSpan -Minutes 25); D='AI-OM-Platform daytime model side-commentary queue, every 30 min 08:00-22:00 (LAN-191)'}
+    $assistDef.S = $assistDef.Script; $assistDef.T = $assistDef.At; $assistDef.Mode = 'assist'
+    $defs += $assistDef
     # LAN-172: a failure must not leave the remaining tasks on the old password.
     $stale = @()
     foreach ($d in $defs) {
@@ -67,7 +74,10 @@ try {
         $existing = Get-ScheduledTask -TaskName $d.N -ErrorAction SilentlyContinue
         $keepOn = $existing -and $existing.State -ne 'Disabled'
         $keepManual = $existing -and @($existing.Triggers).Count -eq 0
-        if ($Disable) { $on = $false }
+        if ($d.Mode -eq 'assist') {
+          if ($EnableAssist) { $on = $true } elseif ($DisableAssist) { $on = $false } else { $on = [bool]$keepOn }
+        }
+        elseif ($Disable) { $on = $false }
         elseif ($Fixed) { $on = $d.Mode -eq 'fixed' }
         elseif ($Sequential) { $on = $true }
         else { $on = [bool]$keepOn }
@@ -80,6 +90,13 @@ try {
         if (-not $on) { $set.Disable = $true }
         $reg = @{ TaskName=$d.N; Action=(Wrapper-Action $d.S $null); User=$user; Password=$pw; RunLevel='Limited'; Description=$d.D; Force=$true }
         if (-not $manualOnly) { $reg.Trigger = New-ScheduledTaskTrigger -Daily -At $d.T }
+        if ($d.Mode -eq 'assist') {
+          # Repeat every 30 minutes for 14 hours: last start 21:30. run_assist.py also refuses outside 08:00-22:00.
+          $rep = New-ScheduledTaskTrigger -Once -At $d.T -RepetitionInterval (New-TimeSpan -Minutes 30) -RepetitionDuration (New-TimeSpan -Hours 14)
+          $reg.Trigger.Repetition = $rep.Repetition
+          $set.MultipleInstances = 'IgnoreNew'
+          $set.StartWhenAvailable = $false
+        }
         $settings = New-ScheduledTaskSettingsSet @set
         Register-ScheduledTask @reg -Settings $settings | Out-Null
       } catch { $stale += $d.N; "register failed: $($d.N): $($_.Exception.Message)" }

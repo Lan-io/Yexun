@@ -148,6 +148,11 @@ def pipeline_lock_path(repo: Path) -> Path:
     return Path(repo) / "temp" / "recovery" / "pipeline.lock"
 
 
+def nightly_lock_path(repo: Path) -> Path:
+    """Held by ``scripts/run_nightly.ps1`` for a whole sequential run (LAN-196)."""
+    return Path(repo) / "temp" / "recovery" / "nightly.lock"
+
+
 def coordinator_lock_path(repo: Path) -> Path:
     return Path(repo) / "temp" / "recovery" / "coordinator.lock"
 
