@@ -8,7 +8,7 @@
 | 部分 | 票 | 状态 |
 | --- | --- | --- |
 | 规则与本文件 | LAN-188 | 本文件 |
-| 底座 `aion.assist`：客户端、模型机配置与数据分级、化名、回答检查、来源记录 | LAN-190 | 未开始 |
+| 底座 `aion.assist`：客户端、模型机配置与数据分级、化名、回答检查、来源记录 | LAN-190 | 已实现（见下文「底座」），尚无调用方 |
 | 离线队列与白天计划任务 `run_assist` | LAN-191 | 未开始 |
 | 第一个用例：简报摘要、驾驶舱「AI 解读 · 仅供参考」、评测集 `eval_assist.py` | LAN-192 | 未开始 |
 | 日志归类建议 | LAN-193 | 未开始 |
@@ -70,6 +70,20 @@
 - 驾驶舱只读解读结果文件，自己不调用模型。
 - 显示「AI 解读 · 仅供参考 · 模型名」；未解读时显示「排队中」或「已过期」。
 - AI 文字一律按纯文本转义显示，不按 HTML 或 Markdown 渲染。
+
+## 底座（LAN-190）
+
+`src/aion/assist/` 只用标准库与 `aion` 自身，夜间链路没有任何模块导入它（`tests/test_lan190_assist.py` 守护）。
+
+| 模块 | 职责 |
+| --- | --- |
+| `settings.py` | 解析 `assist` 段；个人设备列 `config` 级、云端机列摘要以外的级别或收真名、`base_url` 带账号 / 查询串、未知键都报 `ConfigError` |
+| `client.py` | OpenAI 兼容客户端：`GET /v1/models` 短探测、`POST /v1/chat/completions`（`json_schema` strict）；不走系统代理、不跟随重定向、回答上限 2 MiB |
+| `pseudonym.py` | 复用 `aion.demo.sanitize` 化名，泄漏扫描（原主机名 / 序列号 / 账号 / 非 198.18.0.0/15 的地址），回答换回真名 |
+| `check.py` | 回答检查：JSON Schema 子集、设备在清单内、命令过只读判定（与 `tests/test_readonly_commands.py` 同一判定，测试比对两者）、无写命令字样、数字都出现在输入里 |
+| `run.py` | `run_use_case` 依次：级别闸门 → 密文未遮挡拒发 → 化名与泄漏扫描 → 读令牌 → 探测 → 请求 → 换回真名 → 检查；`write_result` 原子写结果文件，带来源记录与「AI 解读 · 仅供参考」 |
+
+发送前拒绝（什么都不发）的代码：`disabled`、`no_host`、`level_refused`、`unmasked_secret`、`leak`、`no_token`、`offline`（只发了探测）。发出后传输失败或检查不过记 `status: failed`，不保留回答文字。
 
 ## 安全要点
 

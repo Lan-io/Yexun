@@ -106,6 +106,11 @@ def _normalize_cipher(line: str) -> str:
     return line
 
 
+def mask_ciphers(text: str) -> str:
+    """Every known ciphertext form in ``text`` as ``<CIPHER>`` (LAN-190 send gate)."""
+    return "\n".join(_normalize_cipher(line) for line in text.split("\n"))
+
+
 def normalized_lines(text: str) -> list[tuple[str, str, int]]:
     """``(canonical, masked, line_no)`` for each kept line of ``text``.
 

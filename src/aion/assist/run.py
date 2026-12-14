@@ -1,0 +1,188 @@
+"""Run one use case end to end, with every gate in order (LAN-190).
+
+Order: enabled -> current host -> data level accepted -> no unmasked cipher in the input
+-> pseudonymize + leak scan (hosts without ``real_names``) -> probe -> chat -> restore real
+names -> schema check -> fact check. A refusal before ``chat`` sends nothing. The result
+always carries provenance; a failed check keeps no answer text.
+
+Nothing here schedules, queues or touches the cockpit (LAN-191 / LAN-192).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from aion.analysis.backup_continuity import mask_ciphers
+from aion.assist.check import fact_errors, schema_errors
+from aion.assist.client import AssistTransportError, ChatClient, Transport, urllib_transport
+from aion.assist.pseudonym import Pseudonymizer
+from aion.assist.settings import AssistSettings, DataLevel, ModelHost
+from aion.config import ConfigError
+
+RESULT_SCHEMA_VERSION = 1
+
+
+class AssistRefused(Exception):
+    """A gate refused before anything was sent. ``code`` is stable for logs and the cockpit."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(f"{code}: {detail}" if detail else code)
+        self.code = code
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class UseCase:
+    name: str  # e.g. "briefing"
+    level: DataLevel
+    prompt_version: str  # bump on every prompt or schema change
+    system_prompt: str
+    answer_schema: dict[str, Any]
+    max_tokens: int = 2048
+    temperature: float = 0.2
+
+
+@dataclass
+class AssistResult:
+    status: str  # "ok" | "failed"
+    use_case: str
+    provenance: dict[str, Any]
+    answer: dict[str, Any] | None = None
+    errors: list[str] = field(default_factory=list)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "schema_version": RESULT_SCHEMA_VERSION,
+            "status": self.status,
+            "use_case": self.use_case,
+            "label": "AI 解读 · 仅供参考",
+            "provenance": self.provenance,
+            "answer": self.answer,
+            "errors": self.errors,
+        }
+
+
+def input_hash(use_case: UseCase, model_input: Any) -> str:
+    """Hash of the real (pre-pseudonym) input plus prompt version: the dedup key."""
+    blob = json.dumps(
+        {"use_case": use_case.name, "prompt": use_case.prompt_version, "input": model_input},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def gate(settings: AssistSettings, use_case: UseCase) -> ModelHost:
+    """Host for ``use_case`` or ``AssistRefused``. Sends nothing."""
+    if not settings.enabled:
+        raise AssistRefused("disabled")
+    host = settings.current_host()
+    if host is None:
+        raise AssistRefused("no_host")
+    if not host.accepts(use_case.level):
+        raise AssistRefused("level_refused", f"{host.name} does not accept {use_case.level.value}")
+    return host
+
+
+def run_use_case(
+    settings: AssistSettings,
+    use_case: UseCase,
+    model_input: Any,
+    *,
+    inventory: list[dict[str, Any]],
+    transport: Transport = urllib_transport,
+    salt: bytes | None = None,
+    clock: Callable[[], str] = _now,
+) -> AssistResult:
+    """Run ``use_case`` on ``model_input`` (already masked and minimal, with real names).
+
+    Raises ``AssistRefused`` when a gate refuses before sending. Transport and check
+    problems after sending return ``status="failed"`` with provenance.
+    """
+    host = gate(settings, use_case)
+    text = json.dumps(model_input, ensure_ascii=False, sort_keys=True)
+    if mask_ciphers(text) != text:
+        raise AssistRefused("unmasked_secret", "input holds ciphertext; mask it first")
+
+    pseudo: Pseudonymizer | None = None
+    outgoing: Any = model_input
+    if not host.real_names:
+        pseudo = Pseudonymizer(inventory, salt)
+        pseudo.learn(model_input)
+        outgoing = pseudo.apply(model_input)
+        leaks = pseudo.leaks(json.dumps(outgoing, ensure_ascii=False))
+        if leaks:
+            raise AssistRefused("leak", ",".join(leaks))
+
+    try:
+        token = host.read_token()
+    except ConfigError as exc:
+        raise AssistRefused("no_token", str(exc)) from exc
+
+    provenance: dict[str, Any] = {
+        "host": host.name,
+        "model": host.model,
+        "level": use_case.level.value,
+        "pseudonymized": pseudo is not None,
+        "prompt_version": use_case.prompt_version,
+        "input_sha256": input_hash(use_case, model_input),
+        "started_at": clock(),
+    }
+    client = ChatClient(host, token, transport)
+    if not client.probe():
+        raise AssistRefused("offline", host.name)
+
+    messages = [
+        {"role": "system", "content": use_case.system_prompt},
+        {"role": "user", "content": json.dumps(outgoing, ensure_ascii=False, sort_keys=True)},
+    ]
+    try:
+        answer = client.chat_json(
+            messages,
+            schema_name=use_case.name,
+            schema=use_case.answer_schema,
+            temperature=use_case.temperature,
+            max_tokens=use_case.max_tokens,
+        )
+    except AssistTransportError as exc:
+        provenance["finished_at"] = clock()
+        provenance["check"] = "not_run"
+        return AssistResult("failed", use_case.name, provenance, None, [f"transport: {exc}"])
+
+    if pseudo is not None:
+        answer = pseudo.restore(answer)
+    errors = schema_errors(answer, use_case.answer_schema)
+    if not errors:
+        errors = fact_errors(answer, model_input=model_input, inventory=inventory)
+    provenance["finished_at"] = clock()
+    provenance["check"] = "passed" if not errors else "failed"
+    if errors:
+        return AssistResult("failed", use_case.name, provenance, None, errors)
+    return AssistResult("ok", use_case.name, provenance, answer, [])
+
+
+def write_result(path: Path, result: AssistResult) -> None:
+    """Atomic JSON write (temp file + ``os.replace``) of one result."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(result.to_json(), fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise

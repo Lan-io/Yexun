@@ -99,3 +99,24 @@ report:
 # cleanup_old_data.py does not. See docs/conventions.md.
 license:
   required: false
+
+# Model side-commentary (LAN-188 / LAN-190; rules in docs/assist.md). Default off:
+# while enabled is false nothing is sent anywhere. Nightly batch, daily report and
+# registration never read this section. Addresses and the token never go in the
+# repo: base_url lives only in the local config/settings.yaml, the token in its own
+# file (token_file, gitignored). levels = data levels the host may receive
+# (summary / log / config); personal hosts never take config; cloud hosts take
+# summary only, pseudonymized. Unknown keys → ConfigError (exit 2).
+assist:
+  enabled: false
+  # current: dev-mac
+  # hosts:
+  #   dev-mac:
+  #     base_url: "http://<host>:<port>/v1"
+  #     model: "<model id>"
+  #     token_file: "config/assist-dev-mac.token"
+  #     levels: [summary, log]
+  #     real_names: false
+  #     personal: true
+  #     cloud: false
+  #     timeout_s: 120
