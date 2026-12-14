@@ -177,6 +177,8 @@ python scripts/serve_cockpit_api.py --port 8766
   standard / report / registration 先有限等锁，basic 与等满仍拿不到的阶段退出码 3，不启动该阶段的 Python；basic 另有硬时限，
   到时退出码 5（LAN-186，`docs/ops-windows-recovery.md`「等锁与 basic 时限」）。漏窗协调器代码已在 main，尚未注册；`config/recovery.yaml` 不存在且未批准。
   说明见 `docs/ops-windows-recovery.md`。`StartWhenAvailable` 不是按依赖顺序的自动补跑。不另开第五个任务。
+  顺序日批（LAN-196）：`scripts/run_nightly.ps1`（`AI-OM-nightly` 02:30）按序调用上述四个包装，结果写 `logs/nightly-<日>.log`；
+  与四个固定时刻任务二选一，由 `deploy/aiom/register_aiom_tasks.ps1 -Sequential` / `-Fixed` 切换，见 `docs/ops-windows-recovery.md`「顺序日批」。
 - 驾驶舱离线启动（LAN-68 已落地）：`scripts/run_cockpit_api.ps1` 只做索引重建 + 启动 `serve_cockpit_api.py`（只绑
   `127.0.0.1:8766`）。**不注册**任务计划。索引进日批已由 LAN-70 挂在登记表 04:15 之后；手动 `run_cockpit_api.ps1` 仍不注册。说明见
   `docs/ops-windows-cockpit.md`。换机见 `docs/ops-windows-migrate.md`（LAN-73 已落地；LAN-72 已落地可拆数据根）。

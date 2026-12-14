@@ -20,7 +20,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-190 | — | #201 | `aion.assist` base (off by default): settings with data levels, stdlib OpenAI-compatible client, pseudonymize + leak scan, answer checks, provenance; no caller yet |
+| LAN-196 | — | #202 | Sequential nightly entry `run_nightly.ps1` + `AI-OM-nightly` (created disabled; `-Sequential` / `-Fixed` switch), cockpit shows queued stages; aiom switch awaits the owner |
+| LAN-190 | `33c9db9` | #201 | `aion.assist` base (off by default): settings with data levels, stdlib OpenAI-compatible client, pseudonymize + leak scan, answer checks, provenance; no caller yet |
 | LAN-189 | `c36356c` | #200 | Config diff view: click a change day in 05 配置备份 → redacted line diff vs the previous backup (`/api/backups/diff`, stdlib `difflib`); demo roots get fictional configs |
 | LAN-188 | `b4bf8ad` | #199 | Phase 7 renamed; `AGENTS.md` Hard Rules 「模型旁路解读」 (daytime job, off by default, data tiers, cockpit-only display) + `docs/assist.md` |
 | LAN-187 | — | #198 | gw retired (move phase D): AI-OM tasks, keys and folders removed from gw; no archive kept (aiom holds all data); gw is only the ZeroTier-down jump to aiom; GitHub account key not rotated (owner) |

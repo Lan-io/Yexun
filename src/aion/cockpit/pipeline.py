@@ -21,6 +21,13 @@ reads a temporary copy). It is computed per request and never stored in the
 index, because the index itself is rebuilt by registration, the last stage,
 which may be the one that was skipped.
 
+Since LAN-196 the four stages can also run from one sequential entry
+(``scripts/run_nightly.ps1``), which writes ``logs/nightly-<day>.log``. While that
+run is open, a stage it has not reached yet reads as ``pending`` / ``queued``
+instead of missing its old fixed start time, and a stage it has just begun reads
+as running until the wrapper writes its own ``start``. ``mode`` in the payload
+says which schedule the day (or the day before) used.
+
 A demo data root, or a root without ``logs/``, has no pipeline record: the status
 is ``unavailable`` and no stage state is made up.
 """
@@ -56,6 +63,12 @@ RUNNING_GRACE = timedelta(minutes=60)
 # A ``wait=lock`` line with no outcome stays "waiting" for its own ``max=`` plus
 # this margin; after that the wrapper was stopped while waiting.
 WAIT_GRACE = timedelta(minutes=5)
+# run_nightly.ps1 (LAN-196): the run log, and how long an open run counts as live
+# (the task's ExecutionTimeLimit; the per-stage limits add up to under 3 hours).
+NIGHTLY_PREFIX = "nightly"
+NIGHTLY_GRACE = timedelta(hours=4)
+SEQUENTIAL = "sequential"
+FIXED = "fixed"
 # run_basic_all.ps1 exits 5 when its hard time limit stops collection (LAN-186).
 TIMEOUT_EXIT = 5
 
@@ -154,6 +167,66 @@ def read_lock_marks(paths: list[Path]) -> LockMarks:
     return LockMarks(wait_at, wait_max, acquired_at, acquired_waited, timeout_at)
 
 
+@dataclass(frozen=True)
+class NightlyRun:
+    """The latest ``run_nightly.ps1`` run in one day's log (LAN-196)."""
+
+    started_at: datetime
+    ended_at: datetime | None
+    begun: frozenset[str]
+    ended: frozenset[str]
+
+
+def read_nightly(paths: list[Path]) -> NightlyRun | None:
+    """Latest ``start mode=sequential`` run across ``paths``, with its stage lines."""
+    lines: list[tuple[datetime, str]] = []
+    for path in paths:
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            continue
+        for raw in text.splitlines():
+            line = raw.strip()
+            stamp = _bracket_stamp(line)
+            if stamp is not None:
+                lines.append((stamp, line[line.index("]") + 1 :].strip()))
+    lines.sort(key=lambda item: item[0])
+    begun: set[str] = set()
+    ended: set[str] = set()
+    started: datetime | None = None
+    finished: datetime | None = None
+    for stamp, body in lines:
+        if body.startswith("start ") and "mode=sequential" in body:
+            started, finished = stamp, None
+            begun, ended = set(), set()
+            continue
+        if started is None:
+            continue
+        words = body.split()
+        stage = _field(body, "stage")
+        if stage in STAGES and len(words) > 1 and words[0] == f"stage={stage}":
+            if words[1] == "begin":
+                begun.add(stage)
+            elif words[1] == "end":
+                ended.add(stage)
+        elif words and words[0] == "end":
+            finished = stamp
+    if started is None:
+        return None
+    return NightlyRun(started, finished, frozenset(begun), frozenset(ended))
+
+
+def _nightly_paths(root: Path, day: str, program_root: Path | None) -> list[Path]:
+    paths = [Path(root) / "logs" / f"{NIGHTLY_PREFIX}-{day}.log"]
+    if program_root is not None:
+        other = Path(program_root) / "logs" / f"{NIGHTLY_PREFIX}-{day}.log"
+        if _real(other) != _real(paths[0]):
+            paths.append(other)
+    return paths
+
+
 def assemble_pipeline(
     root: Path, *, now: datetime, program_root: Path | None = None
 ) -> dict[str, Any]:
@@ -171,13 +244,29 @@ def assemble_pipeline(
             **base,
             "available": False,
             "reason": unavailable,
+            "mode": None,
+            "nightly": None,
             "level": "unavailable",
             "complete_count": None,
             "stages": [],
         }
 
+    nightly = read_nightly(_nightly_paths(root, day, program_root))
+    yesterday = (now.date() - timedelta(days=1)).isoformat()
+    sequential = nightly is not None or read_nightly(
+        _nightly_paths(root, yesterday, program_root)
+    ) is not None
+    open_run = (
+        nightly
+        if nightly is not None
+        and nightly.ended_at is None
+        and now - nightly.started_at <= NIGHTLY_GRACE
+        else None
+    )
     stages = [
-        _stage_status(root, day, stage, now=now, program_root=program_root)
+        _stage_status(
+            root, day, stage, now=now, program_root=program_root, open_run=open_run
+        )
         for stage in STAGES
     ]
     complete = sum(1 for row in stages if row["state"] == COMPLETE)
@@ -191,9 +280,21 @@ def assemble_pipeline(
         **base,
         "available": True,
         "reason": None,
+        "mode": SEQUENTIAL if sequential else FIXED,
+        "nightly": _nightly_json(nightly, open_run is not None),
         "level": level,
         "complete_count": complete,
         "stages": stages,
+    }
+
+
+def _nightly_json(run: NightlyRun | None, is_open: bool) -> dict[str, Any] | None:
+    if run is None:
+        return None
+    return {
+        "started_at": _iso(run.started_at),
+        "ended_at": _iso(run.ended_at) if run.ended_at else None,
+        "open": is_open,
     }
 
 
@@ -228,6 +329,7 @@ def _stage_status(
     *,
     now: datetime,
     program_root: Path | None,
+    open_run: NightlyRun | None = None,
 ) -> dict[str, Any]:
     log = parse_wrapper_log(stage_log_path(root, stage, day))
     marks_paths = _skip_paths(root, stage, day, program_root)
@@ -240,6 +342,7 @@ def _stage_status(
     state, reason = _decide(
         decision.kind, decision.reason, log, skips, now=now, due=due, marks=marks
     )
+    state, reason = _sequenced(state, reason, stage, log, open_run)
     return {
         "stage": stage,
         "due": DUE_AT[stage].strftime("%H:%M"),
@@ -255,6 +358,25 @@ def _stage_status(
         if state == WAITING and marks.last_wait_at
         else None,
     }
+
+
+def _sequenced(
+    state: str, reason: str, stage: str, log: LogParse, run: NightlyRun | None
+) -> tuple[str, str]:
+    """Inside an open sequential run, a stage not reached yet is waiting its turn (LAN-196).
+
+    Before its turn a later stage may read as missing (past its old fixed time) or
+    blocked (upstream not done yet); neither is a fault while the run is still going.
+    A stage this run already started keeps the state its own log gives it.
+    """
+    if run is None or state in (COMPLETE, RUNNING, WAITING):
+        return state, reason
+    if any(start >= run.started_at for start in log.starts) or stage in run.ended:
+        return state, reason
+    if stage not in run.begun:
+        return PENDING, "queued"
+    # Begun; the wrapper writes its own ``start`` once it has the lock.
+    return RUNNING, "nightly_started"
 
 
 def _lock_wait(log: LogParse, marks: LockMarks) -> int | None:

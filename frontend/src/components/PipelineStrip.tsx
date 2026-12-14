@@ -1,6 +1,6 @@
 import { api, useResource } from "../api/client";
 import type { PipelinePayload } from "../api/types";
-import { PIPELINE_STAGE_NAME, pipelineSummary, stageLabel, stageTone } from "../lib/pipeline";
+import { PIPELINE_STAGE_NAME, pipelineSummary, stageDue, stageLabel, stageTone } from "../lib/pipeline";
 
 /**
  * LAN-110: tonight's four wrapper stages, computed by the API per request from the
@@ -32,7 +32,7 @@ export function PipelineStrip() {
             {p.stages.map((row) => (
               <li key={row.stage} data-tone={stageTone(row)}>
                 <i aria-hidden="true" />
-                <span className="mono">{row.due}</span> {PIPELINE_STAGE_NAME[row.stage]} <b>{stageLabel(row)}</b>
+                <span className="mono">{stageDue(p, row)}</span> {PIPELINE_STAGE_NAME[row.stage]} <b>{stageLabel(row)}</b>
               </li>
             ))}
           </ol>

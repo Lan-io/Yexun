@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-196: Sequential nightly batch (2026-12-14)
+
+- **Added**: `scripts/run_nightly.ps1` runs the four unchanged wrappers in order (basic → standard → report → registration) as child `powershell.exe` processes; a failed stage does not stop the later ones; per-stage results in `logs/nightly-<day>.log`; own `temp/recovery/nightly.lock` (busy → exit 3), no pipeline lock held between stages.
+- **Added**: outer per-stage limits (3300 / 3000 / 1800 / 1800 s): on timeout the stage's process tree is killed (`taskkill /T /F`) and `timeout=stage ... by=nightly` + `exit=5` are appended to that stage's log.
+- **Changed**: `deploy/aiom/register_aiom_tasks.ps1` registers `AI-OM-nightly` (02:30, 4 h limit, created Disabled). `-Sequential` enables it and keeps the four stage tasks enabled without triggers (manual single-stage reruns); `-Fixed` (= `-Enable`) is the rollback; no switch keeps states and triggers.
+- **Changed**: `/api/pipeline` reads the nightly log: stages an open run has not reached are `pending/queued`, a begun stage without its `start` is `running/nightly_started`; new `mode` / `nightly` fields. Cockpit strip shows 排队中 / 启动中 and 「随后」 instead of fixed times in sequential mode.
+- **Boundary**: no change to collection commands, parsing, risk or report content; no `--all` beyond the existing wrappers; not deployed (aiom switch needs the owner).
+- **Verified**: `tests/test_lan196_nightly.py` (cockpit states, budgets, registration switches; Windows-only orchestrator runs in CI); frontend tests; full pytest and pyright green.
+
 ### LAN-190: Model side-commentary base `aion.assist` (2026-12-14)
 
 - **Added**: `src/aion/assist/` (stdlib + `aion` only, no caller yet): `settings.py` parses the `assist` section (default off; per-host data levels summary / log / config; personal hosts never config; cloud hosts summary-only and pseudonymized; `base_url` without credentials / query; unknown keys → `ConfigError`).
