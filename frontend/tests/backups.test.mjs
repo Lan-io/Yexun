@@ -4,6 +4,12 @@ import {
   BACKUP_STATUS_LABEL,
   cellAriaLabel,
   computeRowModel,
+  diffCountText,
+  diffEmptyText,
+  formatDiffParam,
+  hunkLabel,
+  opensDiff,
+  parseDiffParam,
   formatBytes,
   formatDelta,
   monthDayZh,
@@ -60,7 +66,9 @@ test("labels match the daily report", () => {
 
 test("aria labels", () => {
   assert.equal(monthDayZh("2026-12-03"), "12月3日");
-  assert.equal(cellAriaLabel("dev-05", { date: "2026-12-03", status: "changed", downloadable: true }, false), "dev-05 12月3日 有变更 下载");
+  // LAN-189: a change day opens the diff (download moves into the diff panel).
+  assert.equal(cellAriaLabel("dev-05", { date: "2026-12-03", status: "changed", downloadable: true }, false), "dev-05 12月3日 有变更 查看差异");
+  assert.equal(cellAriaLabel("dev-05", { date: "2026-12-04", status: "unchanged", downloadable: true }, false), "dev-05 12月4日 与上次相同 下载");
   assert.equal(
     cellAriaLabel("dev-05", { date: "2026-12-03", status: "unchanged", downloadable: false }, true),
     "dev-05 12月3日 与上次相同 演示环境不提供下载",
@@ -100,4 +108,22 @@ test("month param", () => {
   for (const bad of [null, "", "2026-13", "2026-1", "2026-12-01", "x"]) {
     assert.equal(parseMonthParam(bad), null);
   }
+});
+
+test("LAN-189: diff selection param round-trips and rejects malformed values", () => {
+  assert.deepEqual(parseDiffParam("dev-05@2026-12-03"), { deviceId: "dev-05", date: "2026-12-03" });
+  assert.equal(formatDiffParam({ deviceId: "dev-05", date: "2026-12-03" }), "dev-05@2026-12-03");
+  for (const bad of [null, "", "dev-05", "dev-05@2026-12", "../x@2026-12-03", "dev 05@2026-12-03", "dev-05@2026-12-03x"]) {
+    assert.equal(parseDiffParam(bad), null, String(bad));
+  }
+});
+
+test("LAN-189: only change days open the diff; labels", () => {
+  assert.equal(opensDiff({ status: "changed" }), true);
+  for (const status of ["unchanged", "first", "missing", "none"]) assert.equal(opensDiff({ status }), false);
+  assert.equal(diffCountText({ added: 3, removed: 1 }), "+3 / −1 行");
+  assert.equal(hunkLabel({ old_start: 12, new_start: 14 }), "@@ 旧 第 12 行 · 新 第 14 行");
+  assert.equal(hunkLabel({ old_start: null, new_start: 3 }), "@@ 新 第 3 行");
+  assert.match(diffEmptyText("first"), /最早/);
+  assert.match(diffEmptyText("unchanged"), /没有变化/);
 });

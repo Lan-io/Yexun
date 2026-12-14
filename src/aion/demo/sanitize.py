@@ -2,7 +2,8 @@
 
 Reads only what the cockpit reads: ``data/<day>/**/*.json``, ``reports/<day>/analysis.json``,
 ``reports/<day>/daily_inspection.html`` and the inventory. Never reads ``raw/``, ``backups/``,
-``config/`` or SSH keys. Writes a new data root with the same layout, rebuilds its cockpit
+``config/`` or SSH keys; the demo root's ``backups/`` holds fictional configs
+(``aion.demo.configs``, LAN-189). Writes a new data root with the same layout, rebuilds its cockpit
 index, scans every written byte for the original identifiers and only then writes
 ``DEMO_MANIFEST.json``. A leak removes the output and exits 3.
 
@@ -44,6 +45,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from aion.analysis.backup_continuity import redact_change_summary
+from aion.demo.configs import write_fictional_backups
 from aion.demo import DEMO_MANIFEST
 from aion.inventory import INVENTORY_REL, LEGACY_INVENTORY_REL, inventory_file
 
@@ -621,6 +623,8 @@ def build_demo_dataset(
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(sanitize_text(html.read_text(encoding="utf-8"), plan), encoding="utf-8")
                 written += 1
+        # LAN-189: invented configs so the diff view has content; covered by the leak scan below.
+        written += write_fictional_backups(out)
         if rebuild_index:
             from aion.cockpit.cli import main as rebuild_main
 
@@ -649,7 +653,8 @@ def build_demo_dataset(
             # these days had one in the field, so the cockpit can say "withheld", not "missing".
             "withheld_exports": {"registration.xlsx": withheld},
             "note": "Field data with identifiers replaced (hostnames, sites, IPs, MACs, serials, accounts, paths). "
-            "Measurements and results are as recorded. No collection runs in this deployment.",
+            "Measurements and results are as recorded. Configuration backups are fictional (LAN-189). "
+            "No collection runs in this deployment.",
         },
     )
     return BuildReport(

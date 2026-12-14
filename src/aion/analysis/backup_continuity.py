@@ -106,22 +106,35 @@ def _normalize_cipher(line: str) -> str:
     return line
 
 
-def normalize_backup_text(text: str) -> str:
-    """Canonical form for equality: drop clock/banner/cipher dump noise."""
-    kept: list[str] = []
-    for raw in text.replace("\r\n", "\n").replace("\r", "\n").splitlines():
+def normalized_lines(text: str) -> list[tuple[str, str, int]]:
+    """``(canonical, masked, line_no)`` for each kept line of ``text``.
+
+    ``canonical`` is the comparison form (ciphers masked, clock tokens dropped);
+    ``masked`` is the stored line with only ciphers masked (for display, LAN-189);
+    ``line_no`` is the 1-based line number in the stored file.
+    """
+    kept: list[tuple[str, str, int]] = []
+    for no, raw in enumerate(
+        text.replace("\r\n", "\n").replace("\r", "\n").splitlines(), start=1
+    ):
         line = raw.rstrip(" \t")
         if _BANNER_CMD_RE.match(line) or _PREAMBLE_RE.match(line):
             continue
         # Mask ciphertext before timestamp stripping. A DPtech %@%@ blob can
         # contain a weekday or a clock token; stripping first splits the blob
         # and the two encodings no longer compare equal.
-        line = _normalize_cipher(line)
-        line = _strip_timestamps(line)
-        stripped = line.strip()
+        masked = _normalize_cipher(line)
+        canonical = _strip_timestamps(masked)
+        stripped = canonical.strip()
         if not stripped or _BANG_ONLY_RE.match(stripped):
             continue
-        kept.append(line)
+        kept.append((canonical, masked, no))
+    return kept
+
+
+def normalize_backup_text(text: str) -> str:
+    """Canonical form for equality: drop clock/banner/cipher dump noise."""
+    kept = [canonical for canonical, _masked, _no in normalized_lines(text)]
     if not kept:
         return ""
     return "\n".join(kept) + "\n"

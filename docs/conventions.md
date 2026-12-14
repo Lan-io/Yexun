@@ -201,7 +201,9 @@ python scripts/serve_cockpit_api.py --port 8766
   [--root PATH]`，stdlib `http.server`，**只绑** `127.0.0.1`（默认端口 8766，无 `--host`，`0.0.0.0` 不可用）。同一进程提供
   JSON API 与已入库的 `frontend/dist`。不采集、不调模型、运行时不调 Node、不读 `raw/`；`backups/*.cfg` 只有
   `GET /export/backup/<YYYY-MM-DD>/<device-id>.cfg`（LAN-170）按原样返回单个文件：不解析、不建索引、不进 sqlite，设备 id 须在
-  当前清单里，演示数据根关闭（404 `backup_download_disabled`）；其余接口不读 `.cfg` 正文。
+  当前清单里，演示数据根关闭（404 `backup_download_disabled`）；`GET /api/backups/diff?device=<id>&date=YYYY-MM-DD`（LAN-189）
+  读当日与上一份备份的 `.cfg`，只返回遮挡后的逐行差异（`src/aion/analysis/config_diff.py`：按 `normalize_backup_text` 同一口径比较，
+  密文显示为 `<CIPHER>`，可能含凭据的行整行换成「敏感配置行已隐藏」，超 400 行截断），不返回正文；其余接口不读 `.cfg` 正文。
   JSON（LAN-155 起）：`GET /api/days|fleet|timeline`、`GET /api/device/{id}`、`GET /api/device/{id}/trend`
   （`src/aion/cockpit/deck.py`），`GET /api/backups?month=YYYY-MM`（配置备份月历，`src/aion/cockpit/backups.py`，只用
   `analysis.json` 的备份状态与字节数），`GET /api/pipeline`（LAN-110，今晚四段日批状态，`src/aion/cockpit/pipeline.py`：

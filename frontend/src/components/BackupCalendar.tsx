@@ -10,6 +10,7 @@ import {
   formatBytes,
   formatDelta,
   moveFocus,
+  opensDiff,
   rollbackDate,
   shortChangeDate,
   statusText,
@@ -66,7 +67,9 @@ function TipBody({
       {cell.change_summary && <div className="bk-tip-sum">{cell.change_summary}</div>}
       {st !== "none" && <div className="muted">依据：{basisLabel(cell)}</div>}
       {rollback && <div className="signal">回退候选：{shortDate(rollback)}</div>}
-      {cell.downloadable ? (
+      {opensDiff(cell) ? (
+        <div className="label">点击查看差异 · ENTER</div>
+      ) : cell.downloadable ? (
         <div className="label">点击下载 · ENTER</div>
       ) : demo && cell.present ? (
         <div className="label">演示环境不提供配置下载</div>
@@ -81,12 +84,17 @@ export function BackupCalendar({
   dates,
   devices,
   demo,
+  selected,
+  onOpenDiff,
 }: {
   month: string;
   today: string;
   dates: string[];
   devices: BackupDevice[];
   demo: boolean;
+  /** LAN-189: currently open diff, "<id>@<date>". */
+  selected?: string | null;
+  onOpenDiff?: (deviceId: string, date: string) => void;
 }) {
   const { link } = useDeck();
   const tip = useTip();
@@ -150,7 +158,7 @@ export function BackupCalendar({
         ref={gridRef}
         className="bk-grid"
         role="grid"
-        aria-label={`配置备份月历 ${month}，方向键移动，Enter 下载`}
+        aria-label={`配置备份月历 ${month}，方向键移动，Enter 在变更日查看差异、其他日下载`}
         aria-rowcount={rows + 1}
         aria-colcount={cols + 1}
         style={{ ["--days" as string]: cols }}
@@ -205,9 +213,22 @@ export function BackupCalendar({
                   onFocus: (e: FocusEvent<HTMLElement>) => onFocusCell(r, c, e),
                   onBlur: leave,
                 };
-                const cls = `bk-sq s-${cell.status}${cell.basis === "bytes" ? " weak" : ""}`;
+                const isSel = selected === `${dev.device_id}@${cell.date}`;
+                const cls = `bk-sq s-${cell.status}${cell.basis === "bytes" ? " weak" : ""}${isSel ? " sel" : ""}`;
                 let inner: ReactNode;
-                if (cell.downloadable) {
+                if (onOpenDiff && opensDiff(cell)) {
+                  inner = (
+                    <button
+                      {...common}
+                      type="button"
+                      className={cls}
+                      aria-pressed={isSel}
+                      onClick={() => onOpenDiff(dev.device_id, cell.date)}
+                    >
+                      {cell.status === "changed" && cell.basis === "analysis" && <Diamond />}
+                    </button>
+                  );
+                } else if (cell.downloadable) {
                   inner = (
                     <a
                       {...common}

@@ -180,6 +180,8 @@ export const api = {
   export: (name: string, date: string) => `${BASE}export/${name}?date=${encodeURIComponent(date)}`,
   pipeline: () => `${BASE}api/pipeline`,
   backups: (month: string) => `${BASE}api/backups?month=${encodeURIComponent(month)}`,
+  backupDiff: (id: string, date: string) =>
+    `${BASE}api/backups/diff?device=${encodeURIComponent(id)}&date=${encodeURIComponent(date)}`,
   backupFile: (date: string, id: string) =>
     `${BASE}export/backup/${encodeURIComponent(date)}/${encodeURIComponent(id)}.cfg`,
 };

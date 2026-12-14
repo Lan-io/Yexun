@@ -4,7 +4,8 @@ Read-only. The calendar never opens a ``.cfg`` body: change status comes from th
 daily ``analysis.json`` (``inspected[].backup_status``, via the sqlite index when it
 is current) and, on days without an analysis, from byte counts (``.cfg`` size on disk
 or ``config_backup.json`` ``bytes``). ``open_backup_file`` is the one place that reads
-a ``.cfg``, and only to return it unchanged for ``/export/backup/<day>/<id>.cfg``.
+a ``.cfg``: to return it unchanged for ``/export/backup/<day>/<id>.cfg``, and (LAN-189)
+for ``assemble_backup_diff``, which returns only a redacted line diff.
 """
 
 from __future__ import annotations
@@ -20,7 +21,11 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from aion.analysis.backup_continuity import redact_change_summary
+from aion.analysis.backup_continuity import (
+    list_backup_dates_before,
+    redact_change_summary,
+)
+from aion.analysis.config_diff import diff_config_text
 from aion.cockpit.deck import dataset_info, load_inventory_full
 from aion.cockpit.index import is_valid_analysis
 from aion.cockpit.queries import get_schema_version, open_index_readonly
@@ -540,3 +545,63 @@ def open_backup_file(root: Path, day: date, device_id: str) -> bytes | None:
     except OSError:
         return None
 
+
+
+# ------------------------------------------------------------------ diff (LAN-189)
+
+
+def _previous_backup_day(root: Path, day: date, device_id: str) -> date | None:
+    """Newest older backup day with a readable ``<id>.cfg`` (same rule as the daily analysis)."""
+    for prev in list_backup_dates_before(root, day):
+        if open_backup_file(root, prev, device_id) is not None:
+            return prev
+    return None
+
+
+def assemble_backup_diff(
+    root: Path,
+    day: date,
+    device_id: str,
+    *,
+    program_root: Path | None = None,
+) -> dict[str, Any] | None:
+    """``GET /api/backups/diff`` payload, or None when the device is not in the inventory.
+
+    Reads two ``.cfg`` files through ``open_backup_file`` (same containment checks as the
+    download) and returns only the redacted diff from ``aion.analysis.config_diff``; the
+    file bodies never leave this function. Works on demo roots too (their configs are
+    fictional, written by ``aion.demo.configs``); download stays off there.
+    """
+    if not DEVICE_ID_RE.fullmatch(device_id):
+        return None
+    if device_id not in inventory_ids(root, program_root=program_root):
+        return None
+    payload: dict[str, Any] = {
+        "device_id": device_id,
+        "date": day.isoformat(),
+        "previous_date": None,
+        "dataset": dataset_info(root),
+        "status": STATUS_MISSING,
+        "diff": None,
+    }
+    current = open_backup_file(root, day, device_id)
+    if current is None:
+        return payload
+    prev_day = _previous_backup_day(root, day, device_id)
+    if prev_day is None:
+        payload["status"] = STATUS_FIRST
+        return payload
+    previous = open_backup_file(root, prev_day, device_id)
+    if previous is None:  # removed between the two reads
+        payload["status"] = STATUS_FIRST
+        return payload
+    diff = diff_config_text(
+        previous.decode("utf-8", errors="replace"),
+        current.decode("utf-8", errors="replace"),
+    )
+    payload["previous_date"] = prev_day.isoformat()
+    payload["status"] = (
+        STATUS_CHANGED if diff["added"] or diff["removed"] else STATUS_UNCHANGED
+    )
+    payload["diff"] = diff
+    return payload
