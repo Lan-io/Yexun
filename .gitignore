@@ -28,6 +28,8 @@ config/settings.yaml
 config/license.json
 # Office-network probe targets. Copy recovery.example.yaml after they are named.
 config/recovery.yaml
+# LAN-190: model host API tokens (one file per host)
+config/*.token
 
 # Python
 __pycache__/

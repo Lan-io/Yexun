@@ -415,6 +415,11 @@ def _collect(obj: Any, plan: Plan, device_id: str | None) -> None:
         _learn_accounts(obj, plan)
 
 
+def learn_identifiers(obj: Any, plan: Plan, device_id: str | None = None) -> None:
+    """Public first pass (LAN-190 model side-commentary): learn hostnames, serials and accounts in ``obj``."""
+    _collect(obj, plan, device_id)
+
+
 def _flatten_strings(value: Any) -> list[str]:
     if isinstance(value, str):
         return [value]

@@ -1,0 +1,15 @@
+{
+  "id": "chatcmpl-test",
+  "object": "chat.completion",
+  "model": "qwen3.6-35b-a3b",
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "{\"summary\": \"{host} 有 2 条风险，CPU 91%。\", \"device_ids\": [\"dev-01\"], \"commands\": [{\"device_id\": \"dev-01\", \"command\": \"display cpu-usage\"}]}"
+      }
+    }
+  ]
+}

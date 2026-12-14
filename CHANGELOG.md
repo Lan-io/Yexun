@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-190: Model side-commentary base `aion.assist` (2026-12-14)
+
+- **Added**: `src/aion/assist/` (stdlib + `aion` only, no caller yet): `settings.py` parses the `assist` section (default off; per-host data levels summary / log / config; personal hosts never config; cloud hosts summary-only and pseudonymized; `base_url` without credentials / query; unknown keys → `ConfigError`).
+- **Added**: `client.py` OpenAI-compatible client over `urllib` (`/v1/models` probe, `/v1/chat/completions` with strict `json_schema`, Bearer token from its own file); no system proxy, no redirects, 2 MiB response cap.
+- **Added**: `pseudonym.py` reuses `aion.demo.sanitize` (new public `learn_identifiers`), leak scan before sending, real names restored in answers; `check.py` schema subset + facts (device in inventory, read-only command predicate mirrored from `tests/test_readonly_commands.py`, no write words, every number present in the input); `run.py` gate → mask check → pseudonymize → token → probe → chat → restore → check, with provenance; `write_result` atomic.
+- **Added**: `mask_ciphers` in `backup_continuity.py`; commented `assist:` block in `config/settings.example.yaml`; `config/*.token` gitignored; `docs/assist.md`「底座」.
+- **Boundary**: nothing in the nightly path imports `aion.assist`; no queue, no scheduled task, no cockpit change (LAN-191 / LAN-192). No new dependency.
+- **Verified**: `tests/test_lan190_assist.py` (recorded answers in `tests/fixtures/assist/`, no real model); full pytest and pyright green.
+
 ### LAN-189: Config diff view (2026-12-14)
 
 - **Added**: `src/aion/analysis/config_diff.py` (`diff_config_text`, stdlib `difflib`): lines matched on the same canonical form as the changed / unchanged decision (clock tokens, banners, re-encrypted ciphers ignored); shown lines are the stored lines with ciphers as `<CIPHER>`, every shown line (context too) through `redact_snippet`, 300-char line cap, 400-line output cap with full `+/-` counts; stored-file line numbers.

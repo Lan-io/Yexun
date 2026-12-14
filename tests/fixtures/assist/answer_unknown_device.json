@@ -1,0 +1,5 @@
+{
+  "choices": [
+    {"message": {"role": "assistant", "content": "{\"summary\": \"{host} 有 2 条风险。\", \"device_ids\": [\"dev-99\"], \"commands\": []}"}}
+  ]
+}
