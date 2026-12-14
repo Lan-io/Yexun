@@ -118,7 +118,7 @@ class _Env:
         token.write_text("sk-test-token\n", encoding="utf-8")
         raw = {
             "base_url": "http://192.0.2.200:1234/v1",
-            "model": "qwen3.6-35b-a3b",
+            "model": "ornith-1.5-35b-a3b-uncensored-mlx",
             "token_file": str(token),
             "levels": ["summary", "log"],
             "real_names": False,

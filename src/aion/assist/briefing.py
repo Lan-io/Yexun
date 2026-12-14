@@ -85,7 +85,7 @@ USE_CASE = UseCase(
     prompt_version=PROMPT_VERSION,
     system_prompt=SYSTEM_PROMPT,
     answer_schema=ANSWER_SCHEMA,
-    max_tokens=1200,
+    max_tokens=6000,  # thinking models spend ~2k tokens before the answer (LAN-192 eval)
     temperature=0.2,
 )
 

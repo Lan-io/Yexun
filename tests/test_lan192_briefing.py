@@ -48,7 +48,7 @@ def _settings(dir_: Path, *, real_names: bool = False) -> AssistSettings:
             "hosts": {
                 "dev-mac": {
                     "base_url": "http://192.0.2.200:1234/v1",
-                    "model": "qwen3.6-35b-a3b",
+                    "model": "ornith-1.5-35b-a3b-uncensored-mlx",
                     "token_file": str(token),
                     "levels": ["summary", "log"],
                     "real_names": real_names,
@@ -92,7 +92,7 @@ class BriefingHost:
             answer["summary"] = "<script>alert(1)</script> " + summary
         envelope = {
             "id": "chatcmpl-test",
-            "model": "qwen3.6-35b-a3b",
+            "model": "ornith-1.5-35b-a3b-uncensored-mlx",
             "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)}}],
         }
         return 200, json.dumps(envelope, ensure_ascii=False).encode("utf-8")
@@ -191,7 +191,7 @@ class QueueToCockpitTests(_SampleRoot):
         b = view["briefing"]
         self.assertEqual(view["label"], LABEL)
         self.assertEqual(b["state"], "done")
-        self.assertEqual(b["model"], "qwen3.6-35b-a3b")
+        self.assertEqual(b["model"], "ornith-1.5-35b-a3b-uncensored-mlx")
         risk = self.analysis["risks"][0]
         self.assertIn(risk["hostname"], b["summary"])  # real name restored
         self.assertEqual(b["focus"][0]["hostname"], risk["hostname"])
@@ -301,7 +301,7 @@ class EvalTests(_SampleRoot):
             "  hosts:\n"
             "    dev-mac:\n"
             "      base_url: http://192.0.2.200:1234/v1\n"
-            "      model: qwen3.6-35b-a3b\n"
+            "      model: ornith-1.5-35b-a3b-uncensored-mlx\n"
             f"      token_file: {json.dumps(str(token))}\n"
             "      levels: [summary, log]\n"
             "      personal: true\n",
@@ -344,3 +344,68 @@ class EvalTests(_SampleRoot):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PromptFormatTests(unittest.TestCase):
+    """``response_format: prompt`` for thinking models (LM Studio MLX + ornith, LAN-192)."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _host(self, **over: Any):  # type: ignore[no-untyped-def]
+        token = self.dir / "t.token"
+        token.write_text("sk-test\n", encoding="utf-8")
+        raw: dict[str, Any] = {
+            "base_url": "http://192.0.2.200:1234/v1",
+            "model": "m",
+            "token_file": str(token),
+            "levels": ["summary"],
+        }
+        raw.update(over)
+        return parse_assist({"enabled": True, "current": "h", "hosts": {"h": raw}}, program_root=self.dir).hosts["h"]
+
+    def _send(self, host: Any, content: str, finish: str = "stop") -> tuple[dict[str, Any], Any]:
+        from aion.assist.client import ChatClient
+
+        seen: dict[str, Any] = {}
+
+        def transport(method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: float) -> tuple[int, bytes]:
+            assert body is not None
+            seen.update(json.loads(body))
+            env = {"choices": [{"finish_reason": finish, "message": {"role": "assistant", "content": content, "reasoning_content": "思考……"}}]}
+            return 200, json.dumps(env, ensure_ascii=False).encode("utf-8")
+
+        client = ChatClient(host, "sk-test", transport)
+        msgs = [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]
+        return seen, client.chat_json(msgs, schema_name="briefing", schema=briefing.ANSWER_SCHEMA)
+
+    def test_default_is_json_schema(self) -> None:
+        host = self._host()
+        self.assertEqual(host.response_format, "json_schema")
+        seen, _ = self._send(host, '{"summary": "x", "focus": [], "commands": []}')
+        self.assertEqual(seen["response_format"]["type"], "json_schema")
+        self.assertEqual(seen["messages"][0]["content"], "S")
+
+    def test_prompt_mode_puts_the_schema_in_the_system_message(self) -> None:
+        seen, answer = self._send(self._host(response_format="prompt"), '\n\n```json\n{"summary": "x", "focus": [], "commands": []}\n```')
+        self.assertNotIn("response_format", seen)
+        self.assertTrue(seen["messages"][0]["content"].startswith("S"))
+        self.assertIn('"summary"', seen["messages"][0]["content"])
+        self.assertEqual(seen["messages"][1]["content"], "U")
+        self.assertEqual(answer["summary"], "x")  # reasoning_content ignored
+
+    def test_cut_off_answer_is_reported(self) -> None:
+        from aion.assist.client import AssistTransportError
+
+        with self.assertRaisesRegex(AssistTransportError, "max_tokens"):
+            self._send(self._host(response_format="prompt"), "", finish="length")
+
+    def test_unknown_format_refused(self) -> None:
+        from aion.config import ConfigError
+
+        with self.assertRaises(ConfigError):
+            self._host(response_format="grammar")

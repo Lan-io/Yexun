@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-192 (follow-up): ornith baseline, `response_format: prompt`, Mac evaluation (2026-12-14)
+
+- **Changed**: baseline model on the dev Mac is ornith 1.5 35B (`ornith-1.5-35b-a3b-uncensored-mlx`, already installed); Qwen3.6-35B-A3B no longer required. Docs, settings docstring and test fixtures renamed.
+- **Added**: per-host `response_format: json_schema | prompt` (default `json_schema`). `prompt` sends no `response_format` and appends the schema to the system message: LM Studio (MLX) with this thinking model returns a schema-constrained answer in `reasoning_content` with no thinking. Program-side schema and fact checks unchanged.
+- **Changed**: briefing `max_tokens` 1200 → 6000 (thinking takes ~2k tokens); `finish_reason: length` reported as `answer cut off at max_tokens`.
+- **Verified**: Mac evaluation on a 7-day sample root: 6/7 passed, mean 35 s; the failing day hit the token cap and was discarded. New tests for the format switch and cut-off; full pytest and pyright green.
+
 ### LAN-192: Briefing summary use case, cockpit AI note, `eval_assist.py` (2026-12-14)
 
 - **Added**: `src/aion/assist/briefing.py`, first registered use case (summary level, prompt `briefing-v1`): input is only what `reports/<day>/analysis.json` already holds (risk level, counts, health rate, collection totals, top 12 risks worst first, trend counts, top 3 CPU / memory, backup summary); no management addresses, alarm text or config. Answer: 2–4 sentence summary, up to 5 focus devices, up to 5 read-only commands; all checked.

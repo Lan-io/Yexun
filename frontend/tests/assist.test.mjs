@@ -6,10 +6,10 @@ import { assistView } from "../src/lib/assist.ts";
 const payload = (briefing, configured = true) => ({ day: "2026-12-14", label: "AI 解读 · 仅供参考", configured, briefing });
 
 test("an answer shows the label with the model name", () => {
-  const v = assistView(payload({ state: "done", last_error: null, summary: "全网正常。", focus: [], commands: [], model: "qwen3.6-35b-a3b" }));
+  const v = assistView(payload({ state: "done", last_error: null, summary: "全网正常。", focus: [], commands: [], model: "ornith-1.5-35b-a3b-uncensored-mlx" }));
   assert.equal(v.show, true);
   assert.equal(v.tone, "ai");
-  assert.equal(v.head, "AI 解读 · 仅供参考 · qwen3.6-35b-a3b");
+  assert.equal(v.head, "AI 解读 · 仅供参考 · ornith-1.5-35b-a3b-uncensored-mlx");
   assert.equal(v.note, "");
 });
 

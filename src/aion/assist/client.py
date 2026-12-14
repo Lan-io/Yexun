@@ -36,6 +36,20 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 
 
+def schema_in_prompt(messages: list[dict[str, str]], schema: dict[str, Any]) -> list[dict[str, str]]:
+    """Copy of ``messages`` with the answer schema appended to the system message."""
+    rule = (
+        "\n\n只输出一个符合下面 JSON Schema 的 JSON 对象，不要输出其它文字：\n"
+        + json.dumps(schema, ensure_ascii=False, sort_keys=True)
+    )
+    out = [dict(m) for m in messages]
+    if out and out[0].get("role") == "system":
+        out[0]["content"] = out[0]["content"] + rule
+    else:
+        out.insert(0, {"role": "system", "content": rule.strip()})
+    return out
+
+
 def urllib_transport(
     method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: float
 ) -> tuple[int, bytes]:
@@ -84,17 +98,21 @@ class ChatClient:
         max_tokens: int = 2048,
     ) -> dict[str, Any]:
         """Send ``messages`` and return the answer content parsed as a JSON object."""
-        body = {
+        body: dict[str, Any] = {
             "model": self.host.model,
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
             "stream": False,
-            "response_format": {
+        }
+        if self.host.response_format == "prompt":
+            # LAN-192: thinking models that cannot think under a server-side schema.
+            body["messages"] = schema_in_prompt(messages, schema)
+        else:
+            body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {"name": schema_name, "schema": schema, "strict": True},
-            },
-        }
+            }
         status, raw = self._transport(
             "POST",
             f"{self.host.base_url}/chat/completions",
@@ -108,9 +126,12 @@ class ChatClient:
             raise AssistTransportError("response too large")
         try:
             envelope = json.loads(raw.decode("utf-8"))
-            content = envelope["choices"][0]["message"]["content"]
+            choice = envelope["choices"][0]
+            content = choice["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise AssistTransportError("not an OpenAI chat completion") from exc
+        if choice.get("finish_reason") == "length":
+            raise AssistTransportError("answer cut off at max_tokens")
         if not isinstance(content, str):
             raise AssistTransportError("answer content is not text")
         text = content.strip()
