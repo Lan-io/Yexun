@@ -183,6 +183,7 @@ export const api = {
   backups: (month: string) => `${BASE}api/backups?month=${encodeURIComponent(month)}`,
   backupDiff: (id: string, date: string) =>
     `${BASE}api/backups/diff?device=${encodeURIComponent(id)}&date=${encodeURIComponent(date)}`,
+  baseline: (date: string) => `${BASE}api/backups/baseline?date=${encodeURIComponent(date)}`,
   backupFile: (date: string, id: string) =>
     `${BASE}export/backup/${encodeURIComponent(date)}/${encodeURIComponent(id)}.cfg`,
 };

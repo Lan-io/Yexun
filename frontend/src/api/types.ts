@@ -616,3 +616,40 @@ export interface AssistPayload {
   briefing: AssistBriefing;
   logs?: AssistLogs;
 }
+
+// GET /api/backups/baseline?date=YYYY-MM-DD (LAN-194). Deterministic rules on the newest
+// stored backup per device; lines redacted on the server. Display only: not in P0–P3.
+export interface BaselineRule {
+  id: string;
+  title: string;
+  category: string;
+  why: string;
+  vendors: string[];
+}
+
+export interface BaselineHit {
+  rule_id: string;
+  title: string;
+  category: string;
+  line_nos: number[];
+  lines: string[];
+}
+
+export interface BaselineDevice {
+  device_id: string;
+  hostname: string;
+  management_ip: string;
+  vendor: string;
+  status: "checked" | "no_backup" | "not_covered";
+  backup_date: string | null;
+  hits: BaselineHit[];
+}
+
+export interface BaselinePayload {
+  date: string;
+  dataset: Dataset;
+  rules: BaselineRule[];
+  devices: BaselineDevice[];
+  summary: { checked: number; with_hits: number; hits: number; no_backup: number; not_covered: number };
+  error: string | null;
+}

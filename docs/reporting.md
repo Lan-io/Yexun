@@ -201,3 +201,13 @@ HTML「跨日趋势」节展示三类风险与资源变化；风险表可有「�
 主列：主机名、管理地址、厂商、角色。`device_id` 仅作主机名下小字，不作表头主列。
 含：当日成果饼图/柱状图（inline SVG）、全部已巡检设备一览、跨日趋势（无昨日则说明跳过）、风险表（新增 / 历史未恢复 / 连续 N
 天；设备记录时间或时钟不可靠）、网络健康（告警原文+扣分）。抬头 KPI 为健康设备率（「N/M 台无 P0–P2 风险」），设备一览带设备分列。
+
+## 配置基线检查（LAN-194）
+
+- 规则在 `config/baseline-rules.yaml`（入库），引擎 `src/aion/analysis/config_baseline.py`，驾驶舱「配置备份」页 03 段经 `GET /api/backups/baseline` 展示。
+- **只展示**：命中项不进 P0–P3、不影响健康设备率和设备分，日报、登记表、日批都不读它（`tests/test_lan194_config_baseline.py` 守护）。不连设备、不调用模型、不生成整改配置。
+- 输入：每台设备所选日及之前最近一份已落盘备份 `backups/<日>/<id>.cfg`（最多回看 31 天），去掉横幅与时间行、密文遮挡后逐行匹配；展示的命中行再过 `redact_snippet`，可能含凭据的行（如明文口令）整行隐藏。
+- 第一批 11 条由负责人 2026-12-14 选定，只覆盖 Huawei 与 H3C：Telnet 服务开着、SSH 未开启、VTY 未限定只用 SSH、VTY 未绑定 ACL（全局 `ssh server acl` 也算已限定）、明文口令、空闲超时为 0、HTTP 网管开着（HTTPS 不算）、FTP 服务开着、未配 NTP 服务器、未配日志主机、SNMP v1/v2c 团体字在用。
+- 「VTY 未限定只用 SSH」只看配置里写出来的 `protocol inbound all|telnet`；没写这一行时按设备版本默认值，不判。
+- DPtech 暂无规则（显示「该厂商暂无基线规则」），等在 aiom 上核对真实备份语法后再补。
+- 改规则：编辑规则文件，并在 `tests/fixtures/config_baseline/` 的命中 / 不命中样例与测试里各补一条；规则只用 `present` / `absent` / `section_present` / `section_lacks` 四种检查，正则不分大小写、以 `^` 锚定避免误中 `undo` 行。

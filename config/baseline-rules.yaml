@@ -1,0 +1,117 @@
+# Configuration baseline rules (LAN-194). Read only against stored backups
+# (backups/<day>/<id>.cfg); never sent to a device, never to a model by this file.
+# Hits are shown in the cockpit only: they do not enter P0-P3 or the health rate.
+#
+# First batch chosen by the owner on 2026-12-14: 11 rules, Huawei and H3C only.
+# DPtech rules wait until the syntax is checked against real backups on aiom.
+#
+# Each rule lists, per inventory vendor, one check:
+#   present:         hit on every line matching any pattern
+#   absent:          hit once when no line matches any pattern
+#   section_present: hit on every line matching inside a section whose header matches `section`
+#   section_lacks:   hit on every section header matching `section` whose body has no line
+#                    matching `patterns`, unless any line matches `global_ok`
+# A section is a column-0 header line plus the indented lines after it, up to the next
+# column-0 line or `#` separator.
+# Patterns are Python regexes, case-insensitive, matched against the line with its
+# indentation removed. Anchor with ^ so "undo ..." lines never match.
+# A vendor not listed for a rule is not checked for it.
+
+version: 1
+
+rules:
+  - id: telnet_enabled
+    title: Telnet 服务开着
+    category: 管理面
+    why: Telnet 明文传输口令和会话内容，管理登录应只用 SSH。
+    vendors:
+      Huawei: {present: ['^telnet (ipv6 )?server enable\b']}
+      H3C: {present: ['^telnet server (ipv6 )?enable\b']}
+
+  - id: ssh_disabled
+    title: SSH 未开启
+    category: 管理面
+    why: 没有开启 SSH 服务，只能用不加密的方式或本地串口管理。
+    vendors:
+      Huawei: {absent: ['^(stelnet|ssh) (ipv4 |ipv6 )?server enable\b']}
+      H3C: {absent: ['^ssh server (ipv6 )?enable\b']}
+
+  - id: vty_not_ssh_only
+    title: VTY 未限定只用 SSH
+    category: 管理面
+    why: 远程登录线路允许 Telnet（protocol inbound all / telnet）。未写这一行时按设备版本默认值，本规则不判。
+    vendors:
+      Huawei: {section_present: {section: '^user-interface vty\b', patterns: ['^protocol inbound (all|telnet)\b']}}
+      H3C: {section_present: {section: '^(line|user-interface) vty\b', patterns: ['^protocol inbound (all|telnet)\b']}}
+
+  - id: vty_no_acl
+    title: VTY 未绑定 ACL
+    category: 管理面
+    why: 远程登录线路没有用 ACL 限定来源地址，任何能到达管理地址的主机都能尝试登录。
+    vendors:
+      Huawei:
+        section_lacks:
+          section: '^user-interface vty\b'
+          patterns: ['^acl (ipv6 )?\S+ inbound\b']
+          global_ok: ['^(ssh|stelnet) server acl\b', '^ssh server (ipv4 )?acl\b']
+      H3C:
+        section_lacks:
+          section: '^(line|user-interface) vty\b'
+          patterns: ['^acl (ipv6 )?\S+ inbound\b', '^acl (ipv6 )?(basic|advanced) \S+ inbound\b']
+          global_ok: ['^ssh server (ipv6 )?acl\b']
+
+  - id: plain_password
+    title: 明文口令
+    category: 账号与服务
+    why: 口令以 simple 方式保存，备份文件里能直接看到原文；应改为加密或不可逆加密保存。
+    vendors:
+      Huawei: {present: ['\bpassword simple\b', '\bsuper password (level \d+ )?simple\b']}
+      H3C: {present: ['\bpassword simple\b', '\bsuper password (role \S+ )?simple\b']}
+
+  - id: idle_timeout_zero
+    title: 空闲超时为 0
+    category: 账号与服务
+    why: 登录会话永不超时，忘记退出的终端会一直保持管理权限。
+    vendors:
+      Huawei: {section_present: {section: '^user-interface (vty|con|console)\b', patterns: ['^idle-timeout 0( 0)?\s*$']}}
+      H3C: {section_present: {section: '^(line|user-interface) (vty|con|aux|class)\b', patterns: ['^idle-timeout 0( 0)?\s*$']}}
+
+  - id: http_enabled
+    title: HTTP 网管开着
+    category: 账号与服务
+    why: HTTP（非 HTTPS）网管明文传输口令；不用 Web 网管时应关闭。
+    vendors:
+      Huawei: {present: ['^http server enable\b']}
+      H3C: {present: ['^ip http enable\b']}
+
+  - id: ftp_enabled
+    title: FTP 服务开着
+    category: 账号与服务
+    why: FTP 明文传输口令和文件；传文件应改用 SFTP / SCP，用完关闭。
+    vendors:
+      Huawei: {present: ['^ftp (ipv6 )?server enable\b']}
+      H3C: {present: ['^ftp server enable\b']}
+
+  - id: ntp_missing
+    title: 未配 NTP 服务器
+    category: 监控与审计
+    why: 没有配置时间源，日志与告警时间不可信，排障无法和其它设备对齐。
+    vendors:
+      Huawei: {absent: ['^(ntp-service|sntp) (ipv6 )?unicast-server\b']}
+      H3C: {absent: ['^(ntp-service|sntp) (ipv6 )?unicast-server\b']}
+
+  - id: loghost_missing
+    title: 未配日志主机
+    category: 监控与审计
+    why: 日志只留在设备缓冲区，重启或覆盖后无法追溯。
+    vendors:
+      Huawei: {absent: ['^info-center loghost\b']}
+      H3C: {absent: ['^info-center loghost\b']}
+
+  - id: snmp_v1v2c
+    title: SNMP v1/v2c 团体字在用
+    category: 监控与审计
+    why: v1 / v2c 团体字明文传输且没有用户认证；应只用 SNMPv3。
+    vendors:
+      Huawei: {present: ['^snmp-agent community\b', '^snmp-agent sys-info version\b.*\b(v1|v2c|all)\b']}
+      H3C: {present: ['^snmp-agent community\b', '^snmp-agent sys-info version\b.*\b(v1|v2c|all)\b']}
