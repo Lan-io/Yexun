@@ -32,3 +32,23 @@ test("AI text is never rendered as HTML", () => {
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
   assert.match(src, /\{b\.summary\}/);
 });
+
+test("LAN-193: log triage panel states", async () => {
+  const { logsView } = await import("../src/lib/assist.ts");
+  const base = payload({ state: "none", last_error: null });
+  assert.equal(logsView(base).show, false); // no logs section
+  assert.equal(logsView({ ...base, logs: { state: "none", last_error: null } }).show, false); // nothing queued that day
+  const q = logsView({ ...base, logs: { state: "queued", last_error: null } });
+  assert.equal(q.show, true);
+  assert.equal(q.tone, "wait");
+  const done = logsView({ ...base, logs: { state: "done", last_error: null, summary: "两类。", groups: [], model: "m" } });
+  assert.equal(done.head, "AI 解读 · 仅供参考 · m");
+  assert.equal(done.note, "");
+  assert.equal(logsView({ ...base, configured: false, logs: { state: "none", last_error: null } }).show, false);
+});
+
+test("LAN-193: log panel never renders HTML", () => {
+  const raw = readFileSync(new URL("../src/components/AssistLogs.tsx", import.meta.url), "utf8");
+  const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
+});

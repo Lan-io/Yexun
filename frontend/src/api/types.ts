@@ -588,10 +588,31 @@ export interface AssistBriefing {
   prompt_version?: string | null;
 }
 
+/** LAN-193: log triage suggestions. Examples are the program's own log lines, not model text. */
+export interface AssistLogGroup {
+  label: string;
+  keywords: string[];
+  why: string | null;
+  devices: string[];
+  examples: { device_id: string; hostname: string; count: number | null; text: string }[];
+}
+
+export interface AssistLogs {
+  state: AssistState;
+  last_error: string | null;
+  summary?: string;
+  groups?: AssistLogGroup[];
+  line_total?: number | null;
+  model?: string | null;
+  finished_at?: string | null;
+  prompt_version?: string | null;
+}
+
 export interface AssistPayload {
   day: string;
   label: string;
   /** False when the daytime task never ran on this data root (no assist/status.json). */
   configured: boolean;
   briefing: AssistBriefing;
+  logs?: AssistLogs;
 }

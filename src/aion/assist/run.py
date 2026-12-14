@@ -48,6 +48,10 @@ class UseCase:
     answer_schema: dict[str, Any]
     max_tokens: int = 2048
     temperature: float = 0.2
+    # LAN-193: use-case checks after the common ones (errors → failed), and a step that
+    # adds program-side data (never model text) to a checked answer before it is kept.
+    extra_check: Callable[[dict[str, Any], Any], list[str]] | None = None
+    annotate: Callable[[dict[str, Any], Any], dict[str, Any]] | None = None
 
 
 @dataclass
@@ -167,10 +171,14 @@ def run_use_case(
     errors = schema_errors(answer, use_case.answer_schema)
     if not errors:
         errors = fact_errors(answer, model_input=model_input, inventory=inventory)
+    if not errors and use_case.extra_check is not None:
+        errors = use_case.extra_check(answer, model_input)
     provenance["finished_at"] = clock()
     provenance["check"] = "passed" if not errors else "failed"
     if errors:
         return AssistResult("failed", use_case.name, provenance, None, errors)
+    if use_case.annotate is not None:
+        answer = use_case.annotate(answer, model_input)
     return AssistResult("ok", use_case.name, provenance, answer, [])
 
 

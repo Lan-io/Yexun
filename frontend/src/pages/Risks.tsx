@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
 import type { FleetPayload, ParseWarning, RiskRow } from "../api/types";
 import { StackBar } from "../components/charts/Charts";
+import { AssistLogs } from "../components/AssistLogs";
 import { DeviceDrawer } from "../components/DeviceDrawer";
 import { Shell } from "../components/Shell";
 import { Empty, ErrorNote, Kpi, Loader, PageHead, Panel, Sev, Tabs } from "../components/ui";
@@ -267,6 +268,9 @@ function Body({ fleet }: { fleet: FleetPayload }) {
         )}
         {tab === "parse" && <ParseList rows={a.parse_warnings ?? []} onInspect={openInspect} />}
       </section>
+
+      {/* LAN-193: AI grouping of unrecognised log lines; never changes alarms or risks */}
+      <AssistLogs date={date} />
 
       <DeviceDrawer
         deviceId={inspectId}
