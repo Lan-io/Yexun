@@ -20,7 +20,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-197 | squash of #PRNUM | #PRNUM | Cleanup: 12 CodeQL `py/path-injection` alerts reviewed (not exploitable: routes allow only `[A-Za-z0-9_-]` ids, static files resolve inside `frontend/dist`, backups re-check the resolved path) and dismissed with reasons; deck assemblers refuse unsafe ids for direct callers; traversal tests; PROGRESS rows archived |
+| LAN-197 | squash of #211 | #211 | Cleanup: 12 CodeQL `py/path-injection` alerts reviewed (not exploitable: routes allow only `[A-Za-z0-9_-]` ids, static files resolve inside `frontend/dist`, backups re-check the resolved path) and dismissed with reasons; deck assemblers refuse unsafe ids for direct callers; traversal tests; PROGRESS rows archived |
 | LAN-196 | `141e950` | #210 | Fix: `register_aiom_tasks.ps1` counts only real triggers (`@($null)` was 1); not on aiom yet (goes with the next aiom update) |
 | LAN-195 | `37ef9a8` | #209 | Phase 7 review fixes: queue keeps items the host may not take, `max_tokens` cut-off not offline, dropped response = transport error, CJK-adjacent numbers checked; cert hook name in `ops-cloud-demo.md` |
 | LAN-195 | `1682c00` | #208 | Config-level explanations: config change (masked diff fragments + section headers) and baseline hits (rules decide, model explains); no blame / commands; queue skips levels the host may not receive; `eval_only` Mac eval on fictional configs; off in production until the Windows host |
