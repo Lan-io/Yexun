@@ -80,6 +80,9 @@ class BriefingHost:
             first = user["lines"][0]
             logs = {"summary": "未识别日志一类。", "groups": [{"label": "样例", "line_ids": [first["id"]], "device_ids": [first["device_id"]], "keywords": [], "why": "同一类。"}]}
             return 200, json.dumps({"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": json.dumps(logs, ensure_ascii=False)}}]}, ensure_ascii=False).encode("utf-8")
+        if "code" in user:  # LAN-199 fault guidance: one plain card, always valid
+            card = {"causes": ["时钟源不可达。"], "steps": ["查看时钟同步状态。"], "commands": []}
+            return 200, json.dumps({"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": json.dumps(card, ensure_ascii=False)}}]}, ensure_ascii=False).encode("utf-8")
         risk = user["risks"][0]
         summary = f"{user['date']} 全网风险等级 {user['risk_level']}，{risk['hostname']} {risk['problem']}，{risk.get('trend_label', '')}。"
         command = "show ntp status" if risk["vendor"] == "DPtech" else "display ntp-service status"
@@ -179,7 +182,7 @@ class QueueToCockpitTests(_SampleRoot):
     def test_answer_lands_next_to_the_report_and_shows_in_the_cockpit(self) -> None:
         host = BriefingHost()
         report = self.run_queue(host)
-        self.assertEqual(report.done, 2, report.line())  # briefing + log triage
+        self.assertEqual(report.done, 3, report.line())  # briefing + log triage + one fault card (LAN-199)
         # Sent pseudonymized: no real hostname leaves.
         sent = json.dumps(host.sent, ensure_ascii=False)
         for row in self.inventory:
@@ -188,7 +191,7 @@ class QueueToCockpitTests(_SampleRoot):
         result = self.root / "reports" / _DAY / "assist" / f"{briefing_item_id(_DAY)}.json"
         self.assertTrue(result.is_file())
         status = json.loads(status_path(self.root).read_text(encoding="utf-8"))
-        self.assertEqual([i["state"] for i in status["items"]], [DONE, DONE])
+        self.assertEqual([i["state"] for i in status["items"]], [DONE, DONE, DONE])
 
         names = {str(r["id"]): str(r["hostname"]) for r in self.inventory}
         view = assemble_assist(self.root, _DAY, names)

@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-199: Fault guidance cards on the risk ledger (2026-12-15)
+
+- **Added**: `aion.assist.fault_guide` use case (summary level, pseudonymized, `fault-guide-v1`): one queue item per risk row of the day's `analysis.json` (worst first, at most 10, one per device + code). Input is the rule engine's own text for that risk plus the device model; no hostname, address, raw alarm text or date, so an unchanged risk is explained once.
+- **Added**: answer = possible causes, troubleshooting steps, up to 5 read-only commands. Extra checks on top of the common ones: causes / steps not empty, commands only for the risk's device, no restart / reset / delete / config-change advice; numbers (port and slot numbers too) must be in the input.
+- **Added**: cockpit `/api/assist` `fault_guides` keyed by `<device_id>::<code>` (newest card on or before the day); 风险台账 rows show a 「故障指导」 chip and, when expanded, the card under 「AI 解读 · 仅供参考 · 模型名」 as plain text, with "commands are run by a person, not the platform".
+- **Changed**: `eval_assist.py` runs the 3 worst risks per day for this use case (`Registered.eval_entries`); rows carry `key`, `--compare` matches per risk.
+- **Boundary**: daytime task only (registered disabled on aiom, not deployed); no change to risks, levels, health rate, report, nightly batch or device commands.
+- **Verified**: `tests/test_lan199_fault_guide.py` with recorded fake answers (kept card, five rejected answer kinds, once-per-unchanged-risk, eval); frontend tests and build; full pytest, pyright, markdown lint; card checked in a local cockpit on a sample root.
+
 ### LAN-200: Current Linear milestone is Phase 7 (2026-12-15)
 
 - **Changed (docs)**: `docs/conventions.md` 「Linear 票据与 PR」 names `Phase 7 — 配置分析、故障指导与本地模型辅助` as the current milestone for new tickets (it still said Phase 6, closed 2026-12-13).

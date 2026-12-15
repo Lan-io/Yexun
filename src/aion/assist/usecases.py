@@ -8,12 +8,13 @@ send time.
 
 from __future__ import annotations
 
-from aion.assist import baseline_explain, briefing, config_change, logs
+from aion.assist import baseline_explain, briefing, config_change, fault_guide, logs
 from aion.assist.queue import Registered
 
 REGISTRY: dict[str, Registered] = {
     briefing.NAME: briefing.REGISTERED,  # LAN-192
     logs.NAME: logs.REGISTERED,  # LAN-193
+    fault_guide.NAME: fault_guide.REGISTERED,  # LAN-199, one item per risk row
     # LAN-195: config level. Built and queued only while the current host accepts it.
     config_change.NAME: config_change.REGISTERED,
     baseline_explain.NAME: baseline_explain.REGISTERED,

@@ -1,12 +1,14 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
-import type { FleetPayload, ParseWarning, RiskRow } from "../api/types";
+import type { AssistPayload, FleetPayload, ParseWarning, RiskRow } from "../api/types";
 import { StackBar } from "../components/charts/Charts";
+import { AssistFault } from "../components/AssistFault";
 import { AssistLogs } from "../components/AssistLogs";
 import { DeviceDrawer } from "../components/DeviceDrawer";
 import { Shell } from "../components/Shell";
 import { Empty, ErrorNote, Kpi, Loader, PageHead, Panel, Sev, Tabs } from "../components/ui";
+import { faultGuideView } from "../lib/assist";
 import { SEV_COLOR } from "../lib/fleet";
 import { devNo, timeOf } from "../lib/format";
 import { SEVERITY_ORDER, TREND_LABEL, codeLabel, roleLabel, severityRank } from "../lib/status";
@@ -302,6 +304,9 @@ function RiskLedger({
   useEffect(() => {
     setOpenKey(null);
   }, [filterKey]);
+  // LAN-199: fault guidance cards (model text, display only) for the day's risk rows.
+  const { date } = useDeck();
+  const assist = useResource<AssistPayload>(api.assist(date)).data;
 
   if (!rows.length) return <Empty title="NO RISK" hint="当前筛选无风险条目" />;
   return (
@@ -337,6 +342,11 @@ function RiskLedger({
                       onClick={() => setOpenKey(isOpen ? null : r._key)}
                     >
                       <b>{codeLabel(r.code)}</b>
+                      {faultGuideView(assist, r.device_id, r.code).tone === "ai" && (
+                        <span className="chip ai-fault-chip" title="展开查看故障指导（AI 解读 · 仅供参考）">
+                          故障指导
+                        </span>
+                      )}
                       <span className="sub">{r.problem}</span>
                     </button>
                   </td>
@@ -445,6 +455,7 @@ function RiskLedger({
                           </>
                         )}
                       </dl>
+                      <AssistFault payload={assist} deviceId={r.device_id} code={r.code} />
                     </td>
                   </tr>
                 )}

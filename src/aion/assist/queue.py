@@ -75,6 +75,9 @@ Builder = Callable[[Path, str, list[dict[str, Any]]], list[tuple[str, Any]]]
 class Registered:
     use_case: UseCase
     builder: Builder
+    # How many of a day's inputs the evaluation set runs (``aion.assist.evaluate``):
+    # the first ``eval_entries`` the builder returns (LAN-199 fault guidance: 3).
+    eval_entries: int = 1
 
 
 @dataclass

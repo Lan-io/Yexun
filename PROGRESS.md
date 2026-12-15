@@ -14,7 +14,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 ## 1. Active
 
 - **Phase 7 order**: LAN-188 rules → LAN-189 config diff view + LAN-190 `aion.assist` base → LAN-191 queue / `run_assist` → LAN-192 briefing summary → LAN-193 / 194 / 195. LAN-196 (sequential nightly batch) switched on aiom 2026-12-14 (`-Sequential`; rollback `-Fixed`).
-- Next batch: LAN-199 fault guidance cards; LAN-198 Windows model host for config-level use cases (production config stays off the Mac).
+- Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). LAN-199 fault guidance cards done, not deployed (the daytime task stays disabled on aiom).
 - LAN-76 / 77 / 78 cancelled; LAN-75 (MarkItDown) optional. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)

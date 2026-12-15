@@ -69,3 +69,26 @@ export function baselineAssistView(p: AssistPayload | null | undefined): AssistV
   const v = sectionView(p, p.baseline, Boolean(p.baseline.summary), "");
   return v.show && p.baseline.state === "none" ? { ...v, show: false } : v;
 }
+
+/** LAN-199: key of a risk row in ``fault_guides`` (the server uses the same). */
+export function faultGuideKey(deviceId: string, code: string | undefined): string {
+  return `${deviceId}::${code ?? ""}`;
+}
+
+/**
+ * LAN-199: the fault guidance card under one risk row. Never queued → hidden; queued,
+ * failed or expired → a one-line note; an answer made on an earlier day says so.
+ */
+export function faultGuideView(
+  p: AssistPayload | null | undefined,
+  deviceId: string,
+  code: string | undefined,
+): AssistView & { since: string } {
+  const hidden = { show: false, tone: "muted" as const, head: "", note: "", since: "" };
+  const g = p?.fault_guides?.[faultGuideKey(deviceId, code)];
+  if (!p || !g) return hidden;
+  const v = sectionView(p, g, Boolean(g.causes?.length && g.steps?.length), "");
+  if (!v.show || g.state === "none") return hidden;
+  const since = v.tone === "ai" && g.from_day && g.from_day !== p.day ? `${g.from_day} 生成，风险未变` : "";
+  return { ...v, since };
+}

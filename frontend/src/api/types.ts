@@ -632,6 +632,23 @@ export interface AssistBaseline {
   prompt_version?: string | null;
 }
 
+/**
+ * LAN-199: fault guidance card for one risk row (summary level). Causes and steps are
+ * model text shown as plain text; commands passed the read-only check. ``from_day`` is
+ * the day the card was made: an unchanged risk keeps its first card.
+ */
+export interface AssistFaultGuide {
+  state: AssistState;
+  last_error: string | null;
+  from_day: string;
+  causes?: string[];
+  steps?: string[];
+  commands?: { device_id: string; hostname: string; command: string }[];
+  model?: string | null;
+  finished_at?: string | null;
+  prompt_version?: string | null;
+}
+
 export interface AssistPayload {
   day: string;
   label: string;
@@ -642,6 +659,8 @@ export interface AssistPayload {
   /** By device id; only devices that had a config change item that day. */
   config_changes?: Record<string, AssistConfigChange>;
   baseline?: AssistBaseline;
+  /** LAN-199: by ``<device_id>::<code>`` of the day's risk rows; only risks that were queued. */
+  fault_guides?: Record<string, AssistFaultGuide>;
 }
 
 // GET /api/backups/baseline?date=YYYY-MM-DD (LAN-194). Deterministic rules on the newest
