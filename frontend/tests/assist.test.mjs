@@ -77,3 +77,33 @@ test("LAN-195: config commentary renders text only", () => {
   const src = readFileSync(new URL("../src/components/AssistConfig.tsx", import.meta.url), "utf8");
   assert.ok(!src.includes("dangerouslySetInnerHTML"));
 });
+
+test("LAN-199: fault guidance card states", async () => {
+  const { faultGuideView, faultGuideKey } = await import("../src/lib/assist.ts");
+  const base = { day: "2026-12-14", label: "AI 解读 · 仅供参考", configured: true, briefing: { state: "none", last_error: null } };
+  assert.equal(faultGuideKey("dev-01", "alarm_port_down"), "dev-01::alarm_port_down");
+  assert.equal(faultGuideView(base, "dev-01", "alarm_port_down").show, false); // never queued
+  assert.equal(faultGuideView(null, "dev-01", "x").show, false);
+  const card = (g) => ({ ...base, fault_guides: { "dev-01::alarm_port_down": { from_day: "2026-12-14", last_error: null, ...g } } });
+  const q = faultGuideView(card({ state: "queued" }), "dev-01", "alarm_port_down");
+  assert.deepEqual([q.show, q.tone, q.note], [true, "wait", "排队中：模型机连上后自动解读"]);
+  assert.match(faultGuideView(card({ state: "failed", last_error: "x" }), "dev-01", "alarm_port_down").note, /^解读失败/);
+  assert.match(faultGuideView(card({ state: "expired" }), "dev-01", "alarm_port_down").note, /^已过期/);
+  assert.equal(faultGuideView(card({ state: "none" }), "dev-01", "alarm_port_down").show, false);
+  const done = card({ state: "done", causes: ["光模块老化"], steps: ["查看端口状态"], commands: [], model: "m" });
+  const v = faultGuideView(done, "dev-01", "alarm_port_down");
+  assert.deepEqual([v.show, v.tone, v.head, v.note, v.since], [true, "ai", "AI 解读 · 仅供参考 · m", "", ""]);
+  assert.equal(faultGuideView(done, "dev-02", "alarm_port_down").show, false); // other risk row
+  // A card made on an earlier day for an unchanged risk says so.
+  const older = card({ state: "done", from_day: "2026-12-12", causes: ["a"], steps: ["b"], model: "m" });
+  assert.equal(faultGuideView(older, "dev-01", "alarm_port_down").since, "2026-12-12 生成，风险未变");
+  // Done without causes or steps (should not happen) is not shown as an answer.
+  assert.equal(faultGuideView(card({ state: "done", causes: [], steps: ["b"] }), "dev-01", "alarm_port_down").tone, "muted");
+});
+
+test("LAN-199: fault guidance card renders text only and runs nothing", () => {
+  const raw = readFileSync(new URL("../src/components/AssistFault.tsx", import.meta.url), "utf8");
+  const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown|fetch\(|onClick/i);
+  assert.match(src, /平台不执行/);
+});

@@ -14,13 +14,14 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 ## 1. Active
 
 - **Phase 7 order**: LAN-188 rules → LAN-189 config diff view + LAN-190 `aion.assist` base → LAN-191 queue / `run_assist` → LAN-192 briefing summary → LAN-193 / 194 / 195. LAN-196 (sequential nightly batch) switched on aiom 2026-12-14 (`-Sequential`; rollback `-Fixed`).
-- Next batch: LAN-199 fault guidance cards; LAN-198 Windows model host for config-level use cases (production config stays off the Mac).
+- Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). LAN-199 fault guidance cards done, not deployed (the daytime task stays disabled on aiom).
 - LAN-76 / 77 / 78 cancelled; LAN-75 (MarkItDown) optional. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-199 | squash of #213 | #213 | Fault guidance cards: one summary-level model item per risk row (no hostname / address / raw text / date, so an unchanged risk is explained once), causes + steps + read-only commands, extra checks (risk's device only, no restart / config-change advice); 风险台账 card under the expanded row; eval runs 3 worst risks per day; not deployed |
 | LAN-200 | squash of #212 | #212 | Docs: `docs/conventions.md` Linear rule names `Phase 7 — 配置分析、故障指导与本地模型辅助` as the current milestone (was Phase 6) |
 | LAN-197 | squash of #211 | #211 | Cleanup: 12 CodeQL `py/path-injection` alerts reviewed (not exploitable: routes allow only `[A-Za-z0-9_-]` ids, static files resolve inside `frontend/dist`, backups re-check the resolved path) and dismissed with reasons; deck assemblers refuse unsafe ids for direct callers; traversal tests; PROGRESS rows archived |
 | LAN-196 | `141e950` | #210 | Fix: `register_aiom_tasks.ps1` counts only real triggers (`@($null)` was 1); on aiom since 2026-12-15 (`1955e43`) |

@@ -28,6 +28,7 @@ _MAX_GROUPS = 8
 LOGS = "log_triage"
 CONFIG_CHANGE = "config_change"  # LAN-195, config level
 BASELINE = "baseline_explain"  # LAN-195, config level
+FAULT_GUIDE = "fault_guide"  # LAN-199, one item per risk row
 _SAFE = re.compile(r"[^A-Za-z0-9_.-]+")  # same as the queue's item id rule
 _MAX_CHANGES = 8
 _MAX_RULES = 16
@@ -51,6 +52,16 @@ def config_item_id(day: str, device_id: str) -> str:
 def baseline_item_id(day: str) -> str:
     """Same id the daytime queue gives the baseline explanation item of ``day`` (LAN-195)."""
     return f"{day}_{BASELINE}_day"
+
+
+def fault_key(device_id: str, code: str) -> str:
+    """Same queue key the fault guidance use case gives one risk row (``risk_key``, LAN-199)."""
+    return _SAFE.sub("_", f"{device_id}_{code}")[:100]
+
+
+def fault_item_id(day: str, device_id: str, code: str) -> str:
+    """Same id the daytime queue gives the fault guidance item of one risk row (LAN-199)."""
+    return _SAFE.sub("_", f"{day}_{FAULT_GUIDE}_{fault_key(device_id, code)}")[:120]
 
 
 def _read_json(path: Path) -> Any:
@@ -254,6 +265,65 @@ def _baseline(root: Path, day: str, status: Any) -> dict[str, Any]:
     return {**_done(prov), "summary": summary, "rules": rules}
 
 
+def _fault_guide(root: Path, day: str, status: Any, device_id: str, code: str, names: dict[str, str]) -> dict[str, Any] | None:
+    """Card for one risk row: the newest item of that risk on or before ``day``; None if never queued.
+
+    The risk input carries no date, so an unchanged risk is queued once (the queue skips an
+    input hash it has seen) and that answer stands for the following days.
+    """
+    key = fault_key(device_id, code)
+    best: dict[str, Any] | None = None
+    if isinstance(status, dict):
+        for row in status.get("items") or []:
+            if not (isinstance(row, dict) and row.get("use_case") == FAULT_GUIDE and row.get("key") == key):
+                continue
+            rday = row.get("day")
+            if isinstance(rday, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", rday) and rday <= day:
+                if best is None or rday > str(best["day"]):
+                    best = row
+    if best is None:
+        return None
+    from_day = str(best["day"])
+    iid = fault_item_id(from_day, device_id, code)
+    state, last_error = _state(status, iid)
+    out: dict[str, Any] = {"state": state, "last_error": last_error, "from_day": from_day}
+    kept = _kept(root, from_day, iid)
+    if kept is None:
+        return out
+    answer, prov = kept
+    causes = _strings(answer.get("causes"), 160, 4)
+    steps = _strings(answer.get("steps"), 200, 5)
+    if not causes or not steps:
+        return out
+    commands = _rows(answer.get("commands"), ("device_id", "command"))
+    for c in commands:
+        c["hostname"] = names.get(c["device_id"], c["device_id"])
+    return {**_done(prov), "from_day": from_day, "causes": causes, "steps": steps, "commands": commands}
+
+
+def _fault_guides(root: Path, day: str, status: Any, names: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """Per ``<device_id>::<code>`` of the day's risk rows: its fault guidance card, if ever queued."""
+    if not isinstance(status, dict):
+        return {}
+    analysis = _read_json(root / "reports" / day / "analysis.json")
+    if not isinstance(analysis, dict):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for risk in (analysis.get("risks") or [])[:500]:
+        if not isinstance(risk, dict):
+            continue
+        device_id, code = risk.get("device_id"), risk.get("code")
+        if not (isinstance(device_id, str) and isinstance(code, str)):
+            continue
+        ledger_key = f"{device_id}::{code}"
+        if ledger_key in out:
+            continue
+        card = _fault_guide(root, day, status, device_id, code, names)
+        if card is not None:
+            out[ledger_key] = card
+    return out
+
+
 def assemble_assist(root: Path, day: str, hostnames: dict[str, str] | None = None) -> dict[str, Any]:
     """Commentary for ``day``: each use case's answer when there is one, else its queue state."""
     root = Path(root)
@@ -267,4 +337,5 @@ def assemble_assist(root: Path, day: str, hostnames: dict[str, str] | None = Non
         "logs": _logs(root, day, status, names),
         "config_changes": _config_changes(root, day, status),
         "baseline": _baseline(root, day, status),
+        "fault_guides": _fault_guides(root, day, status, names),
     }

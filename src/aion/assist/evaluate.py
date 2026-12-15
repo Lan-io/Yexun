@@ -4,9 +4,10 @@ The evaluation set is a sample or demo data root only (``build_sample_dataset.py
 from LAN-178, or ``build_demo_dataset.py``); a root without ``DEMO_MANIFEST.json``
 is refused, so a development machine never sends production data while
 evaluating. Every registered use case by default (``--use-case`` picks one): the
-briefing per day's ``analysis.json``, log triage per day's log lines. One request
-per day and use case, one at a time, through the same gates and checks
-as the daytime task (``run_use_case``). Nothing is written under the data root.
+briefing per day's ``analysis.json``, log triage per day's log lines, fault guidance
+for the three worst risk rows of each day (LAN-199). One request per input, one
+at a time, through the same gates and checks as the daytime task
+(``run_use_case``). Nothing is written under the data root.
 
 Use it before and after changing the model, the model host or the prompt::
 
@@ -57,10 +58,48 @@ def eval_days(root: Path) -> list[str]:
 
 def _row_text(answer: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {"summary": answer.get("summary")}
-    for key in ("focus", "commands", "groups"):
+    if out["summary"] is None and isinstance(answer.get("causes"), list) and answer["causes"]:
+        out["summary"] = answer["causes"][0]  # LAN-199 fault guidance has no summary
+    for key in ("focus", "commands", "groups", "steps"):
         if isinstance(answer.get(key), list):
             out[f"{key[:-1] if key.endswith('s') else key}_count"] = len(answer[key])
     return out
+
+
+def _eval_one(
+    settings: AssistSettings,
+    reg: Registered,
+    day: str,
+    name: str,
+    key: str | None,
+    model_input: Any,
+    inventory: list[dict[str, Any]],
+    transport: Transport,
+    monotonic: Callable[[], float],
+) -> dict[str, Any]:
+    started = monotonic()
+    row: dict[str, Any] = {"day": day, "use_case": name}
+    if key is not None:
+        row["key"] = key  # LAN-199: several inputs per day (one per risk row)
+    try:
+        result = run_use_case(
+            settings,
+            reg.use_case,
+            model_input,
+            inventory=inventory,
+            transport=transport,
+            evaluation=True,
+        )
+    except AssistRefused as refused:
+        if refused.code in ("offline", "disabled", "no_host", "no_token", "level_refused", "not_demo_root"):
+            raise
+        row.update(status="refused", errors=[refused.code])
+    else:
+        row.update(status=result.status, errors=result.errors)
+        if result.answer is not None:
+            row.update(_row_text(result.answer))
+    row["seconds"] = round(monotonic() - started, 2)
+    return row
 
 
 def evaluate(
@@ -93,35 +132,14 @@ def evaluate(
     for day, name in ((d, n) for d in eval_days(root) for n in sorted(chosen)):
         reg = chosen[name]
         entries = reg.builder(root, day, inventory)
-        if not entries:
-            continue
-        _key, model_input = entries[0]
-        started = monotonic()
-        row: dict[str, Any] = {"day": day, "use_case": name}
-        try:
-            result = run_use_case(
-                settings,
-                reg.use_case,
-                model_input,
-                inventory=inventory,
-                transport=transport,
-                evaluation=True,
-            )
-        except AssistRefused as refused:
-            if refused.code in ("offline", "disabled", "no_host", "no_token", "level_refused", "not_demo_root"):
-                raise
-            row.update(status="refused", errors=[refused.code])
-        else:
-            row.update(status=result.status, errors=result.errors)
-            if result.answer is not None:
-                row.update(_row_text(result.answer))
-        row["seconds"] = round(monotonic() - started, 2)
-        rows.append(row)
+        for key, model_input in entries[: max(1, reg.eval_entries)]:
+            row_key = key if reg.eval_entries > 1 else None
+            rows.append(_eval_one(settings, reg, day, name, row_key, model_input, inventory, transport, monotonic))
 
     by_use_case = {
         name: {
             "prompt_version": chosen[name].use_case.prompt_version,
-            "days": sum(1 for r in rows if r["use_case"] == name),
+            "days": sum(1 for r in rows if r["use_case"] == name),  # runs (one per risk for fault_guide)
             "passed": sum(1 for r in rows if r["use_case"] == name and r["status"] == "ok"),
         }
         for name in sorted(chosen)
@@ -159,14 +177,16 @@ def _summary_line(report: dict[str, Any]) -> str:
 def compare_text(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
     lines = [f"before  {_summary_line(before)}", f"after   {_summary_line(after)}"]
 
-    def key(row: dict[str, Any]) -> tuple[str, str]:
-        return str(row.get("day")), str(row.get("use_case", "briefing"))  # v1 reports were briefing only
+    def key(row: dict[str, Any]) -> tuple[str, str, str]:
+        # v1 reports were briefing only; "key" only on use cases with several inputs a day (LAN-199)
+        return str(row.get("day")), str(row.get("use_case", "briefing")), str(row.get("key") or "")
 
     old = {key(r): r for r in before.get("rows") or [] if isinstance(r, dict) and "day" in r}
     for row in after.get("rows") or []:
         prev = old.get(key(row))
         if prev is not None and prev.get("status") != row.get("status"):
-            lines.append(f"  {row['day']} {row['use_case']}: {prev.get('status')} -> {row.get('status')}")
+            tag = f"{row['use_case']} {row['key']}" if row.get("key") else row["use_case"]
+            lines.append(f"  {row['day']} {tag}: {prev.get('status')} -> {row.get('status')}")
     return lines
 
 
@@ -209,7 +229,8 @@ def main(argv: list[str] | None = None, *, transport: Transport = urllib_transpo
 
     for row in report["rows"]:
         tail = row.get("summary") or "; ".join(row.get("errors") or [])
-        print(f"{row['day']}  {row['use_case']:<10} {row['status']:<7} {row['seconds']:>6.1f}s  {str(tail)[:90]}")
+        name = f"{row['use_case']} {row['key']}" if row.get("key") else row["use_case"]
+        print(f"{row['day']}  {name:<10} {row['status']:<7} {row['seconds']:>6.1f}s  {str(tail)[:90]}")
     print(f"[ok] {_summary_line(report)}, reasons {report['failure_reasons']}")
     if before is not None:
         for line in compare_text(before, report):
