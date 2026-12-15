@@ -303,7 +303,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cockpit_api.ps
 
 - **项目**：所有票挂项目 `AI-OM-Platform`，团队 `Lan-io`（前缀 `LAN-`）；本仓库以外的事不进这个项目。
 - **类型标签**：每张票恰好一个：`Bug`（行为错误）、`Feature`（新能力）、`Improvement`（已有能力变好）、`Docs`（只改文档）、`Research`（调研、审阅，不直接改代码）、`Operations`（部署、发布、生产机操作）。`模块`、`厂商` 标签按需加，可多选。
-- **里程碑**：挂当前阶段（现为 `Phase 6 — 硬化与授权`）；跨阶段的规划挂目标阶段。
+- **里程碑**：挂当前阶段（现为 `Phase 7 — 配置分析、故障指导与本地模型辅助`）；跨阶段的规划挂目标阶段。
 - **优先级**：`Urgent` 日批中断或日报数据错误；`High` 本周要做；`Medium` 默认；`Low` 有空再做。不留 `No priority`。
 - **标题**：一句话写清改什么和范围，不带票号、日期或 PR 号。
 - **描述**：先写人读的部分（背景、目标、边界、验收），每段短句；实现计划、文件清单、复现日志放末尾折叠的 `Agent notes`。

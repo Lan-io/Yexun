@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-200: Current Linear milestone is Phase 7 (2026-12-15)
+
+- **Changed (docs)**: `docs/conventions.md` 「Linear 票据与 PR」 names `Phase 7 — 配置分析、故障指导与本地模型辅助` as the current milestone for new tickets (it still said Phase 6, closed 2026-12-13).
+- **Changed (docs)**: PROGRESS §1 lists the next batch (LAN-199, LAN-198); the #210 row says it is on aiom since 2026-12-15.
+- **Boundary**: documentation only; no code, collection, nightly batch or aiom change.
+- **Verified**: markdown lint.
+
 ### LAN-197: CodeQL path-injection review, PROGRESS rows (2026-12-15)
 
 - **Reviewed**: the 12 open CodeQL `py/path-injection` alerts (open since 2026-12-12) in `cockpit/api.py`, `backups.py`, `deck.py`. None is reachable: `/api/device/<id>` and the backup download accept only `[A-Za-z0-9_-]` ids (plus a `..` segment check on the unquoted path), the date is a parsed `date`, static files are resolved and must stay inside the resolved `frontend/dist`, and `open_backup_file` re-checks symlinks and the resolved path. All 12 dismissed on GitHub as false positives with the reason per alert.
