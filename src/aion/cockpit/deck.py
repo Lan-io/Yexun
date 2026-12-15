@@ -125,6 +125,9 @@ _UPTIME_UNITS = {
 }
 _UPTIME_RE = re.compile(r"(\d+)\s*(week|day|hour|minute)", re.IGNORECASE)
 _TIME_RE = re.compile(r"(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2}):(\d{2})")
+# Same rule as inventory ids and the /api/device/<id> route. The public assemblers check it
+# again so a direct caller cannot put "..", a slash or a backslash into a data path (LAN-197).
+DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 DEVICE_TREND_DEFAULT_DAYS = 30
 
 
@@ -608,6 +611,8 @@ def assemble_device_dossier(
     root: Path, day: date, device_id: str, *, program_root: Path | None = None
 ) -> dict[str, Any] | None:
     """Everything known about one device on one day. Unknown device → None."""
+    if not DEVICE_ID_RE.fullmatch(device_id):
+        return None
     summary = assemble_day(root, day, program_root=program_root, load_details=True)
     found = next((d for d in summary.devices if d.device_id == device_id), None)
     if found is None:
@@ -693,6 +698,8 @@ def assemble_device_trend(
     program_root: Path | None = None,
 ) -> dict[str, Any] | None:
     """Per-day measurements for one device. Missing days stay as null points."""
+    if not DEVICE_ID_RE.fullmatch(device_id):
+        return None
     inventory = load_inventory_full(root, program_root=program_root)
     known = any(row.get("id") == device_id for row in inventory)
     points: list[dict[str, Any]] = []

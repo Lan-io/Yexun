@@ -384,6 +384,13 @@ class TestDossier(DeckTestCase):
     def test_unknown_device(self) -> None:
         self.assertIsNone(assemble_device_dossier(self.root, TODAY, "dev-99"))
 
+    def test_unsafe_device_id_is_refused(self) -> None:
+        # LAN-197: the HTTP route already limits ids to [A-Za-z0-9_-]; direct callers get the
+        # same rule, so "..", slashes and backslashes never reach a data path.
+        for device_id in ("..", ".", "", "../dev-01", "dev-01/..", "..\\dev-01", "dev 01"):
+            self.assertIsNone(assemble_device_dossier(self.root, TODAY, device_id), device_id)
+            self.assertIsNone(assemble_device_trend(self.root, device_id, TODAY, 3), device_id)
+
 
 class TestTrendAndTimeline(DeckTestCase):
     def test_device_trend_points(self) -> None:
@@ -445,6 +452,13 @@ class TestApi(DeckTestCase):
         self.assertEqual(self._get(f"/api/device/dev-99?date={DAY}")[0], 404)
         self.assertEqual(self._get(f"/api/device/dev-99/trend?date={DAY}")[0], 404)
         self.assertEqual(self._get("/api/device/../../etc")[0], 404)
+        for path in (
+            "/api/device/%2e%2e/trend",
+            "/api/device/..%5c..%5cdata/trend",
+            "/api/device/dev-01%2f..%2f..",
+            f"/api/device/..%5cdev-01?date={DAY}",
+        ):
+            self.assertEqual(self._get(path)[0], 404, path)
         self.assertEqual(self._get("/api/nope")[0], 404)
         self.assertEqual(dispatch(self.root, "POST", "/api/days").status, 405)
 

@@ -26,7 +26,7 @@ from aion.analysis.backup_continuity import (
     redact_change_summary,
 )
 from aion.analysis.config_diff import diff_config_text
-from aion.cockpit.deck import dataset_info, load_inventory_full
+from aion.cockpit.deck import DEVICE_ID_RE, dataset_info, load_inventory_full
 from aion.cockpit.index import is_valid_analysis
 from aion.cockpit.queries import get_schema_version, open_index_readonly
 from aion.paths import (
@@ -37,7 +37,6 @@ from aion.paths import (
 )
 
 MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
-DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 STATUS_CHANGED = "changed"
