@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-197: CodeQL path-injection review, PROGRESS rows (2026-12-15)
+
+- **Reviewed**: the 12 open CodeQL `py/path-injection` alerts (open since 2026-12-12) in `cockpit/api.py`, `backups.py`, `deck.py`. None is reachable: `/api/device/<id>` and the backup download accept only `[A-Za-z0-9_-]` ids (plus a `..` segment check on the unquoted path), the date is a parsed `date`, static files are resolved and must stay inside the resolved `frontend/dist`, and `open_backup_file` re-checks symlinks and the resolved path. All 12 dismissed on GitHub as false positives with the reason per alert.
+- **Changed**: `assemble_device_dossier` / `assemble_device_trend` refuse an id outside `[A-Za-z0-9_-]` for direct callers (before, `..` made the trend read `data/<day>/../*.json`); `DEVICE_ID_RE` now lives in `deck.py`, `backups.py` re-exports it.
+- **Added**: traversal tests: unsafe ids in the deck assemblers, encoded `..` / backslash device routes, static paths with encoded `..`, backslashes and a symlink out of `dist`.
+- **Changed (docs)**: PROGRESS §2 rows for #209 and #210, LAN-187 commit `9b1fe31`; 35 older §2 rows moved to `docs/archive/progress-phase6.md` §9. The cert hook name in `ops-cloud-demo.md` was already fixed by #209.
+- **Boundary**: no change to API responses for valid ids, collection, the nightly batch, report or aiom.
+- **Verified**: the new deck test fails without the guard; full pytest, pyright, markdown lint.
+
 ### LAN-196: aiom switched to the sequential nightly batch (2026-12-14)
 
 - **Changed**: aiom (owner-approved) runs `main` `37ef9a8`: cockpit upgraded (`setup_aion_web.ps1`), tasks re-registered with `-Test -Sequential`: `AI-OM-nightly` enabled at 02:30, the four stage tasks enabled without a trigger (manual reruns), `AI-OM-assist` disabled. Rollback: `-Fixed`.

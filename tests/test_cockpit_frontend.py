@@ -108,6 +108,35 @@ class TestFrontendStaticHost(unittest.TestCase):
             self.assertEqual(unknown_api.status, 404)
             self.assertEqual(_json_of(unknown_api)["error"], "not_found")
 
+    def test_static_paths_cannot_leave_dist(self) -> None:
+        # LAN-197 (CodeQL py/path-injection on serve_frontend): encoded "..", backslashes and
+        # a symlink inside dist must never serve a file from outside frontend/dist.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_dist(root)
+            (root / "outside.txt").write_text("SECRET-OUTSIDE-DIST\n", encoding="utf-8")
+            (root / "frontend" / "outside.js").write_text("SECRET-OUTSIDE-DIST\n", encoding="utf-8")
+            cases = [
+                "/../../outside.txt",
+                "/%2e%2e/%2e%2e/outside.txt",
+                "/..%2f..%2foutside.txt",
+                "/assets/..%2f..%2f..%2foutside.txt",
+                "/assets/..%5c..%5c..%5coutside.txt",
+                "/..%5coutside.js",
+            ]
+            link = root / "frontend" / "dist" / "assets" / "link.js"
+            try:
+                link.symlink_to(root / "frontend" / "outside.js")
+                cases.append("/assets/link.js")
+            except (OSError, NotImplementedError):
+                pass
+            for path in cases:
+                response = dispatch(root, "GET", path)
+                self.assertNotIn(b"SECRET-OUTSIDE-DIST", response.body, msg=path)
+                self.assertIn(response.status, (200, 404), msg=path)
+                if response.status == 200:
+                    self.assertIn(b"<title>ok</title>", response.body, msg=path)
+
 
 class TestFrontendHttpHeaders(unittest.TestCase):
     def test_host_flag_rejected(self) -> None:
