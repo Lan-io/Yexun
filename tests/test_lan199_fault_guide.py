@@ -295,6 +295,28 @@ class QueueAndCardTests(_Root):
         # Looking back at yesterday still shows yesterday's card, never a later one.
         self.assertEqual(assemble_assist(self.root, _PREV)["fault_guides"]["dev-01::alarm_port_down"]["from_day"], _PREV)
 
+    def test_card_only_for_the_risk_as_it_is_that_day(self) -> None:
+        # Review fix: the newest item by key alone could explain other risk content.
+        self.run_fault(FaultHost(), now=datetime(2026, 12, 13, 9, 0))  # A on the previous day
+        changed = copy.deepcopy(_RISKS)
+        changed[0]["problem"] = "CPU 使用率 97%（阈值 80%）"
+        self.set_risks(_DAY, changed)  # B today; the daytime task has not run today
+        self.assertNotIn("dev-04::cpu_high", assemble_assist(self.root, _DAY)["fault_guides"])
+        self.assertEqual(self.run_fault(FaultHost()).enqueued, 1)  # B explained today
+        self.assertEqual(assemble_assist(self.root, _DAY)["fault_guides"]["dev-04::cpu_high"]["from_day"], _DAY)
+
+        self.set_risks(_DAY, _RISKS)  # back to A: its hash was seen, nothing new is queued
+        self.assertEqual(self.run_fault(FaultHost(), now=_NOW + timedelta(hours=6)).enqueued, 0)
+        card = assemble_assist(self.root, _DAY)["fault_guides"]["dev-04::cpu_high"]
+        self.assertEqual((card["state"], card["from_day"]), ("done", _PREV))  # A's card, not B's
+
+    def test_card_follows_the_worse_row_of_a_pair(self) -> None:
+        self.run_fault(FaultHost())
+        rows = copy.deepcopy(_RISKS)
+        rows[2], rows[3] = rows[3], rows[2]  # the P2 FAN2 row now comes before the P1 FAN1 row
+        self.set_risks(_DAY, rows)
+        self.assertEqual(assemble_assist(self.root, _DAY)["fault_guides"]["dev-02::env_fan_fault"]["state"], "done")
+
     def test_queued_state_and_risk_without_item(self) -> None:
         report = self.run_fault(FaultHost(probe_status=503))
         self.assertEqual(report.outcome, "offline")

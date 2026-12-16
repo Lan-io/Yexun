@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-199 review fix: fault card only for the risk as it is that day (2026-12-16)
+
+- **Fixed**: `/api/assist` `fault_guides` took the newest item with the risk's key, whatever risk content it was made for. A risk that changed while the daytime task had not run that day, or changed back (A, B, A: A's hash was seen, so nothing new is queued), got another content's card labelled 「风险未变」. The cockpit now takes the newest item whose level and problem text (kept answer's `risk`, or the queued input) match the day's row; a failed / expired item (input dropped) counts only on its own day; no match → no card.
+- **Fixed**: with two rows for one device + code, the card is matched to the worse row, as the queue builder chooses it (before: the first row in file order).
+- **Boundary**: cockpit read side only; queue, prompt, checks, risks, report and nightly batch unchanged; not deployed.
+- **Verified**: `tests/test_lan199_fault_guide.py` new cases (the A/B/A case fails without the fix); full pytest, pyright, markdown lint. Real-model eval on the dev Mac (ornith 1.5 35B, `response_format: prompt`): sample root 7/7 (NTP), sample copy with four invented rule-engine risks (fan, optical Rx low, CPU, port down) 21/21, mean 15 s.
+
 ### LAN-199: Fault guidance cards on the risk ledger (2026-12-15)
 
 - **Added**: `aion.assist.fault_guide` use case (summary level, pseudonymized, `fault-guide-v1`): one queue item per risk row of the day's `analysis.json` (worst first, at most 10, one per device + code). Input is the rule engine's own text for that risk plus the device model; no hostname, address, raw alarm text or date, so an unchanged risk is explained once.
