@@ -265,60 +265,94 @@ def _baseline(root: Path, day: str, status: Any) -> dict[str, Any]:
     return {**_done(prov), "summary": summary, "rules": rules}
 
 
-def _fault_guide(root: Path, day: str, status: Any, device_id: str, code: str, names: dict[str, str]) -> dict[str, Any] | None:
-    """Card for one risk row: the newest item of that risk on or before ``day``; None if never queued.
+def _same_risk(seen: Any, risk: dict[str, Any]) -> bool:
+    """True when ``seen`` (a queued input or a kept answer's ``risk``) describes ``risk`` as it is today."""
+    if not isinstance(seen, dict):
+        return False
+    return seen.get("severity") == risk.get("severity") and _text(seen.get("problem"), 10_000) == _text(
+        risk.get("problem"), 10_000
+    )
+
+
+def _fault_guide(
+    root: Path, day: str, status: Any, risk: dict[str, Any], names: dict[str, str]
+) -> dict[str, Any] | None:
+    """Card for one risk row: the newest item of that risk, as it is on ``day``, on or before ``day``.
 
     The risk input carries no date, so an unchanged risk is queued once (the queue skips an
-    input hash it has seen) and that answer stands for the following days.
+    input hash it has seen) and that answer stands for the following days. An item made for
+    other risk content (the problem text or level changed since, or changed back: A, B, A)
+    is skipped, so a card never explains a different risk than the row it sits under; with
+    no matching item the row has no card (None).
     """
+    device_id, code = str(risk["device_id"]), str(risk["code"])
     key = fault_key(device_id, code)
-    best: dict[str, Any] | None = None
+    days: set[str] = set()
     if isinstance(status, dict):
         for row in status.get("items") or []:
             if not (isinstance(row, dict) and row.get("use_case") == FAULT_GUIDE and row.get("key") == key):
                 continue
             rday = row.get("day")
             if isinstance(rday, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", rday) and rday <= day:
-                if best is None or rday > str(best["day"]):
-                    best = row
-    if best is None:
-        return None
-    from_day = str(best["day"])
-    iid = fault_item_id(from_day, device_id, code)
-    state, last_error = _state(status, iid)
-    out: dict[str, Any] = {"state": state, "last_error": last_error, "from_day": from_day}
-    kept = _kept(root, from_day, iid)
-    if kept is None:
-        return out
-    answer, prov = kept
-    causes = _strings(answer.get("causes"), 160, 4)
-    steps = _strings(answer.get("steps"), 200, 5)
-    if not causes or not steps:
-        return out
-    commands = _rows(answer.get("commands"), ("device_id", "command"))
-    for c in commands:
-        c["hostname"] = names.get(c["device_id"], c["device_id"])
-    return {**_done(prov), "from_day": from_day, "causes": causes, "steps": steps, "commands": commands}
+                days.add(rday)
+    for from_day in sorted(days, reverse=True):
+        iid = fault_item_id(from_day, device_id, code)
+        kept = _kept(root, from_day, iid)
+        if kept is None:
+            # A queued item still holds its input; a failed / expired one dropped it, so only
+            # the item built from this day's own analysis is known to match the row.
+            queued = _read_json(root / "assist" / "queue" / f"{iid}.json")
+            seen = queued.get("input") if isinstance(queued, dict) else None
+            if not (_same_risk(seen, risk) or (seen is None and from_day == day)):
+                continue
+            state, last_error = _state(status, iid)
+            return {"state": state, "last_error": last_error, "from_day": from_day}
+        answer, prov = kept
+        if not _same_risk(answer.get("risk"), risk):
+            continue
+        causes = _strings(answer.get("causes"), 160, 4)
+        steps = _strings(answer.get("steps"), 200, 5)
+        if not causes or not steps:
+            state, last_error = _state(status, iid)
+            return {"state": state, "last_error": last_error, "from_day": from_day}
+        commands = _rows(answer.get("commands"), ("device_id", "command"))
+        for c in commands:
+            c["hostname"] = names.get(c["device_id"], c["device_id"])
+        return {**_done(prov), "from_day": from_day, "causes": causes, "steps": steps, "commands": commands}
+    return None
+
+
+_SEVERITY_RANK = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 
 def _fault_guides(root: Path, day: str, status: Any, names: dict[str, str]) -> dict[str, dict[str, Any]]:
-    """Per ``<device_id>::<code>`` of the day's risk rows: its fault guidance card, if ever queued."""
+    """Per ``<device_id>::<code>`` of the day's risk rows: its fault guidance card, if ever queued.
+
+    Two rows with the same device and code share one card; like the queue builder
+    (``fault_inputs``) the worse row is the one explained.
+    """
     if not isinstance(status, dict):
         return {}
     analysis = _read_json(root / "reports" / day / "analysis.json")
     if not isinstance(analysis, dict):
         return {}
-    out: dict[str, dict[str, Any]] = {}
+    worst: dict[str, dict[str, Any]] = {}
     for risk in (analysis.get("risks") or [])[:500]:
         if not isinstance(risk, dict):
             continue
         device_id, code = risk.get("device_id"), risk.get("code")
         if not (isinstance(device_id, str) and isinstance(code, str)):
             continue
-        ledger_key = f"{device_id}::{code}"
-        if ledger_key in out:
+        rank = _SEVERITY_RANK.get(str(risk.get("severity")))
+        if rank is None:
             continue
-        card = _fault_guide(root, day, status, device_id, code, names)
+        ledger_key = f"{device_id}::{code}"
+        held = worst.get(ledger_key)
+        if held is None or rank < _SEVERITY_RANK[str(held.get("severity"))]:
+            worst[ledger_key] = risk
+    out: dict[str, dict[str, Any]] = {}
+    for ledger_key, risk in worst.items():
+        card = _fault_guide(root, day, status, risk, names)
         if card is not None:
             out[ledger_key] = card
     return out
