@@ -6,7 +6,7 @@ Input: the last-24-hour log lines the standard profile already wrote
 secrets masked, collapsed to one example per message pattern, capped. The cap is
 a size budget (``INPUT_CHARS`` of serialized JSON, LAN-203): examples are taken
 round-robin across devices, most frequent first, so every device keeps a share and
-the prompt plus the model's thinking and answer fit a 16k-token context. ``omitted``
+the prompt plus the model's thinking and answer (``ANSWER_TOKENS``) fit a 32k context. ``omitted``
 says how many patterns did not fit.
 
 Answer: groups of lines that look like the same kind of event, each with a short
@@ -41,9 +41,11 @@ PROMPT_VERSION = "logs-v2"
 MAX_PER_DEVICE = 8
 MAX_LINES = 60
 LINE_MAX = 300
-# ~2 chars per token for log JSON: ~4.5k tokens of input leaves room for an 8k-token answer
-# (thinking included) in a 16k context. 60 examples (~17k chars) overflowed it (LAN-203).
+# ~2 chars per token for log JSON: ~4.5k tokens of input. 60 examples (~17k chars) overflowed a
+# 16k context (LAN-203); input plus ``ANSWER_TOKENS`` must fit the host's context (32k, LAN-204).
 INPUT_CHARS = 9000
+# Grouping is thinking-heavy: 8000 ran out mid-thought on a real day (LAN-204). ~4 min at ~65 tok/s.
+ANSWER_TOKENS = 16000
 _GROUP_MAX = 8
 
 SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某一天各台网络设备近 24 小时的日志行里，现有告警规则都没识别出来的那部分（密文已遮挡，同一类消息只留一条样例，count 是这一类在当天出现的次数）。
@@ -210,7 +212,7 @@ USE_CASE = UseCase(
     prompt_version=PROMPT_VERSION,
     system_prompt=SYSTEM_PROMPT,
     answer_schema=ANSWER_SCHEMA,
-    max_tokens=8000,
+    max_tokens=ANSWER_TOKENS,
     temperature=0.2,
     extra_check=check_answer,
     annotate=annotate,
