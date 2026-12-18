@@ -248,3 +248,4 @@ ssh gw 'tar -cf - -C D:/ai-om-platform --exclude "data/cockpit.sqlite*" raw data
 - 在 gw 上经 SSH 远程启动的 `ssh.exe`（连 `ssh -G` 与空配置）会一直挂住，不能用它在远程会话里校验 gw 的 `~/.ssh/config`；改用逐行比对或在 gw 本机终端里跑。
 - aiom 上的代理 TUN 对 `github.com` 返回 fake-ip，ssh 检查主机 IP 时会卡住（现已不在 aiom 上访问 GitHub）。
 - 复算对比要用 `AION_DATA_ROOT` 指向临时目录。`--root` 会把那个目录同时当程序根，读不到 `config/device-inventory.json`，角色列为空。临时目录还要带上 `backups/` 和前几天的 `reports/`，否则配置变更与环比对不上。
+- 新版 llama.cpp 在 VC++ 运行库低于 14.40 的机器上一启动就崩（`0xC0000005`，出错模块 `MSVCP140.dll`，没有任何输出）；aiom 系统里是 14.29。`setup_qa.ps1` 把本机 Edge 自带的微软签名运行库复制到 `llama-server.exe` 同目录，不改系统运行库。
