@@ -220,7 +220,7 @@ class SessionTests(Base):
             lambda: self.store.update_account("ann", enabled=False, actor="boss"),
             lambda: self.store.update_account("ann", role="admin", actor="boss"),
             lambda: self.store.reset_password("ann", "another-pass-5", actor="boss"),
-            lambda: self.store.change_password("ann", "another-pass-5", "third-pass-5x"),
+            lambda: self.store.change_password("ann", "third-pass-5x"),
             lambda: self.store.reset_totp("ann", actor="boss"),
             lambda: self.store.kick("ann", actor="boss"),
         )
@@ -245,12 +245,11 @@ class SessionTests(Base):
         self.assertIsNone(self.store.session(token))
 
     def test_change_password(self) -> None:
-        self.assertFalse(self.store.change_password("ann", "nope", "brand-new-pass-1"))
         with self.refused("password_same"):
-            self.store.change_password("ann", ANN_PW, ANN_PW)
+            self.store.change_password("ann", ANN_PW)
         with self.refused("password_short"):
-            self.store.change_password("ann", ANN_PW, "short")
-        self.assertTrue(self.store.change_password("ann", ANN_PW, "brand-new-pass-1"))
+            self.store.change_password("ann", "short")
+        self.assertTrue(self.store.change_password("ann", "brand-new-pass-1"))
         result = self.store.authenticate("ann", "brand-new-pass-1", IP)
         self.assertFalse(result.account is None or result.account.must_change)
 

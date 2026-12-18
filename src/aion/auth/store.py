@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from aion.auth import totp
 from aion.auth.passwords import hash_password, problem, verify_password
 
 ROLES = ("viewer", "admin")
@@ -67,6 +68,7 @@ CREATE TABLE accounts (
     password_hash TEXT,
     must_change INTEGER NOT NULL DEFAULT 0,
     totp_secret TEXT,
+    totp_pending TEXT,
     totp_last_step INTEGER NOT NULL DEFAULT 0,
     created_at REAL NOT NULL,
     last_login_at REAL
@@ -409,18 +411,19 @@ class Store:
             self._clear(db, "user", _user_key(username))
             self._audit(db, "password_reset", actor=actor, target=row["username"], ip=ip)
 
-    def change_password(self, username: str, old: str, new: str, *, ip: str = "") -> bool:
-        """By the person; ``False``: the old password is wrong. Signs out every session of the account."""
+    def change_password(self, username: str, new: str, *, ip: str = "") -> bool:
+        """By the person, after the caller has checked who it is. Signs out every session of the account.
+
+        ``False``: an administrator reset the password in the meantime.
+        """
         with self._connect() as db:
             before = self._row(db, username)["password_hash"]
-        if not verify_password(old, before):
-            return False
-        if old == new:
+        if verify_password(new, before):
             raise AuthError("password_same")
         hashed = self._hash(new, username)
         with self._write() as db:
             row = self._row(db, username)
-            if row["password_hash"] != before:  # reset by an administrator meanwhile
+            if row["password_hash"] != before:
                 return False
             db.execute(
                 "UPDATE accounts SET password_hash = ?, must_change = 0 WHERE username = ?", (hashed, username)
@@ -432,7 +435,10 @@ class Store:
     def reset_totp(self, username: str, *, actor: str, ip: str = "") -> None:
         with self._write() as db:
             row = self._row(db, username)
-            db.execute("UPDATE accounts SET totp_secret = NULL, totp_last_step = 0 WHERE username = ?", (username,))
+            db.execute(
+                "UPDATE accounts SET totp_secret = NULL, totp_pending = NULL, totp_last_step = 0 WHERE username = ?",
+                (username,),
+            )
             self._drop_sessions(db, username)
             self._audit(db, "totp_reset", actor=actor, target=row["username"], ip=ip)
 
@@ -461,6 +467,12 @@ class Store:
         with self._write() as db:
             row = db.execute("SELECT * FROM accounts WHERE username = ?", (username,)).fetchone()
             who = row["username"] if row else UNKNOWN
+            # A lock that has run out gives a fresh start: its attempts go with it.
+            db.execute(
+                "DELETE FROM attempts WHERE EXISTS (SELECT 1 FROM locks l WHERE l.scope = attempts.scope"
+                " AND l.key = attempts.key AND l.until <= ?)",
+                (now,),
+            )
             db.execute("DELETE FROM locks WHERE until <= ?", (now,))
             db.execute("DELETE FROM attempts WHERE at <= ?", (now - p.fail_window_s,))
             for scope, key, _, _ in rules:
@@ -474,14 +486,27 @@ class Store:
                 if count[0] >= most:
                     # Holds if this attempt turns out wrong; a right password lifts it again below.
                     db.execute("INSERT INTO locks (scope, key, until) VALUES (?, ?, ?)", (scope, key, now + lock_s))
-                    db.execute("DELETE FROM attempts WHERE scope = ? AND key = ?", (scope, key))
                     self._audit(
                         db, "login_locked" if scope == "user" else "address_paused", target=who, ip=ip, seconds=lock_s
                     )
             return "go", row, ids
 
+    def _undo(self, db: sqlite3.Connection, username: str, ip: str, ids: list[int]) -> None:
+        """The attempt was right: take it back, and the lock if only this attempt brought it on."""
+        db.executemany("DELETE FROM attempts WHERE id = ?", [(i,) for i in ids])
+        p = self.policy
+        for scope, key, most in (("ip", ip, p.ip_max_fails), ("user", _user_key(username), p.user_max_fails)):
+            count = db.execute("SELECT COUNT(*) FROM attempts WHERE scope = ? AND key = ?", (scope, key)).fetchone()
+            if count[0] < most:
+                db.execute("DELETE FROM locks WHERE scope = ? AND key = ?", (scope, key))
+
+    def _failed(self, db: sqlite3.Connection, username: str, who: str, ip: str, factor: str) -> LoginResult:
+        self._audit(db, "login_fail", target=who, ip=ip, factor=factor)
+        locked = db.execute("SELECT 1 FROM locks WHERE scope = 'user' AND key = ?", (_user_key(username),)).fetchone()
+        return LoginResult("locked" if locked else "wrong")
+
     def authenticate(self, username: str, password: str, ip: str) -> LoginResult:
-        """Check the first factor. No session yet: the caller decides the stage (second factor, password change)."""
+        """Check the password. No session yet: the caller decides the stage (second factor, password change)."""
         username = username.strip()[:64]
         status, row, ids = self._begin(username, ip)
         if status != "go":
@@ -490,18 +515,62 @@ class Store:
         right = verify_password(password, row["password_hash"] if row is not None and usable else None)
         with self._write() as db:
             if row is None or not right:
-                self._audit(db, "login_fail", target=row["username"] if row else UNKNOWN, ip=ip)
-                locked = db.execute(
-                    "SELECT 1 FROM locks WHERE scope = 'user' AND key = ?", (_user_key(username),)
-                ).fetchone()
-                return LoginResult("locked" if locked else "wrong")
+                return self._failed(db, username, row["username"] if row else UNKNOWN, ip, "password")
             now_row = db.execute("SELECT * FROM accounts WHERE username = ?", (username,)).fetchone()
             if now_row is None or not now_row["enabled"] or now_row["password_hash"] != row["password_hash"]:
                 return LoginResult("wrong")  # disabled or reset while the password was being checked
-            self._clear(db, "user", _user_key(username))
-            if not db.execute("DELETE FROM attempts WHERE id = ?", (ids[0],)).rowcount:
-                self._clear(db, "ip", ip)  # this attempt was the one that paused the address
+            self._undo(db, username, ip, ids)
+            if now_row["totp_secret"] is None:
+                # With a second factor the count stays until the code is right too. Otherwise somebody who
+                # knows the password could sign in again and again for a fresh set of code guesses.
+                self._clear(db, "user", _user_key(username))
             return LoginResult("ok", _account(now_row))
+
+    def check_totp(self, username: str, code: str, ip: str) -> LoginResult:
+        """Second factor; a wrong code counts like a wrong password and a code works once."""
+        status, row, ids = self._begin(username, ip)
+        if status != "go" or row is None:
+            return LoginResult(status if status != "go" else "wrong")
+        with self._write() as db:
+            fresh = self._row(db, username)
+            step = None
+            if fresh["enabled"] and fresh["totp_secret"] is not None:
+                step = totp.match(fresh["totp_secret"], code, self.clock(), fresh["totp_last_step"])
+            if step is None:
+                return self._failed(db, username, fresh["username"], ip, "code")
+            db.execute("UPDATE accounts SET totp_last_step = ? WHERE username = ?", (step, username))
+            self._undo(db, username, ip, ids)
+            self._clear(db, "user", _user_key(username))
+            return LoginResult("ok", _account(fresh))
+
+    def pending_totp(self, username: str) -> str:
+        """The secret shown while binding an authenticator app; the same one until it is confirmed."""
+        with self._write() as db:
+            row = self._row(db, username)
+            if row["totp_secret"] is not None:
+                raise AuthError("totp_already_on")
+            if row["totp_pending"] is not None:
+                return row["totp_pending"]
+            secret = totp.new_secret()
+            db.execute("UPDATE accounts SET totp_pending = ? WHERE username = ?", (secret, username))
+            return secret
+
+    def confirm_totp(self, username: str, code: str, ip: str = "") -> bool:
+        """Turn the second factor on once the app shows the right code."""
+        with self._write() as db:
+            row = self._row(db, username)
+            if row["totp_secret"] is not None:
+                raise AuthError("totp_already_on")
+            step = totp.match(row["totp_pending"], code, self.clock()) if row["totp_pending"] else None
+            if step is None:
+                return False
+            db.execute(
+                "UPDATE accounts SET totp_secret = totp_pending, totp_pending = NULL, totp_last_step = ?"
+                " WHERE username = ?",
+                (step, username),
+            )
+            self._audit(db, "totp_on", actor=row["username"], target=row["username"], ip=ip)
+            return True
 
     # ------------------------------------------------------------- sessions
 

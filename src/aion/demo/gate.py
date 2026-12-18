@@ -568,6 +568,30 @@ _MESSAGES = {
 _LOCK_HINT = "多次输错将锁定当前网络地址，需联系管理员解锁。"
 
 
+def page_shell(*, phase: str, classes: list[str], subtitle: str, content: str, extra_css: str = "") -> bytes:
+    """The whole document around a form. Also used by the personal sign-in pages (LAN-215)."""
+    page = (
+        "<!doctype html>\n"
+        f'<html lang="zh-CN" class="ph-{phase}">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        '<meta name="robots" content="noindex, nofollow">\n<meta name="color-scheme" content="dark">\n'
+        f'<link rel="icon" type="image/svg+xml" href="{_FAVICON_DATA_URI}">\n'
+        "<title>夜巡 · 网络巡检驾驶舱</title>\n"
+        f"<style>{_PAGE_CSS}{extra_css}</style>\n</head>\n"
+        f'<body class="{" ".join(classes)}">\n'
+        '<div class="amb" aria-hidden="true"><div class="sky"></div><i class="hz-glow"></i><i class="ground"></i>'
+        '<i class="hz-line"></i><i class="sun"></i><div class="grain"></div><div class="vig"></div></div>\n'
+        '<main class="stage">\n<header class="brand">\n'
+        f"{_YEXUN_HERO_MARK_SVG}\n{_YEXUN_WORDMARK_SVG}\n"
+        '<h1 class="t1"><span class="sr-only">夜巡 · </span>网络巡检驾驶舱</h1>\n'
+        '<div class="t2" aria-hidden="true">NIGHTWATCH</div>\n</header>\n'
+        f'<p class="mode">{subtitle}</p>\n'
+        + content
+        + '\n</main>\n<footer class="foot">© 夜巡</footer>\n</body>\n</html>\n'
+    )
+    return page.encode("utf-8")
+
+
 def render_page(
     policy: Policy,
     status: str | None = None,
@@ -592,26 +616,7 @@ def render_page(
     if status in _MESSAGES:
         parts.append(f'<div class="msg" role="alert">{html.escape(_MESSAGES[status].format(remaining=remaining))}</div>')
     parts.append(f'<p class="hint">{_LOCK_HINT}</p>')
-    page = (
-        "<!doctype html>\n"
-        f'<html lang="zh-CN" class="ph-{phase}">\n<head>\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        '<meta name="robots" content="noindex, nofollow">\n<meta name="color-scheme" content="dark">\n'
-        f'<link rel="icon" type="image/svg+xml" href="{_FAVICON_DATA_URI}">\n'
-        "<title>夜巡 · 网络巡检驾驶舱</title>\n"
-        f"<style>{_PAGE_CSS}</style>\n</head>\n"
-        f'<body class="{" ".join(body_classes)}">\n'
-        '<div class="amb" aria-hidden="true"><div class="sky"></div><i class="hz-glow"></i><i class="ground"></i>'
-        '<i class="hz-line"></i><i class="sun"></i><div class="grain"></div><div class="vig"></div></div>\n'
-        '<main class="stage">\n<header class="brand">\n'
-        f"{_YEXUN_HERO_MARK_SVG}\n{_YEXUN_WORDMARK_SVG}\n"
-        '<h1 class="t1"><span class="sr-only">夜巡 · </span>网络巡检驾驶舱</h1>\n'
-        '<div class="t2" aria-hidden="true">NIGHTWATCH</div>\n</header>\n'
-        f'<p class="mode">{_MODE_COPY[mode]["subtitle"]}</p>\n'
-        + "\n".join(parts)
-        + '\n</main>\n<footer class="foot">© 夜巡</footer>\n</body>\n</html>\n'
-    )
-    return page.encode("utf-8")
+    return page_shell(phase=phase, classes=body_classes, subtitle=_MODE_COPY[mode]["subtitle"], content="\n".join(parts))
 
 
 def client_ip(handler: BaseHTTPRequestHandler) -> str:
