@@ -1,7 +1,7 @@
 # Design System: 夜巡 Network Operations Cockpit (Calibrated Obsidian)
 
 > [!NOTE]
-> This document defines the ratified **Calibrated Obsidian** design system for `LAN-162` (`夜巡`, revised 2026-12-02) under `Operate` mode (`Noto Serif SC` subset + `IBM Plex Mono` + system CJK sans, dark-only WCAG AA palette, `56px` / `216px` telemetry rail, and `NO MODEL AT RUNTIME` Phase 6 honesty). Brand rules: `docs/designs/yexun-brand.md`. Presentation mode: `docs/designs/yexun-wall.md`. Structured tokens are synced in `.impeccable/design.json`.
+> This document defines the ratified **Calibrated Obsidian** design system for `LAN-162` (`夜巡`, revised 2026-12-02) under `Operate` mode (`Noto Serif SC` subset + `IBM Plex Mono` + system CJK sans, dark-only WCAG AA palette, `56px` / `216px` telemetry rail, and no model call in the nightly or the read-only API (daytime commentary and Q&A use local models only) Phase 6 honesty). Brand rules: `docs/designs/yexun-brand.md`. Presentation mode: `docs/designs/yexun-wall.md`. Structured tokens are synced in `.impeccable/design.json`.
 
 ## Ratified Token Snapshot (YAML)
 
@@ -91,7 +91,7 @@ spacing:
 
 ### Creative North Star: "Calibrated Obsidian Telemetry Console"
 
-`夜巡` pairs a deep calibrated obsidian canvas (`#08090c`) and silent low-chroma healthy states (`#2d8a61`) with crisp `1px` tungsten borders (`#21252d`), WCAG AA verified ink hierarchy (`--ink-3: #92918a` >= `5.5:1`), a collapsible `56px` / `216px` telemetry rail, and the 夜巡 crescent-and-patrol-light mark. It operates strictly in **Operate mode**: offline, read-only (`GET`-only `127.0.0.1:8766`), zero external assets, and `NO MODEL AT RUNTIME`.
+`夜巡` pairs a deep calibrated obsidian canvas (`#08090c`) and silent low-chroma healthy states (`#2d8a61`) with crisp `1px` tungsten borders (`#21252d`), WCAG AA verified ink hierarchy (`--ink-3: #92918a` >= `5.5:1`), a collapsible `56px` / `216px` telemetry rail, and the 夜巡 crescent-and-patrol-light mark. It operates strictly in **Operate mode**: offline, read-only (`GET`-only `127.0.0.1:8766`), zero external assets, and no model call in the nightly or the read-only API (daytime commentary and Q&A use local models only).
 
 Key characteristics:
 

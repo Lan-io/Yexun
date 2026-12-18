@@ -219,7 +219,8 @@ export function buildOverviewModel(
         ? stage.done || Boolean(fleet.day.exports?.registration_xlsx)
         : stage.done;
     const time = stage.actual ?? stage.at;
-    const planned = stage.key === "registry" ? true : !stage.actual;
+    // Only a clock time can be a plan; 「随后」 says so by itself.
+    const planned = !stage.actual && /\d/.test(stage.at);
     let label = stage.name;
     if (stage.key === "basic") {
       const r = ratioOf(fleet.runs?.basic ?? null);
@@ -785,7 +786,8 @@ export function buildDeliverySteps(fleet: FleetPayload, dayRow: DayRow | undefin
         ? stage.done || Boolean(fleet.day.exports?.registration_xlsx)
         : stage.done;
     const time = stage.actual ?? stage.at;
-    const planned = stage.key === "registry" ? true : !stage.actual;
+    // Only a clock time can be a plan; 「随后」 says so by itself.
+    const planned = !stage.actual && /\d/.test(stage.at);
 
     if (stage.key === "basic") {
       return {
@@ -838,6 +840,6 @@ export function buildDeliverySteps(fleet: FleetPayload, dayRow: DayRow | undefin
 
 export const DELIVERY_PRINCIPLES: readonly { title: string; body: string | null }[] = [
   { title: "只读", body: "不改任何配置。" },
-  { title: "不调用模型", body: "结果可复现。" },
+  { title: "日批不调用模型", body: "结果可复现。" },
   { title: "数据留在本机", body: null },
 ];

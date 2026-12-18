@@ -30,7 +30,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
   const messages = useMemo(() => {
     const m = new Map<string, { basic?: string; standard?: string }>();
     (["basic", "standard"] as const).forEach((k) =>
-      runs[k]?.devices.forEach((d) => m.set(d.device_id, { ...m.get(d.device_id), [k]: `${d.status ?? ""} ${d.message ?? ""}`.trim() })),
+      runs[k]?.devices.forEach((d) => m.set(d.device_id, { ...m.get(d.device_id), [k]: /^ok$/i.test(d.message ?? "") ? "" : (d.message ?? "") })),
     );
     return m;
   }, [runs]);
@@ -62,7 +62,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
               <span className="pill" data-s={st === "ok" ? "ok" : st === "fail" ? "fail" : "none"}>
                 {st ?? "未运行"}
               </span>
-              <span className="sub">{messages.get(d.device_id)?.[k] ?? (c?.error || "")}</span>
+              <span className="sub">{messages.get(d.device_id)?.[k] || c?.error || ""}</span>
             </span>
           );
         },
@@ -108,7 +108,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
 
   return (
     <div className="page">
-      <PageHead code={`04 / OPERATIONS · ${date}`} title="采集作业" sub={<span className="mono">02:30 BASIC → 03:30 STANDARD → 04:00 REPORT → 04:15 REGISTRY · READ-ONLY</span>} />
+      <PageHead code={`04 / OPERATIONS · ${date}`} title="采集作业" sub={<span className="mono">02:30 起顺序执行：基础巡检 → 标准巡检 → 拂晓简报 → 登记表 · 索引</span>} />
       <div className="grid g-2">
         <RunCard name="BASIC" title="基础巡检" run={runs.basic} />
         <RunCard name="STANDARD" title="标准巡检" run={runs.standard} />
@@ -200,7 +200,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
       <div className="note" data-s="info">
         <b>只读</b>
         <span>
-          驾驶舱不登录设备、不下发命令、不调用模型。补采与恢复规则见 PROGRESS.md §3；需要设备详情请进入
+          驾驶舱不登录设备、不下发命令；不调用外部模型，只接入非联网本地部署模型。漏跑的处置见 docs/ops-windows-recovery.md「手动恢复」；需要设备详情请进入
           <Link to={link("/deck/fleet")} className="signal"> 设备群 </Link>。
         </span>
       </div>

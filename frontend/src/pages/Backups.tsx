@@ -133,7 +133,7 @@ export default function Backups() {
                 />
               </>
             )}
-            <SecHead idx="03" title="配置基线检查" en="CONFIG BASELINE" />
+            <SecHead idx={diffSel ? "03" : "02"} title="配置基线检查" en="CONFIG BASELINE" />
             <BackupBaseline date={deck.date} />
           </>
         )}

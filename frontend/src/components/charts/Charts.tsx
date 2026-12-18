@@ -6,7 +6,7 @@ function tick(v: number): string {
   const a = Math.abs(v);
   if (a >= 1_000_000) return `${Math.round(v / 100_000) / 10}M`;
   if (a >= 10_000) return `${Math.round(v / 1000)}k`;
-  return String(Math.round(v * 10) / 10);
+  return String(a < 1 ? Math.round(v * 100) / 100 : Math.round(v * 10) / 10);
 }
 
 /* ----------------------------------------------------------------- spark */
@@ -480,11 +480,11 @@ export function Columns({
     <div ref={ref} style={{ width: "100%" }}>
       {width > 0 && (
         <svg width={w} height={height} style={{ display: "block" }}>
-          {[0, 0.5, 1].map((t) => (
+          {(hi === 1 ? [0, 1] : [0, 0.5, 1]).map((t) => (
             <g key={t}>
               <line x1={pad.l} x2={w - pad.r} y1={pad.t + innerH * (1 - t)} y2={pad.t + innerH * (1 - t)} stroke="var(--line)" strokeDasharray={t ? "2 3" : undefined} />
               <text x={pad.l - 5} y={pad.t + innerH * (1 - t)} textAnchor="end" dominantBaseline="middle" fontSize={9} fontFamily="var(--font-mono)" fill="var(--ink-3)">
-                {Math.round(hi * t)}
+                {tick(hi * t)}
               </text>
             </g>
           ))}

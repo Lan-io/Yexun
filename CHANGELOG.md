@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-212: Small fixes across the cockpit pages and docs (2026-12-18)
+
+- **Fixed**: nightly stages after basic no longer show the old fixed clock times (03:30 / 04:00 / 04:15); the overview track and `/wall` show the recorded start, or 「随后」.
+- **Fixed**: long error counts ran out of the fleet table column; stacked bars drew the axis as 1, 1, 0 for small counts; 「ok OK」 in the run table; baseline section numbered 03 without a 02; Gantt clock labels overlapped on phones.
+- **Changed**: one wording for models on 采集作业 and `/wall` (nightly calls none; the cockpit uses only locally deployed, non-internet models); missed runs point to `docs/ops-windows-recovery.md`.
+- **Docs**: sequential nightly in both READMEs, `PRODUCT.md`, the schedule guides and the README diagrams; fault cards and Q&A listed as done; keys `0`–`7`; no light theme; the cockpit opens on the overview (the entry and home pages are gone).
+- **Boundary**: display text, styles and docs only; no API, nightly, gate or Q&A service change, no dependency.
+- **Verified**: full pytest, pyright, frontend tests and build, markdown lint; sample-data screenshots from 390 to 2560 px.
+
 ### LAN-211: Architecture page laid out again (2026-12-18)
 
 - **Changed**: `06 系统架构` fills the deck at any width. `layoutMap(width)` spreads six stage columns left to right (现场 → 呈现), the file store is one tall box in the middle, and the local AI and cloud demo bands sit below. Text stays 14 px or larger for titles at 1440; the map and its detail strip fit one screen at 1920 × 1080.

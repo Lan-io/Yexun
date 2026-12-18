@@ -33,13 +33,13 @@ CLI 与绑定规则见 `docs/conventions.md`。本文件给采集机逐步操作
 
 | 项 | 日批（basic / standard / report / registration） | 本页驾驶舱 |
 | --- | --- | --- |
-| 要不要注册任务计划 | 要（见 `docs/ops-windows-*-schedule.md`） | **不要**。索引进日批已挂在登记表 04:15（LAN-70：`run_registration_daily.ps1` 末尾 rebuild）。本启动脚本仍不注册 |
+| 要不要注册任务计划 | 要（见 `docs/ops-windows-*-schedule.md`） | **不要**。索引进日批已挂在日批末段的登记表（`-Fixed` 回退时为 04:15；LAN-70：`run_registration_daily.ps1` 末尾 rebuild）。本启动脚本仍不注册 |
 | 会不会登录设备 | basic / standard 会 | 不会 |
 | 运行时有没有 Node | 没有 | 没有 |
 | 地址 | 无页面 | 只开 `http://127.0.0.1:8766/` |
 
-本包装脚本只用于人在采集机上手动启动。不要把它登记成 `AI-OM-*-daily` 任务。日批链仍是 02:30→03:30→04:00→04:15；04:15 多一步 rebuild，不启
-8766。
+本包装脚本只用于人在采集机上手动启动。不要把它登记成 `AI-OM-*-daily` 任务。日批链是 02:30 起按序跑 basic → standard → report → registration（LAN-196），
+末段多一步 rebuild，不启 8766。
 
 ## 前提
 
@@ -123,9 +123,8 @@ http://127.0.0.1:8766/
 
 ### 页面怎么走（LAN-155）
 
-- 打开后先看到入口页（不显示系统数据），按 **进入系统**（或 Enter）到首页 `/home`；首页按 **进入驾驶舱**（或
-  Enter）进入。模块：00 总览 / 01 设备群 / 02 风险台账 / 03 历史时间线 / 04 采集作业 / 05 配置备份 / 06 系统架构 / 07 问答（需另外的问答服务，本机只起驾驶舱时显示不可用）；任一设备可下钻到设备档案
-- 顶部日期选择器切换巡检日；`[` `]` 前后一日，`Ctrl+K` 查找设备，`0`–`6` 切换模块，右上角切换亮 / 暗主题
+- 打开后直接进入总览（`/` 与旧地址 `/home` 都转到 `/deck`）。模块：00 总览 / 01 设备群 / 02 风险台账 / 03 历史时间线 / 04 采集作业 / 05 配置备份 / 06 系统架构 / 07 问答（需另外的问答服务，本机只起驾驶舱时显示不可用）；任一设备可下钻到设备档案
+- 顶部日期选择器切换巡检日；`[` `]` 前后一日，`Ctrl+K` 查找设备，`0`–`7` 切换模块；只有暗色主题
 - 旧版工作台（LAN-49 起的 `/day` 等页面）与 `/v2/` 预览地址已随 LAN-155 删除，只认 `http://127.0.0.1:8766/`
 - 手机、平板与 2K / 4K 显示器自动切换布局；本机只绑 `127.0.0.1`，手机访问只适用于云端演示
 - 云端脱敏演示（不在采集机上做）见 `docs/ops-cloud-demo.md`
@@ -168,11 +167,11 @@ npm run build
 | 窗口一闪 / `[error]` 里有 license / not found / expired | `license.required=true` 或程序根 `config/license.json` 坏了、过期 | 许可跟程序走。按 `config/license.example.json` 现写；看 `logs/cockpit-api-YYYY-MM-DD.log`。默认不强制则不要改 `required` |
 | 浏览器打不开 8766 | 启动窗口是否还在；是否看错端口 | 看窗口里的 `[ok] cockpit http://127.0.0.1:8766`；只访问这个地址 |
 | 首页写「前端未构建」或 JSON 里有 `frontend_missing` | 本机检出没有 `frontend/dist`（过旧提交或未 pull） | `git pull` 检出含 dist 的提交；**不要**在采集机为启动去装 Node，不要 `npm install` |
-| 页面打开但写「该日无巡检数据」 | 当日还没有 `data/YYYY-MM-DD/`，或索引未重建 | 等 04:15 日批（登记表之后 rebuild）跑完；或手动 `python scripts/rebuild_cockpit_index.py` 后重新启动 |
+| 页面打开但写「该日无巡检数据」 | 当日还没有 `data/YYYY-MM-DD/`，或索引未重建 | 等夜间日批跑完（末段登记表之后 rebuild）；或手动 `python scripts/rebuild_cockpit_index.py` 后重新启动 |
 | 历史时间线矩阵缺旧日 | 无参 rebuild 只写今天；库里其实有多日 `data/` | 先 `python scripts/rebuild_cockpit_index.py --all-days`，再启动；换机见 `docs/ops-windows-migrate.md` |
 | 有人让绑 `0.0.0.0` 或加 `--host` | 参数被改了 | 停手。本服务只绑 `127.0.0.1`，没有 `--host` |
 | 有人让开 8765 / 跑 `run_cockpit.py` | 旧本机 Web（LAN-45/46） | 已撤回。现行入口是 `serve_cockpit_api.py` / 8766 |
-| 任务计划里多了驾驶舱任务 | 误把本脚本登记成日批 | 删掉该任务。本启动脚本不注册计划；索引进日批走 04:15 `run_registration_daily.ps1`（LAN-70） |
+| 任务计划里多了驾驶舱任务 | 误把本脚本登记成日批 | 删掉该任务。本启动脚本不注册计划；索引进日批走末段的 `run_registration_daily.ps1`（LAN-70） |
 | 日志在但窗口显示别的盘符 | 从别的目录复制了一份脚本 | 包装脚本用 `$PSScriptRoot` 定位仓库根；不要复制到桌面单独跑 |
 
 重建索引退出码：`0` 已写出 / `2` 参数错误。  

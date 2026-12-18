@@ -197,7 +197,7 @@ Unregister-ScheduledTask -TaskName "AI-OM-cleanup-weekly" -Confirm:$false
 该阶段的 Python 不启动。跳过不是排队等待，也不是按依赖顺序补跑。
 周清理不拿这把锁，也不插入日批链。
 
-正常夜里仍是 02:30、03:30、04:00、04:15 的时钟触发。漏窗恢复协调器已决定不做（2026-12-18，LAN-201），漏跑按 `docs/ops-windows-recovery.md`「手动恢复」处置。
+aiom 自 2026-12-14 起由 `AI-OM-nightly` 在 02:30 按序跑四段（LAN-196），四个阶段任务没有触发器，只供手动单段重跑；本文的固定时刻只用于 `-Fixed` 回退。漏窗恢复协调器已决定不做（2026-12-18，LAN-201），漏跑按 `docs/ops-windows-recovery.md`「手动恢复」处置。
 LAN-121 仍未完成最终验收。
 
 记录在案的约束，不是施工单：

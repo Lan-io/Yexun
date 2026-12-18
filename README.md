@@ -74,14 +74,15 @@ The system has been in nightly production use since September 2026.
 The file store is the system of record. Analysis, reports and the cockpit index are derived from
 it and can be regenerated for any past date without contacting a device.
 
-| Time | Job | Output |
+| Step | Job | Output |
 | --- | --- | --- |
-| 02:30 | `basic` collection: identity, version, CPU / memory, interfaces, configuration backup | `raw/`, `backups/`, `data/` |
-| 03:30 | `standard` collection: stacking / HA, power, fans, temperature, active alarms, log sample, clock / NTP | `data/` |
-| 04:00 | Analysis and daily report | `reports/<date>/analysis.json`, `daily_inspection.html` |
-| 04:15 | Asset register, cockpit index rebuild | `registration.xlsx`, `cockpit.sqlite` |
+| 1, at 02:30 | `basic` collection: identity, version, CPU / memory, interfaces, configuration backup | `raw/`, `backups/`, `data/` |
+| 2 | `standard` collection: stacking / HA, power, fans, temperature, active alarms, log sample, clock / NTP | `data/` |
+| 3 | Analysis and daily report | `reports/<date>/analysis.json`, `daily_inspection.html` |
+| 4 | Asset register, cockpit index rebuild | `registration.xlsx`, `cockpit.sqlite` |
 
-A cross-process file lock ensures that only one job runs at a time.
+One entry script runs the four steps in order; each starts when the previous one ends. A cross-process file
+lock ensures that only one job runs at a time.
 
 ## Design principles
 
@@ -257,8 +258,9 @@ repository.
 - **Phase 7 (in progress, from December 2026): configuration analysis, fault guidance and local model assistance.**
   Configuration diffs between backup days and deterministic baseline checks; an optional daytime job, off by
   default, that sends tiered, pseudonymized data to a self-hosted OpenAI-compatible model and shows its checked
-  answers as "for reference only" commentary in the cockpit; fault guidance cards later. The nightly pipeline,
-  risk levels and reports stay model-free.
+  answers as "for reference only" commentary and fault guidance cards in the cockpit; a Q&A page that answers
+  from the platform's own documents and inspection data. Only locally deployed, non-internet models are used;
+  the nightly pipeline, risk levels and reports stay model-free.
 
 ## Documentation
 
