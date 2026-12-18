@@ -13,7 +13,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **Personal cockpit accounts** (LAN-213, owner approved the design 2026-12-18): LAN-214 core (`88fc8b7`, #229) → LAN-215 sign-in service (`1b798fb`, #230) → LAN-216 RADIUS (off by default, `25835ff`, #231) → LAN-217 accounts page (`/deck/accounts`, administrators only, `178e8e4`, #232) → LAN-218 roles on downloads / Q&A, nginx, switch script (#233). Viewers download nothing. Deploying to aiom and removing the gate code each need the owner's OK. Rules: `docs/accounts.md`.
+- **Personal cockpit accounts** (LAN-213): live on aiom since 2026-12-18 (LAN-219); switching there and back was tried once. Next: the owner checks an administrator and a viewer sign-in, then close LAN-219. Removing the gate code and the Q&A passcode, and switching RADIUS on, each need the owner's OK. Rules: `docs/accounts.md`.
 - **Cockpit Q&A** (owner decisions 2026-12-18): LAN-205 rules (`2727367`, #220) → LAN-206 core (`d754d5e`, #221) → LAN-207 embedding router (`c1de2ef`, #222) → LAN-208 service + passphrase (`7058654`, #223) → LAN-209 page (`bdd8d6a`, #224) → LAN-210 on aiom since 2026-12-18 (the owner set the passcode and tested it the same day). Next: check the 2026-12-19 nightly, then close LAN-210. Scope and limits: `docs/assist.md`「问答」.
 - First Phase 7 batch (LAN-188–LAN-204) is done. LAN-196 sequential nightly on aiom since 2026-12-14 (`-Sequential`; rollback `-Fixed`).
 - Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). Daytime `AI-OM-assist` live on aiom since 2026-12-18 against the dev Mac (summary + log levels only); rollback in §3.
@@ -23,10 +23,11 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-218 | `884cfb1` | #233 | `/export/` for administrators only, Q&A by account, nginx template for accounts, `switch_login.ps1`, CI job `web-stack` |
 | LAN-217 | `178e8e4` | #232 | Page 08 账号与审计 (administrators only) on `/api/auth/*`; viewers see no download links; shows only once accounts are in use |
 | LAN-216 | `25835ff` | #231 | RADIUS PAP sign-in (stdlib, off by default, local backup password when no server replies); five CodeQL MD5 alerts dismissed with the owner's OK, the protocol prescribes MD5 |
-| LAN-215 | `1b798fb` | #230 | Sign-in service `serve_auth.py` on 8770 (same `/_gate/` addresses as the gate): password, forced change, TOTP, role checks for nginx; not in use yet |
-| LAN-214 | `88fc8b7` | #229 | Account core `src/aion/auth/` (accounts, scrypt, lockout, sessions, audit in one SQLite file) and `manage_accounts.py`; not used by any service yet |
+| LAN-215 | `1b798fb` | #230 | Sign-in service `serve_auth.py` on 8770 (same `/_gate/` addresses as the gate): password, forced change, TOTP, role checks for nginx |
+| LAN-214 | `88fc8b7` | #229 | Account core `src/aion/auth/` (accounts, scrypt, lockout, sessions, audit in one SQLite file) and `manage_accounts.py` |
 | LAN-212 | `6500560` | #227 | Nightly times shown as recorded or 「随后」, small layout bugs, outdated docs; on aiom with LAN-211 since 2026-12-18 (rollback `b68a7ae`) |
 | LAN-211 | `2eee37e` | #226 | Architecture page laid out across the full deck, left to right; stage cards on narrow windows |
 | LAN-204 | `655e732` | #219 | Log triage answer budget 16000 (thinking ran out at 8000); dev Mac model host reloaded at 32K context, aiom `timeout_s` 600 |
@@ -86,6 +87,7 @@ These hold until an explicit owner decision changes them.
   `C:\ai-om-platform`). Its cockpit runs as `AION-web-*` startup tasks (owner decision 2026-11-20), never `0.0.0.0`
   for the Python services.
 - Owner name + phone in the report footer / registration come only from aiom `config/settings.yaml` `report`; never commit them (`docs/ops-migrate-gw-to-vm.md`).
+- Cockpit sign-in on aiom is by personal account (2026-12-18, owner). Rollback: `switch_login.ps1 -Mode gate`; code before LAN-218: `dbfb7cd`. Keep `AION-web-gate`, its code and the Q&A passcode until the owner decides.
 - Model side-commentary (2026-12-18, owner): aiom `assist` section → dev Mac (`personal`, summary + log), token in `config/assist-dev-mac.token`. Rollback: restore `config/settings.yaml.bak-assist-20261218`, `register_aiom_tasks.ps1 -DisableAssist`.
 - Branch `wip/lan-162-tactical` is an archive of the superseded LAN-162 tactical draft: salvage from it, never merge it.
 

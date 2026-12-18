@@ -12,7 +12,7 @@
 | 程序根 | `D:\ai-om-platform`（未拆布局；2026-12-13 已删除） | `C:\ai-om-platform`（未拆布局，同 gw） |
 | 办公网地址 | — | 主机配置的 `OfficeIp`（设备侧 ACL 要放行的源地址；不入库，见「主机配置」），下文写作 `<aiom 办公网地址>` |
 | 日批 | 2026-11-24 起停用，2026-12-13 四个任务已删除 | 2026-11-24 起启用，是唯一真源 |
-| 驾驶舱 | 曾在本机手动启动 `127.0.0.1:8766` | `https://<aiom 办公网地址>/`，门禁码后进入，见「驾驶舱」 |
+| 驾驶舱 | 曾在本机手动启动 `127.0.0.1:8766` | `https://<aiom 办公网地址>/`，个人账号登录后进入（LAN-219），见「驾驶舱」 |
 
 aiom 的系统准备记录（加固前配置备份、安装包、安装日志、私有 CA）在 `C:\ProgramData\aiom-setup\`，仅管理员与 SYSTEM 可读。  
 部署模板在仓库 `deploy/aiom/`。
@@ -70,11 +70,11 @@ $env:COMPUTERNAME
 aiom 上驾驶舱作为常驻服务，地址 `https://<aiom 办公网地址>/`（不带端口；`http://` 自动跳转）：
 
 ```text
-浏览器 → nginx :80/:443（aionweb）→ 门禁 demo_gate.py 127.0.0.1:8767 → serve_cockpit_api.py 127.0.0.1:8766
+浏览器 → nginx :80/:443（aionweb）→ 登录 serve_auth.py 127.0.0.1:8770（退回时为门禁 demo_gate.py 127.0.0.1:8767）→ serve_cockpit_api.py 127.0.0.1:8766
 ```
 
-- 三个开机任务 `AION-web-nginx` / `AION-web-gate` / `AION-web-cockpit`，崩溃后每分钟重启。不是日批，不进 `AI-OM-*`。
-- 两个 Python 服务仍只绑 `127.0.0.1`；对外只有 nginx，防火墙只放主机配置 `TrustedCidrs` 里的网段（ZeroTier 网段与办公网段）。
+- 四个开机任务 `AION-web-nginx` / `AION-web-auth` / `AION-web-gate` / `AION-web-cockpit`，崩溃后每分钟重启。不是日批，不进 `AI-OM-*`。
+- 三个 Python 服务只绑 `127.0.0.1`；对外只有 nginx，防火墙只放主机配置 `TrustedCidrs` 里的网段（ZeroTier 网段与办公网段）。
 - 门禁与云端演示是同一套代码（`src/aion/demo/gate.py`）：同一地址输错 2 次即锁定；`AION-web-gate` 显式传入 `--mode prod` 显示夜巡内网生产门禁页（云端默认 `demo`）。配置与状态在 `C:\ProgramData\aion-gate\`。
 - 配置备份下载（LAN-170，`/export/backup/<日>/<设备id>.cfg`）：`AION-web-cockpit` 是计划任务直接起 `python.exe`，它写到 stderr 的 `backup-download …` 行不落盘；aiom 上的下载记录以 nginx `C:\aion-web\nginx\logs\access.log` 为准（时间、来源地址、带日期与设备 id 的请求路径、状态码）；stderr 行里的 `ip` 来自 `X-Real-IP`，只作参考。已知边界：8766 不鉴权，本机账户可绕过门禁直连下载；aiom 上只有 Administrator、`aiomsvc`（本就能读 `backups/`）与 `aionweb`，两个服务账户拒绝交互 / RDP / 网络登录，不要再加可登录账户。
 - 未设门禁码时门禁服务起不来，页面返回 503「夜巡暂不可用」访客提示页，`/api/*` 返回 503 JSON，即默认拒绝；首次部署设置门禁码见下文命令。
@@ -103,9 +103,9 @@ Start-ScheduledTask -TaskName AION-web-gate
 
 - 停用：把 `assist.qa.enabled` 改回 `false` 并重启 `AION-qa-service`，或停掉该任务（页面显示不可用，其余页面不受影响）。
 
-### 个人账号登录（LAN-218，尚未启用）
+### 个人账号登录（LAN-218，2026-12-18 启用）
 
-规则见 `docs/accounts.md`。切换到个人账号须负责人同意；门禁码保留，随时可以退回。两个登录服务同时运行，切换只换 nginx 配置。
+规则见 `docs/accounts.md`。下面是启用时的步骤，重装时照做；门禁码保留，随时可以退回。两个登录服务同时运行，切换只换 nginx 配置。
 
 1. 按下文「升级驾驶舱」更新代码并重跑 `setup_aion_web.ps1`。它多注册一个 `AION-web-auth`（`127.0.0.1:8770`），建好 `C:\ProgramData\aion-auth\`（只有管理员和 `aionweb` 能读写），登录方式不变。
    问答服务的代码也变了，再重启一次 `AION-qa-service`。
@@ -144,9 +144,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
    ```
 
 4. 验证：`AION-web-*` 任务都在 Running，`AION-web-gate` 参数含 `--mode prod`；8766 / 8767 只绑 `127.0.0.1`；`gate.json` sha256 不变；
-   `https://127.0.0.1/_gate/` 200 且是「内网生产环境 · 请输入门禁码」，未登录 `/api/days` 401；
+   `https://127.0.0.1/_gate/` 200 且是用户名密码登录页（门禁码模式下是「请输入门禁码」），响应头 `X-Aion-Gate` 与当前方式一致，未登录 `/api/days` 401；
    `http://127.0.0.1:8766/` 的 `index.html` 与仓库 `frontend/dist/index.html` 是同一 blob（aiom `core.autocrlf=true`，按 `git hash-object` 比，不按文件哈希）。
-5. owner 用原门禁码登录 `https://<aiom 办公网地址>/` 确认。
+5. owner 用自己的账号登录 `https://<aiom 办公网地址>/` 确认。
 
 回退：升级前记下 aiom 当时的提交（问答上线前是 `655e732`）。验证不过时，开发机 `git push --force aiom <旧提交>:refs/heads/main`，再重跑第 3、4 步，nginx 模板随之回到旧版。
 回到问答上线之前的提交时，另外停用 `AION-qa-service`、`AION-qa-embed`，并删掉 `config/settings.yaml` 里的 `assist.qa` 段。日批和门禁码不受影响。

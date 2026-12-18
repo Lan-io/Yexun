@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-219: Personal accounts live on aiom (2026-12-18)
+
+- **Changed**: the aiom cockpit signs people in by personal account. Deployed `884cfb1`; the owner created the first administrator.
+- **Verified**: `switch_login.ps1` refused before an administrator existed, then accounts → gate → accounts, each checked; nginx on aiom accepts the template; gate code file unchanged; nothing is served without signing in.
+- **Boundary**: documentation only in the repository. Gate code and Q&A passcode are kept for rollback; RADIUS is off.
+
 ### LAN-218: Roles on downloads and Q&A, sign-in switch for aiom (2026-12-18)
 
 - **Added**: `deploy/aiom/nginx-aion-aiom-accounts.conf`: personal accounts; all of `/export/` for administrators only, audited.

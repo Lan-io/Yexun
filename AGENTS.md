@@ -18,7 +18,7 @@
   - `src/aion/report/`：报告渲染
   - `src/aion/registration/`：设备登记表
   - `src/aion/cockpit/`：驾驶舱只读索引、Read Model 与查询
-  - `src/aion/auth/`：驾驶舱个人账号（账号、密码、会话、审计，只用标准库；LAN-213 起，尚未在 aiom 启用；启用与退回用 `deploy/aiom/switch_login.ps1`，切换须负责人同意）
+  - `src/aion/auth/`：驾驶舱个人账号（账号、密码、会话、审计，只用标准库；LAN-213 起，2026-12-18 在 aiom 启用；切换与退回门禁码用 `deploy/aiom/switch_login.ps1`，切换须负责人同意）
   - `src/aion/demo/`：云端演示用的脱敏数据集生成（只读源数据，输出新数据根）与演示门禁服务
   - `deploy/cloud-demo/`：云端演示的 nginx / systemd / fail2ban 模板（不含任何密钥或门禁码）
   - `deploy/aiom/`：采集 VM（aiom）的日批注册与驾驶舱 443（nginx + 门禁）模板（不含任何密钥或门禁码）
@@ -29,7 +29,7 @@
   不另设独立平台服务器，不以麒麟 VM 为现行方案。
   驾驶舱 Web 为离线只读工作台（Python stdlib HTTP + `frontend/dist`，无 Node / 无外网 / 无采集）。
   驾驶舱不调用外部模型，只接入非联网本地部署模型：只读 API 自己不调用模型、只读模型旁路结果文件；「问答」由另一个只绑 `127.0.0.1` 的服务处理（LAN-205 起，见 `docs/assist.md`）。
-  aiom 上以开机任务常驻：对外只有 nginx 443（TLS + 门禁码），门禁与只读 API 两个 Python 服务只绑 `127.0.0.1`。
+  aiom 上以开机任务常驻：对外只有 nginx 443（TLS + 个人账号登录，LAN-219；门禁码保留作退回），登录、门禁与只读 API 三个 Python 服务只绑 `127.0.0.1`。
   其它 Windows 本机手动启动只开 `127.0.0.1`，见 `docs/ops-windows-cockpit.md`。
   云端演示机只做脱敏演示（同一前端与服务，数据根换成 `build_demo_dataset.py` 的输出，同样 nginx 443 + 门禁，
   由开发机 `publish_demo.py` 发布），不是生产部署，见 `docs/ops-cloud-demo.md`。
