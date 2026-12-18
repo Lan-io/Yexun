@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-204: Log triage answer budget 16000, model host context 32K (2026-12-18)
+
+- **Fixed**: after LAN-203 the 12-18 rerun sent 4856 prompt tokens and still hit `answer cut off at max_tokens`; the model was still thinking after ~2 minutes (no "Done reasoning"), so the 8000-token answer budget, not the input, was the limit.
+- **Changed**: `src/aion/assist/logs.py` `ANSWER_TOKENS = 16000` (was 8000). `docs/assist.md`: log triage needs a host context of at least 32K and `timeout_s` ~600.
+- **Changed (ops)**: dev Mac LM Studio reloaded with `--context-length 32768` under the same identifier (still bound to the ZeroTier address only); aiom `assist` `timeout_s` 300 → 600 (local config, backed up).
+- **Boundary**: log triage answer limit only; other use cases, checks, nightly batch and report unchanged.
+- **Verified**: new test that worst-case input plus `ANSWER_TOKENS` stays under 32K; full pytest, pyright, markdown lint; aiom 12-18 rerun after deploy (see PR).
+
 ### LAN-203: Log triage input fits the model context (2026-12-18)
 
 - **Fixed**: aiom `2026-12-18_log_triage_day` failed 3 times with `answer cut off at max_tokens`: every day filled all 60 examples (~17k chars, ~8.6k tokens), which with the 8000-token answer budget overflows a 16k context on a thinking model.

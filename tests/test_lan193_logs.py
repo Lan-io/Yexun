@@ -168,6 +168,12 @@ class InputTests(_Root):
             firsts.setdefault(row["device_id"], row)
         self.assertTrue(all("KINDD" in r["text"] and r["count"] == 6 for r in firsts.values()))
 
+    def test_input_and_answer_fit_a_32k_context(self) -> None:
+        """LAN-204: worst-case input (~2 chars per token) plus the answer budget stays under 32k tokens."""
+        self.assertEqual(REGISTRY["log_triage"].use_case.max_tokens, logs.ANSWER_TOKENS)
+        prompt_tokens = (logs.INPUT_CHARS + len(logs.SYSTEM_PROMPT) + len(json.dumps(logs.ANSWER_SCHEMA))) // 2
+        self.assertLess(prompt_tokens + logs.ANSWER_TOKENS, 32768)
+
     def test_small_day_sends_everything(self) -> None:
         data = logs.log_input(self.root, _DAY, self.inventory)
         assert data is not None
