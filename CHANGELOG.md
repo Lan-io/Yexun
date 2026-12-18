@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-206: Cockpit Q&A core: rules, lookups, checked answers (2026-12-18)
+
+- **Added**: `src/aion/assist/qa/` — rule refusals and secret redaction, a stdlib similarity router (`examples.json`), BM25 search over the repository documents, summary-level device lookups through the cockpit read models, and one model call through `run_use_case` with Q&A checks (cited ids exist, commands only for looked-up devices, no blame).
+- **Added**: `scripts/ask.py` (`--dry-run` shows the material and sends nothing); `docs/cockpit-guide.md`, a user guide for the cockpit pages and the design reasons, also the first Q&A source.
+- **Boundary**: command line only, no service or page yet. No material found means 「无数据」 without a model call; cloud hosts and public addresses are refused; nightly batch, report and cockpit API unchanged.
+- **Verified**: `tests/test_lan206_qa.py`; full pytest, pyright, markdown lint; 7 questions on a sample root with the local ornith model answered or reported no data correctly, 5–19 s each.
+
 ### LAN-205: Cockpit Q&A rules, scope and labelled questions; dependency rule (2026-12-18)
 
 - **Changed (rules)**: the cockpit calls no external model and only uses locally deployed, non-internet models (`AGENTS.md` Hard Rules 「驾驶舱问答」, `PROJECT.md`). The read-only API still calls no model; Q&A will be a separate loopback service.
