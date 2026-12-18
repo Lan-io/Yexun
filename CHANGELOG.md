@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Docs**: sequential nightly in both READMEs, `PRODUCT.md`, the schedule guides and the README diagrams; fault cards and Q&A listed as done; keys `0`–`7`; no light theme; the cockpit opens on the overview (the entry and home pages are gone).
 - **Boundary**: display text, styles and docs only; no API, nightly, gate or Q&A service change, no dependency.
 - **Verified**: full pytest, pyright, frontend tests and build, markdown lint; sample-data screenshots from 390 to 2560 px.
+- **Deployed**: LAN-211 and LAN-212 on aiom at `6500560`, outside the nightly; only `AION-qa-service` restarted (it reads the docs at start). Rollback commit: `b68a7ae`.
 
 ### LAN-211: Architecture page laid out again (2026-12-18)
 
