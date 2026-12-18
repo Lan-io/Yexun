@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-208: Cockpit Q&A service with its own passcode (2026-12-18)
+
+- **Added**: `scripts/serve_qa.py` — loopback service on 8769 (`/api/qa/*`): passcode session, bounded question line, one worker, polling for the answer. Off unless `assist.qa.enabled`; refuses every question until a passcode is set.
+- **Added**: `aion.assist.channel` — one model request at a time across the daytime queue and the Q&A service; a waiting question goes before the queue's next item.
+- **Added**: local question records under `assist/qa/records`, removed after 30 days; nginx routes; `AION-qa-service` in `deploy/aiom/setup_qa.ps1`.
+- **Changed**: `run_assist` takes the shared channel for each item; new outcome `qa_busy` when it waited 3 minutes (the item stays queued).
+- **Boundary**: the read-only cockpit API, the access gate's behavior and the nightly tasks are unchanged. Not deployed yet (LAN-210).
+- **Verified**: `tests/test_lan208_qa_service.py`; full pytest, pyright, markdown lint.
+
 ### LAN-207: Q&A router with a local embedding model (2026-12-18)
 
 - **Added**: `EmbeddingRouter` (bge-small-zh-v1.5 vectors from a loopback llama-server plus character similarity) with the character-only router as fallback; `assist.qa.embedding_url` setting, loopback only; `scripts/eval_qa_router.py`.

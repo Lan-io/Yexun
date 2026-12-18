@@ -34,6 +34,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from aion.assist.channel import ChannelBusy, ModelChannel
 from aion.assist.client import Transport, urllib_transport
 from aion.assist.run import AssistRefused, UseCase, input_hash, run_use_case, write_result
 from aion.assist.settings import AssistSettings
@@ -45,6 +46,8 @@ EXPIRE_AFTER = timedelta(days=7)
 PRUNE_AFTER = timedelta(days=30)
 # One run stays inside the 30-minute cadence of the daytime task.
 DEFAULT_BUDGET_S = 20 * 60
+# How long an item waits while the cockpit Q&A service uses the model host (LAN-208).
+CHANNEL_WAIT_S = 180.0
 
 QUEUED = "queued"
 DONE = "done"
@@ -316,6 +319,7 @@ def run_once(
             _save(root, it)
             report.expired += 1
 
+    channel = ModelChannel(root)
     started = monotonic()
     for it in items:
         if it.get("state") != QUEUED:
@@ -341,9 +345,14 @@ def run_once(
             continue
 
         try:
-            result = run_use_case(
-                settings, reg.use_case, it["input"], inventory=inventory, transport=transport
-            )
+            # LAN-208: one request at a time on the model host, cockpit questions first.
+            with channel.turn(question=False, wait_s=CHANNEL_WAIT_S):
+                result = run_use_case(
+                    settings, reg.use_case, it["input"], inventory=inventory, transport=transport
+                )
+        except ChannelBusy:
+            report.outcome = "qa_busy"  # the item stays queued for the next run
+            break
         except AssistRefused as refused:
             if refused.code in _STOP_REFUSALS:
                 report.outcome = "offline" if refused.code == "offline" else f"stopped:{refused.code}"
