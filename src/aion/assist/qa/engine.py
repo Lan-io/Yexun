@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 from aion.assist.client import Transport, urllib_transport
 from aion.assist.config_change import BLAME_WORDS
-from aion.assist.qa.device_source import DeviceFacts, lookup, mentioned_devices
+from aion.assist.qa.device_source import DeviceFacts, lookup, mentioned_devices, unknown_device
 from aion.assist.qa.docs_source import DocsSource
 from aion.assist.qa.material import Material
 from aion.assist.qa.router import Router
@@ -133,8 +133,8 @@ def prepare(
     named = mentioned_devices(question, inventory)
     if named and needs_config_level(question):
         return _end(question, "refused", "config_level", "device")
-    if named:
-        label = "device"  # naming an inventory device settles the category
+    if named or unknown_device(question):
+        label = "device"  # a device name settles the category; an unknown one ends as no data
     else:
         route = router.route(question)
         if not route.in_scope:

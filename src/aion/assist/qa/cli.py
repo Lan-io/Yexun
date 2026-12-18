@@ -18,7 +18,7 @@ from pathlib import Path
 from aion.assist.client import Transport, urllib_transport
 from aion.assist.qa.docs_source import DocsSource
 from aion.assist.qa.engine import generate, prepare
-from aion.assist.qa.router import LexicalRouter
+from aion.assist.qa.router import build_router
 from aion.assist.settings import parse_assist
 from aion.config import PROJECT_ROOT, ConfigError, inventory_path, load_settings, resolve_data_root
 from aion.inventory import InventoryError, inventory_file, load_inventory
@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None, *, transport: Transport = urllib_transpo
 
     prepared = prepare(
         args.question,
-        router=LexicalRouter(),
+        router=build_router(assist.qa.embedding_url, lambda why: print(f"[warn] embedding server: {why}", file=sys.stderr)),
         docs=DocsSource(PROJECT_ROOT),
         root=root,
         inventory=inventory,
