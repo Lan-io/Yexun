@@ -5,9 +5,8 @@ registration 04:15). This module tells the cockpit, for the local business day,
 which of them finished, which were skipped on the pipeline lock, which failed,
 and which have not reached their start time yet.
 
-Completeness comes from ``aion.recovery.state.classify_stage``, the same
-artifact check the (undeployed) recovery coordinator uses, in its display-only
-``accept_rerun`` mode. On top of that this
+Completeness comes from ``aion.recovery.state.classify_stage``, in its
+display-only ``accept_rerun`` mode. On top of that this
 module reads the wrapper marker logs for ``skip=lock`` lines, the last exit code
 and an open ``start``. Since LAN-186 standard, report and registration wait a
 bounded time for a busy lock (``wait=lock`` / ``lock=acquired`` lines) and basic

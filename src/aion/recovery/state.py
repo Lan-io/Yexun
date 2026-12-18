@@ -3,20 +3,20 @@
 Collection completeness follows the on-disk summary, not the exit code alone.
 A batch with ``exit=1`` and matching device counts is complete and must not
 be collected again. An open start, meta without a summary, a second collection
-start, or a summary that disagrees with the log is ambiguous: the coordinator
-stops instead of running ``--all`` over that day. A stage log that exists but
+start, or a summary that disagrees with the log is ambiguous: a person decides,
+nothing runs ``--all`` over that day. A stage log that exists but
 cannot be read is ambiguous too, never an empty log: a stale summary must not
 masquerade as a finished run.
 
 Report and registration may be stale after an earlier exit. One later repair
-is allowed only when every previous start already has an exit. A second stale
-repair, or any start that is still open, stops.
+is judged complete only when every previous start already has an exit. A second
+stale repair, or any start that is still open, is not.
 
 ``accept_rerun=True`` is for display only (the cockpit pipeline status, LAN-110).
 A person who reran a failed collection stage on purpose leaves two closed starts
 in the log; that mode judges such a log by its last start / exit pair, which the
 summary must still agree with (``finished_at`` not before that start). The
-coordinator never passes it: it cannot tell whether the first run half-wrote.
+strict default cannot tell whether the first run half-wrote, so it stays ambiguous.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from typing import Any
 STAGES: tuple[str, ...] = ("basic", "standard", "report", "registration")
 
 # Task Scheduler start times of the four daily wrappers (docs/ops-windows-*-schedule.md).
-# The recovery coordinator and the cockpit pipeline status both read this table.
+# The cockpit pipeline status reads this table.
 DUE_AT: dict[str, time] = {
     "basic": time(2, 30),
     "standard": time(3, 30),

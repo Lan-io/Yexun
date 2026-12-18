@@ -1,4 +1,4 @@
-"""OS exclusive file locks for the daily pipeline and the recovery coordinator.
+"""OS exclusive file locks for the nightly pipeline.
 
 The lock is a Windows ``CreateFileW`` opened with ``FILE_SHARE_NONE`` and an
 inheritable handle. A second open fails with ``ERROR_SHARING_VIOLATION`` while
@@ -8,9 +8,10 @@ the lock and is never read to decide whether the lock is free.
 
 Two paths use two files:
 
-* ``pipeline.lock`` — one daily stage at a time (the four wrappers and a
-  coordinator stage run).
-* ``coordinator.lock`` — one recovery orchestration at a time.
+* ``pipeline.lock`` — one daily stage at a time (the four wrappers).
+* ``nightly.lock`` — one sequential nightly run at a time (LAN-196).
+
+The daytime assist task only probes both and stays out while either is held.
 
 ``try_acquire`` does not wait. Re-acquiring a lock this object already holds
 raises ``LockReentryError`` instead of blocking.
@@ -151,10 +152,6 @@ def pipeline_lock_path(repo: Path) -> Path:
 def nightly_lock_path(repo: Path) -> Path:
     """Held by ``scripts/run_nightly.ps1`` for a whole sequential run (LAN-196)."""
     return Path(repo) / "temp" / "recovery" / "nightly.lock"
-
-
-def coordinator_lock_path(repo: Path) -> Path:
-    return Path(repo) / "temp" / "recovery" / "coordinator.lock"
 
 
 def _note_path(lock_path: Path) -> Path:

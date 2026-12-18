@@ -265,28 +265,6 @@ class TestSplitDataRootInventory(unittest.TestCase):
             self.assertIn("CORE-SW", hosts)
 
 
-class TestRecoveryProbeConfig(unittest.TestCase):
-    def _rules(self, text: str):  # type: ignore[no-untyped-def]
-        from aion.recovery.probe import load_rules
-
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "recovery.yaml"
-            path.write_text(text, encoding="utf-8")
-            return load_rules(path)
-
-    def test_nan_timeout_and_overlong_host_fail_closed(self) -> None:
-        from aion.recovery.probe import evaluate, tcp_probe
-
-        nan = self._rules("approved: true\ntimeout_seconds: .nan\ntargets:\n  - host: a.invalid\n    port: 9\n")
-        self.assertEqual(nan.error, "timeout_seconds")
-        long_host = self._rules(f"approved: true\ntargets:\n  - host: {'a' * 300}\n    port: 9\n")
-        self.assertEqual(long_host.error, "target_host")
-        label = self._rules(f"approved: true\ntargets:\n  - host: {'a' * 64}.invalid\n    port: 9\n")
-        self.assertEqual(label.error, "")
-        result = evaluate(label, tcp_probe)
-        self.assertFalse(result.ok)
-
-
 class TestH3cLegacyMemoryTable(unittest.TestCase):
     def test_used_ratio_above_half_is_not_inverted(self) -> None:
         from aion.parsers.h3c_basic import _parse_memory  # pyright: ignore[reportPrivateUsage]

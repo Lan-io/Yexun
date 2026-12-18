@@ -1,4 +1,5 @@
-"""Missed-window recovery: locks, artifact checks, and the serial coordinator.
+"""Nightly pipeline locks and stage artifact checks.
 
-Not a production deployment. The scheduled tasks are not registered here.
+The missed-window recovery coordinator (LAN-130) was dropped in LAN-202;
+missed stages are handled by hand (``docs/ops-windows-recovery.md``).
 """

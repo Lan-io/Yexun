@@ -16,10 +16,9 @@
 3. 自动补采风险大于收益。全量采集会覆盖当天 `raw/` 与 `data/`，含糊时只能停；而一个多段编排器要注册新任务、批准探测目标、
    维护回滚窗口，维护成本与只读单机的定位不相称。补跑一年也就几次，人按本文处置更可控。
 
-协调器代码（LAN-130，`78b48d7`，PR #62）从未注册到任务计划程序，`config/recovery.yaml` 从未创建。
-其中 `aion.recovery.state`（完成判定）与 `aion.recovery.lock`（锁）仍被驾驶舱「今晚流水线」和白天模型任务使用，保留；
-只服务协调器本身的代码（`coordinator.py`、`run.py`、`probe.py`、`scripts/recovery_check.py`、`scripts/run_recovery_check.ps1`、
-`config/recovery.example.yaml` 及其测试）另开票删除，删除前须负责人确认。
+协调器代码（LAN-130，`78b48d7`，PR #62）从未注册到任务计划程序，`config/recovery.yaml` 从未创建，
+2026-12-18 经负责人确认删除（LAN-202）。`aion.recovery.state`（完成判定）与 `aion.recovery.lock`（锁）仍被日批包装、
+驾驶舱「今晚流水线」和白天模型任务使用，保留。
 
 四个日批的名称、执行时限和 `StartWhenAvailable` 都没有改，也没有 `EndBoundary`。basic 包装自己的 50 分钟硬时限
 （LAN-186）在任务的 3 小时执行时限之内，是负责人 2026-12-12 同意的。

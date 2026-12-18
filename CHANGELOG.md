@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-202: Delete the never-registered recovery coordinator (2026-12-18)
+
+- **Removed**: `src/aion/recovery/coordinator.py`, `run.py`, `probe.py`, `scripts/recovery_check.py`, `scripts/run_recovery_check.ps1`, `config/recovery.example.yaml`, the coordinator / probe tests (LAN-130, LAN-172 probe config) and the unused `coordinator_lock_path`. Owner confirmed after the LAN-201 decision not to build it.
+- **Kept**: `aion.recovery.state` (cockpit pipeline strip) and `aion.recovery.lock` (nightly wrappers, `run_nightly.ps1`, daytime assist); their lock, completion-check and wrapper tests stay in `tests/test_lan130_recovery.py`.
+- **Changed**: `.gitignore` drops `config/recovery.yaml`, adds `/assist/` (daytime queue) and `config/settings.yaml.bak*`; module docstrings and `docs/ops-windows-recovery.md` no longer describe a coordinator.
+- **Boundary**: no change to the nightly wrappers, lock paths, cockpit output or assist behaviour.
+- **Verified**: full pytest, pyright, markdown lint; `git grep` finds no reference to the deleted modules outside the archive and CHANGELOG.
+
 ### LAN-201: Honest AI source line, model display name, assist band on the architecture map (2026-12-18)
 
 - **Fixed**: the overview brief said 「规则引擎 · 不调用模型」 under a model commentary. With an answer shown the line now reads 「规则研判 + <显示名>解读」; without one it stays the rule-engine line (`briefSource` in `frontend/src/lib/assist.ts`).
