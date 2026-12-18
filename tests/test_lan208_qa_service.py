@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -34,6 +35,7 @@ from aion.assist.qa.service import (  # noqa: E402
     JobQueue,
     QaServer,
     TooMany,
+    ask_sign_in,
     make_handler,
 )
 from aion.assist.settings import AssistSettings, parse_assist  # noqa: E402
@@ -182,7 +184,7 @@ def test_offline_model_and_internal_errors(tmp_path: Path) -> None:
 # ---------------------------------------------------------------- queue
 
 
-def _done(_question: str, thinking: Callable[[], None]) -> Outcome:
+def _done(_question: str, thinking: Callable[[], None], _user: str) -> Outcome:
     thinking()
     return Outcome("answered", "answered", "好")
 
@@ -204,7 +206,7 @@ def test_queue_limits_and_survives_a_crash() -> None:
     clock[0] = 601.0
     jobs.ask("q")
 
-    def crash(_q: str, _t: Callable[[], None]) -> Outcome:
+    def crash(_q: str, _t: Callable[[], None], _user: str) -> Outcome:
         raise RuntimeError
 
     crashing = JobQueue(crash)
@@ -219,10 +221,11 @@ def test_queue_limits_and_survives_a_crash() -> None:
 class Client:
     def __init__(self, port: int) -> None:
         self.port, self.cookie = port, ""
+        self.headers: dict[str, str] = {}
 
     def call(self, method: str, path: str, body: Any = None, ctype: str = "application/json") -> tuple[int, dict[str, Any]]:
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        headers = {"Content-Type": ctype, "Cookie": self.cookie, "X-Real-IP": "192.0.2.10"}
+        headers = {"Content-Type": ctype, "Cookie": self.cookie, "X-Real-IP": "192.0.2.10", **self.headers}
         conn.request(method, path, None if body is None else json.dumps(body), headers)
         resp = conn.getresponse()
         data = json.loads(resp.read())
@@ -238,7 +241,7 @@ class Client:
 def serve(tmp_path: Path) -> Iterator[Callable[..., Client]]:
     servers: list[QaServer] = []
 
-    def start(*, enabled: bool = True, passcode: bool = True, required: bool = True) -> Client:
+    def start(*, enabled: bool = True, passcode: bool = True, required: bool = True, account: Any = ask_sign_in) -> Client:
         config = tmp_path / "gate.json"
         if passcode:
             GateConfig(hash_code(CODE, iterations=1000), b"k" * 32).save(config)
@@ -249,6 +252,7 @@ def serve(tmp_path: Path) -> Iterator[Callable[..., Client]]:
             access=Access(config, tmp_path / "state.json", required=required),
             jobs=jobs,
             model_online=lambda: True,
+            account=account,
         )
         server = QaServer(("127.0.0.1", 0), handler)
         servers.append(server)
@@ -325,6 +329,53 @@ def test_only_small_json_bodies_are_read(serve: Callable[..., Client]) -> None:
     ):
         assert c.call("POST", "/api/qa/ask", body, ctype) == (400, {"error": "bad_request"})
     assert c.call("GET", "/api/qa/ask")[0] == 404 and c.call("POST", "/api/other", {})[0] == 404
+
+
+# ---------------------------------------------------------------- personal accounts (LAN-218)
+
+
+def test_with_accounts_the_sign_in_service_decides(serve: Callable[..., Client]) -> None:
+    people = {"s=ann": (403, "ann"), "s=bob": (204, "bob"), "s=cat": (204, "cat"), "s=down": (503, "")}
+    calls: list[tuple[str, str, str]] = []
+
+    def account(cookie: str, asked: str, ip: str) -> tuple[int, str]:
+        calls.append((cookie, asked, ip))
+        return people.get(cookie, (401, ""))
+
+    c = serve(passcode=False, account=account)
+    c.headers = {"X-Aion-Gate": "accounts", "X-Aion-User": "bob"}
+    for cookie, want in (("", 401), ("s=ann", 403), ("s=down", 503)):
+        c.cookie = cookie
+        assert c.call("POST", "/api/qa/ask", {"question": "q"})[0] == want
+    c.cookie = "s=ann"
+    status = c.call("GET", "/api/qa/status")[1]
+    assert (status["accounts"], status["signed_in"], status["model_online"]) == (True, False, None)
+    c.cookie = "s=bob"
+    code, asked = c.call("POST", "/api/qa/ask", {"question": "q"})
+    assert code == 202 and calls[-1] == ("s=bob", "/api/qa/ask", "192.0.2.10")
+    assert c.call("GET", f"/api/qa/answer?id={asked['id']}")[0] == 200
+    c.cookie = "s=cat"  # somebody else's question stays theirs
+    assert c.call("GET", f"/api/qa/answer?id={asked['id']}")[0] == 404
+    assert c.call("POST", "/api/qa/login", {"code": CODE})[0] == 404
+
+
+def test_without_the_header_the_account_is_never_asked(serve: Callable[..., Client]) -> None:
+    def account(*_a: str) -> tuple[int, str]:
+        raise AssertionError("not in this mode")
+
+    c = serve(account=account)
+    assert c.call("POST", "/api/qa/ask", {"question": "q"}) == (403, {"error": "passcode_required"})
+
+
+def test_an_unreachable_sign_in_service_refuses() -> None:
+    with socket.socket() as s:  # bound, not listening
+        s.bind(("127.0.0.1", 0))
+        assert ask_sign_in("s=x", "/api/qa/ask", "192.0.2.10", port=s.getsockname()[1]) == (503, "")
+
+
+def test_the_record_names_who_asked(tmp_path: Path) -> None:
+    _answerer(tmp_path, None)("讲个笑话", lambda: None, "bob")
+    assert _rows(tmp_path)[0]["user"] == "bob"
 
 
 # ---------------------------------------------------------------- deploy

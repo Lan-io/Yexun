@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-218: Roles on downloads and Q&A, sign-in switch for aiom (2026-12-18)
+
+- **Added**: `deploy/aiom/nginx-aion-aiom-accounts.conf`: personal accounts; all of `/export/` for administrators only, audited.
+- **Added**: `deploy/aiom/switch_login.ps1 -Mode accounts|gate`: changes nothing unless the wanted service answers and `nginx -t` passes; puts the old file back when the cockpit does not answer as expected.
+- **Changed**: with accounts, the Q&A service asks the sign-in service about the visitor's session instead of a passcode; records name who asked, and answers are only shown to them. With the access code the passcode stays.
+- **Changed**: `setup_aion_web.ps1` also runs `AION-web-auth` (8770) and keeps the sign-in that is in use.
+- **CI**: job `web-stack` runs both templates in a real nginx on Linux in front of the real sign-in services.
+- **Boundary**: nothing deployed; production still uses the access code. The PowerShell scripts were not run on aiom.
+- **Verified**: `tests/test_lan218_web_stack.py`, `tests/test_lan208_qa_service.py`, full pytest, pyright, `npm test`.
+
 ### LAN-217: Accounts and audit page, no downloads for viewers (2026-12-18)
 
 - **Added**: `/api/auth/*` on the sign-in service (`src/aion/auth/api.py`): own identity for everybody signed in; accounts and audit for administrators. Role, origin and content type are checked on the server for every request.

@@ -5,6 +5,8 @@
  */
 export interface QaStatus {
   enabled: boolean;
+  /** LAN-218: the account decides, there is no passcode. */
+  accounts?: boolean;
   passcode_required: boolean;
   passcode_set: boolean;
   signed_in: boolean;
@@ -54,12 +56,13 @@ export const EXAMPLES = [
   "为什么采集只用只读账号？",
 ];
 
-export type PageMode = "loading" | "off" | "no_passcode" | "login" | "ready";
+export type PageMode = "loading" | "off" | "no_passcode" | "login" | "not_allowed" | "ready";
 
 export function pageMode(status: QaStatus | null, failed: boolean): PageMode {
   if (failed) return "off";
   if (!status) return "loading";
   if (!status.enabled) return "off";
+  if (status.accounts && !status.signed_in) return "not_allowed";
   if (!status.passcode_set) return "no_passcode";
   return status.signed_in ? "ready" : "login";
 }
@@ -93,6 +96,7 @@ export function isModelText(turn: Turn): boolean {
 }
 
 export function askProblem(f: QaFailure): string {
+  if (f.code === "ask_off") return "您的账号现在不能使用问答，请找管理员开通。";
   if (f.status === 403) return "登录已过期，请重新输入问答口令。";
   if (f.code === "pending") return "还有问题没答完，等前面的答完再问。";
   if (f.code === "rate" || f.status === 429) return "问得太快了，请过几分钟再问。";

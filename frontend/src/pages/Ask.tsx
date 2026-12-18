@@ -91,6 +91,12 @@ export default function Ask() {
             <span>由负责人在采集机上设置，设好后刷新本页即可使用。</span>
           </div>
         )}
+        {mode === "not_allowed" && (
+          <div className="note ask-note">
+            <b>您的账号没有开通问答</b>
+            <span>请找管理员开通，开通后刷新本页即可使用。</span>
+          </div>
+        )}
         {mode === "login" && <Login onDone={refresh} />}
         {mode === "ready" && <Room online={status?.model_online !== false} onSignedOut={refresh} onModel={onModel} />}
       </div>

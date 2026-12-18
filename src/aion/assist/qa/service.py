@@ -12,11 +12,17 @@ and write its own records, the cockpit API may do neither.
 Questions are answered one at a time by one worker. The passcode is separate from the access
 code, stored as a hash by ``demo_gate.py set-code`` with the Q&A config path; without it every
 question is refused. 403 (not 401) means "passcode needed": 401 belongs to the access gate.
+
+Personal accounts (LAN-218): when nginx says so (``X-Aion-Gate: accounts``) the passcode is not
+used. This service then asks the sign-in service itself, with the visitor's cookie, whether the
+account may use Q&A, and records who asked. The header only picks which of the two checks
+applies, so a forged one opens nothing; a user name sent by the caller is never read.
 """
 
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import queue
@@ -62,6 +68,8 @@ RATE_WINDOW_S = 600.0
 KEEP_JOBS = 50
 CHANNEL_WAIT_S = 900.0  # the longest daytime item is well below this
 PROBE_CACHE_S = 30.0
+SIGN_IN_PORT = 8770
+SIGN_IN_TIMEOUT_S = 5.0
 
 
 class TooMany(Exception):
@@ -72,11 +80,14 @@ class TooMany(Exception):
 class Job:
     id: str
     question: str
+    user: str = ""  # who asked; empty behind the passcode
     state: str = "queued"  # queued | thinking | done
     outcome: Outcome | None = None
 
 
-Answer = Callable[[str, Callable[[], None]], Outcome]
+Answer = Callable[[str, Callable[[], None], str], Outcome]
+# cookie, address asked for, client address -> status of the sign-in service, user name
+AccountCheck = Callable[[str, str, str], tuple[int, str]]
 
 
 class JobQueue:
@@ -93,7 +104,7 @@ class JobQueue:
     def start(self) -> None:
         threading.Thread(target=self._work, name="qa-worker", daemon=True).start()
 
-    def ask(self, question: str) -> Job:
+    def ask(self, question: str, user: str = "") -> Job:
         now = self._clock()
         with self._lock:
             while self._asked and now - self._asked[0] >= RATE_WINDOW_S:
@@ -103,16 +114,18 @@ class JobQueue:
             if sum(job.state != "done" for job in self._jobs.values()) >= MAX_PENDING:
                 raise TooMany("pending")
             self._asked.append(now)
-            job = Job(secrets.token_hex(16), question)
+            job = Job(secrets.token_hex(16), question, user)
             self._jobs[job.id] = job
             for old in [j.id for j in self._jobs.values() if j.state == "done"][: max(0, len(self._jobs) - KEEP_JOBS)]:
                 del self._jobs[old]
         self._line.put(job)
         return job
 
-    def get(self, job_id: str) -> Job | None:
+    def get(self, job_id: str, user: str = "") -> Job | None:
+        """The job, if this user asked it."""
         with self._lock:
-            return self._jobs.get(job_id)
+            job = self._jobs.get(job_id)
+        return job if job is not None and job.user == user else None
 
     def step(self) -> None:
         """Answer the next question in line (blocks until there is one)."""
@@ -122,7 +135,7 @@ class JobQueue:
             job.state = "thinking"
 
         try:
-            job.outcome = self._answer(job.question, thinking)
+            job.outcome = self._answer(job.question, thinking, job.user)
         except Exception as exc:  # one bad question must not stop the worker
             print(f"[error] qa: {type(exc).__name__}", file=sys.stderr, flush=True)
             job.outcome = Outcome("unavailable", "unavailable", REPLIES["unavailable"])
@@ -147,7 +160,7 @@ class Answerer:
     now: Callable[[], datetime] = datetime.now
     _probe: tuple[float, bool] | None = field(default=None, init=False)
 
-    def __call__(self, question: str, thinking: Callable[[], None]) -> Outcome:
+    def __call__(self, question: str, thinking: Callable[[], None], user: str = "") -> Outcome:
         started, moment = time.monotonic(), self.now()
         kept = redact(question)[:300]
         try:
@@ -155,7 +168,7 @@ class Answerer:
         except Exception as exc:
             outcome = Outcome("unavailable", "unavailable", REPLIES["unavailable"], errors=[type(exc).__name__])
         try:
-            records.append(self.root, kept, outcome, now=moment, seconds=time.monotonic() - started)
+            records.append(self.root, kept, outcome, now=moment, seconds=time.monotonic() - started, user=user)
         except OSError as exc:
             print(f"[error] qa record: {type(exc).__name__}", file=sys.stderr, flush=True)
         return outcome
@@ -249,6 +262,19 @@ class Access:
                 return LoginResult("paused")
 
 
+def ask_sign_in(cookie: str, asked: str, ip: str, *, port: int = SIGN_IN_PORT) -> tuple[int, str]:
+    """May this session use Q&A? The sign-in service also writes the audit row for a question."""
+    conn = http.client.HTTPConnection(BIND_HOST, port, timeout=SIGN_IN_TIMEOUT_S)
+    try:
+        conn.request("GET", "/_gate/auth-ask", headers={"Cookie": cookie, "X-Original-URI": asked, "X-Real-IP": ip})
+        reply = conn.getresponse()
+        return reply.status, reply.getheader("X-Aion-User") or ""
+    except (OSError, ValueError, http.client.HTTPException):
+        return 503, ""
+    finally:
+        conn.close()
+
+
 def _public(job: Job) -> dict[str, Any]:
     out: dict[str, Any] = {"id": job.id, "state": job.state}
     o = job.outcome
@@ -265,7 +291,13 @@ def _public(job: Job) -> dict[str, Any]:
 
 
 def make_handler(
-    *, enabled: bool, access: Access, jobs: JobQueue, model_online: Callable[[], bool], secure_cookie: bool = True
+    *,
+    enabled: bool,
+    access: Access,
+    jobs: JobQueue,
+    model_online: Callable[[], bool],
+    secure_cookie: bool = True,
+    account: AccountCheck = ask_sign_in,
 ) -> type[BaseHTTPRequestHandler]:
     login_codes = {"wrong": 403, "locked": 403, "paused": 503, "invalid": 400}
 
@@ -293,34 +325,66 @@ def make_handler(
             flags = "; Secure" if secure_cookie else ""
             return f"{COOKIE_NAME}={value}; Path={PREFIX}; Max-Age={max_age}; HttpOnly; SameSite=Strict{flags}"
 
-        def _allowed(self) -> bool:
-            """Enabled and signed in; otherwise the refusal has been sent."""
+        def _by_account(self) -> bool:
+            return self.headers.get("X-Aion-Gate") == "accounts"
+
+        def _account(self) -> tuple[bool, str] | None:
+            """Whether the account may ask, and its name; ``None`` after the refusal has been sent."""
+            code, user = account(self.headers.get("Cookie") or "", urlparse(self.path).path, client_ip(self))
+            if code == 204 and user:
+                return True, user
+            if code == 403:
+                return False, user
+            self._send(*((401, {"error": "unauthorized"}) if code == 401 else (503, {"error": "unavailable"})))
+            return None
+
+        def _asker(self) -> str | None:
+            """Who may ask ("" behind the passcode); ``None`` after the refusal has been sent."""
             if not enabled:
                 self._send(503, {"error": "disabled"})
+            elif self._by_account():
+                found = self._account()
+                if found is None:
+                    return None
+                if found[0]:
+                    return found[1]
+                self._send(403, {"error": "ask_off"})
             elif not access.signed_in(self.headers.get("Cookie")):
                 self._send(403, {"error": "passcode_required"})
             else:
-                return True
-            return False
+                return ""
+            return None
+
+        def _status(self) -> None:
+            by_account = self._by_account()
+            if enabled and by_account:
+                found = self._account()
+                if found is None:
+                    return
+                signed_in = found[0]
+            else:
+                signed_in = enabled and not by_account and access.signed_in(self.headers.get("Cookie"))
+            self._send(
+                200,
+                {
+                    "enabled": enabled,
+                    "accounts": by_account,
+                    "passcode_required": access.required and not by_account,
+                    "passcode_set": by_account or access.passcode_set(),
+                    "signed_in": signed_in,
+                    "model_online": model_online() if signed_in else None,
+                },
+            )
 
         def do_GET(self) -> None:  # noqa: N802 - stdlib name
             url = urlparse(self.path)
             if url.path == f"{PREFIX}/status":
-                signed_in = enabled and access.signed_in(self.headers.get("Cookie"))
-                self._send(
-                    200,
-                    {
-                        "enabled": enabled,
-                        "passcode_required": access.required,
-                        "passcode_set": access.passcode_set(),
-                        "signed_in": signed_in,
-                        "model_online": model_online() if signed_in else None,
-                    },
-                )
+                self._status()
             elif url.path == f"{PREFIX}/answer":
-                if not self._allowed():
+                user = self._asker()
+                if user is None:
                     return
-                job = jobs.get((parse_qs(url.query).get("id") or [""])[0])
+                job = jobs.get((parse_qs(url.query).get("id") or [""])[0], user)
                 self._send(200, _public(job)) if job else self._send(404, {"error": "unknown_id"})
             else:
                 self._send(404, {"error": "not_found"})
@@ -345,18 +409,21 @@ def make_handler(
 
         def do_POST(self) -> None:  # noqa: N802 - stdlib name
             path = urlparse(self.path).path
-            if path == f"{PREFIX}/login":
+            if path in (f"{PREFIX}/login", f"{PREFIX}/logout") and self._by_account():
+                self._send(404, {"error": "not_found"})  # no second sign-in with personal accounts
+            elif path == f"{PREFIX}/login":
                 self._login()
             elif path == f"{PREFIX}/logout":
                 self._send(200, {"signed_in": False}, self._cookie("", 0))
             elif path == f"{PREFIX}/ask":
-                if not self._allowed():
+                user = self._asker()
+                if user is None:
                     return
                 question = self._body("question")
                 if question is None:
                     return
                 try:
-                    self._send(202, {"id": jobs.ask(question).id})
+                    self._send(202, {"id": jobs.ask(question, user).id})
                 except TooMany as exc:
                     self._send(429, {"error": str(exc)})
             else:

@@ -1,12 +1,14 @@
 <#
   AION cockpit on 443 for the collector VM (aiom).
   nginx :80/:443 -> access gate (demo_gate.py, 127.0.0.1:8767) -> cockpit API (serve_cockpit_api.py, 127.0.0.1:8766).
-  All three run as the local non-admin account aionweb from startup tasks (AION-web-*). aionweb can read the
+  Personal accounts (LAN-218): serve_auth.py, 127.0.0.1:8770, runs next to the gate. Which of the two nginx asks is
+  decided by switch_login.ps1; a re-run of this script keeps the current choice, a first run starts with the gate.
+  All of them run as the local non-admin account aionweb from startup tasks (AION-web-*). aionweb can read the
   program/data roots but cannot write them, cannot log on interactively, by RDP or over the network, and has no
   access to the collection account's SSH keys. Task password: random, given to Task Scheduler only, never shown.
   Re-run safe. TLS: private CA (name-constrained to this host) + 825-day server certificate.
   Host-specific template (paths) for aiom; runbook: docs/ops-migrate-gw-to-vm.md.
-  Inputs: nginx-aion-aiom.conf and aiom_host.ps1 next to this script; the signature-checked nginx zip in
+  Inputs: nginx-aion-aiom.conf, nginx-aion-aiom-accounts.conf and aiom_host.ps1 next to this script; the signature-checked nginx zip in
   C:\ProgramData\aiom-setup\dl; the host config (addresses, host name; not in Git, LAN-184) at -HostConfig,
   default C:\ProgramData\aiom-setup\aiom-host.psd1 (template: aiom-host.example.psd1). Stops before any change
   when the host config is missing or invalid.
@@ -18,7 +20,7 @@ $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'aiom_host.ps1')
 if (-not (Get-Command Get-AiomHost -ErrorAction SilentlyContinue)) { throw "aiom_host.ps1 not found next to $PSCommandPath" }
 $hostCfg = Get-AiomHost -Path $HostConfig
-$setup = 'C:\ProgramData\aiom-setup'; $web = 'C:\aion-web'; $ng = "$web\nginx"; $gate = 'C:\ProgramData\aion-gate'
+$setup = 'C:\ProgramData\aiom-setup'; $web = 'C:\aion-web'; $ng = "$web\nginx"; $gate = 'C:\ProgramData\aion-gate'; $auth = 'C:\ProgramData\aion-auth'
 $repo = 'C:\ai-om-platform'; $py = "$repo\.venv\Scripts\python.exe"; $u = 'aionweb'; $ver = 'nginx-1.30.7'
 $openssl = 'C:\Program Files\Git\ucrt64\bin\openssl.exe'
 
@@ -57,7 +59,11 @@ if (-not (Test-Path "$ng\nginx.exe")) {
   Expand-Archive "$setup\dl\$ver.zip" -DestinationPath $web -Force
   Move-Item "$web\$ver" $ng
 }
-Copy-Item (Join-Path $PSScriptRoot 'nginx-aion-aiom.conf') "$ng\conf\nginx.conf" -Force
+# LAN-218: keep the sign-in that is in use.
+$conf = 'nginx-aion-aiom.conf'
+if ((Test-Path "$ng\conf\nginx.conf") -and (Select-String -Path "$ng\conf\nginx.conf" -SimpleMatch 'add_header X-Aion-Gate "accounts"' -Quiet)) { $conf = 'nginx-aion-aiom-accounts.conf' }
+Copy-Item (Join-Path $PSScriptRoot $conf) "$ng\conf\nginx.conf" -Force
+"nginx template: $conf"
 # Users read-only under C:\aion-web (the C:\ default would let any user create files there).
 icacls $web /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' 'Users:(OI)(CI)RX' /Q | Out-Null
 foreach ($d in 'logs','temp') { New-Item -ItemType Directory -Force "$ng\$d" | Out-Null; icacls "$ng\$d" /grant "${u}:(OI)(CI)M" /Q | Out-Null }
@@ -100,11 +106,15 @@ Copy-Item "$ca\ca.crt" "$web\aion-local-ca.crt" -Force
 New-Item -ItemType Directory -Force $gate | Out-Null
 icacls $gate /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' "${u}:(OI)(CI)M" /Q | Out-Null
 
+# LAN-218: accounts, sessions, audit, and the RADIUS shared secret if there is one. Nobody but aionweb and administrators.
+New-Item -ItemType Directory -Force $auth | Out-Null
+icacls $auth /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' "${u}:(OI)(CI)M" /Q | Out-Null
+
 # 5. firewall
 Get-NetFirewallRule -DisplayName 'AIOM cockpit HTTPS 80/443 (trusted only)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 New-NetFirewallRule -DisplayName 'AIOM cockpit HTTPS 80/443 (trusted only)' -Direction Inbound -Protocol TCP -LocalPort 80,443 -RemoteAddress $hostCfg.TrustedCidrs -Profile Any -Action Allow | Out-Null
 
-# 6. startup tasks (all three re-registered together with one fresh password)
+# 6. startup tasks (all re-registered together with one fresh password)
 $p = New-RandomPassword
 try {
   Set-LocalUser -Name $u -Password (ConvertTo-SecureString $p -AsPlainText -Force)
@@ -112,6 +122,7 @@ try {
   $defs = @(
     @{N='AION-web-cockpit'; E=$py; A='scripts\serve_cockpit_api.py --port 8766'; W=$repo},
     @{N='AION-web-gate';    E=$py; A="scripts\demo_gate.py --config $gate\gate.json --state $gate\state.json serve --port 8767 --mode prod"; W=$repo},
+    @{N='AION-web-auth';    E=$py; A="scripts\serve_auth.py --db $auth\auth.db --port 8770"; W=$repo},
     @{N='AION-web-nginx';   E="$ng\nginx.exe"; A="-p $($ng -replace '\\','/')/"; W=$ng}
   )
   foreach ($d in $defs) {
@@ -121,7 +132,7 @@ try {
   }
 } finally { Remove-Variable p -ErrorAction SilentlyContinue }
 Get-Process nginx -ErrorAction SilentlyContinue | Stop-Process -Force
-foreach ($n in 'AION-web-cockpit','AION-web-gate','AION-web-nginx') { Start-ScheduledTask -TaskName $n }
+foreach ($n in 'AION-web-cockpit','AION-web-gate','AION-web-auth','AION-web-nginx') { Start-ScheduledTask -TaskName $n }
 Start-Sleep 5
 Get-ScheduledTask -TaskName 'AION-web-*' | ForEach-Object { '{0,-18} {1,-8} last={2}' -f $_.TaskName,$_.State,(Get-ScheduledTaskInfo -TaskName $_.TaskName).LastTaskResult }
-netstat -ano | findstr LISTENING | findstr /R ":80 :443 :8766 :8767"
+netstat -ano | findstr LISTENING | findstr /R ":80 :443 :8766 :8767 :8770"

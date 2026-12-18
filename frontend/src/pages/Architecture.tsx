@@ -756,7 +756,7 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
     case "qa":
       return [
         ["范围", "平台 · 设计 · 设备"],
-        ["口令", "单独一道"],
+        ["准入", "单独一道"],
         ["无资料", "回「无数据」"],
       ];
     default:

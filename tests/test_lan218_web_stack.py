@@ -1,0 +1,330 @@
+"""LAN-218: both nginx templates of aiom in front of the real sign-in services, and the switch script.
+
+The end-to-end part needs an ``nginx`` program and ``openssl``; CI runs it on Linux (job ``web-stack``).
+"""
+
+from __future__ import annotations
+
+import difflib
+import http.client
+import json
+import os
+import re
+import shutil
+import socket
+import ssl
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlencode, urlparse
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+if str(REPO / "src") not in sys.path:
+    sys.path.insert(0, str(REPO / "src"))
+
+from aion.assist.qa import service as qa  # noqa: E402
+from aion.assist.qa.engine import Outcome  # noqa: E402
+from aion.auth import service as auth  # noqa: E402
+from aion.auth.store import Store  # noqa: E402
+from aion.demo import gate  # noqa: E402
+
+AIOM = REPO / "deploy" / "aiom"
+TEMPLATES = {"gate": AIOM / "nginx-aion-aiom.conf", "accounts": AIOM / "nginx-aion-aiom-accounts.conf"}
+PW = "Nightwatch-only-1"
+CODE = "test-access-code"
+NGINX, OPENSSL = shutil.which("nginx"), shutil.which("openssl")
+
+
+# ---------------------------------------------------------------- files
+
+
+def _active(path: Path) -> str:
+    return "\n".join(line.split("#", 1)[0].rstrip() for line in path.read_text(encoding="utf-8").splitlines())
+
+
+# One line, or up to the closing brace at the same depth.
+LOCATION = re.compile(r"^        location ([^{]+?) \{( [^\n]* \}$|\n.*?^        \})", re.S | re.M)
+
+
+def _locations(conf: str) -> dict[str, str]:
+    return dict(LOCATION.findall(conf))
+
+
+def test_the_two_templates_differ_only_where_sign_in_does() -> None:
+    old, new = (_locations(_active(TEMPLATES[mode])) for mode in ("gate", "accounts"))
+    changed = {name for name in old.keys() | new.keys() if old.get(name) != new.get(name)}
+    assert changed == {
+        "= /_gate/auth", "= /_gate/auth-export", "= /_gate/login", "= /_gate/totp", "= /_gate/password",
+        "= /_gate/totp-setup", "= /_gate/logout", "= /_gate/", "^~ /api/auth/", "= /api/qa/login", "^~ /export/", "@forbidden",
+    }  # fmt: skip
+    # Outside the locations: the two headers that say which sign-in is in use.
+    one, two = (LOCATION.sub("", _active(path)).splitlines() for path in TEMPLATES.values())
+    lines = [line for line in difflib.ndiff(one, two) if line[0] in "+-" and line[2:].strip()]
+    assert len(lines) == 4 and all("X-Aion-Gate" in line for line in lines)
+
+
+def test_every_address_is_behind_the_right_check() -> None:
+    for mode, path in TEMPLATES.items():
+        for name, body in _locations(_active(path)).items():
+            if "proxy_pass" not in body or name.startswith("= /_gate/"):
+                continue
+            wanted = "auth-export" if (mode, name) == ("accounts", "^~ /export/") else "auth"
+            assert f"auth_request /_gate/{wanted};" in body, (mode, name)
+    assert "8767" not in _active(TEMPLATES["accounts"]) and "8770" not in _active(TEMPLATES["gate"])
+
+
+def test_setup_runs_both_sign_in_services_and_keeps_the_choice() -> None:
+    text = (AIOM / "setup_aion_web.ps1").read_text(encoding="ascii")
+    assert r"scripts\serve_auth.py --db $auth\auth.db --port 8770" in text and "demo_gate.py" in text
+    assert re.search(r"Select-String .*X-Aion-Gate \"accounts\".*nginx-aion-aiom-accounts\.conf", text)
+    grant = next(line for line in text.splitlines() if line.startswith("icacls $auth "))
+    assert "/inheritance:r" in grant and "Users" not in grant
+
+
+def test_the_switch_checks_before_it_changes_anything() -> None:
+    text = (AIOM / "switch_login.ps1").read_text(encoding="ascii")
+    steps = [text.index(s) for s in ("/_gate/auth\")", "-c conf/nginx.next.conf -t", "Copy-Item $live $prev", "Move-Item $next $live", "Copy-Item $prev $live")]
+    assert steps == sorted(steps)
+    assert all(path.name in text for path in TEMPLATES.values())
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell 5.1")
+@pytest.mark.parametrize("name", ["switch_login.ps1", "setup_aion_web.ps1"])
+def test_scripts_parse_in_windows_powershell(name: str) -> None:
+    command = (
+        "$e = $null; [void][Management.Automation.Language.Parser]::ParseFile("
+        f"'{AIOM / name}', [ref]$null, [ref]$e); $e | ForEach-Object {{ $_.Message }}; exit $e.Count"
+    )
+    done = subprocess.run(["powershell.exe", "-NoProfile", "-Command", command], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout
+
+
+# ---------------------------------------------------------------- nginx
+
+
+class Cockpit(BaseHTTPRequestHandler):
+    """Stands in for the read-only API: reads the address the way ``aion.cockpit.api.dispatch`` does."""
+
+    seen: list[str] = []
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib signature
+        return
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib name
+        path = unquote(urlparse(self.path).path or "/")
+        Cockpit.seen.append(path)
+        body = json.dumps({"cockpit": path}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def _port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+class Visitor:
+    def __init__(self, port: int) -> None:
+        self.port, self.cookies = port, {}
+
+    def call(self, method: str, path: str, body: Any = None, **headers: str) -> tuple[int, Any, http.client.HTTPMessage]:
+        context = ssl.create_default_context()
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        conn = http.client.HTTPSConnection("127.0.0.1", self.port, timeout=10, context=context)
+        send = {"Cookie": "; ".join(f"{k}={v}" for k, v in self.cookies.items())}
+        raw = None
+        if isinstance(body, dict):
+            form = path.startswith("/_gate/")
+            raw = urlencode(body) if form else json.dumps(body)
+            send["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
+        send.update({key.replace("_", "-"): value for key, value in headers.items()})
+        conn.request(method, path, raw, send)
+        res = conn.getresponse()
+        data = res.read()
+        for line in res.headers.get_all("Set-Cookie") or []:
+            assert "HttpOnly" in line and "Secure" in line
+            name, _, value = line.split(";")[0].partition("=")
+            self.cookies[name] = value
+        conn.close()
+        try:
+            return res.status, json.loads(data), res.headers
+        except ValueError:
+            return res.status, data.decode("utf-8", "replace"), res.headers
+
+    def get(self, path: str, **headers: str) -> int:
+        return self.call("GET", path, **headers)[0]
+
+    def login(self, user: str) -> Visitor:
+        code, _, headers = self.call("POST", "/_gate/login", {"username": user, "password": PW})
+        assert (code, headers["Location"]) == (303, "/")
+        return self
+
+
+def _run(server: HTTPServer) -> int:
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return int(server.server_address[1])
+
+
+def _answer(_question: str, thinking: Callable[[], None], _user: str) -> Outcome:
+    thinking()
+    return Outcome("answered", "ok", "好")
+
+
+@pytest.fixture
+def stack(tmp_path: Path) -> Iterator[Callable[[str], int]]:
+    if NGINX is None or OPENSSL is None:
+        pytest.skip("needs nginx and openssl")
+    nginx, openssl = NGINX, OPENSSL
+    Cockpit.seen = []
+    (tmp_path / "conf" / "tls").mkdir(parents=True)
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "conf" / "mime.types").write_text("types { text/html html; }\n")
+    subprocess.run(
+        [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost",
+         "-keyout", str(tmp_path / "conf/tls/server.key"), "-out", str(tmp_path / "conf/tls/server.crt")],
+        check=True, capture_output=True,
+    )  # fmt: skip
+
+    store = Store(tmp_path / "auth" / "auth.db", create=True)
+    for user, role, can_ask in (("boss", "admin", False), ("ann", "viewer", False), ("bob", "viewer", True)):
+        store.create_account(user, password=PW, role=role, can_ask=can_ask, must_change=False, actor="test")
+    gate.GateConfig(gate.hash_code(CODE, iterations=1000), b"k" * 32).save(tmp_path / "gate.json")
+    sign_in = auth.serve(auth.Accounts(tmp_path / "auth" / "auth.db"), 0)
+    jobs = qa.JobQueue(_answer)
+    jobs.start()
+    asks = qa.make_handler(
+        enabled=True,
+        access=qa.Access(tmp_path / "gate.json", tmp_path / "qa-state.json"),
+        jobs=jobs,
+        model_online=lambda: True,
+        account=lambda *a: qa.ask_sign_in(*a, port=sign_in.server_address[1]),
+    )
+    servers: list[Any] = [
+        ThreadingHTTPServer(("127.0.0.1", 0), Cockpit),
+        HTTPServer(("127.0.0.1", 0), gate.make_handler(gate.Gate(tmp_path / "gate.json", tmp_path / "state.json"))),
+        qa.QaServer(("127.0.0.1", 0), asks),
+        sign_in,
+    ]
+    ports: dict[str, int] = dict(zip(("8766", "8767", "8769", "8770"), map(_run, servers), strict=True))
+    running: list[subprocess.Popen[bytes]] = []
+
+    def start(mode: str) -> int:
+        plain, tls = _port(), _port()
+        text = TEMPLATES[mode].read_text(encoding="utf-8")
+        for old, new in (
+            ("listen 80 default_server;", f"listen 127.0.0.1:{plain} default_server;"),
+            ("listen 443 ssl default_server;", f"listen 127.0.0.1:{tls} ssl default_server;"),
+            # The runner's nginx may predate this directive (1.25.1); aiom has 1.30.7.
+            ("http2 on;", ""),
+            # Linux packages compile in temp folders that only root may write.
+            ("http {\n", "http {\n" + "".join(f"    {k}_temp_path temp_{k};\n" for k in ("client_body", "proxy", "fastcgi", "uwsgi", "scgi"))),
+        ):
+            assert text.count(old) == 1, old
+            text = text.replace(old, new)
+        text = re.sub(r"127\.0\.0\.1:(87\d\d)", lambda m: f"127.0.0.1:{ports[m.group(1)]}", text)
+        (tmp_path / "conf" / "nginx.conf").write_text(text, encoding="utf-8")
+        args = [nginx, "-p", f"{tmp_path}/", "-c", "conf/nginx.conf"]
+        tested = subprocess.run([*args, "-t"], capture_output=True, text=True, check=False)
+        assert tested.returncode == 0, tested.stderr
+        running.append(subprocess.Popen([*args, "-g", "daemon off;"], stderr=subprocess.DEVNULL))
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", tls), timeout=1).close()
+                return tls
+            except OSError:
+                time.sleep(0.05)
+        raise AssertionError("nginx did not start")
+
+    yield start
+    for process in running:
+        process.terminate()
+        process.wait(timeout=10)
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+# Ways to write the download address that nginx, or the cockpit behind it, may read differently.
+ODD_EXPORTS = (
+    "/export/registration.xlsx?date=2026-12-18", "/export/backup/2026-12-18/dev-01.cfg", "/export/something-new",
+    "//export/registration.xlsx", "/%65xport/registration.xlsx", "/export%2fregistration.xlsx", "/./export/registration.xlsx",
+    "/deck/../export/registration.xlsx", "//x/export/registration.xlsx", "/%2565xport/registration.xlsx",
+    "/export;x/registration.xlsx", "/EXPORT/registration.xlsx", "/api/../export/registration.xlsx", "/_gate/../export/registration.xlsx",
+)  # fmt: skip
+
+
+def test_accounts_who_may_open_what(stack: Callable[[str], int], tmp_path: Path) -> None:
+    port = stack("accounts")
+    nobody = Visitor(port)
+    code, page, headers = nobody.call("GET", "/_gate/")
+    assert (code, headers["X-Aion-Gate"]) == (200, "accounts") and "用户名" in page
+    assert headers["Location"] is None and nobody.call("GET", "/deck")[2]["Location"].endswith("/_gate/")
+    for path in ("/api/days", "/api/auth/me", "/api/auth/accounts", "/api/qa/status", *ODD_EXPORTS):
+        assert nobody.get(path) in (302, 401, 404), path
+    for path in ("/_gate/auth", "/_gate/auth-export", "/_gate/auth-ask", "/_gate/auth-admin", "/_gate/anything"):
+        assert nobody.get(path) == 404  # internal, or not there
+    assert Cockpit.seen == []
+
+    ann = Visitor(port).login("ann")
+    assert ann.get("/deck") == ann.get("/api/days") == 200
+    assert ann.call("GET", "/api/auth/me")[1]["username"] == "ann"
+    assert ann.get("/api/auth/accounts") == 403
+    assert ann.call("POST", "/api/auth/update", {"username": "ann", "role": "admin"})[0] == 403
+    assert ann.call("GET", "/export/registration.xlsx")[:2] == (403, {"error": "forbidden"})
+    for path in ODD_EXPORTS:
+        ann.get(path)
+    assert [p for p in Cockpit.seen if p.startswith("/export/")] == []
+
+    boss = Visitor(port).login("boss")
+    assert boss.call("GET", "/export/registration.xlsx?date=2026-12-18")[:2] == (200, {"cockpit": "/export/registration.xlsx"})
+    audit = boss.call("GET", "/api/auth/audit")[1]["rows"]
+    assert ("export", "boss") in {(r["kind"], r["actor"]) for r in audit}
+    assert ("export_denied", "ann", "/export/registration.xlsx") in {(r["kind"], r["actor"], r["target"]) for r in audit}
+    assert boss.call("POST", "/api/auth/kick", {"username": "ann"})[0] == 200
+    assert ann.get("/api/days") == 401
+
+
+def test_accounts_questions_follow_the_account(stack: Callable[[str], int], tmp_path: Path) -> None:
+    port = stack("accounts")
+    ann, bob = Visitor(port).login("ann"), Visitor(port).login("bob")
+    status = ann.call("GET", "/api/qa/status")[1]
+    assert (status["accounts"], status["signed_in"], status["passcode_required"]) == (True, False, False)
+    assert ann.call("POST", "/api/qa/ask", {"question": "q"})[:2] == (403, {"error": "ask_off"})
+    # Neither the old passcode nor a header of the visitor's own gets past the account.
+    assert ann.call("POST", "/api/qa/login", {"code": CODE})[0] == 404
+    assert ann.call("POST", "/api/qa/ask", {"question": "q"}, X_Aion_Gate="1", X_Aion_User="bob")[0] == 403
+    code, asked, _ = bob.call("POST", "/api/qa/ask", {"question": "q"})
+    assert code == 202 and bob.get(f"/api/qa/answer?id={asked['id']}") == 200
+    rows = Store(tmp_path / "auth" / "auth.db").read_audit(kind="ask")
+    assert [row["actor"] for row in rows] == ["bob"]
+
+
+def test_accounts_without_an_account_file_lets_nobody_in(stack: Callable[[str], int], tmp_path: Path) -> None:
+    port = stack("accounts")
+    ann = Visitor(port).login("ann")
+    (tmp_path / "auth" / "auth.db").rename(tmp_path / "auth" / "gone.db")
+    for path, want in (("/deck", 503), ("/_gate/", 503), ("/api/days", 503), ("/export/x", 503)):
+        code, body, _ = ann.call("GET", path)
+        assert code == want and body, path
+    assert Cockpit.seen == []
+
+
+def test_gate_mode_is_as_before(stack: Callable[[str], int]) -> None:
+    visitor = Visitor(stack("gate"))
+    assert visitor.get("/api/days") == 401 and visitor.call("GET", "/_gate/")[2]["X-Aion-Gate"] == "1"
+    assert visitor.call("POST", "/_gate/login", {"code": CODE})[0] in (302, 303)
+    assert visitor.get("/api/days") == visitor.get("/export/registration.xlsx") == 200
+    # Questions still need the passcode, whatever the visitor claims about accounts.
+    assert visitor.call("POST", "/api/qa/ask", {"question": "q"}, X_Aion_Gate="accounts")[:2] == (403, {"error": "passcode_required"})
+    assert visitor.call("POST", "/api/qa/login", {"code": CODE})[0] == 200
+    assert visitor.call("POST", "/api/qa/ask", {"question": "q"})[0] == 202
