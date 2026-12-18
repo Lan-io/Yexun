@@ -146,6 +146,33 @@ class InputTests(_Root):
         self.assertFalse(any("turned into DOWN" in t for t in mine))  # port_down rule already covers it
         self.assertFalse(any("abcdefghijklmnop" in t for t in mine))
 
+    def test_size_budget_round_robin_across_devices(self) -> None:
+        """LAN-203: a busy day stays inside ``INPUT_CHARS``, every device keeps a share, the cut is counted."""
+        pad = "x" * 220
+        for dev in self.inventory:
+            folder = self.root / "data" / _DAY / str(dev["id"])
+            folder.mkdir(parents=True, exist_ok=True)
+            lines = [
+                f"Dec 14 2026 10:00:0{i % 10}+08:00 sw %%01Y/4/KIND{chr(65 + i)}: {pad}" for i in range(logs.MAX_PER_DEVICE)
+            ]
+            lines += [lines[3]] * 5  # KINDD is the most frequent pattern on every device
+            (folder / "alarms.json").write_text(json.dumps({"recent_log_events": lines}), encoding="utf-8")
+        data = logs.log_input(self.root, _DAY, self.inventory)
+        assert data is not None
+        self.assertLessEqual(len(json.dumps(data, ensure_ascii=False)), logs.INPUT_CHARS)
+        self.assertGreater(data["omitted"], 0)
+        self.assertEqual(len(data["lines"]) + data["omitted"], len(self.inventory) * logs.MAX_PER_DEVICE)
+        self.assertEqual({r["device_id"] for r in data["lines"]}, {str(d["id"]) for d in self.inventory})
+        firsts = {}
+        for row in data["lines"]:
+            firsts.setdefault(row["device_id"], row)
+        self.assertTrue(all("KINDD" in r["text"] and r["count"] == 6 for r in firsts.values()))
+
+    def test_small_day_sends_everything(self) -> None:
+        data = logs.log_input(self.root, _DAY, self.inventory)
+        assert data is not None
+        self.assertEqual(data["omitted"], 0)
+
     def test_no_lines_no_item(self) -> None:
         for path in (self.root / "data" / _DAY).glob("*/alarms.json"):
             path.unlink()

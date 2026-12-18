@@ -3,7 +3,11 @@
 Input: the last-24-hour log lines the standard profile already wrote
 (``data/<day>/<id>/alarms.json`` ``recent_log_events``) that no existing
 ``aion.analysis.alarm_text`` rule recognises (``classify_kind == "other"``),
-secrets masked, collapsed to one example per message pattern, capped.
+secrets masked, collapsed to one example per message pattern, capped. The cap is
+a size budget (``INPUT_CHARS`` of serialized JSON, LAN-203): examples are taken
+round-robin across devices, most frequent first, so every device keeps a share and
+the prompt plus the model's thinking and answer fit a 16k-token context. ``omitted``
+says how many patterns did not fit.
 
 Answer: groups of lines that look like the same kind of event, each with a short
 label, the line ids it covers, up to three candidate keywords and a reason. The
@@ -33,10 +37,13 @@ from aion.assist.settings import DataLevel
 
 NAME = "log_triage"
 KEY = "day"
-PROMPT_VERSION = "logs-v1"
+PROMPT_VERSION = "logs-v2"
 MAX_PER_DEVICE = 8
 MAX_LINES = 60
 LINE_MAX = 300
+# ~2 chars per token for log JSON: ~4.5k tokens of input leaves room for an 8k-token answer
+# (thinking included) in a 16k context. 60 examples (~17k chars) overflowed it (LAN-203).
+INPUT_CHARS = 9000
 _GROUP_MAX = 8
 
 SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某一天各台网络设备近 24 小时的日志行里，现有告警规则都没识别出来的那部分（密文已遮挡，同一类消息只留一条样例，count 是这一类在当天出现的次数）。
@@ -53,7 +60,8 @@ SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某�
 硬性要求：
 - 只根据输入里的日志内容归类，不要编造设备、端口、地址、次数或日志内容。
 - 不要判断严重级别，不要建议忽略、压制或关闭任何告警，不要给任何配置命令。
-- 看不出规律的日志可以不归组。"""
+- 看不出规律的日志可以不归组。
+- omitted 是因篇幅没有发送的样例条数，不要猜测它们的内容。"""
 
 ANSWER_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -105,7 +113,7 @@ def _read_alarms(path: Path) -> list[str]:
 
 def log_input(root: Path, day: str, inventory: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Unrecognised log lines of ``day``, one example per pattern; None when there are none."""
-    rows: list[dict[str, Any]] = []
+    per_device: list[list[dict[str, Any]]] = []
     for dev in inventory:
         device_id = dev.get("id")
         if not isinstance(device_id, str) or dev.get("enabled", True) is False:
@@ -127,13 +135,32 @@ def log_input(root: Path, day: str, inventory: list[dict[str, Any]]) -> dict[str
                     "count": 1,
                     "text": masked,
                 }
-        rows.extend(seen.values())
-    rows = rows[:MAX_LINES]
-    if not rows:
+        if seen:
+            per_device.append(sorted(seen.values(), key=lambda r: -int(r["count"])))
+    total = sum(len(group) for group in per_device)
+    if not total:
         return None
+    rows = _within_budget(per_device)
     for i, row in enumerate(rows, 1):
         row["id"] = f"L{i}"
-    return {"date": day, "lines": rows}
+    return {"date": day, "omitted": total - len(rows), "lines": rows}
+
+
+def _within_budget(per_device: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Round-robin over devices (most frequent pattern first) until ``INPUT_CHARS`` or ``MAX_LINES``."""
+    rows: list[dict[str, Any]] = []
+    used = len('{"date": "YYYY-MM-DD", "omitted": 000, "lines": []}')
+    for rank in range(MAX_PER_DEVICE):
+        for group in per_device:
+            if rank >= len(group) or len(rows) >= MAX_LINES:
+                continue
+            row = group[rank]
+            size = len(json.dumps({**row, "id": f"L{len(rows) + 1}"}, ensure_ascii=False)) + 2
+            if used + size > INPUT_CHARS:
+                return rows
+            rows.append(row)
+            used += size
+    return rows
 
 
 def check_answer(answer: dict[str, Any], model_input: Any) -> list[str]:
