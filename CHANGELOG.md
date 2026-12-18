@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-201: Honest AI source line, model display name, assist band on the architecture map (2026-12-18)
+
+- **Fixed**: the overview brief said 「规则引擎 · 不调用模型」 under a model commentary. With an answer shown the line now reads 「规则研判 + <显示名>解读」; without one it stays the rule-engine line (`briefSource` in `frontend/src/lib/assist.ts`).
+- **Added**: `assist.hosts.<name>.display_name` (default 「本地模型」, 1–24 printable chars). The daytime task writes `model_labels` into `assist/status.json`; `/api/assist` maps each answer's provenance host to it and never returns the model file name.
+- **Changed**: architecture map gains a DAYTIME AI band (本地模型, AI-OM-assist, 离线队列, 简报解读, 故障指导卡片) and an ASSIST phase; scheduler / lock nodes describe the sequential nightly; the recovery coordinator node and the "standby" style are gone.
+- **Changed (docs)**: recovery coordinator (LAN-130) will not be built; `docs/ops-windows-recovery.md` rewritten as the manual-recovery doc with the reasons; schedule docs, `docs/conventions.md`, PROGRESS §3 follow. Coordinator-only code removal is LAN-202 (owner to confirm).
+- **Boundary**: no change to queue logic, prompts, checks, risks, report or nightly batch; not deployed to aiom.
+- **Verified**: `tests/test_lan201_assist_label.py`, updated briefing test (no file name in `/api/assist`), frontend tests (source line, map ids / edges), full pytest, pyright, markdown lint, `npm run build`; pages checked on a local sample root.
+
 ### LAN-199 deploy: daytime model side-commentary live on aiom (2026-12-18)
 
 - **Fixed**: `deploy/aiom/setup_aiomsvc.ps1` grants aiomsvc modify on `assist/` (queue + `status.json`, LAN-191) like `data` / `reports` / `logs` / `temp`; the program root is read-only, so the first run on aiom failed with `PermissionError`.

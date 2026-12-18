@@ -5,6 +5,7 @@ import { YexunMark } from "../components/YexunMark";
 import { MODULES, Shell } from "../components/Shell";
 import { PageHead } from "../components/ui";
 import {
+  AI_BAND_Y,
   BAND_Y,
   COLS,
   COLUMN_HEADS,
@@ -149,7 +150,7 @@ function ArchMap({
     const set = new Set<string>();
     EDGES.forEach((e) => {
       const lit = focus ? e.from === focus || e.to === focus : e.phases.includes(phaseKey as never);
-      if (lit && e.kind !== "standby") set.add(e.id);
+      if (lit) set.add(e.id);
     });
     return set;
   }, [phaseKey, focus]);
@@ -157,7 +158,6 @@ function ArchMap({
   const particles = useMemo<Particle[]>(
     () =>
       EDGES.flatMap((edge) => {
-        if (edge.kind === "standby") return [];
         const { lens, total } = segLengths(edge.pts);
         const n = edge.kind === "data" ? Math.max(1, Math.round(total / 110)) : 1;
         const list: Particle[] = [];
@@ -238,6 +238,14 @@ function ArchMap({
         </g>
       ))}
 
+      {/* LAN-201: daytime model side-commentary band */}
+      <g className="arch-band arch-band-ai">
+        <rect x={16} y={AI_BAND_Y - 50} width={VIEW_W - 32} height={NODE_H + 92} />
+        <text className="arch-band-k" x={32} y={AI_BAND_Y - 24}>
+          DAYTIME AI · 模型旁路解读（不进日批 · 仅供参考）
+        </text>
+      </g>
+
       {/* cloud demo band */}
       <g className="arch-band">
         <rect x={16} y={BAND_Y - 50} width={VIEW_W - 32} height={VIEW_H - BAND_Y + 38} />
@@ -268,7 +276,6 @@ function ArchMap({
             ["control", "调度 / 触发"],
             ["lookup", "查表"],
             ["mirror", "同一代码部署"],
-            ["standby", "待命 · 未启用"],
           ] as const
         ).map(([k, l], i) => (
           <g key={k} transform={`translate(0 ${22 + i * 14})`}>
@@ -369,7 +376,7 @@ function NodeBox({
       data-active={active || undefined}
       data-picked={picked || undefined}
       data-dim={dim || undefined}
-      data-standby={n.standby || undefined}
+      data-ai={n.ai || undefined}
       tabIndex={0}
       role="button"
       aria-label={`${n.title} · ${n.sub}`}
@@ -397,11 +404,6 @@ function NodeBox({
       <text className="an-sub" x={14} y={47}>
         {n.sub}
       </text>
-      {n.standby && (
-        <text className="an-standby" x={NODE_W - 10} y={47} textAnchor="end">
-          ◌
-        </text>
-      )}
     </g>
   );
 }
@@ -420,7 +422,7 @@ function NodeDetail({ node, fleet, totals }: { node: ArchNode; fleet: FleetPaylo
         <div>
           <span className="mono ad-no">
             {node.no}
-            {node.standby ? " · STANDBY" : ""}
+            {node.ai ? " · DAYTIME AI" : ""}
           </span>
           <h3>{node.title}</h3>
           <span className="mono ad-src">{node.src}</span>
@@ -481,11 +483,6 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
         ["冲突", "EXIT 3"],
         ["策略", "SKIP"],
         ["共享", "4 WRAPPERS"],
-      ];
-    case "recovery":
-      return [
-        ["状态", "未注册"],
-        ["配置", "approved: false"],
       ];
     case "ssh":
       return [
@@ -568,6 +565,32 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
       return [
         ["设备", `${deck.dataset.device_count ?? dash}`],
         ["采集", "NONE"],
+      ];
+    case "llm":
+      return [
+        ["级别", "摘要 · 日志"],
+        ["配置级", "不收"],
+        ["访问", "令牌 · 仅 aiom"],
+      ];
+    case "assist":
+      return [
+        ["时段", "08:00–22:00"],
+        ["日批", "不参与"],
+      ];
+    case "queue":
+      return [
+        ["重试", "最多 3 次"],
+        ["过期", "7 天"],
+      ];
+    case "briefing":
+      return [
+        ["风险等级", "不改"],
+        ["显示", "纯文本"],
+      ];
+    case "faultcard":
+      return [
+        ["每天", "最多 10 条"],
+        ["命令", "只读 · 人工执行"],
       ];
     default:
       return [];

@@ -198,7 +198,9 @@ class QueueToCockpitTests(_SampleRoot):
         b = view["briefing"]
         self.assertEqual(view["label"], LABEL)
         self.assertEqual(b["state"], "done")
-        self.assertEqual(b["model"], "ornith-1.5-35b-a3b-uncensored-mlx")
+        # LAN-201: the display name, never the model file name.
+        self.assertEqual(b["model"], "本地模型")
+        self.assertNotIn("uncensored", json.dumps(view, ensure_ascii=False))
         risk = self.analysis["risks"][0]
         self.assertIn(risk["hostname"], b["summary"])  # real name restored
         self.assertEqual(b["focus"][0]["hostname"], risk["hostname"])

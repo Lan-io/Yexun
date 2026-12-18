@@ -221,7 +221,14 @@ def enqueue(
     return added
 
 
-def write_status(root: Path, items: list[dict[str, Any]], *, now: datetime, report: RunReport) -> None:
+def write_status(
+    root: Path,
+    items: list[dict[str, Any]],
+    *,
+    now: datetime,
+    report: RunReport,
+    model_labels: dict[str, str] | None = None,
+) -> None:
     counts = {state: 0 for state in (QUEUED, DONE, FAILED, EXPIRED)}
     rows = []
     for it in items:
@@ -252,6 +259,8 @@ def write_status(root: Path, items: list[dict[str, Any]], *, now: datetime, repo
             "updated_at": _iso(now),
             "last_run": {"at": _iso(now), "outcome": report.outcome, "skipped": list(report.skipped)},
             "counts": counts,
+            # LAN-201: host name -> display name; the cockpit never shows the model file name.
+            "model_labels": dict(model_labels or {}),
             "items": rows,
         },
     )
@@ -394,5 +403,11 @@ def run_once(
             (queue_dir(root) / f"{it['id']}.json").unlink(missing_ok=True)
             continue
         kept.append(it)
-    write_status(root, kept, now=now, report=report)
+    write_status(
+        root,
+        kept,
+        now=now,
+        report=report,
+        model_labels={name: host.display_name for name, host in settings.hosts.items()},
+    )
     return report

@@ -120,3 +120,4 @@ assist:
   #     personal: true
   #     cloud: false
   #     timeout_s: 120
+  #     display_name: "本地模型"   # LAN-201: shown in the cockpit instead of the model file name

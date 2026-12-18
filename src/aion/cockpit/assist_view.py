@@ -18,6 +18,9 @@ from pathlib import Path
 from typing import Any
 
 LABEL = "AI 解读 · 仅供参考"
+# LAN-201: shown instead of the model file name when a host sets no display_name.
+DEFAULT_MODEL_LABEL = "本地模型"
+DISPLAY_NAME_MAX = 24
 BRIEFING = "briefing"
 _STATES = frozenset({"queued", "done", "failed", "expired"})
 _MAX_TEXT = 600
@@ -117,11 +120,26 @@ def _kept(root: Path, day: str, iid: str) -> tuple[dict[str, Any], dict[str, Any
     return result["answer"], raw_prov if isinstance(raw_prov, dict) else {}
 
 
-def _done(prov: dict[str, Any]) -> dict[str, Any]:
+def model_label(prov: dict[str, Any], status: Any) -> str:
+    """Name the cockpit shows for the host that wrote an answer (LAN-201).
+
+    The daytime task writes each host's ``display_name`` into ``status.json``
+    (``model_labels``); the raw model file name in the provenance is never shown.
+    """
+    labels = status.get("model_labels") if isinstance(status, dict) else None
+    host = prov.get("host")
+    if isinstance(labels, dict) and isinstance(host, str):
+        label = _text(labels.get(host), DISPLAY_NAME_MAX)
+        if label:
+            return label
+    return DEFAULT_MODEL_LABEL
+
+
+def _done(prov: dict[str, Any], status: Any) -> dict[str, Any]:
     return {
         "state": "done",
         "last_error": None,
-        "model": _text(prov.get("model"), 80),
+        "model": model_label(prov, status),
         "finished_at": _text(prov.get("finished_at"), 32),
         "prompt_version": _text(prov.get("prompt_version"), 40),
     }
@@ -142,7 +160,7 @@ def _briefing(root: Path, day: str, status: Any, names: dict[str, str]) -> dict[
             commands = _rows(answer.get("commands"), ("device_id", "command"))
             for row in commands:
                 row["hostname"] = names.get(row["device_id"], row["device_id"])
-            out = {**_done(prov), "summary": summary, "focus": focus, "commands": commands}
+            out = {**_done(prov, status), "summary": summary, "focus": focus, "commands": commands}
     return out
 
 
@@ -186,7 +204,7 @@ def _logs(root: Path, day: str, status: Any, names: dict[str, str]) -> dict[str,
         )
     total = answer.get("line_total")
     return {
-        **_done(prov),
+        **_done(prov, status),
         "summary": summary,
         "groups": groups,
         "line_total": total if isinstance(total, int) and not isinstance(total, bool) else None,
@@ -215,7 +233,7 @@ def _config_change(root: Path, day: str, status: Any, device_id: str) -> dict[st
                 }
             )
     return {
-        **_done(prov),
+        **_done(prov, status),
         "summary": summary,
         "changes": changes,
         "previous_date": _text(answer.get("previous_date"), 10),
@@ -262,7 +280,7 @@ def _baseline(root: Path, day: str, status: Any) -> dict[str, Any]:
                     "explanation": _text(e.get("explanation"), 240),
                 }
             )
-    return {**_done(prov), "summary": summary, "rules": rules}
+    return {**_done(prov, status), "summary": summary, "rules": rules}
 
 
 def _same_risk(seen: Any, risk: dict[str, Any]) -> bool:
@@ -318,7 +336,7 @@ def _fault_guide(
         commands = _rows(answer.get("commands"), ("device_id", "command"))
         for c in commands:
             c["hostname"] = names.get(c["device_id"], c["device_id"])
-        return {**_done(prov), "from_day": from_day, "causes": causes, "steps": steps, "commands": commands}
+        return {**_done(prov, status), "from_day": from_day, "causes": causes, "steps": steps, "commands": commands}
     return None
 
 

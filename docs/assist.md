@@ -44,6 +44,7 @@
 4. 关闭请求日志：不开 verbose / 请求日志，不保存对话（Developer 日志只做排错时临时打开，用完清掉）。
 5. `assist` 段这台机器写 `personal: true`、`real_names: false`、`levels: [summary, log]`；个人设备不能列 `config`，`settings.py` 会拒绝。
    唯一例外是只在 Mac 本机评测用的单独配置（`eval_only: true`，LAN-195），见「配置变更解读与基线不合规解释」。
+   驾驶舱显示的模型名取 `display_name`（默认「本地模型」，LAN-201），不显示模型文件名；
    ornith 这类思考模型再写 `response_format: prompt`、`timeout_s: 300`：LM Studio（MLX）对思考模型加 JSON Schema 约束时不让它先思考，约束出的回答还放进 `reasoning_content`，`content` 为空；`prompt` 模式把 Schema 写进系统提示、从 `content` 取 JSON，程序侧检查不变。
 6. 先在 Mac 本机用 `eval_assist.py` 跑一次评测集确认能答、过检查，再让 aiom 的白天任务连它。
 
@@ -98,7 +99,9 @@
 ## 驾驶舱显示
 
 - 驾驶舱只读解读结果文件，自己不调用模型。
-- 显示「AI 解读 · 仅供参考 · 模型名」；未解读时显示「排队中」或「已过期」。
+- 显示「AI 解读 · 仅供参考 · 显示名」；显示名是模型机的 `display_name`（默认「本地模型」），由白天任务写进 `assist/status.json` 的 `model_labels`，
+  驾驶舱按结果的来源记录 `host` 取用，从不显示模型文件名（LAN-201）。未解读时显示「排队中」或「已过期」。
+- 总览「拂晓简报」有 AI 解读时，底部来源写「规则研判 + 显示名解读」；没有时仍是「规则引擎 · 不调用模型」（LAN-201）。
 - AI 文字一律按纯文本转义显示，不按 HTML 或 Markdown 渲染。
 
 实现（LAN-192）：`GET /api/assist?date=YYYY-MM-DD`（`src/aion/cockpit/assist_view.py`）读当天结果文件与 `assist/status.json`，

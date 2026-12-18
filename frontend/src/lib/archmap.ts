@@ -3,19 +3,21 @@
  *
  * Every node is a real component of this repository (AGENTS.md "Architecture",
  * src/aion/*, scripts/*, deploy/cloud-demo/*); every edge is a real data or control
- * path. Coordinates live in a 1440 × 680 viewBox.
+ * path. Coordinates live in a 1440 × 848 viewBox. LAN-201: the daytime model
+ * side-commentary band (AI-OM-assist) sits between the nightly grid and the cloud demo band.
  */
 
 export const VIEW_W = 1440;
-export const VIEW_H = 680;
+export const VIEW_H = 848;
 export const NODE_W = 176;
 export const NODE_H = 62;
 
 export const COLS = [32, 262, 492, 742, 992, 1232];
 const ROWS = [92, 196, 300, 404];
-const BAND = 572;
+const AI_BAND = 572;
+const BAND = 740;
 
-export type PhaseKey = "collect" | "report" | "registry" | "serve" | "demo";
+export type PhaseKey = "collect" | "report" | "registry" | "serve" | "assist" | "demo";
 
 export interface Phase {
   key: PhaseKey;
@@ -24,13 +26,14 @@ export interface Phase {
   name: string;
 }
 
-/** The nightly chain, then on-demand reads, then the manual demo publish. */
+/** The nightly chain, then on-demand reads, the daytime model side-commentary, then the manual demo publish. */
 export const PHASES: Phase[] = [
   { key: "collect", at: "02:30", en: "BASIC", name: "基础巡检" },
   { key: "collect", at: "03:30", en: "STANDARD", name: "标准巡检" },
   { key: "report", at: "04:00", en: "REPORT", name: "拂晓简报研判" },
   { key: "registry", at: "04:15", en: "REGISTRY", name: "登记表 · 索引" },
   { key: "serve", at: "ON CALL", en: "SERVE", name: "驾驶舱查询" },
+  { key: "assist", at: "08–22", en: "ASSIST", name: "模型旁路解读" },
   { key: "demo", at: "MANUAL", en: "DEMO", name: "脱敏发布" },
 ];
 
@@ -55,19 +58,20 @@ export interface ArchNode {
   /** One sentence: what it does and what it never does. */
   role: string;
   phases: PhaseKey[];
-  standby?: boolean;
   band?: boolean;
+  /** LAN-201: daytime model side-commentary, outside the nightly chain. */
+  ai?: boolean;
 }
 
 const at = (col: number, row: number) => ({ x: COLS[col], y: ROWS[row] });
 const band = (col: number) => ({ x: COLS[col], y: BAND, band: true });
+const aiBand = (col: number) => ({ x: COLS[col], y: AI_BAND, ai: true });
 
 export const NODES: ArchNode[] = [
   { id: "devices", no: "N01", ...at(0, 0), title: "网络设备", sub: "HUAWEI · H3C · DPTECH", src: "现场交换机 / 防火墙 / 负载均衡", role: "只读账号登录，只执行查看命令；从不下发配置、从不 save。", phases: ["collect"] },
   { id: "inventory", no: "N02", ...at(0, 2), title: "设备清单", sub: "device-inventory.json", src: "docs/device-inventory.json", role: "唯一的设备来源；采集不按主机名 / IP 猜测或硬编码。", phases: ["collect"] },
-  { id: "scheduler", no: "N03", ...at(1, 0), title: "任务计划程序", sub: "4 STAGES · 02:30 → 04:15", src: "Windows Task Scheduler", role: "每日四段定时链；纯 Python 脚本执行，运行时不调用模型。", phases: ["collect", "report", "registry"] },
-  { id: "lock", no: "N04", ...at(1, 1), title: "流水线锁", sub: "pipeline.lock", src: "scripts/run_*_daily.ps1 · _pipeline_lock.ps1", role: "四个包装脚本共用一把锁；冲突时退出码 3 并跳过，不排队。", phases: ["collect", "report", "registry"] },
-  { id: "recovery", no: "N05", ...at(1, 3), title: "恢复协调器", sub: "STANDBY · 未注册", src: "src/aion/recovery/", role: "补采与异常恢复的协调代码已在主干，但尚未注册为定时任务。", phases: [], standby: true },
+  { id: "scheduler", no: "N03", ...at(1, 0), title: "任务计划程序", sub: "AI-OM-NIGHTLY · 02:30 顺序四段", src: "Windows Task Scheduler · scripts/run_nightly.ps1", role: "一个入口按序跑 basic → standard → 简报 → 登记表；纯 Python 脚本执行，运行时不调用模型。", phases: ["collect", "report", "registry"] },
+  { id: "lock", no: "N04", ...at(1, 1), title: "流水线锁", sub: "nightly.lock · pipeline.lock", src: "scripts/run_nightly.ps1 · _pipeline_lock.ps1", role: "同一时刻只跑一段；单独运行某段时有界等锁，超时退出码 3 跳过，按手动恢复手册补。", phases: ["collect", "report", "registry"] },
   { id: "ssh", no: "N06", ...at(2, 0), title: "SSH 会话层", sub: "PARAMIKO · HOST-KEY", src: "src/aion/ssh/client.py", role: "自研 Paramiko 客户端：主机密钥严格校验、分页处理、超时重试。", phases: ["collect"] },
   { id: "collect", no: "N07", ...at(2, 1), title: "采集编排", sub: "aion.collect", src: "src/aion/collect.py · scripts/collect*.py", role: "逐台顺序采集；原始输出与结构化结果同时落盘。", phases: ["collect"] },
   { id: "vendors", no: "N08", ...at(2, 2), title: "厂商插件", sub: "SUPPORTS · CMDS · PARSE", src: "src/aion/vendors/", role: "插件注册表：采集只查表，厂商差异不写死在流程里。", phases: ["collect"] },
@@ -83,9 +87,14 @@ export const NODES: ArchNode[] = [
   { id: "demo", no: "N18", ...band(3), title: "脱敏数据集", sub: "SANITIZE · LEAK SCAN", src: "scripts/build_demo_dataset.py · aion.demo.sanitize", role: "替换主机名、IP、MAC、序列号与账号；泄漏扫描干净才写清单。", phases: ["demo"] },
   { id: "gate", no: "N19", ...band(4), title: "门禁 + nginx", sub: "TLS · AUTH · :8767", src: "aion.demo.gate · deploy/cloud-demo/", role: "门禁码散列存储，错 2 次锁定地址；所有路径先过门禁。", phases: ["demo"] },
   { id: "cloud", no: "N20", ...band(5), title: "云端演示", sub: "SAME API · SAME UI", src: "deploy/cloud-demo/*.service", role: "同一套 API 与前端，数据根换成脱敏输出；不连现场、不采集。", phases: ["demo"] },
+  { id: "llm", no: "N21", ...aiBand(0), title: "本地模型", sub: "开发 MAC · LM STUDIO", src: "docs/assist.md 「模型机」", role: "OpenAI 兼容接口，令牌认证，只对 aiom 开放；只收摘要与日志级，个人设备不收配置。", phases: ["assist"] },
+  { id: "assist", no: "N22", ...aiBand(1), title: "AI-OM-assist", sub: "白天任务 · 每 30 分钟", src: "scripts/run_assist.py · aion.assist", role: "只读已落盘的数据，化名后发给模型；回答过程序检查才落盘。不进日批，日批锁被占时不动。", phases: ["assist"] },
+  { id: "queue", no: "N23", ...aiBand(2), title: "离线队列", sub: "assist/queue · status.json", src: "src/aion/assist/queue.py", role: "模型机不在线时排队等；同一输入只解读一次，每条最多 3 次，7 天过期。", phases: ["assist"] },
+  { id: "briefing", no: "N24", ...aiBand(4), title: "简报解读", sub: "AI 解读 · 仅供参考", src: "aion.assist.briefing · logs", role: "把拂晓简报讲成人话、归类未识别日志；从不改风险等级、健康设备率与日报。", phases: ["assist", "serve"] },
+  { id: "faultcard", no: "N25", ...aiBand(5), title: "故障指导卡片", sub: "风险台账 · 每条风险", src: "aion.assist.fault_guide", role: "每条风险给可能原因、排查步骤与只读命令；命令由人执行，平台不执行。", phases: ["assist", "serve"] },
 ];
 
-export type EdgeKind = "data" | "control" | "lookup" | "mirror" | "standby";
+export type EdgeKind = "data" | "control" | "lookup" | "mirror";
 
 export interface ArchEdge {
   id: string;
@@ -102,6 +111,7 @@ export interface ArchEdge {
 const mid = (col: number) => COLS[col] + NODE_W / 2;
 const right = (col: number) => COLS[col] + NODE_W;
 const cy = (row: number) => ROWS[row] + NODE_H / 2;
+const acy = AI_BAND + NODE_H / 2;
 
 export const EDGES: ArchEdge[] = [
   { id: "e-sched-lock", from: "scheduler", to: "lock", kind: "control", phases: ["collect", "report", "registry"], pts: [[mid(1), ROWS[0] + NODE_H], [mid(1), ROWS[1]]] },
@@ -185,10 +195,47 @@ export const EDGES: ArchEdge[] = [
     phases: ["demo"],
     pts: [[right(5), cy(2)], [right(5) + 16, cy(2)], [right(5) + 16, BAND + NODE_H / 2], [right(5), BAND + NODE_H / 2]],
   },
-  { id: "e-recovery-lock", from: "recovery", to: "lock", kind: "standby", phases: [], pts: [[mid(1), ROWS[3]], [mid(1), ROWS[1] + NODE_H]] },
+  // LAN-201: daytime model side-commentary (outside the nightly chain).
+  {
+    id: "e-storage-assist",
+    from: "storage",
+    to: "assist",
+    kind: "data",
+    phases: ["assist"],
+    label: "只读",
+    pts: [[COLS[3] + 16, ROWS[2] + NODE_H], [COLS[3] + 16, AI_BAND - 14], [mid(1), AI_BAND - 14], [mid(1), AI_BAND]],
+  },
+  { id: "e-assist-llm", from: "assist", to: "llm", kind: "data", phases: ["assist"], both: true, label: "令牌 · 化名", pts: [[COLS[1], acy], [right(0), acy]] },
+  { id: "e-assist-queue", from: "assist", to: "queue", kind: "data", phases: ["assist"], both: true, pts: [[right(1), acy], [COLS[2], acy]] },
+  { id: "e-queue-briefing", from: "queue", to: "briefing", kind: "data", phases: ["assist"], label: "结果文件", pts: [[right(2), acy], [COLS[4], acy]] },
+  {
+    id: "e-queue-fault",
+    from: "queue",
+    to: "faultcard",
+    kind: "data",
+    phases: ["assist"],
+    pts: [[mid(2), AI_BAND + NODE_H], [mid(2), AI_BAND + NODE_H + 14], [mid(5), AI_BAND + NODE_H + 14], [mid(5), AI_BAND + NODE_H]],
+  },
+  {
+    id: "e-briefing-api",
+    from: "briefing",
+    to: "api",
+    kind: "data",
+    phases: ["assist", "serve"],
+    pts: [[mid(4), AI_BAND], [mid(4), ROWS[3] + NODE_H / 2], [COLS[5] - 36, ROWS[3] + NODE_H / 2], [COLS[5] - 36, cy(2) + 6], [COLS[5], cy(2) + 6]],
+  },
+  {
+    id: "e-fault-api",
+    from: "faultcard",
+    to: "api",
+    kind: "data",
+    phases: ["assist", "serve"],
+    pts: [[COLS[5], acy - 10], [COLS[5] - 8, acy - 10], [COLS[5] - 8, cy(2) + 22], [COLS[5], cy(2) + 22]],
+  },
 ];
 
 export const BAND_Y = BAND;
+export const AI_BAND_Y = AI_BAND;
 
 /** Point at fraction t (0..1) along an orthogonal polyline. */
 export function pointAt(pts: [number, number][], lens: number[], total: number, t: number): [number, number] {
