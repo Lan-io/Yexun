@@ -77,6 +77,21 @@ if (-not (Test-Path "$dir\llama-server.exe")) {
   } finally { $z.Dispose() }
 }
 Copy-Item (Join-Path $dl $model) "$base\models\$model" -Force
+# Builds made with Visual Studio 2022 17.10+ crash (0xC0000005) on a VC++ runtime older than 14.40, and aiom has 14.29.
+# A private copy next to llama-server.exe is loaded first; the system runtime stays as it is. Source: Edge on this
+# machine, Microsoft-signed. Copied once, so a later Edge update changes nothing here.
+$crt = 'msvcp140.dll','msvcp140_codecvt_ids.dll','vcruntime140.dll','vcruntime140_1.dll'
+if (@($crt | Where-Object { -not (Test-Path "$dir\$_") }).Count) {
+  $edge = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\Edge\Application" -Directory |
+    Where-Object { Test-Path "$($_.FullName)\msvcp140.dll" } | Sort-Object { [version]$_.Name } | Select-Object -Last 1
+  if (-not $edge) { throw 'no VC++ runtime 14.40+ found (looked in Edge)' }
+  foreach ($f in $crt) {
+    $s = Join-Path $edge.FullName $f; $sig = Get-AuthenticodeSignature $s
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "bad signature: $s" }
+    if ((Get-Item $s).VersionInfo.FileVersionRaw -lt [version]'14.40') { throw "VC++ runtime older than 14.40: $s" }
+    Copy-Item $s $dir -Force
+  }
+}
 
 # assist\qa: records of questions and the model lock shared with the daytime task (aiomsvc). Not readable by Users.
 $qa = "$repo\assist\qa"

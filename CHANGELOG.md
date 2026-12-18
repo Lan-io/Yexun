@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-210: Cockpit Q&A on aiom (2026-12-18)
+
+- **Fixed**: `setup_qa.ps1` gives `llama-server.exe` a private VC++ runtime (14.40+, copied from Edge on the same machine, Microsoft signature checked). aiom has 14.29, on which current llama.cpp builds crash at start; the system runtime is not changed.
+- **Deployed**: `main` at `bdd8d6a`, the nginx `/api/qa/` locations, tasks `AION-qa-embed` and `AION-qa-service`, `assist.qa.enabled: true`. Rollback commit: `655e732`.
+- **Boundary**: every question is refused until the owner sets the Q&A passcode. `AI-OM-*` tasks, the access gate and its code are unchanged.
+- **Verified**: on aiom with a throwaway instance and passcode: four answered questions (8-32 s each), two refusals; CPU ranking and risk devices match that day's `analysis.json`. Cockpit, gate and loopback-only ports checked after each step.
+
 ### LAN-209: Cockpit page 07 问答 (2026-12-18)
 
 - **Added**: `/deck/ask` — passcode form, question box with examples, progress (排队中 / 思考中) and distinct results (不回答 / 无数据 / 答不准 / 本地模型不在线), answers as plain text with sources, data day and the AI label.
