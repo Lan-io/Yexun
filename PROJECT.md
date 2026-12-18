@@ -14,7 +14,7 @@
 
 ## 系统架构
 
-- **默认部署形态**：单台 Windows 采集机一体化运行——采集引擎、文件真源（`raw/` `data/` `reports/` `backups/` `logs/`）、驾驶舱只读 SQLite 索引及 Web 宿主运行在同一台机器上。现行生产机为 aiom（Windows Server 2022 虚拟机），驾驶舱经 nginx 443 + 门禁码对内网提供，见 `docs/ops-migrate-gw-to-vm.md`。无需独立 Linux/麒麟服务器，无外部云端 SaaS 依赖；云端演示机只放脱敏数据，不是生产部署。
+- **默认部署形态**：单台 Windows 采集机一体化运行——采集引擎、文件真源（`raw/` `data/` `reports/` `backups/` `logs/`）、驾驶舱只读 SQLite 索引及 Web 宿主运行在同一台机器上。现行生产机为 aiom（Windows Server 2022 虚拟机），驾驶舱经 nginx 443 + 个人账号登录对内网提供，见 `docs/ops-migrate-gw-to-vm.md`。无需独立 Linux/麒麟服务器，无外部云端 SaaS 依赖；云端演示机只放脱敏数据，不是生产部署。
 - **数据流与真源模型**：
   - 本地采集（`scripts/run_*`）→ 写入 `raw/` 原始报文与 `data/` 结构化 JSON；
   - 数据分析引擎（`src/aion/analysis/`）根据 `data/` 产出当日分析报告（`analysis.json` 与 `daily_inspection.html`）；
