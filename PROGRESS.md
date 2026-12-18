@@ -1,7 +1,7 @@
 # Progress — Yexun（夜巡）
 
 **Last Updated**: 2026-12-18
-**Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14; milestone LAN-188–LAN-196). Phase 6 closed 2026-12-13.
+**Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6](docs/archive/progress-phase6.md) ·
@@ -13,7 +13,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **Phase 7 order**: LAN-188 rules → LAN-189 config diff view + LAN-190 `aion.assist` base → LAN-191 queue / `run_assist` → LAN-192 briefing summary → LAN-193 / 194 / 195. LAN-196 (sequential nightly batch) switched on aiom 2026-12-14 (`-Sequential`; rollback `-Fixed`).
+- **Cockpit Q&A** (owner decisions 2026-12-18): LAN-205 rules + labelled questions → LAN-206 core → LAN-207 embedding router → LAN-208 service + passphrase → LAN-209 page → LAN-210 deploy to aiom (owner only). Scope and limits: `docs/assist.md`「问答」.
+- First Phase 7 batch (LAN-188–LAN-204) is done. LAN-196 sequential nightly on aiom since 2026-12-14 (`-Sequential`; rollback `-Fixed`).
 - Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). Daytime `AI-OM-assist` live on aiom since 2026-12-18 against the dev Mac (summary + log levels only); rollback in §3.
 - LAN-76 / 77 / 78 cancelled; LAN-75 (MarkItDown) optional. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
@@ -21,15 +22,15 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-204 | squash of this PR | this PR | Log triage answer budget 16000 (thinking ran out at 8000); dev Mac model host reloaded at 32K context, aiom `timeout_s` 600 |
+| LAN-204 | `655e732` | #219 | Log triage answer budget 16000 (thinking ran out at 8000); dev Mac model host reloaded at 32K context, aiom `timeout_s` 600 |
 | LAN-203 | `1f2c3ce` | #218 | Log triage input capped at `INPUT_CHARS` (round-robin across devices, `omitted` count, `logs-v2`) so it fits a 16k-context model; 12-18 run was cut off at max_tokens |
 | LAN-202 | `3b4baaa` | #217 | Delete the never-registered recovery coordinator (coordinator / run / probe, `recovery_check`, example config, their tests); keep `aion.recovery.state` / `lock`; ignore `/assist/` and `config/settings.yaml.bak*` |
 | LAN-201 | `7cb09b7` | #216 | Brief source line says 「规则研判 + 本地模型解读」 when a commentary shows; `display_name` replaces the model file name in the cockpit; architecture map gets the daytime AI band; recovery coordinator dropped from map and docs (code removal LAN-202); deployed to aiom 2026-12-18 |
 | LAN-199 | `b043d9e` | #215 | Deploy: `AI-OM-assist` on aiom against the dev Mac (LM Studio bound to its ZeroTier address, token auth); `setup_aiomsvc.ps1` grants aiomsvc write on `assist/`; first run 11/12 done, 10 fault cards |
 | LAN-199 | `d970230` | #214 | Review fix: fault card shown only when its kept risk level + problem match the day's row (no other content's card after a change or A→B→A); real-model eval 28/28 on ornith |
 | LAN-199 | `67b1882` | #213 | Fault guidance cards: one summary-level model item per risk row (no hostname / address / raw text / date, so an unchanged risk is explained once), causes + steps + read-only commands, extra checks (risk's device only, no restart / config-change advice); 风险台账 card under the expanded row; eval runs 3 worst risks per day; not deployed |
-| LAN-200 | squash of #212 | #212 | Docs: `docs/conventions.md` Linear rule names `Phase 7 — 配置分析、故障指导与本地模型辅助` as the current milestone (was Phase 6) |
-| LAN-197 | squash of #211 | #211 | Cleanup: 12 CodeQL `py/path-injection` alerts reviewed (not exploitable: routes allow only `[A-Za-z0-9_-]` ids, static files resolve inside `frontend/dist`, backups re-check the resolved path) and dismissed with reasons; deck assemblers refuse unsafe ids for direct callers; traversal tests; PROGRESS rows archived |
+| LAN-200 | `66487ab` | #212 | Docs: `docs/conventions.md` Linear rule names `Phase 7 — 配置分析、故障指导与本地模型辅助` as the current milestone (was Phase 6) |
+| LAN-197 | `1955e43` | #211 | Cleanup: 12 CodeQL `py/path-injection` alerts reviewed (not exploitable: routes allow only `[A-Za-z0-9_-]` ids, static files resolve inside `frontend/dist`, backups re-check the resolved path) and dismissed with reasons; deck assemblers refuse unsafe ids for direct callers; traversal tests; PROGRESS rows archived |
 | LAN-196 | `141e950` | #210 | Fix: `register_aiom_tasks.ps1` counts only real triggers (`@($null)` was 1); on aiom since 2026-12-15 (`1955e43`) |
 | LAN-195 | `37ef9a8` | #209 | Phase 7 review fixes: queue keeps items the host may not take, `max_tokens` cut-off not offline, dropped response = transport error, CJK-adjacent numbers checked; cert hook name in `ops-cloud-demo.md` |
 | LAN-195 | `1682c00` | #208 | Config-level explanations: config change (masked diff fragments + section headers) and baseline hits (rules decide, model explains); no blame / commands; queue skips levels the host may not receive; `eval_only` Mac eval on fictional configs; off in production until the Windows host |

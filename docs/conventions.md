@@ -395,7 +395,14 @@ cast(Any, self.transport)._send_message(msg)
 - Dependabot 的 npm PR 要在同一分支重建并提交 `frontend/dist/`，否则 CI `frontend` 的 dist 校验不过；Dependabot PR 不要求改 `PROGRESS.md` / `CHANGELOG.md`
 - 不引入 netmiko
 - 不引入 ntc-templates；解析自研
-- 日报允许 **jinja2**；登记表允许 **openpyxl**；禁止 pandas / matplotlib / playwright / weasyprint
+- 现有运行时依赖：paramiko、PyYAML、**jinja2**（日报）、**openpyxl**（登记表）
+- 新增依赖先评估（LAN-205），五项都过才可以加，结果写进 PR 正文：
+  1. 许可证允许随本项目使用（MIT / BSD / Apache-2.0 等）
+  2. 仍在维护：近一年有发布或修复
+  3. 没有未修复的已知漏洞（查 GitHub Advisory / OSV）
+  4. 在 `requirements.txt` 写明固定版本或上限
+  5. aiom 能离线安装：有 Windows x64 + Python 3.11 的 wheel，连同间接依赖一起拷过去装得上
+- 独立程序（如 llama.cpp）同样按前三项评估，固定版本并在安装脚本里核对 SHA-256
 - 运行时 CPU/内存/温度阈值以 `config/settings.yaml` 的 `thresholds`
   为准（`aion.thresholds.get_thresholds`）；代码内仅为默认值。DPtech 解析器的温度异常计数用这份默认值，不在解析时读 settings 文件。非法类型 → `ConfigError`
 

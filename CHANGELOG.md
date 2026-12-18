@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-205: Cockpit Q&A rules, scope and labelled questions; dependency rule (2026-12-18)
+
+- **Changed (rules)**: the cockpit calls no external model and only uses locally deployed, non-internet models (`AGENTS.md` Hard Rules 「驾驶舱问答」, `PROJECT.md`). The read-only API still calls no model; Q&A will be a separate loopback service.
+- **Changed (rules)**: the blanket "no new dependencies" ban is replaced by a five-point review (license, maintenance, known vulnerabilities, pinned version, offline install on aiom) in `AGENTS.md` / `docs/conventions.md` / `CONTRIBUTING.md`. Netmiko and ntc-templates stay out.
+- **Added**: `docs/assist.md` 「问答」: answer / refuse scope, processing order, data level, access limits; `tests/fixtures/assist/qa_questions.json` with calibration and holdout questions per category, guarded by `tests/test_lan205_qa_questions.py`.
+- **Changed (docs)**: PROGRESS commit hashes for LAN-197 / 200 / 204 filled in.
+- **Boundary**: documentation and test data only; nightly batch, report, registration still call no model; cloud hosts stay off.
+
 ### LAN-204: Log triage answer budget 16000, model host context 32K (2026-12-18)
 
 - **Fixed**: after LAN-203 the 12-18 rerun sent 4856 prompt tokens and still hit `answer cut off at max_tokens`; the model was still thinking after ~2 minutes (no "Done reasoning"), so the 8000-token answer budget, not the input, was the limit.
