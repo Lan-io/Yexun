@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-209: Cockpit page 07 问答 (2026-12-18)
+
+- **Added**: `/deck/ask` — passcode form, question box with examples, progress (排队中 / 思考中) and distinct results (不回答 / 无数据 / 答不准 / 本地模型不在线), answers as plain text with sources, data day and the AI label.
+- **Added**: Q&A service on the architecture map (N26) with its paths to the cockpit, the file store and the model host.
+- **Changed**: eight tabs on the phone bar; rail shows `MODEL LOCAL` outside the demo; the map says `NO MODEL IN NIGHTLY`.
+- **Boundary**: without the Q&A service (demo, local cockpit) the page says it is unavailable; other pages do not call it.
+- **Verified**: real run on the sample data root with the Q&A service, the embedding server and the local model; `frontend/tests/ask.test.mjs`; full pytest, pyright, build.
+
 ### LAN-208: Cockpit Q&A service with its own passcode (2026-12-18)
 
 - **Added**: `scripts/serve_qa.py` — loopback service on 8769 (`/api/qa/*`): passcode session, bounded question line, one worker, polling for the answer. Off unless `assist.qa.enabled`; refuses every question until a passcode is set.

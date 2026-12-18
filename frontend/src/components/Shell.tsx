@@ -28,11 +28,12 @@ export const MODULES = [
   { idx: "04", path: "/deck/ops", name: "采集作业", short: "作业", en: "OPERATIONS" },
   { idx: "05", path: "/deck/backups", name: "配置备份", short: "备份", en: "BACKUPS" },
   { idx: "06", path: "/deck/arch", name: "系统架构", short: "架构", en: "ARCHITECTURE" },
+  { idx: "07", path: "/deck/ask", name: "问答", short: "问答", en: "ASK" },
 ];
 
 /** Tab glyphs for the phone bar: drawn on a 20px grid, stroke follows currentColor. */
 function TabGlyph({ path }: { path: string }) {
-  const i = ["/deck", "/deck/fleet", "/deck/risks", "/deck/timeline", "/deck/ops", "/deck/arch", "/deck/backups"].indexOf(path);
+  const i = ["/deck", "/deck/fleet", "/deck/risks", "/deck/timeline", "/deck/ops", "/deck/arch", "/deck/backups", "/deck/ask"].indexOf(path);
   const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.5 } as const;
   return (
     <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden>
@@ -84,6 +85,12 @@ function TabGlyph({ path }: { path: string }) {
           <rect x="5" y="10" width="3" height="3" fill="currentColor" />
           <rect x="9" y="10" width="3" height="3" />
           <rect x="13" y="10" width="2.5" height="3" />
+        </g>
+      )}
+      {i === 7 && (
+        <g {...common}>
+          <path d="M2.5 3.5h15v10h-8l-4 3.5v-3.5h-3z" />
+          <path d="M6 7h8M6 10h5" />
         </g>
       )}
     </svg>
@@ -322,14 +329,14 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
             {demo && <DatasetBadge block />}
             <div className="kv"><span>MODE</span><b>READ-ONLY</b></div>
             <div className="kv"><span>DATA</span><b>{demo ? "SANITIZED" : "LOCAL"}</b></div>
-            <div className="kv"><span>MODEL</span><b>NONE</b></div>
+            <div className="kv"><span>MODEL</span><b>{demo ? "NONE" : "LOCAL"}</b></div>
             <div className="kv"><span>LOCAL</span><b className="num">{clock}</b></div>
           </div>
           <div className="rail-foot-bar">
             <span
               className="rail-dot"
               data-s={demo ? "warning" : undefined}
-              title={demo ? (dataset.kind === "sample" ? "SAMPLE · 示例数据 · 无模型" : "DEMO · 脱敏只读 · 无模型") : "READ-ONLY · NO MODEL"}
+              title={demo ? (dataset.kind === "sample" ? "SAMPLE · 示例数据 · 无模型" : "DEMO · 脱敏只读 · 无模型") : "READ-ONLY · 仅本地模型"}
               aria-hidden
             />
             {gated && (
