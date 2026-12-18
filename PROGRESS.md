@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-18
 **Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14; milestone LAN-188–LAN-196). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -14,15 +14,16 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 ## 1. Active
 
 - **Phase 7 order**: LAN-188 rules → LAN-189 config diff view + LAN-190 `aion.assist` base → LAN-191 queue / `run_assist` → LAN-192 briefing summary → LAN-193 / 194 / 195. LAN-196 (sequential nightly batch) switched on aiom 2026-12-14 (`-Sequential`; rollback `-Fixed`).
-- Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). LAN-199 fault guidance cards done, not deployed (the daytime task stays disabled on aiom).
+- Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). Daytime `AI-OM-assist` live on aiom since 2026-12-18 against the dev Mac (summary + log levels only); rollback in §3.
 - LAN-76 / 77 / 78 cancelled; LAN-75 (MarkItDown) optional. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-199 | squash of #214 | #214 | Review fix: fault card shown only when its kept risk level + problem match the day's row (no other content's card after a change or A→B→A); real-model eval 28/28 on ornith |
-| LAN-199 | squash of #213 | #213 | Fault guidance cards: one summary-level model item per risk row (no hostname / address / raw text / date, so an unchanged risk is explained once), causes + steps + read-only commands, extra checks (risk's device only, no restart / config-change advice); 风险台账 card under the expanded row; eval runs 3 worst risks per day; not deployed |
+| LAN-199 | squash of this PR | this PR | Deploy: `AI-OM-assist` on aiom against the dev Mac (LM Studio bound to its ZeroTier address, token auth); `setup_aiomsvc.ps1` grants aiomsvc write on `assist/`; first run 11/12 done, 10 fault cards |
+| LAN-199 | `d970230` | #214 | Review fix: fault card shown only when its kept risk level + problem match the day's row (no other content's card after a change or A→B→A); real-model eval 28/28 on ornith |
+| LAN-199 | `67b1882` | #213 | Fault guidance cards: one summary-level model item per risk row (no hostname / address / raw text / date, so an unchanged risk is explained once), causes + steps + read-only commands, extra checks (risk's device only, no restart / config-change advice); 风险台账 card under the expanded row; eval runs 3 worst risks per day; not deployed |
 | LAN-200 | squash of #212 | #212 | Docs: `docs/conventions.md` Linear rule names `Phase 7 — 配置分析、故障指导与本地模型辅助` as the current milestone (was Phase 6) |
 | LAN-197 | squash of #211 | #211 | Cleanup: 12 CodeQL `py/path-injection` alerts reviewed (not exploitable: routes allow only `[A-Za-z0-9_-]` ids, static files resolve inside `frontend/dist`, backups re-check the resolved path) and dismissed with reasons; deck assemblers refuse unsafe ids for direct callers; traversal tests; PROGRESS rows archived |
 | LAN-196 | `141e950` | #210 | Fix: `register_aiom_tasks.ps1` counts only real triggers (`@($null)` was 1); on aiom since 2026-12-15 (`1955e43`) |
@@ -74,6 +75,7 @@ These hold until an explicit owner decision changes them.
   `C:\ai-om-platform`). Its cockpit runs as `AION-web-*` startup tasks (owner decision 2026-11-20), never `0.0.0.0`
   for the Python services.
 - Owner name + phone in the report footer / registration come only from aiom `config/settings.yaml` `report`; never commit them (`docs/ops-migrate-gw-to-vm.md`).
+- Model side-commentary (2026-12-18, owner): aiom `assist` section → dev Mac (`personal`, summary + log), token in `config/assist-dev-mac.token`. Rollback: restore `config/settings.yaml.bak-assist-20261218`, `register_aiom_tasks.ps1 -DisableAssist`.
 - Branch `wip/lan-162-tactical` is an archive of the superseded LAN-162 tactical draft: salvage from it, never merge it.
 
 ## 4. Pitfalls (keep short; one line each)
@@ -105,6 +107,7 @@ These hold until an explicit owner decision changes them.
 - aiom: S4U registration for another local account is refused; tasks use Password logon via `deploy/aiom/` scripts.
 - Fleet health is the healthy-device rate (`aion.health`); never sum deductions across devices again.
 - Cloud demo port 22 is ufw `LIMIT` (6 new connections / 30 s): reuse one SSH connection (ControlMaster), as `publish_demo.py` does.
+- aiom program root is read-only for aiomsvc: a new data-root folder (e.g. `assist/`) needs its `(OI)(CI)M` grant in `setup_aiomsvc.ps1`, or the task fails with `PermissionError`.
 - The cockpit resolves its data root once at start-up: after switching `current`, restart `aion-cockpit`.
 - ZeroTier to aiom down: jump via gw to aiom's office IP with `HostKeyAlias=<aiom ZeroTier IP>` (strict check); `publish_demo.py --aiom-host` takes the alias.
 

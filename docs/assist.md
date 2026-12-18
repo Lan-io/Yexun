@@ -9,11 +9,11 @@
 | --- | --- | --- |
 | 规则与本文件 | LAN-188 | 本文件 |
 | 底座 `aion.assist`：客户端、模型机配置与数据分级、化名、回答检查、来源记录 | LAN-190 | 已实现（见下文「底座」），尚无调用方 |
-| 离线队列与白天计划任务 `run_assist` | LAN-191 | 已实现（见下文「队列与运行时间」），未部署 |
-| 第一个用例：简报摘要、驾驶舱「AI 解读 · 仅供参考」、评测集 `eval_assist.py` | LAN-192 | 已实现（见下文「简报摘要」「评测集」），未部署 |
-| 日志归类建议 | LAN-193 | 已实现（见下文「日志归类建议」），未部署 |
+| 离线队列与白天计划任务 `run_assist` | LAN-191 | 已实现（见下文「队列与运行时间」），2026-12-18 在 aiom 启用（模型机：开发 Mac） |
+| 第一个用例：简报摘要、驾驶舱「AI 解读 · 仅供参考」、评测集 `eval_assist.py` | LAN-192 | 已实现（见下文「简报摘要」「评测集」），2026-12-18 启用 |
+| 日志归类建议 | LAN-193 | 已实现（见下文「日志归类建议」），2026-12-18 启用 |
 | 配置变更解读与基线不合规解释 | LAN-195 | 已实现，只在开发 Mac 上用虚构配置评测；生产不启用，等 Windows 算力机（见下文） |
-| 故障指导卡片 | LAN-199 | 已实现（见下文「故障指导卡片」），未部署 |
+| 故障指导卡片 | LAN-199 | 已实现（见下文「故障指导卡片」），2026-12-18 启用 |
 
 还没实现的部分只是决定，不要当成已有能力引用。
 
@@ -40,7 +40,7 @@
 
 1. Developer 页加载基准模型（`ornith-1.5-35b-a3b-uncensored-mlx`，上下文长度至少 8192：简报摘要的思考加回答上限 6000 token），开启本地服务（默认端口 1234）；Server Settings 打开「Serve on Local Network」才让 aiom 连得到（只在需要时开）。
 2. Developer 页 Server Settings 打开「Require Authentication」，生成的令牌只保存到 aiom 上 `assist` 段 `token_file` 指向的文件，不入库、不贴进聊天或工单。
-3. macOS 防火墙（或 pf）只放行 aiom 的地址访问该端口；不在办公网时关闭服务。
+3. 只让 aiom 连得到：新版 LM Studio 的服务选项在左侧「Model Server」页顶部端口按钮的弹出框里（不在「设置 → Developer」）；不用界面的「Serve on Local Network」（绑 `0.0.0.0`），改用 `lms server start --bind <Mac 的 ZeroTier 地址> --port 1234` 只绑 ZeroTier 网卡（重启服务会卸载模型，再 `lms load` 一次）。需要更严时再用 pf 只放行 aiom；不在办公网时关闭服务。
 4. 关闭请求日志：不开 verbose / 请求日志，不保存对话（Developer 日志只做排错时临时打开，用完清掉）。
 5. `assist` 段这台机器写 `personal: true`、`real_names: false`、`levels: [summary, log]`；个人设备不能列 `config`，`settings.py` 会拒绝。
    唯一例外是只在 Mac 本机评测用的单独配置（`eval_only: true`，LAN-195），见「配置变更解读与基线不合规解释」。
