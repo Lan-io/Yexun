@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from aion.auth import pages
+from aion.auth import pages, radius
 from aion.auth.cli import DEFAULT_DB
 from aion.auth.store import Account, AuthError, Policy, Session, Store
 from aion.demo.gate import GATE_PREFIX, GATE_TZ, client_ip, read_cookie
@@ -47,7 +47,7 @@ _STATUS = {"wrong": 401, "code_wrong": 401, "old_wrong": 401, "expired": 401, "l
 def next_stage(account: Account, *, code_checked: bool) -> str:
     if account.totp_on and not code_checked:
         return "totp"
-    return "change" if account.must_change else "full"
+    return "change" if account.must_change and account.source == "local" else "full"
 
 
 def same_site(headers: Any) -> bool:
@@ -68,7 +68,7 @@ class Accounts:
 
     def store(self) -> Store:
         if self._store is None or not self._path.exists():
-            self._store = Store(self._path, clock=self.clock)
+            self._store = Store(self._path, clock=self.clock, radius=radius.checker(self._path.parent))
         return self._store
 
 
@@ -209,7 +209,8 @@ def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[Base
             if session is None or session.stage != "full":
                 self._go(f"{GATE_PREFIX}/")
             elif name == "password":
-                self._send(200, pages.change(self._now()))
+                local = session.account.source == "local"
+                self._send(200, pages.change(self._now()) if local else pages.password_elsewhere(self._now()))
             elif session.account.totp_on:
                 self._send(200, pages.totp_is_on(self._now()))
             else:
@@ -256,6 +257,9 @@ def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[Base
             session = store.session(self._token())
             if session is None or session.stage == "totp":
                 self._expired()
+                return
+            if session.account.source != "local":
+                self._send(403, pages.password_elsewhere(self._now()))
                 return
             page = pages.change if session.stage == "full" else pages.forced_change
             new, why = form.get("new", ""), None
