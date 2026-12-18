@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-203: Log triage input fits the model context (2026-12-18)
+
+- **Fixed**: aiom `2026-12-18_log_triage_day` failed 3 times with `answer cut off at max_tokens`: every day filled all 60 examples (~17k chars, ~8.6k tokens), which with the 8000-token answer budget overflows a 16k context on a thinking model.
+- **Changed**: `src/aion/assist/logs.py` caps the serialized input at `INPUT_CHARS = 9000`, taking examples round-robin across devices, most frequent pattern first; the input carries `omitted` (patterns not sent) and the prompt says not to guess them. Prompt version `logs-v2`.
+- **Boundary**: daytime log triage input only; checks, answer schema, `max_tokens`, nightly batch, report, risks and alarm rules unchanged. The failed 12-18 item stays failed (same item id); the next day queues under `logs-v2`.
+- **Verified**: new budget / coverage / `omitted` tests in `tests/test_lan193_logs.py`; on aiom data for 12-16..12-18 the input is ~8.7k chars covering 20–21 devices (was ~10); full pytest, pyright, markdown lint.
+
 ### LAN-202: Delete the never-registered recovery coordinator (2026-12-18)
 
 - **Removed**: `src/aion/recovery/coordinator.py`, `run.py`, `probe.py`, `scripts/recovery_check.py`, `scripts/run_recovery_check.ps1`, `config/recovery.example.yaml`, the coordinator / probe tests (LAN-130, LAN-172 probe config) and the unused `coordinator_lock_path`. Owner confirmed after the LAN-201 decision not to build it.
