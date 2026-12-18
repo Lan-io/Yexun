@@ -135,6 +135,11 @@ def change(now: datetime, problem: str | None = None) -> bytes:
     return _page(now, "修改密码", problem, form, f'<p class="hint">{_PASSWORD_HINT}</p>', _HOME)
 
 
+def password_elsewhere(now: datetime) -> bytes:
+    hint = "你的账号用单位 AAA 平台的密码登录，请到 AAA 平台修改。"
+    return _page(now, "修改密码", None, f'<p class="hint">{hint}</p>', _HOME)
+
+
 def bind_totp(now: datetime, secret: str, username: str, problem: str | None = None) -> bytes:
     grouped = " ".join(secret[i : i + 4] for i in range(0, len(secret), 4))
     link = html.escape(totp.uri(secret, username), quote=True)

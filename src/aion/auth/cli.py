@@ -13,8 +13,10 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
+from aion.auth import radius
 from aion.auth.store import AUDIT_KINDS, AuthError, Store
 
 DEFAULT_DB = Path(r"C:\ProgramData\aion-auth\auth.db") if os.name == "nt" else Path("/var/lib/aion-auth/auth.db")
@@ -33,14 +35,21 @@ MESSAGES = {
     "password_username": "the password must not contain the user name",
     "password_mismatch": "the two passwords differ",
     "no_terminal": "run this in an interactive terminal: the password is typed at a prompt",
+    "radius_not_set": "RADIUS is not set up: run radius-set and radius-secret first",
+    "radius_no_secret": "the shared secret must not be empty",
+    "radius_test_failed": "the test sign-in did not succeed; nothing was switched on",
 }
 
 
 def _ask_password() -> str:
     if not sys.stdin.isatty():
         raise AuthError("no_terminal")
-    first = getpass.getpass("New password: ")
-    if first != getpass.getpass("Repeat password: "):
+    return _twice("New password: ")
+
+
+def _twice(prompt: str) -> str:
+    first = getpass.getpass(prompt)
+    if first != getpass.getpass("Repeat: "):
         raise AuthError("password_mismatch")
     return first
 
@@ -73,6 +82,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--user", default="")
     p.add_argument("--kind", default="", choices=("", *AUDIT_KINDS))
     p.add_argument("--limit", type=int, default=50)
+    p = sub.add_parser("radius-set", help="RADIUS servers; leaves RADIUS switched off")
+    p.add_argument("--server", action="append", required=True, help="address; repeat for a second server")
+    p.add_argument("--port", type=int, default=1812)
+    p.add_argument("--timeout", type=float, default=3.0, help="seconds to wait for one reply")
+    p.add_argument("--nas-id", default="yexun", help="NAS-Identifier sent to the server")
+    p.add_argument(
+        "--allow-unsigned-reply",
+        action="store_true",
+        help="accept replies without Message-Authenticator (they can be forged; only if the server cannot send it)",
+    )
+    sub.add_parser("radius-secret", help="type the shared secret; leaves RADIUS switched off")
+    p = sub.add_parser("radius-test", help="one test sign-in with a RADIUS user; changes nothing")
+    p.add_argument("username")
+    p = sub.add_parser("radius-on", help="test sign-in, and switch RADIUS on if it succeeds")
+    p.add_argument("username")
+    sub.add_parser("radius-off", help="switch RADIUS off; its accounts cannot sign in until made local")
+    sub.add_parser("radius-show", help="settings, without the secret")
     return parser
 
 
@@ -132,6 +158,90 @@ def _audit(args: argparse.Namespace) -> str:
     return "listed"
 
 
+RADIUS_NOTES = {
+    "timeout": "no reply: wrong address or port, a firewall, or the server does not know this machine (or its secret)",
+    "unreachable": "no route, or nothing listens on that port",
+    "bad_authenticator": "a reply came but does not check out: the shared secret differs",
+    "unsigned": "a reply came without Message-Authenticator: turn it on at the server",
+    "malformed": "a reply came that is not RADIUS",
+    "no_secret": "no shared secret yet: run radius-secret",
+    "challenge": "the server asks for a further step, which is not supported",
+    "not_sent": "empty or too long password, nothing was sent",
+}
+
+
+def _radius_settings(args: argparse.Namespace) -> radius.Settings:
+    settings = radius.load_settings(args.db.parent)
+    if settings is None:
+        raise AuthError("radius_not_set")
+    return settings
+
+
+def _radius_set(args: argparse.Namespace) -> str:
+    Store(args.db)  # the folder is the one of an existing account file
+    settings = radius.Settings(
+        servers=tuple(args.server),
+        port=args.port,
+        timeout_s=args.timeout,
+        nas_id=args.nas_id,
+        require_signed_reply=not args.allow_unsigned_reply,
+    )
+    radius.save_settings(args.db.parent, settings)
+    return "saved, RADIUS is off; next: radius-secret, then radius-on <user>"
+
+
+def _radius_secret(args: argparse.Namespace) -> str:
+    settings = _radius_settings(args)
+    if not sys.stdin.isatty():
+        raise AuthError("no_terminal")
+    secret = _twice("Shared secret: ")
+    if not secret:
+        raise AuthError("radius_no_secret")
+    if len(secret) < 16:
+        print("[warn] shorter than 16 characters: easy to guess from captured traffic", file=sys.stderr)
+    radius.save_settings(args.db.parent, replace(settings, enabled=False))
+    radius.save_secret(args.db.parent, secret)
+    return "shared secret saved, RADIUS is off; next: radius-on <user>"
+
+
+def _radius_try(args: argparse.Namespace) -> bool:
+    settings = _radius_settings(args)
+    if not sys.stdin.isatty():
+        raise AuthError("no_terminal")
+    password = getpass.getpass(f"RADIUS password of {args.username}: ")
+    outcome = radius.ask(settings, radius.load_secret(args.db.parent), args.username, password)
+    print(f"[{'ok' if outcome.status == 'accept' else 'warn'}] server says: {outcome.status}")
+    if outcome.note:
+        print(f"       {RADIUS_NOTES.get(outcome.note, outcome.note)}")
+    return outcome.status == "accept"
+
+
+def _radius_test(args: argparse.Namespace) -> str:
+    if not _radius_try(args):
+        raise AuthError("radius_test_failed")
+    return "test sign-in succeeded; nothing was changed"
+
+
+def _radius_on(args: argparse.Namespace) -> str:
+    Store(args.db)
+    if not _radius_try(args):
+        raise AuthError("radius_test_failed")
+    radius.save_settings(args.db.parent, replace(_radius_settings(args), enabled=True))
+    return "RADIUS is on for accounts whose source is radius"
+
+
+def _radius_off(args: argparse.Namespace) -> str:
+    radius.save_settings(args.db.parent, replace(_radius_settings(args), enabled=False))
+    return "RADIUS is off"
+
+
+def _radius_show(args: argparse.Namespace) -> str:
+    s = _radius_settings(args)
+    print(f"servers={','.join(s.servers)} port={s.port} timeout={s.timeout_s}s tries={s.tries} nas-id={s.nas_id}")
+    print(f"signed replies required={s.require_signed_reply} secret set={bool(radius.load_secret(args.db.parent))}")
+    return f"RADIUS is {'on' if s.enabled else 'off'}"
+
+
 _COMMANDS: dict[str, Callable[[argparse.Namespace], str]] = {
     "init-admin": _init_admin,
     "reset-password": _reset_password,
@@ -139,6 +249,12 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], str]] = {
     "reset-totp": _reset_totp,
     "list": _list,
     "audit": _audit,
+    "radius-set": _radius_set,
+    "radius-secret": _radius_secret,
+    "radius-test": _radius_test,
+    "radius-on": _radius_on,
+    "radius-off": _radius_off,
+    "radius-show": _radius_show,
 }
 
 

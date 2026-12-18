@@ -28,6 +28,7 @@ from typing import Any
 
 from aion.auth import totp
 from aion.auth.passwords import hash_password, problem, verify_password
+from aion.auth.radius import Outcome
 
 ROLES = ("viewer", "admin")
 SOURCES = ("local", "radius")
@@ -42,6 +43,7 @@ AUDIT_KINDS = (
     "login_fail",
     "login_locked",
     "address_paused",
+    "backup_password",
     "logout",
     "kicked",
     "account_created",
@@ -197,10 +199,12 @@ class Store:
         policy: Policy | None = None,
         clock: Callable[[], float] = time.time,
         create: bool = False,
+        radius: Callable[[str, str], Outcome] | None = None,
     ) -> None:
         self.path = path
         self.policy = policy or Policy()
         self.clock = clock
+        self.radius = radius or (lambda username, password: Outcome("off"))
         if not path.exists():
             if not create:
                 raise AuthError("no_database")
@@ -500,25 +504,42 @@ class Store:
             if count[0] < most:
                 db.execute("DELETE FROM locks WHERE scope = ? AND key = ?", (scope, key))
 
-    def _failed(self, db: sqlite3.Connection, username: str, who: str, ip: str, factor: str) -> LoginResult:
-        self._audit(db, "login_fail", target=who, ip=ip, factor=factor)
+    def _failed(
+        self, db: sqlite3.Connection, username: str, who: str, ip: str, factor: str, **detail: Any
+    ) -> LoginResult:
+        self._audit(db, "login_fail", target=who, ip=ip, factor=factor, **detail)
         locked = db.execute("SELECT 1 FROM locks WHERE scope = 'user' AND key = ?", (_user_key(username),)).fetchone()
         return LoginResult("locked" if locked else "wrong")
 
     def authenticate(self, username: str, password: str, ip: str) -> LoginResult:
-        """Check the password. No session yet: the caller decides the stage (second factor, password change)."""
+        """Check the password. No session yet: the caller decides the stage (second factor, password change).
+
+        For a RADIUS account the server decides. Its local password is a backup for one case only: no
+        server replied at all. A refusal, a reply that does not check out, or RADIUS switched off is final.
+        """
         username = username.strip()[:64]
         status, row, ids = self._begin(username, ip)
         if status != "go":
             return LoginResult(status)
-        usable = row is not None and bool(row["enabled"]) and row["source"] == "local"
-        right = verify_password(password, row["password_hash"] if row is not None and usable else None)
+        usable, detail = row is not None and bool(row["enabled"]), {}
+        answer = None
+        if row is not None and usable and row["source"] == "radius":
+            answer = self.radius(row["username"], password)
+            detail = {"radius": f"{answer.status} {answer.note}".strip()}
+        if answer is not None and answer.status == "accept":
+            right = True
+        else:
+            usable = usable and (answer is None or answer.status == "down")
+            right = verify_password(password, row["password_hash"] if row is not None and usable else None)
         with self._write() as db:
             if row is None or not right:
-                return self._failed(db, username, row["username"] if row else UNKNOWN, ip, "password")
+                return self._failed(db, username, row["username"] if row else UNKNOWN, ip, "password", **detail)
             now_row = db.execute("SELECT * FROM accounts WHERE username = ?", (username,)).fetchone()
-            if now_row is None or not now_row["enabled"] or now_row["password_hash"] != row["password_hash"]:
-                return LoginResult("wrong")  # disabled or reset while the password was being checked
+            same = ("enabled", "password_hash", "source")
+            if now_row is None or any(now_row[key] != row[key] for key in same):
+                return LoginResult("wrong")  # disabled, reset or switched while the password was being checked
+            if answer is not None and answer.status == "down":
+                self._audit(db, "backup_password", actor=row["username"], ip=ip, **detail)
             self._undo(db, username, ip, ids)
             if now_row["totp_secret"] is None:
                 # With a second factor the count stays until the code is right too. Otherwise somebody who

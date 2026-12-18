@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-216: RADIUS sign-in, off by default (2026-12-18)
+
+- **Added**: `src/aion/auth/radius.py` — RADIUS PAP client with the standard library; signs every request, checks every reply and by default refuses replies without Message-Authenticator (CVE-2024-3596).
+- **Added**: `manage_accounts.py` commands `radius-set`, `radius-secret`, `radius-test`, `radius-on`, `radius-off`, `radius-show`; RADIUS goes on only after a successful test sign-in, and the shared secret is typed at a prompt.
+- **Changed**: for accounts marked RADIUS the server decides; their local password works only when no server replies, and that is audited. Local accounts never depend on the server.
+- **Boundary**: off until the owner turns it on; no AAA server touched, not deployed, no TACACS+, no dependency.
+- **Verified**: `tests/test_lan216_radius.py` (RFC 2865 example packets, loopback server: accept, reject, silence, forged and unsigned replies); full pytest, pyright, markdown lint. Not tried against the real AAA platform.
+
 ### LAN-215: Sign-in service and pages for personal accounts (2026-12-18)
 
 - **Added**: `scripts/serve_auth.py` — threaded loopback service on 8770 with the access gate's `/_gate/` addresses, so nginx can switch between the two by upstream. Checks for nginx: signed in, administrator, download (administrators only, audited either way), Q&A switch.
