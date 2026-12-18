@@ -103,17 +103,47 @@ Start-ScheduledTask -TaskName AION-web-gate
 
 - 停用：把 `assist.qa.enabled` 改回 `false` 并重启 `AION-qa-service`，或停掉该任务（页面显示不可用，其余页面不受影响）。
 
+### 个人账号登录（LAN-218，尚未启用）
+
+规则见 `docs/accounts.md`。切换到个人账号须负责人同意；门禁码保留，随时可以退回。两个登录服务同时运行，切换只换 nginx 配置。
+
+1. 按下文「升级驾驶舱」更新代码并重跑 `setup_aion_web.ps1`。它多注册一个 `AION-web-auth`（`127.0.0.1:8770`），建好 `C:\ProgramData\aion-auth\`（只有管理员和 `aionweb` 能读写），登录方式不变。
+   问答服务的代码也变了，再重启一次 `AION-qa-service`。
+2. 负责人在 aiom 上以管理员运行，建首个管理员（密码在提示处输入，不写进任何文件）：
+
+   ```powershell
+   C:\ai-om-platform\.venv\Scripts\python.exe C:\ai-om-platform\scripts\manage_accounts.py init-admin <用户名>
+   ```
+
+3. 切换，避开 02:30–04:30。新服务没准备好或 nginx 配置检查不过时不切；切换后驾驶舱应答不对会自动换回：
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy\aiom\switch_login.ps1 -Mode accounts
+   ```
+
+4. 负责人登录，在「08 账号与审计」里建其他账号、按需开通问答；用一个只读账号确认看得到页面、下载返回 403。
+
+退回门禁码（约几秒，所有人要重新登录；账号和审计保留）：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy\aiom\switch_login.ps1 -Mode gate
+```
+
+重跑 `setup_aion_web.ps1` 会保留当前的登录方式。代码退回 LAN-218 之前的提交再重跑它，就回到门禁码。
+
+### 升级
+
 升级驾驶舱（LAN-158；避开 02:30–04:30，不动 `AI-OM-*` 任务和门禁码）：
 
 1. 开发机：`git pull` 合并后的 `main`，再 `git push aiom main`；确认 aiom 上 `git -C C:\ai-om-platform rev-parse HEAD` 等于 `origin/main`、工作区干净。
 2. 本区间改过 `requirements.txt` 才在 aiom 上 `.venv\Scripts\python.exe -m pip install -r requirements.txt`；改过 `src/aion/cockpit/` 才 `rebuild_cockpit_index.py --all-days`。
-3. aiom 上以管理员用 Windows PowerShell 5.1 重跑（不带 `-RenewCert`；换新模板、换 `aionweb` 随机密码、重注册并重启三个任务，不碰 `C:\ProgramData\aion-gate\`）：
+3. aiom 上以管理员用 Windows PowerShell 5.1 重跑（不带 `-RenewCert`；换新模板、换 `aionweb` 随机密码、重注册并重启 `AION-web-*` 任务，保留当前登录方式，不碰 `C:\ProgramData\aion-gate\`）：
 
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy\aiom\setup_aion_web.ps1
    ```
 
-4. 验证：三个任务 Running，`AION-web-gate` 参数含 `--mode prod`；8766 / 8767 只绑 `127.0.0.1`；`gate.json` sha256 不变；
+4. 验证：`AION-web-*` 任务都在 Running，`AION-web-gate` 参数含 `--mode prod`；8766 / 8767 只绑 `127.0.0.1`；`gate.json` sha256 不变；
    `https://127.0.0.1/_gate/` 200 且是「内网生产环境 · 请输入门禁码」，未登录 `/api/days` 401；
    `http://127.0.0.1:8766/` 的 `index.html` 与仓库 `frontend/dist/index.html` 是同一 blob（aiom `core.autocrlf=true`，按 `git hash-object` 比，不按文件哈希）。
 5. owner 用原门禁码登录 `https://<aiom 办公网地址>/` 确认。

@@ -57,6 +57,30 @@ jobs:
         # Maintained docs only; .markdownlintignore lists what is skipped.
         run: ./.venv/Scripts/python.exe scripts/lint_markdown.py
 
+  web-stack:
+    # The nginx templates of aiom in front of the real sign-in services (LAN-218). Linux because the
+    # runner image has nginx; aiom itself runs nginx for Windows, and switch_login.ps1 tests the file there again.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pytest==9.1.1
+      - name: Both sign-in modes behind nginx
+        # Without nginx the tests would be skipped, which must not pass as tested.
+        run: |
+          nginx -v
+          python -m pytest -rs tests/test_lan218_web_stack.py
+
   frontend:
     # The production host serves the committed frontend/dist/ and never runs Node, so CI checks that
     # dist/ is exactly what the sources build to. Linux runner: the frontend has no Windows-only

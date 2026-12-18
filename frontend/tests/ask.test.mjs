@@ -15,6 +15,9 @@ test("page mode follows the service state", () => {
   assert.equal(pageMode(status(), false), "login");
   assert.equal(pageMode(status({ signed_in: true }), false), "ready");
   assert.equal(pageMode(status({ signed_in: true }), true), "off");
+  const byAccount = { accounts: true, passcode_required: false };
+  assert.equal(pageMode(status(byAccount), false), "not_allowed");
+  assert.equal(pageMode(status({ ...byAccount, signed_in: true }), false), "ready");
 });
 
 test("every turn state has its own words", () => {
@@ -36,6 +39,7 @@ test("problems are explained", () => {
   assert.match(loginProblem({ status: 403, code: "wrong", remaining: 3 }), /3 次/);
   assert.match(loginProblem({ status: 403, code: "locked" }), /锁定/);
   assert.match(askProblem({ status: 403, code: "passcode_required" }), /口令/);
+  assert.match(askProblem({ status: 403, code: "ask_off" }), /管理员/);
   assert.match(askProblem({ status: 429, code: "pending" }), /没答完/);
   assert.match(askProblem({ status: 404, code: "unknown_id" }), /重启/);
   assert.match(askProblem({ status: 0, code: "network" }), /没有响应/);

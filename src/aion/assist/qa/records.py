@@ -1,7 +1,8 @@
 """Local record of questions and answers (LAN-208): one JSON line each, kept 30 days.
 
 ``<data root>/assist/qa/records/<day>.jsonl``. Only the redacted question is written; an
-answer that failed its checks leaves its errors, never its text.
+answer that failed its checks leaves its errors, never its text. ``user`` is the account that
+asked, empty behind the shared passcode.
 """
 
 from __future__ import annotations
@@ -20,11 +21,12 @@ def records_dir(root: Path) -> Path:
     return qa_dir(root) / "records"
 
 
-def append(root: Path, question: str, outcome: Outcome, *, now: datetime, seconds: float) -> None:
+def append(root: Path, question: str, outcome: Outcome, *, now: datetime, seconds: float, user: str = "") -> None:
     folder = records_dir(root)
     folder.mkdir(parents=True, exist_ok=True)
     row = {
         "at": now.replace(microsecond=0).isoformat(),
+        "user": user,
         "question": question,
         "status": outcome.status,
         "code": outcome.code,
