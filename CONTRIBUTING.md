@@ -48,7 +48,8 @@ These come from [`AGENTS.md`](AGENTS.md), which holds the full set:
 - Device access is read-only. Collection may only send vendor read-only commands; the guard is
   `tests/test_readonly_commands.py`. Do not loosen it to make a command pass.
 - Host-key verification stays on.
-- Do not add pandas, matplotlib, playwright, weasyprint, Netmiko or ntc-templates.
+- Do not add Netmiko or ntc-templates. Any other new dependency needs a short review in the pull request:
+  license, maintenance, known vulnerabilities, a pinned version, and offline installation on the Windows host.
 - Vendor differences go through the vendor plugin and parser layers, not hard-coded branches.
 - Do not commit runtime data (`raw/`, `data/`, `logs/`, `temp/`, `backups/`, `reports/`), device
   inventories, credentials or keys.
