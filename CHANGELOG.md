@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-214: Account core for personal cockpit sign-in (2026-12-18)
+
+- **Added**: `src/aion/auth/` — accounts, sessions, lockout and audit in one SQLite file, stdlib only. scrypt passwords (12 characters or more), lock after 5 wrong attempts for 15 minutes, address pause after 20 in an hour, sessions of 8 hours at most and 2 hours idle.
+- **Added**: `scripts/manage_accounts.py` — first administrator and recovery (password, lock, second factor); passwords only at an interactive prompt.
+- **Added**: `docs/accounts.md` with the rules and roles (owner decision: viewers download nothing).
+- **Boundary**: no service, page or nginx change yet; the access gate and the Q&A passcode work as before; not deployed; no dependency.
+- **Verified**: `tests/test_lan214_auth_core.py` (parallel guesses, last administrator, sessions ended at once, no secret in audit or file); full pytest, pyright, markdown lint.
+
 ### LAN-212: Small fixes across the cockpit pages and docs (2026-12-18)
 
 - **Fixed**: nightly stages after basic no longer show the old fixed clock times (03:30 / 04:00 / 04:15); the overview track and `/wall` show the recorded start, or 「随后」.
