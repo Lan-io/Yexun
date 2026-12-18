@@ -10,7 +10,7 @@ web
 
 *(Inferred from `PROJECT.md`, `AGENTS.md`, `docs/ops-windows-cockpit.md`, `docs/ops-cloud-demo.md`, and `LAN-162`, because `TASK-B0` is an un-interrupted spec-upgrade audit.)*
 
-1. **Primary User — Education Metro-Network NOC / Infrastructure Engineer**: Daily shift operator and network troubleshooter reviewing overnight inspection outcomes (`02:30`–`04:15`) on a Windows collection host (`127.0.0.1:8766`) or intranet VM (`aiom :443`), triaging P0–P3 device risks, hardware faults (PSU/fan/thermal), optical/CRC errors, NTP drift, and config changes.
+1. **Primary User — Education Metro-Network NOC / Infrastructure Engineer**: Daily shift operator and network troubleshooter reviewing overnight inspection outcomes (nightly from `02:30`) on a Windows collection host (`127.0.0.1:8766`) or intranet VM (`aiom :443`), triaging P0–P3 device risks, hardware faults (PSU/fan/thermal), optical/CRC errors, NTP drift, and config changes.
 2. **Secondary User — IT / Network Operations Lead & Demo Reviewer**: Reviews 30-day fleet stability trends, operational batch completion, and sanitized cloud demonstrations (`cloud :443`) on 1920×1080 desktops, 1440×900 laptops, 2K/4K watch monitors, and mobile screens.
 3. **Presentation Audience — Leadership & Reviewers in a Meeting Room**: Reads the cockpit from a distance on a projector, TV or multi-screen wall during reports and the year-end trailer; needs a few large, untruncated numbers and one plain-language verdict per screen (`/wall`).
 
