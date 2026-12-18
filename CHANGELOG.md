@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-211: Architecture page laid out again (2026-12-18)
+
+- **Changed**: `06 系统架构` fills the deck at any width. `layoutMap(width)` spreads six stage columns left to right (现场 → 呈现), the file store is one tall box in the middle, and the local AI and cloud demo bands sit below. Text stays 14 px or larger for titles at 1440; the map and its detail strip fit one screen at 1920 × 1080.
+- **Changed**: the line from the devices to the cockpit is drawn heavier; results go from `AI-OM-assist` (not the queue) to the commentary boxes, as the code does; stage bar in Chinese, without fixed times for the sequential nightly.
+- **Added**: N05 门禁 + nginx, the gate every request on aiom passes; stage cards instead of a side-scrolling map below 1240 px.
+- **Fixed**: subtitles ran out of their boxes; the inventory path was `docs/` (it is `config/`); the Q&A service had no facts.
+- **Boundary**: frontend and user guide only; no API, nightly, gate or Q&A change, no dependency.
+- **Verified**: `frontend/tests/archmap.test.mjs` (no overlaps, no line through a box, only the demo export crosses other lines); screenshots at 390 / 1100 / 1280 / 1440 / 1920 / 2560; full pytest, pyright, markdown lint, build.
+
 ### LAN-210: Cockpit Q&A on aiom (2026-12-18)
 
 - **Fixed**: `setup_qa.ps1` gives `llama-server.exe` a private VC++ runtime (14.40+, copied from Edge on the same machine, Microsoft signature checked). aiom has 14.29, on which current llama.cpp builds crash at start; the system runtime is not changed.

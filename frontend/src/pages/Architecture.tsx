@@ -1,23 +1,27 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, useResource } from "../api/client";
 import type { FleetPayload } from "../api/types";
 import { YexunMark } from "../components/YexunMark";
 import { MODULES, Shell } from "../components/Shell";
 import { PageHead } from "../components/ui";
 import {
-  AI_BAND_Y,
-  BAND_Y,
-  COLS,
-  COLUMN_HEADS,
+  AI_BAND,
+  DEMO_BAND,
   EDGES,
+  GRID_BOTTOM,
+  MIN_W,
   NODES,
-  NODE_H,
-  NODE_W,
   PHASES,
+  STAGES,
   VIEW_H,
-  VIEW_W,
   type ArchEdge,
   type ArchNode,
+  type Box,
+  type MapLayout,
+  type PhaseKey,
+  type Pt,
+  layerOf,
+  layoutMap,
   pathD,
   pointAt,
   segLengths,
@@ -29,6 +33,13 @@ import { DAY_RISK_LABEL } from "../lib/status";
 import { useDeck } from "../state";
 
 const STEP_MS = 2800;
+/** Below this window width the map's labels would be too small: show the stages as cards instead. */
+const CARDS_QUERY = "(max-width: 1239px)";
+/** Drawing scale limits: readable labels at the low end, no oversized boxes at the high end. */
+const MIN_SCALE = 0.84;
+const MAX_SCALE = 1.35;
+/** Height kept free under the map for the detail strip. */
+const DETAIL_H = 128;
 
 function reducedMotion(): boolean {
   try {
@@ -38,9 +49,22 @@ function reducedMotion(): boolean {
   }
 }
 
+function useMedia(query: string): boolean {
+  const [hit, setHit] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setHit(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return hit;
+}
+
 export default function Architecture() {
   const deck = useDeck();
   const fleet = useResource<FleetPayload>(api.fleet(deck.date));
+  const cards = useMedia(CARDS_QUERY);
   const [phase, setPhase] = useState(0);
   const [playing, setPlaying] = useState(() => !reducedMotion());
   const [hover, setHover] = useState<string | null>(null);
@@ -55,57 +79,57 @@ export default function Architecture() {
   const totals = useMemo(() => (fleet.data ? fleetTotals(fleet.data) : null), [fleet.data]);
   const current = PHASES[phase];
   const focus = hover ?? picked;
-  const node = NODES.find((n) => n.id === focus) ?? NODES[0];
+  const detail = (id: string) => <NodeDetail node={NODES.find((n) => n.id === id) ?? NODES[0]} fleet={fleet.data} totals={totals} />;
 
   return (
     <Shell crumbs={[{ label: "系统架构" }]}>
       <div className="page arch-page">
         <PageHead code={`06 / ARCHITECTURE · ${NODES.length} COMPONENTS · ${EDGES.length} PATHS`} title="系统架构">
-          <span className="arch-principle">READ-ONLY</span>
-          <span className="arch-principle">OFFLINE</span>
-          <span className="arch-principle">NO MODEL IN NIGHTLY</span>
+          <span className="arch-principle">对设备只读</span>
+          <span className="arch-principle">日批不调用模型</span>
+          <span className="arch-principle">只用非联网本地模型</span>
         </PageHead>
 
         <section className="arch-deck">
           <div className="arch-phasebar">
             <div className="arch-clock">
-              <span className="label">PIPELINE CLOCK</span>
               <b key={phase} className="arch-clock-v">{current.at}</b>
               <span className="arch-clock-n">
-                <i className="mono">{current.en}</i> {current.name}
+                <i className="mono">{current.en}</i>
+                {current.name}
               </span>
             </div>
             <ol className="arch-phases">
               {PHASES.map((p, i) => (
-                <li key={`${p.en}`}>
+                <li key={p.en}>
                   <button
                     className={i === phase ? "on" : i < phase ? "past" : ""}
+                    aria-pressed={i === phase}
                     onClick={() => {
                       setPhase(i);
                       setPlaying(false);
                     }}
                   >
                     <span className="num">{p.at}</span>
-                    <span className="mono">{p.en}</span>
+                    <span className="arch-phase-name">{p.name}</span>
                     {i === phase && playing && <i key={phase} className="arch-phase-fill" style={{ animationDuration: `${STEP_MS}ms` }} />}
                   </button>
                 </li>
               ))}
             </ol>
             <button className="btn arch-play" onClick={() => setPlaying((v) => !v)} aria-label={playing ? "暂停" : "播放"}>
-              {playing ? "❚❚ PAUSE" : "▶ PLAY"}
+              {playing ? "❚❚ 暂停" : "▶ 播放"}
             </button>
           </div>
 
-          <div className="arch-scroll-hint" aria-hidden>
-            <span>← SWIPE</span>
-            <span>点选组件查看详情</span>
-          </div>
-          <div className="arch-scroll">
-            <ArchMap phaseKey={current.key} hover={hover} picked={picked} onHover={setHover} onPick={setPicked} />
-          </div>
-
-          <NodeDetail node={node} fleet={fleet.data} totals={totals} />
+          {cards ? (
+            <StageCards phaseKey={current.key} picked={picked} onPick={setPicked} detail={detail} />
+          ) : (
+            <>
+              <ArchMap phaseKey={current.key} hover={hover} picked={picked} onHover={setHover} onPick={setPicked} />
+              {detail(focus)}
+            </>
+          )}
         </section>
       </div>
     </Shell>
@@ -114,13 +138,53 @@ export default function Architecture() {
 
 /* ------------------------------------------------------------------ map */
 
+/**
+ * Fit the drawing to the deck: the scale comes from the free window height (so the map and its
+ * detail strip share one screen where possible), and the canvas then takes the full deck width.
+ */
+function useFit(ref: React.RefObject<HTMLDivElement>): { scale: number; layout: MapLayout } {
+  const [fit, setFit] = useState({ scale: 1, w: MIN_W });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const width = el.clientWidth;
+      if (!width) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const byHeight = (window.innerHeight - top - DETAIL_H) / VIEW_H;
+      const scale = Math.min(width / MIN_W, MAX_SCALE, Math.max(MIN_SCALE, byHeight));
+      const w = Math.round(width / scale);
+      setFit((f) => (f.w === w && Math.abs(f.scale - scale) < 0.001 ? f : { scale, w }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [ref]);
+  const layout = useMemo(() => layoutMap(fit.w), [fit.w]);
+  return { scale: fit.scale, layout };
+}
+
 interface Particle {
   edge: ArchEdge;
+  pts: Pt[];
   lens: number[];
   total: number;
   offset: number;
   reverse: boolean;
 }
+
+const LEGEND = [
+  ["main", "数据主线"],
+  ["data", "数据流"],
+  ["control", "调度 / 触发"],
+  ["lookup", "查表"],
+  ["mirror", "同一代码部署"],
+] as const;
 
 function ArchMap({
   phaseKey,
@@ -129,43 +193,43 @@ function ArchMap({
   onHover,
   onPick,
 }: {
-  phaseKey: string;
+  phaseKey: PhaseKey;
   hover: string | null;
   picked: string;
   onHover: (id: string | null) => void;
   onPick: (id: string) => void;
 }) {
-  const focus = hover;
+  const box = useRef<HTMLDivElement>(null);
+  const { scale, layout } = useFit(box);
+  const { w, nodeW, cols, boxes, paths } = layout;
+
   const touching = useMemo(() => {
-    if (!focus) return null;
-    const ids = new Set<string>([focus]);
+    if (!hover) return null;
+    const ids = new Set<string>([hover]);
     EDGES.forEach((e) => {
-      if (e.from === focus) ids.add(e.to);
-      if (e.to === focus) ids.add(e.from);
+      if (e.from === hover) ids.add(e.to);
+      if (e.to === hover) ids.add(e.from);
     });
     return ids;
-  }, [focus]);
+  }, [hover]);
 
-  const activeEdges = useMemo(() => {
-    const set = new Set<string>();
-    EDGES.forEach((e) => {
-      const lit = focus ? e.from === focus || e.to === focus : e.phases.includes(phaseKey as never);
-      if (lit) set.add(e.id);
-    });
-    return set;
-  }, [phaseKey, focus]);
+  const activeEdges = useMemo(
+    () => new Set(EDGES.filter((e) => (hover ? e.from === hover || e.to === hover : e.phases.includes(phaseKey))).map((e) => e.id)),
+    [phaseKey, hover],
+  );
 
   const particles = useMemo<Particle[]>(
     () =>
       EDGES.flatMap((edge) => {
-        const { lens, total } = segLengths(edge.pts);
-        const n = edge.kind === "data" ? Math.max(1, Math.round(total / 110)) : 1;
+        const pts = paths[edge.id];
+        const { lens, total } = segLengths(pts);
+        const n = edge.kind === "data" ? Math.max(1, Math.round(total / 130)) : 1;
         const list: Particle[] = [];
-        for (let i = 0; i < n; i++) list.push({ edge, lens, total, offset: i / n, reverse: false });
-        if (edge.both) for (let i = 0; i < n; i++) list.push({ edge, lens, total, offset: (i + 0.5) / n, reverse: true });
+        for (let i = 0; i < n; i++) list.push({ edge, pts, lens, total, offset: i / n, reverse: false });
+        if (edge.both) for (let i = 0; i < n; i++) list.push({ edge, pts, lens, total, offset: (i + 0.5) / n, reverse: true });
         return list;
       }),
-    [],
+    [paths],
   );
 
   const dots = useRef<(SVGGElement | null)[]>([]);
@@ -177,7 +241,7 @@ function ArchMap({
   useEffect(() => {
     if (reducedMotion()) return;
     let raf = 0;
-    const speed = 150; // viewBox units per second
+    const speed = 150; // canvas units per second
     const loop = (now: number) => {
       const s = now / 1000;
       for (let i = 0; i < particles.length; i++) {
@@ -190,7 +254,7 @@ function ArchMap({
         }
         let t = ((s * speed) / p.total + p.offset) % 1;
         if (p.reverse) t = 1 - t;
-        const [x, y] = pointAt(p.edge.pts, p.lens, p.total, t);
+        const [x, y] = pointAt(p.pts, p.lens, p.total, t);
         const edgeFade = Math.min(1, t * 8, (1 - t) * 8);
         el.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
         el.style.opacity = edgeFade.toFixed(2);
@@ -201,154 +265,162 @@ function ArchMap({
     return () => cancelAnimationFrame(raf);
   }, [particles]);
 
-  const phaseNodes = new Set(NODES.filter((n) => n.phases.includes(phaseKey as never)).map((n) => n.id));
-
   return (
-    <svg className="arch-map" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="img" aria-label="夜巡 系统架构图" onMouseLeave={() => onHover(null)}>
-      <defs>
-        <pattern id="arch-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-          <path d="M24 0H0V24" fill="none" stroke="var(--grid)" strokeWidth="1" />
-        </pattern>
-        <linearGradient id="arch-sweep" x1="0" x2="1">
-          <stop offset="0" stopColor="var(--signal)" stopOpacity="0" />
-          <stop offset="0.85" stopColor="var(--signal)" stopOpacity="0.07" />
-          <stop offset="1" stopColor="var(--signal)" stopOpacity="0.14" />
-        </linearGradient>
-        <marker id="arch-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0.5L7 4L0 7.5" fill="none" stroke="context-stroke" strokeWidth="1.3" />
-        </marker>
-      </defs>
+    <div className="arch-fit" ref={box}>
+      <svg
+        className="arch-map"
+        viewBox={`0 0 ${w} ${VIEW_H}`}
+        style={{ height: Math.round(VIEW_H * scale) }}
+        role="group"
+        aria-label="夜巡 系统架构图"
+        onMouseLeave={() => onHover(null)}
+      >
+        <defs>
+          <pattern id="arch-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M24 0H0V24" fill="none" stroke="var(--grid)" strokeWidth="1" />
+          </pattern>
+          <marker id="arch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse">
+            <path d="M0 1L9.5 5L0 9Z" fill="context-stroke" />
+          </marker>
+        </defs>
 
-      <rect width={VIEW_W} height={VIEW_H} fill="url(#arch-grid)" />
-      <rect className="arch-sweep" x={-160} y={0} width={160} height={VIEW_H} fill="url(#arch-sweep)" />
+        <rect width={w} height={VIEW_H} fill="url(#arch-grid)" />
 
-      {/* column heads */}
-      {COLUMN_HEADS.map((h, i) => (
-        <g key={h.en} transform={`translate(${COLS[i]} 30)`} className="arch-col">
-          <text className="arch-col-no" x={0} y={0}>
-            {String(i).padStart(2, "0")}
+        {/* stage lanes */}
+        {STAGES.map((h, i) => (
+          <g key={h.en} transform={`translate(${cols[i]} 0)`} className="arch-col">
+            <rect x={-12} y={44} width={nodeW + 24} height={GRID_BOTTOM - 32} />
+            <text className="arch-col-no" x={0} y={30}>
+              {String(i + 1).padStart(2, "0")}
+            </text>
+            <text className="arch-col-name" x={26} y={31}>
+              {h.name}
+            </text>
+            <text className="arch-col-en" x={nodeW} y={30} textAnchor="end">
+              {h.en}
+            </text>
+            {i < STAGES.length - 1 && <path className="arch-col-next" d={`M${nodeW + 12} 26H${cols[i + 1] - cols[i] - 12}`} markerEnd="url(#arch-arrow)" />}
+          </g>
+        ))}
+
+        {/* local AI band (LAN-201, LAN-209) */}
+        <g className="arch-band arch-band-ai">
+          <rect x={12} y={AI_BAND.y} width={w - 24} height={AI_BAND.h} />
+          <text className="arch-band-k" x={cols[0]} y={AI_BAND.y + 25}>
+            本地 AI · 旁路解读与问答
           </text>
-          <text className="arch-col-en" x={24} y={0}>
-            {h.en}
+          <text className="arch-band-n" x={cols[0]} y={AI_BAND.y + AI_BAND.h - 16}>
+            不进日批 · 仅供参考
           </text>
-          <text className="arch-col-name" x={NODE_W} y={0} textAnchor="end">
-            {h.name}
+          <text className="arch-band-n" x={cols[1] + nodeW / 2 + 14} y={AI_BAND.y + AI_BAND.h - 16}>
+            先化名再发给模型，回答检查通过才落盘
           </text>
-          <line x1={0} x2={NODE_W} y1={10} y2={10} />
         </g>
-      ))}
 
-      {/* LAN-201: daytime model side-commentary band */}
-      <g className="arch-band arch-band-ai">
-        <rect x={16} y={AI_BAND_Y - 50} width={VIEW_W - 32} height={NODE_H + 92} />
-        <text className="arch-band-k" x={32} y={AI_BAND_Y - 24}>
-          LOCAL AI · 模型旁路解读与问答（不进日批 · 仅供参考）
-        </text>
-      </g>
+        {/* cloud demo band */}
+        <g className="arch-band">
+          <rect x={12} y={DEMO_BAND.y} width={w - 24} height={DEMO_BAND.h} />
+          <text className="arch-band-k" x={cols[0]} y={DEMO_BAND.y + 34}>
+            云端演示 · 脱敏数据
+          </text>
+          <g transform={`translate(${cols[0]} ${DEMO_BAND.y + 50})`}>
+            {["不采集", "不连现场", "门禁码访问", "只放行 GET"].map((t, i) => (
+              <g key={t} transform={`translate(${i * 122} 0)`}>
+                <rect className="arch-chip" width={112} height={26} />
+                <rect x={10} y={10} width={6} height={6} fill="var(--signal)" />
+                <text className="arch-chip-t" x={25} y={17.5}>
+                  {t}
+                </text>
+              </g>
+            ))}
+          </g>
+        </g>
 
-      {/* cloud demo band */}
-      <g className="arch-band">
-        <rect x={16} y={BAND_Y - 50} width={VIEW_W - 32} height={VIEW_H - BAND_Y + 38} />
-        <text className="arch-band-k" x={32} y={BAND_Y - 24}>
-          CLOUD DEMO · 脱敏演示链路
-        </text>
-        <g transform={`translate(32 ${BAND_Y + 6})`}>
-          {["不采集", "不连现场", "门禁码访问", "只放行 GET"].map((t, i) => (
-            <g key={t} transform={`translate(${(i % 2) * 112} ${Math.floor(i / 2) * 30})`}>
-              <rect className="arch-chip" width={102} height={22} />
-              <rect x={8} y={8} width={6} height={6} fill="var(--signal)" />
-              <text className="arch-chip-t" x={22} y={15}>
-                {t}
+        {/* legend: in the free part of the first lane */}
+        <g className="arch-legend" transform={`translate(${cols[0]} 168)`}>
+          <text className="arch-legend-k" x={0} y={8}>
+            图例
+          </text>
+          {LEGEND.map(([k, l], i) => (
+            <g key={k} transform={`translate(0 ${30 + i * 21})`}>
+              <line className={`arch-edge-base ${k === "main" ? "k-data main" : `k-${k}`}`} x1={0} x2={40} y1={0} y2={0} />
+              <text className="arch-legend-t" x={52} y={4.5}>
+                {l}
               </text>
             </g>
           ))}
         </g>
-      </g>
 
-      {/* legend */}
-      <g className="arch-legend" transform={`translate(${COLS[0]} 404)`}>
-        <text className="arch-legend-k" x={0} y={8}>
-          LEGEND
-        </text>
-        {(
-          [
-            ["data", "数据流"],
-            ["control", "调度 / 触发"],
-            ["lookup", "查表"],
-            ["mirror", "同一代码部署"],
-          ] as const
-        ).map(([k, l], i) => (
-          <g key={k} transform={`translate(0 ${22 + i * 14})`}>
-            <line className={`arch-edge-base k-${k}`} x1={0} x2={28} y1={0} y2={0} />
-            <text className="arch-legend-t" x={38} y={3.5}>
-              {l}
-            </text>
-          </g>
+        {/* edges */}
+        {EDGES.map((e) => {
+          const on = activeEdges.has(e.id);
+          const dim = touching ? !on : false;
+          const d = pathD(paths[e.id]);
+          return (
+            <g key={e.id} className={`arch-edge k-${e.kind}`} data-on={on || undefined} data-dim={dim || undefined}>
+              <path className={`arch-edge-base k-${e.kind}${e.main ? " main" : ""}`} d={d} markerEnd="url(#arch-arrow)" markerStart={e.both ? "url(#arch-arrow)" : undefined} />
+              <path className="arch-edge-flow" d={d} />
+            </g>
+          );
+        })}
+
+        {/* nodes */}
+        {NODES.map((n) => (
+          <NodeBox
+            key={n.id}
+            n={n}
+            box={boxes[n.id]}
+            active={n.phases.includes(phaseKey)}
+            picked={picked === n.id}
+            dim={touching ? !touching.has(n.id) : false}
+            onHover={onHover}
+            onPick={onPick}
+          />
         ))}
-      </g>
 
-      {/* edges */}
-      {EDGES.map((e) => {
-        const on = activeEdges.has(e.id);
-        const dim = touching ? !(touching.has(e.from) && touching.has(e.to)) : false;
-        return (
-          <g key={e.id} className={`arch-edge k-${e.kind}`} data-on={on || undefined} data-dim={dim || undefined}>
-            <path className={`arch-edge-base k-${e.kind}`} d={pathD(e.pts)} markerEnd="url(#arch-arrow)" markerStart={e.both ? "url(#arch-arrow)" : undefined} />
-            <path className="arch-edge-flow" d={pathD(e.pts)} />
-            {e.label && <EdgeLabel edge={e} />}
-          </g>
-        );
-      })}
+        {/* packets */}
+        <g className="arch-packets" aria-hidden>
+          {particles.map((p, i) => (
+            <g
+              key={`${p.edge.id}-${i}`}
+              ref={(el) => {
+                dots.current[i] = el;
+              }}
+              style={{ opacity: 0 }}
+            >
+              <rect x={-6} y={-6} width={12} height={12} className="arch-packet-halo" />
+              <rect x={-2.75} y={-2.75} width={5.5} height={5.5} className={`arch-packet k-${p.edge.kind}`} />
+            </g>
+          ))}
+        </g>
 
-      {/* nodes */}
-      {NODES.map((n) => (
-        <NodeBox
-          key={n.id}
-          n={n}
-          active={phaseNodes.has(n.id)}
-          picked={picked === n.id}
-          dim={touching ? !touching.has(n.id) : false}
-          onHover={onHover}
-          onPick={onPick}
-        />
-      ))}
-
-      {/* packets */}
-      <g className="arch-packets" aria-hidden>
-        {particles.map((p, i) => (
-          <g
-            key={`${p.edge.id}-${i}`}
-            ref={(el) => {
-              dots.current[i] = el;
-            }}
-            style={{ opacity: 0 }}
-          >
-            <rect x={-6} y={-6} width={12} height={12} className="arch-packet-halo" />
-            <rect x={-2.75} y={-2.75} width={5.5} height={5.5} className={`arch-packet k-${p.edge.kind}`} />
-          </g>
+        {/* labels last, so neither lines nor packets run over them */}
+        {EDGES.filter((e) => e.label).map((e) => (
+          <EdgeLabel key={e.id} label={e.label!} pts={paths[e.id]} on={activeEdges.has(e.id)} dim={touching ? !activeEdges.has(e.id) : false} />
         ))}
-      </g>
-    </svg>
+      </svg>
+    </div>
   );
 }
 
-function EdgeLabel({ edge }: { edge: ArchEdge }) {
-  const { lens } = segLengths(edge.pts);
-  let best = 0;
-  lens.forEach((l, i) => {
-    if (l > lens[best]) best = i;
-  });
-  const [x1, y1] = edge.pts[best];
-  const [x2, y2] = edge.pts[best + 1];
-  const x = (x1 + x2) / 2;
-  const y = (y1 + y2) / 2;
-  const w = edge.label!.length * 6.4 + 12;
-  const vertical = x1 === x2;
+/** Rough text width: full-width glyphs take one em, Latin in the mono face 0.6 em. */
+function textWidth(text: string, size: number): number {
+  return [...text].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x2e7f ? size : size * 0.62), 0);
+}
+
+function EdgeLabel({ label, pts, on, dim }: { label: string; pts: Pt[]; on: boolean; dim: boolean }) {
+  const { lens } = segLengths(pts);
+  const best = lens.indexOf(Math.max(...lens));
+  const x = (pts[best][0] + pts[best + 1][0]) / 2;
+  const y = (pts[best][1] + pts[best + 1][1]) / 2;
+  const w = textWidth(label, 11.5) + 12;
+  // A link between two stacked boxes is shorter than the label needs: sit beside it, not on it.
+  const left = lens.length === 1 && pts[0][0] === pts[1][0] ? x + 12 : x - w / 2;
   return (
-    <g className="arch-edge-label" transform={`translate(${vertical ? (x + w + 8 > VIEW_W ? x - w - 6 : x + 6) : x - w / 2} ${y - 8})`}>
-      <rect width={w} height={16} />
-      <text x={6} y={11.5}>
-        {edge.label}
+    <g className="arch-edge-label" data-on={on || undefined} data-dim={dim || undefined} transform={`translate(${left} ${y - 10})`}>
+      <rect width={w} height={20} />
+      <text x={w / 2} y={14} textAnchor="middle">
+        {label}
       </text>
     </g>
   );
@@ -356,6 +428,7 @@ function EdgeLabel({ edge }: { edge: ArchEdge }) {
 
 function NodeBox({
   n,
+  box,
   active,
   picked,
   dim,
@@ -363,22 +436,26 @@ function NodeBox({
   onPick,
 }: {
   n: ArchNode;
+  box: Box;
   active: boolean;
   picked: boolean;
   dim: boolean;
   onHover: (id: string | null) => void;
   onPick: (id: string) => void;
 }) {
+  const { w, h } = box;
+  const head = n.lines ? 62 : h;
   return (
     <g
       className="arch-node"
-      transform={`translate(${n.x} ${n.y})`}
+      transform={`translate(${box.x} ${box.y})`}
       data-active={active || undefined}
       data-picked={picked || undefined}
       data-dim={dim || undefined}
-      data-ai={n.ai || undefined}
+      data-layer={layerOf(n)}
       tabIndex={0}
       role="button"
+      aria-pressed={picked}
       aria-label={`${n.title} · ${n.sub}`}
       onMouseEnter={() => onHover(n.id)}
       onFocus={() => onHover(n.id)}
@@ -391,20 +468,99 @@ function NodeBox({
         }
       }}
     >
-      <rect className="an-glow" x={-5} y={-5} width={NODE_W + 10} height={NODE_H + 10} />
-      <rect className="an-box" width={NODE_W} height={NODE_H} />
-      <rect className="an-tick" x={0} y={12} width={3} height={16} />
-      <path className="an-crop" d={`M0 7V0H7M${NODE_W - 7} ${NODE_H}H${NODE_W}V${NODE_H - 7}`} />
-      <text className="an-no" x={NODE_W - 10} y={17} textAnchor="end">
+      <rect className="an-glow" x={-4} y={-4} width={w + 8} height={h + 8} />
+      <rect className="an-box" width={w} height={h} />
+      <rect className="an-tick" x={0} y={head / 2 - 19} width={3} height={18} />
+      <path className="an-crop" d={`M0 8V0H8M${w - 8} ${h}H${w}V${h - 8}`} />
+      <text className="an-no" x={w - 9} y={16} textAnchor="end">
         {n.no}
       </text>
-      <text className="an-title" x={14} y={26}>
+      <text className="an-title" x={14} y={head / 2 - 4}>
         {n.title}
       </text>
-      <text className="an-sub" x={14} y={47}>
+      <text className="an-sub" x={14} y={head / 2 + 17}>
         {n.sub}
       </text>
+      {n.lines?.map(([name, note], i) => (
+        <g key={name} className="an-line" transform={`translate(14 ${head + 16 + i * 20})`}>
+          <text x={0} y={0}>
+            {name}
+          </text>
+          <text className="an-line-note" x={w - 28} y={0} textAnchor="end">
+            {note}
+          </text>
+        </g>
+      ))}
     </g>
+  );
+}
+
+/* ---------------------------------------------------------- stage cards */
+
+/** Where a node's output goes, by title; request / answer pairs count both ways. */
+function flowsOf(id: string): { up: string[]; down: string[] } {
+  const title = (x: string) => NODES.find((n) => n.id === x)?.title ?? x;
+  const uniq = (list: string[]) => [...new Set(list)];
+  return {
+    up: uniq(EDGES.filter((e) => e.to === id || (e.both && e.from === id)).map((e) => title(e.to === id ? e.from : e.to))),
+    down: uniq(EDGES.filter((e) => e.from === id || (e.both && e.to === id)).map((e) => title(e.from === id ? e.to : e.from))),
+  };
+}
+
+/** Narrow windows: the same components as cards, one per stage in flow order, then the two bands. */
+function StageCards({
+  phaseKey,
+  picked,
+  onPick,
+  detail,
+}: {
+  phaseKey: PhaseKey;
+  picked: string;
+  onPick: (id: string) => void;
+  detail: (id: string) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const groups = [
+    ...STAGES.map((s, i) => ({ key: s.en, no: String(i + 1).padStart(2, "0"), name: s.name, en: s.en, band: false, nodes: NODES.filter((n) => layerOf(n) === "main" && n.c === i) })),
+    { key: "ai", no: "AI", name: "本地 AI", en: "不进日批 · 仅供参考", band: true, nodes: NODES.filter((n) => layerOf(n) === "ai") },
+    { key: "demo", no: "DEMO", name: "云端演示", en: "脱敏数据 · 不连现场", band: true, nodes: NODES.filter((n) => layerOf(n) === "demo") },
+  ];
+  return (
+    <div className="arch-cards">
+      {groups.map((g) => (
+        <section key={g.key} className="arch-card" data-band={g.band || undefined}>
+          <h2>
+            <span className="num">{g.no}</span>
+            {g.name}
+            <small>{g.en}</small>
+          </h2>
+          <ul>
+            {[...g.nodes].sort((a, b) => (typeof a.r === "number" && typeof b.r === "number" ? a.r - b.r : a.c - b.c)).map((n) => {
+              const shown = open && picked === n.id;
+              const { down } = flowsOf(n.id);
+              return (
+                <li key={n.id}>
+                  <button
+                    className="arch-item"
+                    data-active={n.phases.includes(phaseKey) || undefined}
+                    aria-expanded={shown}
+                    onClick={() => {
+                      setOpen(!shown);
+                      onPick(n.id);
+                    }}
+                  >
+                    <b>{n.title}</b>
+                    <span className="mono">{n.sub}</span>
+                    {down.length > 0 && <span className="arch-item-to">→ {down.join(" · ")}</span>}
+                  </button>
+                  {shown && detail(n.id)}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -413,8 +569,7 @@ function NodeBox({
 function NodeDetail({ node, fleet, totals }: { node: ArchNode; fleet: FleetPayload | null; totals: FleetTotals | null }) {
   const deck = useDeck();
   const facts = nodeFacts(node.id, fleet, totals, deck);
-  const flowsIn = EDGES.filter((e) => e.to === node.id).map((e) => NODES.find((n) => n.id === e.from)?.title ?? e.from);
-  const flowsOut = EDGES.filter((e) => e.from === node.id).map((e) => NODES.find((n) => n.id === e.to)?.title ?? e.to);
+  const { up, down } = flowsOf(node.id);
   return (
     <div className="arch-detail" key={node.id}>
       <div className="ad-id">
@@ -422,7 +577,7 @@ function NodeDetail({ node, fleet, totals }: { node: ArchNode; fleet: FleetPaylo
         <div>
           <span className="mono ad-no">
             {node.no}
-            {node.ai ? " · DAYTIME AI" : ""}
+            {layerOf(node) === "ai" ? " · 本地 AI" : layerOf(node) === "demo" ? " · 云端演示" : ` · ${STAGES[node.c].name}`}
           </span>
           <h3>{node.title}</h3>
           <span className="mono ad-src">{node.src}</span>
@@ -431,10 +586,10 @@ function NodeDetail({ node, fleet, totals }: { node: ArchNode; fleet: FleetPaylo
       <div className="ad-role">
         <p>{node.role}</p>
         <div className="ad-flow mono">
-          <span>IN</span>
-          <b>{flowsIn.length ? flowsIn.join(" · ") : "—"}</b>
-          <span>OUT</span>
-          <b>{flowsOut.length ? flowsOut.join(" · ") : "—"}</b>
+          <span>上游</span>
+          <b>{up.length ? up.join(" · ") : "—"}</b>
+          <span>下游</span>
+          <b>{down.length ? down.join(" · ") : "—"}</b>
         </div>
       </div>
       <dl className="ad-facts">
@@ -551,6 +706,12 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
         ["模块", String(MODULES.length)],
         ["运行时", "NO NODE"],
       ];
+    case "entry":
+      return [
+        ["锁定", "2 次 / 24H"],
+        ["会话", "8H HMAC"],
+        ["端口", "443"],
+      ];
     case "demo":
       return [
         ["模式", deck.dataset.mode === "demo" ? (deck.dataset.kind === "sample" ? "SAMPLE · FIXTURES" : "SANITIZED") : "本机 · 未启用"],
@@ -591,6 +752,12 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
       return [
         ["每天", "最多 10 条"],
         ["命令", "只读 · 人工执行"],
+      ];
+    case "qa":
+      return [
+        ["范围", "平台 · 设计 · 设备"],
+        ["口令", "单独一道"],
+        ["无资料", "回「无数据」"],
       ];
     default:
       return [];
