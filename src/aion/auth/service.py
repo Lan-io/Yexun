@@ -1,0 +1,350 @@
+"""Sign-in service for personal accounts (LAN-215): 127.0.0.1 only, behind nginx.
+
+Keeps the access gate's addresses, so nginx can switch between the two by upstream alone:
+
+    GET  /_gate/auth          204 signed in, 401 not
+    GET  /_gate/auth-admin    204 administrator, 403 signed in without the right, 401 not signed in
+    GET  /_gate/auth-export   the same for every download; writes the audit row
+    GET  /_gate/auth-ask      the same for the Q&A switch of the account
+    GET  /_gate/              the page for where this visitor stands
+    POST /_gate/login | totp | password | totp-setup | logout
+
+The ``auth*`` answers carry ``X-Aion-User``. nginx passes the address asked for in
+``X-Original-URI``; without an account file every answer is 503, so nginx lets nobody in.
+Threaded: one slow sign-in must not hold up the check nginx makes for everybody else.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sqlite3
+import sys
+import time
+from collections.abc import Callable
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
+
+from aion.auth import pages
+from aion.auth.cli import DEFAULT_DB
+from aion.auth.store import Account, AuthError, Policy, Session, Store
+from aion.demo.gate import GATE_PREFIX, GATE_TZ, client_ip, read_cookie
+
+BIND_HOST = "127.0.0.1"
+DEFAULT_PORT = 8770
+COOKIE_NAME = "aion_session"
+MAX_BODY_BYTES = 4096
+SOCKET_TIMEOUT_S = 10
+ASK_PATH = "/api/qa/ask"
+SESSION_S = Policy().session_s  # the cookie ends with the session
+
+_STATUS = {"wrong": 401, "code_wrong": 401, "old_wrong": 401, "expired": 401, "locked": 403, "paused": 403}
+
+
+def next_stage(account: Account, *, code_checked: bool) -> str:
+    if account.totp_on and not code_checked:
+        return "totp"
+    return "change" if account.must_change else "full"
+
+
+def same_site(headers: Any) -> bool:
+    """False for a request another site started. The pages send no referrer, so ``Origin`` may be ``null``."""
+    fetch_site = headers.get("Sec-Fetch-Site")
+    if fetch_site is not None:
+        return fetch_site in ("same-origin", "none")
+    origin = headers.get("Origin")
+    return origin in (None, "null") or urlparse(origin).netloc == headers.get("Host")
+
+
+class Accounts:
+    """The store, opened when the account file appears: ``init-admin`` needs no restart of the service."""
+
+    def __init__(self, path: Path, *, clock: Callable[[], float] = time.time) -> None:
+        self._path, self.clock = path, clock
+        self._store: Store | None = None
+
+    def store(self) -> Store:
+        if self._store is None or not self._path.exists():
+            self._store = Store(self._path, clock=self.clock)
+        return self._store
+
+
+def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[BaseHTTPRequestHandler]:
+    class AuthHandler(BaseHTTPRequestHandler):
+        server_version = "aion-auth"
+        sys_version = ""
+        timeout = SOCKET_TIMEOUT_S
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib signature
+            return  # nginx logs the access, the audit the decisions
+
+        # -------------------------------------------------------- answers
+
+        def _send(self, code: int, body: bytes = b"", headers: dict[str, str] | None = None) -> None:
+            self.send_response(code)
+            self.send_header("Cache-Control", "no-store")
+            if body:
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
+            self.end_headers()
+            if body and self.command != "HEAD":
+                self.wfile.write(body)
+
+        def _go(self, where: str, token: str | None = None) -> None:
+            headers = {"Location": where}
+            if token is not None:
+                age = SESSION_S if token else 0
+                flags = "; Secure" if secure_cookie else ""
+                headers["Set-Cookie"] = (
+                    f"{COOKIE_NAME}={token}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{flags}"
+                )
+            self._send(303, headers=headers)
+
+        def _now(self) -> datetime:
+            return datetime.fromtimestamp(accounts.clock(), GATE_TZ)
+
+        def _token(self) -> str | None:
+            return read_cookie(self.headers.get("Cookie"), COOKIE_NAME)
+
+        # ----------------------------------------------------------- entry
+
+        def _guarded(self, work: Callable[[Store], None]) -> None:
+            try:
+                work(accounts.store())
+            except (AuthError, sqlite3.Error) as exc:
+                # No or damaged account file, or an account deleted mid-request: nobody gets in.
+                print(f"[error] auth: {type(exc).__name__} {exc}", file=sys.stderr, flush=True)
+                self._send(503)
+
+        def do_GET(self) -> None:  # noqa: N802 - stdlib name
+            path = urlparse(self.path).path
+            checks: dict[str, Callable[[Account], bool]] = {
+                "auth": lambda a: True,
+                "auth-admin": lambda a: a.role == "admin",
+                "auth-export": lambda a: a.role == "admin",
+                "auth-ask": lambda a: a.can_ask,
+            }
+            name = path.removeprefix(f"{GATE_PREFIX}/")
+            if path.startswith(f"{GATE_PREFIX}/") and name in checks:
+                self._guarded(lambda store: self._check(store, name, checks[name]))
+            elif path in (GATE_PREFIX, f"{GATE_PREFIX}/"):
+                self._guarded(lambda store: self._home(store.session(self._token())))
+            elif path in (f"{GATE_PREFIX}/password", f"{GATE_PREFIX}/totp-setup"):
+                self._guarded(lambda store: self._own(store, name))
+            else:
+                self._send(404)
+
+        do_HEAD = do_GET  # noqa: N815
+
+        def do_POST(self) -> None:  # noqa: N802 - stdlib name
+            name = urlparse(self.path).path.removeprefix(f"{GATE_PREFIX}/")
+            actions: dict[str, Callable[[Store, dict[str, str]], None]] = {
+                "login": self._login,
+                "totp": self._totp,
+                "password": self._password,
+                "totp-setup": self._bind,
+            }
+            if name == "logout" and same_site(self.headers):
+                self._guarded(self._logout)
+                return
+            if name not in actions and name != "logout":
+                self._send(404)
+                return
+            form = self._form() if same_site(self.headers) else None
+            if form is None or name == "logout":
+                self._send(400, pages.login(self._now(), "invalid"))
+                return
+            self._guarded(lambda store: actions[name](store, form))
+
+        def _form(self) -> dict[str, str] | None:
+            raw_length = self.headers.get("Content-Length") or ""
+            length = int(raw_length) if raw_length.isascii() and raw_length.isdigit() else 0
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if not 0 < length <= MAX_BODY_BYTES or ctype != "application/x-www-form-urlencoded":
+                return None
+            try:
+                fields = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True, max_num_fields=4)
+            except ValueError:
+                return None
+            return {key: values[0] for key, values in fields.items()}
+
+        # ---------------------------------------------------------- checks
+
+        def _check(self, store: Store, name: str, allowed: Callable[[Account], bool]) -> None:
+            session = store.session(self._token())
+            if session is None or session.stage != "full":
+                self._send(401)
+                return
+            account, ok = session.account, allowed(session.account)
+            asked = unquote(urlparse(self.headers.get("X-Original-URI") or "").path)
+            if name == "auth-export":
+                what = "".join(c for c in asked if c.isprintable())[:200]
+                store.audit(
+                    "export" if ok else "export_denied", actor=account.username, target=what, ip=client_ip(self)
+                )
+            elif name == "auth-ask" and ok and asked == ASK_PATH:
+                store.audit("ask", actor=account.username, ip=client_ip(self))
+            self._send(204 if ok else 403, headers={"X-Aion-User": account.username})
+
+        # ----------------------------------------------------------- pages
+
+        def _home(self, session: Session | None) -> None:
+            if session is None:
+                self._send(200, pages.login(self._now()))
+            elif session.stage == "totp":
+                self._send(200, pages.second_factor(self._now()))
+            elif session.stage == "change":
+                self._send(200, pages.forced_change(self._now()))
+            else:
+                self._go("/")
+
+        def _own(self, store: Store, name: str) -> None:
+            """Pages of a signed-in person about the own account."""
+            session = store.session(self._token())
+            if session is None or session.stage != "full":
+                self._go(f"{GATE_PREFIX}/")
+            elif name == "password":
+                self._send(200, pages.change(self._now()))
+            elif session.account.totp_on:
+                self._send(200, pages.totp_is_on(self._now()))
+            else:
+                user = session.account.username
+                self._send(200, pages.bind_totp(self._now(), store.pending_totp(user), user))
+
+        def _expired(self) -> None:
+            self._send(401, pages.login(self._now(), "expired"))
+
+        def _enter(self, store: Store, account: Account, *, code_checked: bool, **detail: Any) -> None:
+            """Open the session for the next stage; the one used so far is void."""
+            store.close_session(self._token(), client_ip(self))
+            stage = next_stage(account, code_checked=code_checked)
+            token = store.open_session(account.username, client_ip(self), stage, **detail)
+            self._go("/" if stage == "full" else f"{GATE_PREFIX}/", token)
+
+        def _login(self, store: Store, form: dict[str, str]) -> None:
+            result = store.authenticate(form.get("username", ""), form.get("password", ""), client_ip(self))
+            if result.account is None:
+                self._send(_STATUS[result.status], pages.login(self._now(), result.status))
+                return
+            self._enter(store, result.account, code_checked=False)
+
+        def _totp(self, store: Store, form: dict[str, str]) -> None:
+            session = store.session(self._token())
+            if session is None or session.stage != "totp":
+                self._expired()
+                return
+            result = store.check_totp(session.account.username, form.get("code", ""), client_ip(self))
+            if result.account is not None:
+                self._enter(store, result.account, code_checked=True)
+            elif result.status == "wrong":
+                self._send(401, pages.second_factor(self._now(), "code_wrong"))
+            else:
+                store.close_session(self._token())
+                self._send(_STATUS[result.status], pages.login(self._now(), result.status))
+
+        def _confirm(self, store: Store, session: Session, form: dict[str, str]) -> str | None:
+            """The password again, before a change to the own account; counts towards the lock."""
+            result = store.authenticate(session.account.username, form.get("old", ""), client_ip(self))
+            return None if result.status == "ok" else ("old_wrong" if result.status == "wrong" else result.status)
+
+        def _password(self, store: Store, form: dict[str, str]) -> None:
+            session = store.session(self._token())
+            if session is None or session.stage == "totp":
+                self._expired()
+                return
+            page = pages.change if session.stage == "full" else pages.forced_change
+            new, why = form.get("new", ""), None
+            if new != form.get("repeat", ""):
+                why = "password_mismatch"
+            elif session.stage == "full":
+                why = self._confirm(store, session, form)
+            if why is None:
+                try:
+                    if not store.change_password(session.account.username, new, ip=client_ip(self)):
+                        self._expired()
+                        return
+                except AuthError as exc:
+                    if str(exc) not in pages.MESSAGES:
+                        raise
+                    why = str(exc)
+            if why is not None:
+                self._send(_STATUS.get(why, 400), page(self._now(), why))
+                return
+            # Both stages are past the second factor. Every old session is gone; this browser gets a new one.
+            token = store.open_session(session.account.username, client_ip(self))
+            self._go("/", token)
+
+        def _bind(self, store: Store, form: dict[str, str]) -> None:
+            session = store.session(self._token())
+            if session is None or session.stage != "full":
+                self._expired()
+                return
+            user = session.account.username
+            if session.account.totp_on:
+                self._send(200, pages.totp_is_on(self._now()))
+                return
+            why = self._confirm(store, session, form)
+            if why is None and not store.confirm_totp(user, form.get("code", ""), client_ip(self)):
+                why = "code_wrong"
+            if why is None:
+                self._send(200, pages.totp_is_on(self._now()))
+            else:
+                self._send(_STATUS[why], pages.bind_totp(self._now(), store.pending_totp(user), user, why))
+
+        def _logout(self, store: Store) -> None:
+            store.close_session(self._token(), client_ip(self))
+            self._go(f"{GATE_PREFIX}/", "")
+
+    return AuthHandler
+
+
+class AuthServer(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows SO_REUSEADDR would let a second process share the port.
+    allow_reuse_address = os.name != "nt"
+
+
+def serve(accounts: Accounts, port: int = DEFAULT_PORT, *, secure_cookie: bool = True) -> AuthServer:
+    return AuthServer((BIND_HOST, port), make_handler(accounts, secure_cookie=secure_cookie))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="serve_auth.py",
+        description="Cockpit sign-in service for personal accounts (nginx auth_request). Binds 127.0.0.1 only.",
+        epilog="Exit codes: 0 = server stopped; 2 = invalid arguments or the port is taken.",
+    )
+    parser.add_argument("--db", type=Path, default=DEFAULT_DB, help=f"account file (default {DEFAULT_DB})")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--insecure-cookie", action="store_true", help="omit the Secure flag (local test only)")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code or 0) if exc.code in (0, 2) else 2
+    if not 1 <= args.port <= 65535:
+        print(f"[error] --port out of range: {args.port}", file=sys.stderr)
+        return 2
+    try:
+        httpd = serve(Accounts(args.db), args.port, secure_cookie=not args.insecure_cookie)
+    except OSError as exc:
+        print(f"[error] {exc}", file=sys.stderr)
+        return 2
+    print(f"[ok] sign-in http://{BIND_HOST}:{httpd.server_address[1]}{GATE_PREFIX}/ accounts={args.db}", flush=True)
+    if not args.db.exists():
+        print("[warn] no account file yet: nobody can sign in until manage_accounts.py init-admin", file=sys.stderr)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\n[ok] stopped")
+    finally:
+        httpd.server_close()
+    return 0

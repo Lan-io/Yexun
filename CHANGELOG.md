@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-215: Sign-in service and pages for personal accounts (2026-12-18)
+
+- **Added**: `scripts/serve_auth.py` — threaded loopback service on 8770 with the access gate's `/_gate/` addresses, so nginx can switch between the two by upstream. Checks for nginx: signed in, administrator, download (administrators only, audited either way), Q&A switch.
+- **Added**: sign-in, forced and voluntary password change, and second-factor pages in the gate page's look; no script, no outside resource.
+- **Added**: second factor (TOTP, RFC 6238) with the standard library; a code works once, and wrong codes count towards the account lock even when the password is known.
+- **Changed**: `gate.py` shares its page frame (`page_shell`); the gate page itself is the same.
+- **Boundary**: nothing uses the service yet (nginx follows in LAN-218); not deployed; no dependency.
+- **Verified**: `tests/test_lan215_auth_service.py` (RFC 6238 vectors, cross-site posts, roles, slow sign-in does not block others); full pytest, pyright, markdown lint; pages checked at desktop and phone width.
+
 ### LAN-214: Account core for personal cockpit sign-in (2026-12-18)
 
 - **Added**: `src/aion/auth/` — accounts, sessions, lockout and audit in one SQLite file, stdlib only. scrypt passwords (12 characters or more), lock after 5 wrong attempts for 15 minutes, address pause after 20 in an hour, sessions of 8 hours at most and 2 hours idle.
