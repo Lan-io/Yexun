@@ -45,6 +45,19 @@ export function assistView(p: AssistPayload | null | undefined): AssistView {
   return sectionView(p, p.briefing, Boolean(p.briefing.summary), STATE_NOTE.none);
 }
 
+/** The brief's source line when no model commentary is shown (LAN-201). */
+export const RULE_SOURCE = "规则引擎 · 不调用模型";
+
+/**
+ * LAN-201: source line under the brief. With a model answer shown above it, the line says the
+ * rule engine judged and a local model explained; otherwise it stays the rule-engine line.
+ * ``model`` is the host's display name from the server (never the model file name).
+ */
+export function briefSource(p: AssistPayload | null | undefined): string {
+  if (!p || assistView(p).tone !== "ai") return RULE_SOURCE;
+  return `规则研判 + ${p.briefing.model || "本地模型"}解读`;
+}
+
 /** LAN-193: the log triage panel on the risk ledger. Nothing queued that day → hidden. */
 export function logsView(p: AssistPayload | null | undefined): AssistView {
   if (!p || !p.logs) return { show: false, tone: "muted", head: "", note: "" };

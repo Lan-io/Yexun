@@ -197,10 +197,7 @@ Unregister-ScheduledTask -TaskName "AI-OM-cleanup-weekly" -Confirm:$false
 该阶段的 Python 不启动。跳过不是排队等待，也不是按依赖顺序补跑。
 周清理不拿这把锁，也不插入日批链。
 
-正常夜里仍是 02:30、03:30、04:00、04:15 的时钟触发。漏窗协调器的代码已在 main
-（`78b48d7`，PR #62），没有注册恢复任务。`config/recovery.yaml` 不存在，也未获批准。
-2026-10-19 的只读预检结论是 `READY_FOR_OPERATOR_DECISION`。现有配置和设备清单里
-没有可安全推荐的办公网探测锚点。负责人尚未批准 host、port、timeout，以及是否允许备用。
+正常夜里仍是 02:30、03:30、04:00、04:15 的时钟触发。漏窗恢复协调器已决定不做（2026-12-18，LAN-201），漏跑按 `docs/ops-windows-recovery.md`「手动恢复」处置。
 LAN-121 仍未完成最终验收。
 
 记录在案的约束，不是施工单：

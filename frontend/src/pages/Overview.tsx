@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
-import type { DayRow, DeviceCard, FleetPayload, RiskRow, TimelinePayload } from "../api/types";
+import type { AssistPayload, DayRow, DeviceCard, FleetPayload, RiskRow, TimelinePayload } from "../api/types";
 import { Columns, HBars, LineChart } from "../components/charts/Charts";
 import { DeviceDrawer } from "../components/DeviceDrawer";
 import { OverviewBoard } from "../components/Fleetviz";
@@ -9,6 +9,7 @@ import { AssistNote } from "../components/AssistNote";
 import { PipelineStrip } from "../components/PipelineStrip";
 import { Shell } from "../components/Shell";
 import { CellBar, Empty, ErrorNote, Kpi, Loader, MiniMeters, MiniStack, Panel, Seg, Sev, loadTone } from "../components/ui";
+import { RULE_SOURCE, briefSource } from "../lib/assist";
 import { nightlyChain } from "../lib/chain";
 import { SEV_COLOR, STATUS_COLOR, fleetTotals, riskDeviceCount } from "../lib/fleet";
 import { bytes, duration, num, pct, signed, timeOf, weekday } from "../lib/format";
@@ -64,6 +65,8 @@ function Body({
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [deltaMetric, setDeltaMetric] = useState<"cpu" | "mem">("cpu");
+  // LAN-201: the brief's source line says so when a model commentary is shown under it.
+  const assist = useResource<AssistPayload>(api.assist(date));
   const inspectId = searchParams.get("inspect");
 
   const openInspect = useCallback(
@@ -352,7 +355,7 @@ function Body({
               <a className="btn" href="#fleet-board">
                 设备矩阵 ↓
               </a>
-              <span className="ov-src">规则引擎 · 不调用模型</span>
+              <span className="ov-src">{briefSource(assist.data)}</span>
             </div>
           </div>
 
@@ -502,7 +505,7 @@ function Body({
                   切到前一日 ({prevAvailableDay})
                 </button>
               )}
-              <span className="ov-src">规则引擎 · 不调用模型</span>
+              <span className="ov-src">{RULE_SOURCE}</span>
             </div>
           </div>
 

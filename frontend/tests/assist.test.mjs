@@ -5,11 +5,11 @@ import { assistView } from "../src/lib/assist.ts";
 
 const payload = (briefing, configured = true) => ({ day: "2026-12-14", label: "AI 解读 · 仅供参考", configured, briefing });
 
-test("an answer shows the label with the model name", () => {
-  const v = assistView(payload({ state: "done", last_error: null, summary: "全网正常。", focus: [], commands: [], model: "ornith-1.5-35b-a3b-uncensored-mlx" }));
+test("an answer shows the label with the model display name", () => {
+  const v = assistView(payload({ state: "done", last_error: null, summary: "全网正常。", focus: [], commands: [], model: "本地模型" }));
   assert.equal(v.show, true);
   assert.equal(v.tone, "ai");
-  assert.equal(v.head, "AI 解读 · 仅供参考 · ornith-1.5-35b-a3b-uncensored-mlx");
+  assert.equal(v.head, "AI 解读 · 仅供参考 · 本地模型");
   assert.equal(v.note, "");
 });
 
@@ -106,4 +106,31 @@ test("LAN-199: fault guidance card renders text only and runs nothing", () => {
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown|fetch\(|onClick/i);
   assert.match(src, /平台不执行/);
+});
+
+test("LAN-201: the brief's source line follows the commentary", async () => {
+  const { briefSource, RULE_SOURCE } = await import("../src/lib/assist.ts");
+  assert.equal(RULE_SOURCE, "规则引擎 · 不调用模型");
+  const done = payload({ state: "done", last_error: null, summary: "全网正常。", focus: [], commands: [], model: "本地模型" });
+  assert.equal(briefSource(done), "规则研判 + 本地模型解读");
+  assert.equal(briefSource(payload({ ...done.briefing, model: null })), "规则研判 + 本地模型解读");
+  assert.equal(briefSource(payload({ state: "queued", last_error: null })), RULE_SOURCE);
+  assert.equal(briefSource(payload({ state: "done", last_error: null, summary: null })), RULE_SOURCE);
+  assert.equal(briefSource(payload({ state: "none", last_error: null }, false)), RULE_SOURCE);
+  assert.equal(briefSource(null), RULE_SOURCE);
+});
+
+test("LAN-201: the overview uses briefSource, not a fixed rule-engine line, under the brief", () => {
+  const src = readFileSync(new URL("../src/pages/Overview.tsx", import.meta.url), "utf8");
+  assert.match(src, /briefSource\(assist\.data\)/);
+  assert.doesNotMatch(src, /规则引擎 · 不调用模型/);
+});
+
+test("LAN-201: the architecture map shows the daytime assist band, not the recovery coordinator", async () => {
+  const { NODES, EDGES } = await import("../src/lib/archmap.ts");
+  const ids = new Set(NODES.map((n) => n.id));
+  for (const id of ["llm", "assist", "queue", "briefing", "faultcard"]) assert.ok(ids.has(id), id);
+  assert.ok(!ids.has("recovery"));
+  for (const e of EDGES) assert.ok(ids.has(e.from) && ids.has(e.to), e.id);
+  assert.equal(new Set(NODES.map((n) => n.no)).size, NODES.length);
 });

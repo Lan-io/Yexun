@@ -16,6 +16,7 @@ Default deny. Shape::
           cloud: false                           # cloud host: summary only, pseudonymized
           timeout_s: 120
           response_format: json_schema           # or "prompt" (LAN-192): schema in the prompt
+          display_name: "本地模型"                # LAN-201: what the cockpit shows; never the file name
 
 ``response_format: prompt`` is for thinking models whose server cannot constrain the
 answer to a schema and still let the model think first (LM Studio MLX with the
@@ -50,10 +51,14 @@ class DataLevel(str, Enum):
 _HOST_KEYS = frozenset(
     {
         "base_url", "model", "token_file", "levels", "real_names", "personal", "cloud", "timeout_s",
-        "response_format", "eval_only",
+        "response_format", "eval_only", "display_name",
     }
 )
 RESPONSE_FORMATS = frozenset({"json_schema", "prompt"})
+# LAN-201: the cockpit shows this instead of the model file name (same values as
+# aion.cockpit.assist_view, which does not import this package; a test keeps them equal).
+DEFAULT_DISPLAY_NAME = "本地模型"
+DISPLAY_NAME_MAX = 24
 _TOP_KEYS = frozenset({"enabled", "current", "hosts"})
 
 
@@ -73,6 +78,7 @@ class ModelHost:
     # may use it (``run_use_case(..., evaluation=True)``); the queue never does. This is
     # how a personal device evaluates config-level use cases on fictional configs.
     eval_only: bool = False
+    display_name: str = DEFAULT_DISPLAY_NAME
 
     def accepts(self, level: DataLevel) -> bool:
         return level in self.levels
@@ -171,6 +177,14 @@ def _host(name: str, raw: Any, program_root: Path) -> ModelHost:
     response_format = raw.get("response_format", "json_schema")
     if response_format not in RESPONSE_FORMATS:
         raise ConfigError(f"settings {prefix}.response_format must be one of {sorted(RESPONSE_FORMATS)}")
+    display_raw = raw.get("display_name", DEFAULT_DISPLAY_NAME)
+    if (
+        not isinstance(display_raw, str)
+        or not display_raw.strip()
+        or len(display_raw.strip()) > DISPLAY_NAME_MAX
+        or any(not ch.isprintable() for ch in display_raw)
+    ):
+        raise ConfigError(f"settings {prefix}.display_name must be 1-{DISPLAY_NAME_MAX} printable characters")
     return ModelHost(
         name=name,
         base_url=_base_url(raw.get("base_url"), f"{prefix}.base_url"),
@@ -183,6 +197,7 @@ def _host(name: str, raw: Any, program_root: Path) -> ModelHost:
         timeout_s=float(timeout),
         response_format=str(response_format),
         eval_only=eval_only,
+        display_name=display_raw.strip(),
     )
 
 

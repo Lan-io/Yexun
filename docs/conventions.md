@@ -175,7 +175,7 @@ python scripts/serve_cockpit_api.py --port 8766
   `docs/ops-windows-*-schedule.md`。工作目录仍是程序根；日志在数据根 `logs/`（未配置时即仓库根 `logs/`）。不另开第五个任务。
   四个包装在写 `start` 之前共用程序根 `temp/recovery/pipeline.lock`（独占文件句柄，不是 PID 文件）。锁被占用时
   standard / report / registration 先有限等锁，basic 与等满仍拿不到的阶段退出码 3，不启动该阶段的 Python；basic 另有硬时限，
-  到时退出码 5（LAN-186，`docs/ops-windows-recovery.md`「等锁与 basic 时限」）。漏窗协调器代码已在 main，尚未注册；`config/recovery.yaml` 不存在且未批准。
+  到时退出码 5（LAN-186，`docs/ops-windows-recovery.md`「等锁与 basic 时限」）。漏窗恢复协调器已决定不做（2026-12-18，LAN-201）。
   说明见 `docs/ops-windows-recovery.md`。`StartWhenAvailable` 不是按依赖顺序的自动补跑。不另开第五个任务。
   顺序日批（LAN-196）：`scripts/run_nightly.ps1`（`AI-OM-nightly` 02:30）按序调用上述四个包装，结果写 `logs/nightly-<日>.log`；
   与四个固定时刻任务二选一，由 `deploy/aiom/register_aiom_tasks.ps1 -Sequential` / `-Fixed` 切换，见 `docs/ops-windows-recovery.md`「顺序日批」。
