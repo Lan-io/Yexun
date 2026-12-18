@@ -118,6 +118,9 @@ Start-ScheduledTask -TaskName AION-web-gate
    `http://127.0.0.1:8766/` 的 `index.html` 与仓库 `frontend/dist/index.html` 是同一 blob（aiom `core.autocrlf=true`，按 `git hash-object` 比，不按文件哈希）。
 5. owner 用原门禁码登录 `https://<aiom 办公网地址>/` 确认。
 
+回退：升级前记下 aiom 当时的提交（问答上线前是 `655e732`）。验证不过时，开发机 `git push --force aiom <旧提交>:refs/heads/main`，再重跑第 3、4 步，nginx 模板随之回到旧版。
+回到问答上线之前的提交时，另外停用 `AION-qa-service`、`AION-qa-embed`，并删掉 `config/settings.yaml` 里的 `assist.qa` 段。日批和门禁码不受影响。
+
 ## 代码更新与开发
 
 aiom 上**没有任何 GitHub 凭据**（个人账号密钥已删除，`gh` 未登录，git 无提交身份）。提交、推送、PR 只在开发机做。  
