@@ -2,7 +2,7 @@
    Responsive system (LAN-155 final polish)
 
    - Content width is capped so wide screens do not stretch rows into lines.
-   - 2K / 4K at 100 % OS scaling get a proportional zoom so type stays legible.
+   - The architecture map is the exception: it takes the whole window (arch.css).
    - ≤ 900 px is a phone / small-tablet shell: compact header, date bar,
      bottom tab bar and a "more" sheet. Pages re-flow; nothing is shrunk.
    ================================================================ */
@@ -815,4 +815,9 @@
     opacity: 1;
     transform: none;
   }
+}
+
+/* The collection Gantt has no room for five clock labels on a phone: keep first and last. */
+@media (max-width: 600px) {
+  .gantt-axis span:not(:first-child):not(:last-child) { display: none; }
 }

@@ -1,9 +1,10 @@
 import type { DayRow, FleetPayload } from "../api/types";
 import { timeOf } from "./format";
 
-/** One stage of the nightly Task Scheduler chain (docs: PROGRESS.md §3). */
+/** One stage of the nightly chain. Sequential since LAN-196: only basic has a fixed start, the rest follow. */
 export interface ChainStage {
   key: "basic" | "standard" | "report" | "registry";
+  /** Planned start, shown when the day's files do not say when the stage ran. */
   at: string;
   en: string;
   name: string;
@@ -27,11 +28,11 @@ export function nightlyChain(fleet: FleetPayload | null | undefined, dayRow: Day
   const ratio = (r: FleetPayload["runs"]["basic"]) => (r ? `${r.succeeded_count ?? 0}/${r.eligible_count ?? 0}` : undefined);
   return [
     { key: "basic", at: "02:30", en: "BASIC", name: "基础巡检", done: Boolean(runs?.basic), actual: hm(runs?.basic?.started_at), ratio: ratio(runs?.basic ?? null) },
-    { key: "standard", at: "03:30", en: "STANDARD", name: "标准巡检", done: Boolean(runs?.standard), actual: hm(runs?.standard?.started_at), ratio: ratio(runs?.standard ?? null) },
-    { key: "report", at: "04:00", en: "REPORT", name: "拂晓简报", done: Boolean(a), actual: hm(a?.generated_at) },
+    { key: "standard", at: "随后", en: "STANDARD", name: "标准巡检", done: Boolean(runs?.standard), actual: hm(runs?.standard?.started_at), ratio: ratio(runs?.standard ?? null) },
+    { key: "report", at: "随后", en: "REPORT", name: "拂晓简报", done: Boolean(a), actual: hm(a?.generated_at) },
     {
       key: "registry",
-      at: "04:15",
+      at: "随后",
       en: "REGISTRY",
       name: "登记表",
       done: Boolean(dayRow?.has_registration_xlsx) || withheld,

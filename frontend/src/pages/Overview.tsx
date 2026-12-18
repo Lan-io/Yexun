@@ -203,7 +203,7 @@ function Body({
       return s.done ? (s.ratio ?? s.actual ?? "完成") : "未运行";
     }
     if (s.key === "report") {
-      if (s.done) return s.actual ? `${s.actual} 生成` : "已生成";
+      if (s.done) return "已生成";
       if (!hasCollectionData) return "等待采集";
       return pastReportCutoff ? "未生成" : "等待生成";
     }
@@ -291,7 +291,7 @@ function Body({
             return (
               <div key={s.key} className={`ov-stop ${cls}`}>
                 <i aria-hidden="true" />
-                <span className="t">{s.at}</span>
+                <span className="t">{s.actual ?? s.at}</span>
                 <span className="n">{trackLabel(s.key, s.name)}</span>
                 <span className="r">{trackResult(s)}</span>
               </div>
@@ -494,7 +494,7 @@ function Body({
               {dayWord}采集已落盘 <span className="n">{collectedOk}</span> 台，拂晓简报尚未生成。
             </p>
             <p className="ov-tail">
-              风险只由 04:00 拂晓简报研判；简报缺失时驾驶舱不自行推算风险等级，下方仅展示采集落盘数据。
+              风险只由夜间拂晓简报研判；简报缺失时驾驶舱不自行推算风险等级，下方仅展示采集落盘数据。
             </p>
             <div className="ov-cta">
               <Link className="btn ink" to={link("/deck/ops")}>
@@ -897,13 +897,13 @@ function Body({
 
         <Panel idx="C3" title="采集批次" meta={<Link to={link("/deck/ops")}>详情 →</Link>}>
           <dl className="ov-kv">
-            <dt>02:30 基础巡检</dt>
+            <dt>基础巡检</dt>
             <dd>
               {fleet.runs.basic
                 ? `${fleet.runs.basic.succeeded_count ?? 0}/${fleet.runs.basic.eligible_count ?? 0} · ${timeOf(fleet.runs.basic.started_at).slice(0, 5)}–${timeOf(fleet.runs.basic.finished_at).slice(0, 5)} (${duration(fleet.runs.basic.duration_s)})`
                 : "未运行"}
             </dd>
-            <dt>03:30 标准巡检</dt>
+            <dt>标准巡检</dt>
             <dd>
               {fleet.runs.standard
                 ? `${fleet.runs.standard.succeeded_count ?? 0}/${fleet.runs.standard.eligible_count ?? 0} · ${timeOf(fleet.runs.standard.started_at).slice(0, 5)}–${timeOf(fleet.runs.standard.finished_at).slice(0, 5)} (${duration(fleet.runs.standard.duration_s)})`
@@ -938,7 +938,7 @@ function Body({
         ) : (
           <div className="ov-empty-note">
             <b>{a ? `${dayWord}无处置建议` : "无拂晓简报，没有处置建议"}</b>
-            <span>{a ? "规则引擎未生成需人工处置的建议。" : "仅 04:00 拂晓简报生成处置建议。"}</span>
+            <span>{a ? "规则引擎未生成需人工处置的建议。" : "仅夜间拂晓简报生成处置建议。"}</span>
           </div>
         )}
       </Panel>

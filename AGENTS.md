@@ -27,7 +27,7 @@
   现行生产机是 aiom（Windows Server 2022 虚拟机，唯一采集机；旧机 gw 已于 2026-12-13 退役，只作 ZeroTier 断开时到 aiom 的跳板），见 `docs/ops-migrate-gw-to-vm.md`。
   不另设独立平台服务器，不以麒麟 VM 为现行方案。
   驾驶舱 Web 为离线只读工作台（Python stdlib HTTP + `frontend/dist`，无 Node / 无外网 / 无采集）。
-  驾驶舱不调用外部模型，只接入非联网本地部署模型：只读 API 自己不调用模型、只读模型旁路结果文件；「问答」由另一个只绑 `127.0.0.1` 的服务处理（LAN-205 起分步实现，进度见 `docs/assist.md`）。
+  驾驶舱不调用外部模型，只接入非联网本地部署模型：只读 API 自己不调用模型、只读模型旁路结果文件；「问答」由另一个只绑 `127.0.0.1` 的服务处理（LAN-205 起，见 `docs/assist.md`）。
   aiom 上以开机任务常驻：对外只有 nginx 443（TLS + 门禁码），门禁与只读 API 两个 Python 服务只绑 `127.0.0.1`。
   其它 Windows 本机手动启动只开 `127.0.0.1`，见 `docs/ops-windows-cockpit.md`。
   云端演示机只做脱敏演示（同一前端与服务，数据根换成 `build_demo_dataset.py` 的输出，同样 nginx 443 + 门禁，

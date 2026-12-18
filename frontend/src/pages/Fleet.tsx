@@ -288,7 +288,7 @@ export default function Fleet() {
       {
         key: "link",
         label: "链路 / 误码",
-        width: "132px",
+        width: "176px",
         sort: (d) => interfaceErrorSum(d.interfaces),
         render: (d) => {
           const errSum = interfaceErrorSum(d.interfaces);
