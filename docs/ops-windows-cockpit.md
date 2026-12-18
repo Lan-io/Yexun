@@ -33,7 +33,7 @@ CLI 与绑定规则见 `docs/conventions.md`。本文件给采集机逐步操作
 
 | 项 | 日批（basic / standard / report / registration） | 本页驾驶舱 |
 | --- | --- | --- |
-| 要不要注册任务计划 | 要（见 `docs/ops-windows-*-schedule.md`） | **不要**。索引进日批已挂在日批末段的登记表（LAN-70：`run_registration_daily.ps1` 末尾 rebuild）。本启动脚本仍不注册 |
+| 要不要注册任务计划 | 要（见 `docs/ops-windows-*-schedule.md`） | **不要**。索引进日批已挂在日批末段的登记表（`-Fixed` 回退时为 04:15；LAN-70：`run_registration_daily.ps1` 末尾 rebuild）。本启动脚本仍不注册 |
 | 会不会登录设备 | basic / standard 会 | 不会 |
 | 运行时有没有 Node | 没有 | 没有 |
 | 地址 | 无页面 | 只开 `http://127.0.0.1:8766/` |
