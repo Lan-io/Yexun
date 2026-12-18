@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { GateMode } from "../lib/access";
 import type { QaFailure } from "../lib/ask";
 
 export class ApiError extends Error {
@@ -61,13 +62,14 @@ export function useAutoRefresh(intervalMs: number = REFRESH_MS): void {
   }, [intervalMs]);
 }
 
-// Only set to true when /api/days returns the proxy gate header (lowercase check, no uppercase brand string in bundle).
-let gateDetected = false;
+// How people sign in, from the header nginx adds to /api/days: "1" = shared gate code,
+// "accounts" = personal accounts (LAN-217), absent = no proxy (local start).
+let gateMode: GateMode = "";
 const gateListeners = new Set<() => void>();
 
-function markGateDetected(): void {
-  if (gateDetected) return;
-  gateDetected = true;
+function setGateMode(next: GateMode): void {
+  if (gateMode === next) return;
+  gateMode = next;
   for (const listener of gateListeners) listener();
 }
 
@@ -78,11 +80,11 @@ function subscribeGate(listener: () => void): () => void {
   };
 }
 
-function getGateSnapshot(): boolean {
-  return gateDetected;
+function getGateSnapshot(): GateMode {
+  return gateMode;
 }
 
-export function useGateActive(): boolean {
+export function useGateMode(): GateMode {
   return useSyncExternalStore(subscribeGate, getGateSnapshot, getGateSnapshot);
 }
 
@@ -103,8 +105,9 @@ export function fetchJson<T>(url: string): Promise<T> {
       const message = body && typeof body.message === "string" ? body.message : res.statusText;
       throw new ApiError(res.status, code, message);
     }
-    if (url === api.days() && res.headers.get("x-aion-gate")?.trim() === "1") {
-      markGateDetected();
+    if (url === api.days()) {
+      const gate = res.headers.get("x-aion-gate")?.trim();
+      setGateMode(gate === "accounts" || gate === "1" ? gate : "");
     }
     return body as T;
   });
@@ -120,8 +123,17 @@ export class QaError extends Error {
 }
 
 /** LAN-209: one uncached call to the Q&A service; POST when ``body`` is given. Throws ``QaError``. */
-export async function qaCall<T = unknown>(path: string, body?: Record<string, string>): Promise<T> {
-  const res = await fetch(`${BASE}api/qa/${path}`, {
+export function qaCall<T = unknown>(path: string, body?: Record<string, string>): Promise<T> {
+  return serviceCall<T>(`qa/${path}`, body);
+}
+
+/** LAN-217: the same for account management on the sign-in service. */
+export function authCall<T = unknown>(path: string, body?: Record<string, unknown>): Promise<T> {
+  return serviceCall<T>(`auth/${path}`, body);
+}
+
+async function serviceCall<T>(path: string, body?: Record<string, unknown>): Promise<T> {
+  const res = await fetch(`${BASE}api/${path}`, {
     method: body ? "POST" : "GET",
     cache: "no-store",
     headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
@@ -131,7 +143,7 @@ export async function qaCall<T = unknown>(path: string, body?: Record<string, st
   });
   const data = await res.json().catch(() => null);
   if (res.ok && data) return data as T;
-  // 401 is the access gate (see fetchJson); the Q&A passcode answers 403.
+  // 401 means signed out (see fetchJson); a missing right or the Q&A passcode answers 403.
   if (res.status === 401) window.location.assign(`${import.meta.env.BASE_URL}_gate/`);
   throw new QaError({ status: res.status, code: data?.error ?? "http_error", remaining: data?.remaining });
 }
@@ -194,6 +206,7 @@ export const ROUTER_BASENAME = BASE === "/" ? undefined : BASE.replace(/\/$/, ""
 
 export const api = {
   days: () => `${BASE}api/days`,
+  me: () => `${BASE}api/auth/me`,
   fleet: (date: string) => `${BASE}api/fleet?date=${encodeURIComponent(date)}`,
   timeline: (date: string, days: number) =>
     `${BASE}api/timeline?date=${encodeURIComponent(date)}&days=${days}`,

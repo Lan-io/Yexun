@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
-import type { BackupsPayload } from "../api/types";
+import type { BackupDevice, BackupsPayload } from "../api/types";
 import { BackupCalendar } from "../components/BackupCalendar";
 import { BackupBaseline } from "../components/BackupBaseline";
 import { BackupDiff } from "../components/BackupDiff";
@@ -22,6 +22,11 @@ function Legend() {
       <span><i className="bk-sq s-none" aria-hidden />未采集</span>
     </div>
   );
+}
+
+/** LAN-217: for an account that may not download, a square is something to look at. */
+function withoutDownloads(device: BackupDevice): BackupDevice {
+  return { ...device, days: device.days.map((cell) => ({ ...cell, downloadable: false })) };
 }
 
 export default function Backups() {
@@ -45,10 +50,11 @@ export default function Backups() {
   // do not draw last month's grid under this month's header.
   const data = res.data && res.data.month === month ? res.data : null;
   const demo = (data?.dataset.mode ?? deck.dataset.mode) === "demo";
-  const devices = useMemo(
-    () => (data ? (changedOnly ? data.devices.filter((d) => d.month_changes > 0) : data.devices) : []),
-    [data, changedOnly],
-  );
+  const { canDownload } = deck.access;
+  const devices = useMemo(() => {
+    const shown = data ? (changedOnly ? data.devices.filter((d) => d.month_changes > 0) : data.devices) : [];
+    return canDownload ? shown : shown.map(withoutDownloads);
+  }, [data, changedOnly, canDownload]);
   const diffDevice = diffSel && data ? data.devices.find((d) => d.device_id === diffSel.deviceId) ?? null : null;
   const diffCell = diffDevice?.days.find((c) => c.date === diffSel?.date) ?? null;
 
@@ -60,7 +66,7 @@ export default function Backups() {
           title="配置备份"
           sub={
             <span className="mono">
-              {demo ? "DEMO · 点变更日看差异，不提供下载" : "CLICK A CHANGE DAY → DIFF · OTHER DAYS → DOWNLOAD .CFG"}
+              {demo ? "DEMO · 点变更日看差异，不提供下载" : !canDownload ? "CLICK A CHANGE DAY → DIFF" : "CLICK A CHANGE DAY → DIFF · OTHER DAYS → DOWNLOAD .CFG"}
             </span>
           }
         >
@@ -96,7 +102,7 @@ export default function Backups() {
               <Kpi label="设备" value={data.summary.device_total} unit="台" sub="当前设备清单" />
               <Kpi label="本月有变更设备" value={data.summary.changed_devices} unit="台" sub={`共 ${data.summary.changed_events} 次变更`} />
               <Kpi label="缺当日备份" value={data.summary.missing_events} unit="设备日" sub="采集了但没有备份" />
-              <Kpi label="下载" value={demo ? "关闭" : "可用"} sub={demo ? "演示环境不提供配置下载" : "经门禁，原样返回 .cfg"} />
+              <Kpi label="下载" value={demo || !canDownload ? "关闭" : "可用"} sub={demo ? "演示环境不提供配置下载" : canDownload ? "登录后原样返回 .cfg" : "只读账号不能下载"} />
             </div>
             <SecHead idx="01" title="设备 × 日期 配置月历" en="BACKUP CALENDAR">
               <Legend />
@@ -128,7 +134,7 @@ export default function Backups() {
                   key={formatDiffParam(diffSel)}
                   sel={diffSel}
                   hostname={diffDevice?.hostname ?? null}
-                  downloadable={Boolean(diffCell?.downloadable)}
+                  downloadable={canDownload && Boolean(diffCell?.downloadable)}
                   onClose={() => setParam("diff", null)}
                 />
               </>

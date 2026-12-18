@@ -10,6 +10,7 @@ import "./styles/v3.css";
 import "./styles/arch.css";
 import "./styles/backups.css";
 import "./styles/ask.css";
+import "./styles/accounts.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

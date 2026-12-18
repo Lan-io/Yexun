@@ -96,7 +96,7 @@ export function BackupCalendar({
   selected?: string | null;
   onOpenDiff?: (deviceId: string, date: string) => void;
 }) {
-  const { link } = useDeck();
+  const { link, access } = useDeck();
   const tip = useTip();
   const gridRef = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState({ row: 0, col: 0 });
@@ -158,7 +158,7 @@ export function BackupCalendar({
         ref={gridRef}
         className="bk-grid"
         role="grid"
-        aria-label={`配置备份月历 ${month}，方向键移动，Enter 在变更日查看差异、其他日下载`}
+        aria-label={`配置备份月历 ${month}，方向键移动，Enter 在变更日查看差异${access.canDownload ? "、其他日下载" : ""}`}
         aria-rowcount={rows + 1}
         aria-colcount={cols + 1}
         style={{ ["--days" as string]: cols }}

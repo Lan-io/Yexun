@@ -276,7 +276,7 @@ export function Seg<T extends string | number>({
   return (
     <div className="seg">
       {options.map((o) => (
-        <button key={String(o.key)} className={o.key === value ? "on" : ""} onClick={() => onChange(o.key)}>
+        <button type="button" key={String(o.key)} aria-pressed={o.key === value} className={o.key === value ? "on" : ""} onClick={() => onChange(o.key)}>
           {o.label}
         </button>
       ))}
