@@ -1,11 +1,13 @@
 /* ================================================================
-   LAN-160 · 05 System architecture
-   Blueprint map: SVG nodes and edges; packets move on one rAF loop.
+   06 System architecture (LAN-160, LAN-211)
+   SVG map that fills the deck; packets move on one rAF loop.
+   Below 1240 px the same components show as stage cards.
    ================================================================ */
 
 .arch-page {
+  max-width: 2560px; /* the map spreads out, so it takes the whole window */
   padding-top: 14px;
-  padding-bottom: 24px;
+  padding-bottom: 14px;
   gap: 12px;
 }
 
@@ -25,9 +27,7 @@
   padding: 0 9px;
   border: 1px solid var(--line-2);
   background: var(--panel);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
+  font-size: 12px;
   color: var(--ink-2);
 }
 
@@ -73,30 +73,27 @@
 
 .arch-phasebar {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: stretch;
   border-bottom: 1px solid var(--line);
 }
 
 .arch-clock {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1px;
+  align-items: center;
+  gap: 12px;
+  width: 232px;
   padding: 8px 14px;
-  border-right: 1px solid var(--line);
   background: var(--invert-bg);
   color: var(--invert-ink);
 }
 
-.arch-clock .label {
-  color: color-mix(in srgb, var(--invert-ink) 55%, transparent);
-}
-
 .arch-clock-v {
-  font-size: clamp(24px, 2.2vw, 34px);
+  font-family: var(--font-num);
+  font-size: 22px;
   line-height: 1;
-  color: var(--signal);
+  white-space: nowrap;
+  color: var(--invert-ink);
   animation: clock-flip 0.45s var(--ease);
 }
 
@@ -106,7 +103,11 @@
 }
 
 .arch-clock-n {
-  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 
 .arch-clock-n i {
@@ -114,7 +115,6 @@
   font-size: 10px;
   letter-spacing: 0.12em;
   color: color-mix(in srgb, var(--invert-ink) 60%, transparent);
-  margin-right: 4px;
 }
 
 .arch-phases {
@@ -133,11 +133,12 @@
 .arch-phases button {
   position: relative;
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  padding: 7px 10px;
+  padding: 8px 12px;
   text-align: left;
   color: var(--ink-3);
   overflow: hidden;
@@ -151,13 +152,14 @@
 
 .arch-phases button .num {
   font-family: var(--font-num);
-  font-size: 15px;
+  font-size: 14px;
+  white-space: nowrap;
   color: inherit;
 }
 
-.arch-phases button .mono {
-  font-size: 9.5px;
-  letter-spacing: 0.12em;
+.arch-phase-name {
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .arch-phases button.past {
@@ -208,62 +210,49 @@
   align-self: center;
   margin: 0 14px;
   height: 32px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 /* ---------------------------------------------------------------- map */
 
-.arch-scroll {
-  display: flex;
-  justify-content: center;
-  overflow-x: auto;
-  overflow-y: hidden;
+.arch-fit {
+  overflow: hidden;
 }
 
 .arch-map {
   display: block;
-  width: auto;
-  max-width: 100%;
-  aspect-ratio: 1440 / 680;
-  height: clamp(340px, calc(100vh - 360px), 660px);
+  width: 100%;
   font-family: var(--font-mono);
   user-select: none;
 }
 
-.arch-sweep {
-  animation: arch-sweep 7s linear infinite;
-}
-
-@keyframes arch-sweep {
-  from { transform: translateX(0); }
-  to { transform: translateX(1600px); }
-}
-
-.arch-col text {
-  font-size: 10px;
-  letter-spacing: 0.12em;
+.arch-col rect {
+  fill: color-mix(in srgb, var(--ink) 1.6%, transparent);
 }
 
 .arch-col-no {
+  font-size: 13px;
   fill: var(--signal);
 }
 
 .arch-col-en {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
   fill: var(--ink-3);
 }
 
 .arch-col-name {
-  fill: var(--ink-2);
   font-family: var(--font-sans);
-  font-size: 11px !important;
-  letter-spacing: 0.04em !important;
+  font-size: 16px;
+  font-weight: 600;
+  fill: var(--ink);
 }
 
-.arch-col line {
-  stroke: var(--line-2);
-  stroke-dasharray: 2 3;
+.arch-col-next {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
 }
 
 .arch-band rect:first-child {
@@ -272,10 +261,21 @@
   stroke-dasharray: 6 5;
 }
 
+.arch-band-ai rect:first-child {
+  fill: color-mix(in srgb, var(--ink) 2%, transparent);
+}
+
 .arch-band-k {
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
   fill: var(--signal);
+}
+
+.arch-band-n {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  fill: var(--ink-3);
 }
 
 .arch-chip {
@@ -283,48 +283,52 @@
   stroke: var(--line-2);
 }
 
-.arch-chip-t {
+.arch-chip-t,
+.arch-legend-t {
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: 12.5px;
   fill: var(--ink-2);
 }
 
 .arch-legend-k {
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  fill: var(--ink-3);
-}
-
-.arch-legend-t {
   font-family: var(--font-sans);
-  font-size: 10.5px;
-  fill: var(--ink-2);
+  font-size: 12px;
+  fill: var(--ink-3);
 }
 
 /* edges */
 .arch-edge-base {
   fill: none;
-  stroke: var(--ink-4);
-  stroke-width: 1.2;
-  transition: stroke 0.3s, opacity 0.3s;
+  stroke: var(--line-strong);
+  stroke-width: 1.4;
+  transition: stroke 0.3s;
+}
+
+.arch-edge-base.main {
+  stroke: var(--ink-3);
+  stroke-width: 2.2;
 }
 
 .arch-edge-base.k-control {
-  stroke-dasharray: 6 4;
+  stroke-dasharray: 7 5;
 }
 
 .arch-edge-base.k-lookup {
-  stroke-dasharray: 1.5 3.5;
+  stroke-dasharray: 2 4;
 }
 
 .arch-edge-base.k-mirror {
-  stroke-dasharray: 10 4 2 4;
+  stroke-dasharray: 12 4 2 4;
+}
+
+.arch-edge {
+  transition: opacity 0.3s;
 }
 
 .arch-edge-flow {
   fill: none;
   stroke: var(--signal);
-  stroke-width: 2;
+  stroke-width: 2.2;
   stroke-dasharray: 3 13;
   opacity: 0;
   transition: opacity 0.35s;
@@ -336,15 +340,11 @@
 
 .arch-edge[data-on] .arch-edge-flow {
   opacity: 0.55;
-  animation: edge-flow 0.9s linear infinite;
 }
 
-@keyframes edge-flow {
-  to { stroke-dashoffset: -16; }
-}
-
-.arch-edge[data-dim] {
-  opacity: 0.18;
+.arch-edge[data-dim],
+.arch-edge-label[data-dim] {
+  opacity: 0.16;
 }
 
 .arch-edge-label rect {
@@ -353,13 +353,17 @@
 }
 
 .arch-edge-label text {
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   fill: var(--ink-2);
 }
 
-.arch-edge[data-on] .arch-edge-label rect {
+.arch-edge-label[data-on] rect {
   stroke: var(--signal);
+}
+
+.arch-edge-label[data-on] text {
+  fill: var(--ink);
 }
 
 /* nodes */
@@ -384,7 +388,7 @@
 .an-box {
   fill: var(--panel);
   stroke: var(--line-2);
-  stroke-width: 1;
+  stroke-width: 1.2;
   transition: stroke 0.25s, fill 0.25s;
 }
 
@@ -400,21 +404,30 @@
 }
 
 .an-no {
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  fill: var(--ink-4);
+  font-size: 10px;
+  fill: var(--ink-3);
 }
 
 .an-title {
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 600;
   fill: var(--ink);
 }
 
 .an-sub {
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  fill: var(--ink-2);
+}
+
+.an-line text {
+  font-size: 12.5px;
+  fill: var(--ink);
+}
+
+.an-line .an-line-note {
+  font-family: var(--font-sans);
+  font-size: 12px;
   fill: var(--ink-3);
 }
 
@@ -433,29 +446,18 @@
 }
 
 .arch-node[data-active] .an-glow {
-  opacity: 0.8;
-  animation: node-ring 1.8s var(--ease) infinite;
+  opacity: 0.6;
 }
 
 .arch-node[data-picked] .an-box {
   fill: var(--bg);
   stroke: var(--signal);
-  stroke-width: 1.5;
+  stroke-width: 1.8;
 }
 
-/* LAN-201: daytime model side-commentary nodes, set apart from the nightly chain */
-.arch-node[data-ai] .an-box {
+/* local AI nodes: dashed, set apart from the nightly chain */
+.arch-node[data-layer="ai"] .an-box {
   stroke-dasharray: 5 3;
-}
-
-.arch-band-ai rect:first-child {
-  fill: color-mix(in srgb, var(--ink) 2%, transparent);
-}
-
-@keyframes node-ring {
-  0%, 100% { stroke-dashoffset: 0; opacity: 0.85; }
-  50% { opacity: 0.25; }
-  100% { stroke-dashoffset: -28; }
 }
 
 /* packets */
@@ -575,66 +577,204 @@
   word-break: break-word;
 }
 
-@media (max-width: 1280px) {
+/* -------------------------------------------------- stage cards (narrow) */
+
+.arch-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 18px;
+  padding: 16px;
+}
+
+.arch-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line-2);
+  background: var(--bg);
+}
+
+.arch-card h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.arch-card h2 .num {
+  font-size: 12px;
+  color: var(--signal);
+}
+
+.arch-card h2 small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+/* flow arrow to the next stage */
+.arch-card:not([data-band]):not(:nth-child(6))::after {
+  content: "→";
+  position: absolute;
+  top: 10px;
+  right: -16px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--signal);
+}
+
+.arch-card:nth-child(3)::after {
+  content: none !important;
+}
+
+.arch-card[data-band] {
+  grid-column: 1 / -1;
+  border-style: dashed;
+}
+
+.arch-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.arch-card[data-band] ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.arch-card li {
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.arch-card li:last-child {
+  border-bottom: 0;
+}
+
+.arch-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px 10px 15px;
+  text-align: left;
+  border-left: 3px solid var(--line-2);
+  color: var(--ink-2);
+}
+
+.arch-item b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.arch-item .mono {
+  font-size: 11.5px;
+}
+
+.arch-item-to {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.arch-item[data-active] {
+  border-left-color: var(--signal);
+  background: var(--panel);
+}
+
+.arch-item[aria-expanded="true"] {
+  background: var(--panel-2);
+}
+
+.arch-cards .arch-detail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.arch-cards .ad-id,
+.arch-cards .ad-role {
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* the card already names the component */
+.arch-cards .ad-id svg,
+.arch-cards .ad-id h3 {
+  display: none;
+}
+
+/* no room for the clock beside seven phases: the lit phase already shows the time */
+@media (min-width: 901px) and (max-width: 1239px) {
   .arch-phasebar {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .arch-clock {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    align-items: baseline;
-    gap: 14px;
-    border-right: 0;
-  }
-
-  .arch-clock-v {
-    font-size: 30px;
-  }
-
-  .arch-detail {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .ad-facts {
-    grid-column: 1 / -1;
-    border-top: 1px solid var(--line);
+    display: none;
   }
 }
 
 @media (max-width: 900px) {
-  .arch-scroll {
-    display: block;
+  .arch-phasebar {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .arch-map {
-    width: 980px;
-    min-width: 980px;
-    max-width: none;
-    height: auto;
-    aspect-ratio: auto;
+  .arch-clock {
+    width: auto;
   }
 
+  /* 7 phases and the play button fill a 4 x 2 grid */
   .arch-phases {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .arch-phases li {
     border-bottom: 1px solid var(--line);
   }
 
-  .arch-play {
-    margin: 8px;
+  .arch-phases button {
+    padding: 8px;
   }
 
-  .arch-detail {
+  .arch-phases button .num {
+    font-size: 13px;
+  }
+
+  .arch-phase-name {
+    font-size: 11px;
+  }
+
+  .arch-play {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    margin: 0;
+  }
+
+  .arch-cards {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .arch-card[data-band] ul {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .ad-id,
-  .ad-role {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+  .arch-card:not([data-band]):not(:nth-child(6))::after,
+  .arch-card:nth-child(3)::after {
+    content: "↓" !important;
+    top: auto;
+    right: auto;
+    bottom: -21px;
+    left: 50%;
   }
 
   .arch-page .page-hd .aside {
@@ -642,37 +782,19 @@
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .arch-edge[data-on] .arch-edge-flow {
+    animation: edge-flow 0.9s linear infinite;
+  }
+}
+
+@keyframes edge-flow {
+  to { stroke-dashoffset: -16; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .arch-sweep,
-  .arch-edge-flow,
-  .an-glow,
   .arch-clock-v,
   .arch-phase-fill {
     animation: none !important;
-  }
-}
-
-.arch-scroll-hint {
-  display: none;
-}
-
-@media (max-width: 900px) {
-  .arch-phases button {
-    padding: 8px 10px;
-  }
-
-  .arch-phases button .num {
-    font-size: 14px;
-    white-space: nowrap;
-  }
-
-  .arch-scroll-hint {
-    display: flex;
-    justify-content: space-between;
-    padding: 8px 14px 0;
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.12em;
-    color: var(--ink-3);
   }
 }
