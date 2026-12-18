@@ -122,4 +122,6 @@ assist:
   #     timeout_s: 120
   #     display_name: "本地模型"   # LAN-201: shown in the cockpit instead of the model file name
   # qa:                                            # cockpit Q&A (docs/assist.md)
+  #   enabled: false                             # the cockpit page; also needs assist.enabled
+  #   require_passcode: true                     # opening it up is the owner's decision
   #   embedding_url: "http://127.0.0.1:8768/v1"    # loopback llama-server; omit = character similarity

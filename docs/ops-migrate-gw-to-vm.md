@@ -91,6 +91,18 @@ Start-ScheduledTask -TaskName AION-web-gate
 
 同一组 `--config/--state` 参数配 `status`、`unlock --ip <地址>`、`revoke` 使用。
 
+驾驶舱问答（LAN-207 / LAN-208；说明见 `docs/assist.md`「问答」）：
+
+- 两个开机任务 `AION-qa-embed`（嵌入服务，`127.0.0.1:8768`）与 `AION-qa-service`（问答服务，`127.0.0.1:8769`），账户 `aionqa`，由 `deploy/aiom/setup_qa.ps1` 安装；不动 `AION-web-*` 与 `AI-OM-*` 任务。
+- `config/settings.yaml` 的 `assist.qa.enabled: true` 才开启；改完重启 `AION-qa-service`。
+- 问答口令只由 owner 设置，与门禁码分开。在 aiom 上以管理员运行（交互输入两次，不用重启服务）：
+
+  ```powershell
+  C:\ai-om-platform\.venv\Scripts\python.exe C:\ai-om-platform\scripts\demo_gate.py --config C:\ProgramData\aion-qa\gate.json --state C:\ProgramData\aion-qa\state.json set-code
+  ```
+
+- 停用：把 `assist.qa.enabled` 改回 `false` 并重启 `AION-qa-service`，或停掉该任务（页面显示不可用，其余页面不受影响）。
+
 升级驾驶舱（LAN-158；避开 02:30–04:30，不动 `AI-OM-*` 任务和门禁码）：
 
 1. 开发机：`git pull` 合并后的 `main`，再 `git push aiom main`；确认 aiom 上 `git -C C:\ai-om-platform rev-parse HEAD` 等于 `origin/main`、工作区干净。

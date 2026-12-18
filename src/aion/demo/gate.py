@@ -614,7 +614,7 @@ def render_page(
     return page.encode("utf-8")
 
 
-def _client_ip(handler: BaseHTTPRequestHandler) -> str:
+def client_ip(handler: BaseHTTPRequestHandler) -> str:
     # nginx sets X-Real-IP from $remote_addr; the service is reachable from loopback only.
     raw = (handler.headers.get("X-Real-IP") or "").strip()
     try:
@@ -667,7 +667,7 @@ def make_handler(
             elif path in (GATE_PREFIX, f"{GATE_PREFIX}/"):
                 if gate.authorized(self.headers.get("Cookie")):
                     self._send(303, headers={"Location": "/"})
-                elif gate.is_locked(_client_ip(self)):
+                elif gate.is_locked(client_ip(self)):
                     self._send(403, render_page(gate.policy, "locked", mode=mode, now=self._now()))
                 else:
                     self._send(200, render_page(gate.policy, mode=mode, now=self._now()))
@@ -698,7 +698,7 @@ def make_handler(
                 self._send(400, render_page(gate.policy, "invalid", mode=mode, now=self._now()))
                 return
             code = (form.get("code") or [""])[0].strip()
-            result = gate.login(_client_ip(self), code)
+            result = gate.login(client_ip(self), code)
             if result.status == "ok" and result.token:
                 self._send(
                     303,

@@ -33,6 +33,8 @@ at call time, never from settings.
 ``assist.qa`` (cockpit Q&A, LAN-207) is optional::
 
       qa:
+        enabled: false          # also needs assist.enabled
+        require_passcode: true  # opening it up is the owner's decision
         embedding_url: "http://127.0.0.1:8768/v1"   # loopback llama-server; omit = character similarity
 """
 
@@ -66,7 +68,7 @@ RESPONSE_FORMATS = frozenset({"json_schema", "prompt"})
 DEFAULT_DISPLAY_NAME = "本地模型"
 DISPLAY_NAME_MAX = 24
 _TOP_KEYS = frozenset({"enabled", "current", "hosts", "qa"})
-_QA_KEYS = frozenset({"embedding_url"})
+_QA_KEYS = frozenset({"enabled", "require_passcode", "embedding_url"})
 
 
 @dataclass(frozen=True)
@@ -103,8 +105,10 @@ class ModelHost:
 
 @dataclass(frozen=True)
 class QaSettings:
-    """Cockpit Q&A (LAN-207)."""
+    """Cockpit Q&A (LAN-207, LAN-208). Off, and behind its own passcode, unless settings say otherwise."""
 
+    enabled: bool = False
+    require_passcode: bool = True
     embedding_url: str | None = None
 
 
@@ -224,13 +228,19 @@ def _qa(raw: Any) -> QaSettings:
     unknown = set(map(str, raw)) - _QA_KEYS
     if unknown:
         raise ConfigError(f"settings assist.qa has unknown keys: {sorted(unknown)}")
+    flags = {"enabled": False, "require_passcode": True}
+    for key in flags:
+        value = raw.get(key, flags[key])
+        if not isinstance(value, bool):
+            raise ConfigError(f"settings assist.qa.{key} must be true or false")
+        flags[key] = value
     url = raw.get("embedding_url")
     if url is None:
-        return QaSettings()
+        return QaSettings(flags["enabled"], flags["require_passcode"])
     normalized = _base_url(url, "assist.qa.embedding_url")
     if not is_loopback_url(normalized):
         raise ConfigError("settings assist.qa.embedding_url must be http on a loopback address")
-    return QaSettings(embedding_url=normalized)
+    return QaSettings(flags["enabled"], flags["require_passcode"], normalized)
 
 
 def parse_assist(raw: Any, *, program_root: Path) -> AssistSettings:

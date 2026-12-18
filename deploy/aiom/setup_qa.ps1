@@ -1,16 +1,22 @@
 <#
-  Cockpit Q&A on aiom: the embedding server (LAN-207).
+  Cockpit Q&A on aiom: the embedding server (LAN-207) and the Q&A service (LAN-208).
   - llama-server (llama.cpp v1.2.0, build b13368, MIT) with bge-small-zh-v1.5 Q8 (MIT): turns a question into a
     vector so the router can tell its category. CPU only, 2 threads, low priority, 127.0.0.1:8768, offline, no UI, no log.
-  - Runs as the local non-admin account aionqa (batch logon only) from the startup task AION-qa-embed. It does not
+  - serve_qa.py on 127.0.0.1:8769 (startup task AION-qa-service). Off until assist.qa.enabled is true in settings.yaml,
+    and it refuses every question until the owner sets a passcode:
+      .venv\Scripts\python.exe scripts\demo_gate.py --config C:\ProgramData\aion-qa\gate.json --state C:\ProgramData\aion-qa\state.json set-code
+  - Both run as the local non-admin account aionqa (batch logon only). It reads the program and the summaries, the
+    model token, and writes only assist\qa (records, model lock) and C:\ProgramData\aion-qa. The script does not
     touch the AION-web-* or AI-OM-* tasks, nginx, the firewall or the access gate.
   Inputs, copied to C:\ProgramData\aiom-setup\dl beforehand and checked by SHA-256 here: the two files in $files.
   Re-run safe. Host-specific template (paths) for aiom; runbook: docs/ops-migrate-gw-to-vm.md.
   Usage (elevated, on aiom): powershell -NoProfile -ExecutionPolicy Bypass -File deploy\aiom\setup_qa.ps1
-  Remove: Unregister-ScheduledTask AION-qa-embed; the router then falls back to character similarity.
+  Remove: Unregister-ScheduledTask AION-qa-service, AION-qa-embed. Without the embedding server the router falls back
+  to character similarity.
 #>
 $ErrorActionPreference = 'Stop'
 $dl = 'C:\ProgramData\aiom-setup\dl'; $base = 'C:\aion-qa'; $u = 'aionqa'
+$repo = 'C:\ai-om-platform'; $gate = 'C:\ProgramData\aion-qa'
 $zip = 'llama-b13368-bin-win-cpu-x64.zip'; $model = 'bge-small-zh-v1.5-q8_0.gguf'
 $files = @{
   $zip   = '6ddc1b22f4d41c191097cb1474e6ccc64d76f006c2b178cb04c61e64cddc103f'
@@ -55,7 +61,7 @@ Set-Rights $u
 
 # 3. program and model: read-only for the account; only the server and its libraries are unpacked
 $dir = "$base\llama-b13368"
-Get-ScheduledTask -TaskName 'AION-qa-embed' -ErrorAction SilentlyContinue | Stop-ScheduledTask
+Get-ScheduledTask -TaskName 'AION-qa-*' -ErrorAction SilentlyContinue | Stop-ScheduledTask
 New-Item -ItemType Directory -Force $base, $dir, "$base\models" | Out-Null
 icacls $base /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' "${u}:(OI)(CI)RX" /Q | Out-Null
 if (-not (Test-Path "$dir\llama-server.exe")) {
@@ -72,23 +78,42 @@ if (-not (Test-Path "$dir\llama-server.exe")) {
 }
 Copy-Item (Join-Path $dl $model) "$base\models\$model" -Force
 
-# 4. startup task, registered with a fresh random password known to Task Scheduler only
+# assist\qa: records of questions and the model lock shared with the daytime task (aiomsvc). Not readable by Users.
+$qa = "$repo\assist\qa"
+New-Item -ItemType Directory -Force $qa, $gate | Out-Null
+icacls $qa /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' "${u}:(OI)(CI)M" 'aiomsvc:(OI)(CI)M' /Q | Out-Null
+if (Get-ChildItem $qa -Force | Select-Object -First 1) { icacls "$qa\*" /reset /T /C /Q | Out-Null }
+# passcode hash, session secret, failed sign-ins
+icacls $gate /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' "${u}:(OI)(CI)M" /Q | Out-Null
+foreach ($t in Get-ChildItem "$repo\config" -Filter 'assist-*.token') { icacls $t.FullName /grant "${u}:R" /Q | Out-Null }
+
+# 4. startup tasks, registered together with a fresh random password known to Task Scheduler only
 $arg = "-m $base\models\$model --embeddings --pooling cls --host 127.0.0.1 --port 8768 -t 2 -c 512 -np 1 --prio -1 --offline --no-ui --no-slots --log-disable"
 $p = New-RandomPassword
 try {
   Set-LocalUser -Name $u -Password (ConvertTo-SecureString $p -AsPlainText -Force)
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -Priority 7
   $trigger = New-ScheduledTaskTrigger -AtStartup; $trigger.Delay = 'PT30S'
-  $action = New-ScheduledTaskAction -Execute "$dir\llama-server.exe" -Argument $arg -WorkingDirectory $dir
-  Register-ScheduledTask -TaskName 'AION-qa-embed' -Action $action -Trigger $trigger -Settings $settings -User "$env:COMPUTERNAME\$u" -Password $p -RunLevel Limited -Description 'Cockpit Q&A embedding server (loopback only, LAN-207)' -Force | Out-Null
+  $defs = @(
+    @{N='AION-qa-embed'; E="$dir\llama-server.exe"; A=$arg; W=$dir; D='Cockpit Q&A embedding server (loopback only, LAN-207)'},
+    @{N='AION-qa-service'; E="$repo\.venv\Scripts\python.exe"; A="scripts\serve_qa.py --port 8769 --gate-config $gate\gate.json --gate-state $gate\state.json"; W=$repo; D='Cockpit Q&A service (loopback only, LAN-208)'}
+  )
+  foreach ($d in $defs) {
+    $action = New-ScheduledTaskAction -Execute $d.E -Argument $d.A -WorkingDirectory $d.W
+    Register-ScheduledTask -TaskName $d.N -Action $action -Trigger $trigger -Settings $settings -User "$env:COMPUTERNAME\$u" -Password $p -RunLevel Limited -Description $d.D -Force | Out-Null
+  }
 } finally { Remove-Variable p -ErrorAction SilentlyContinue }
-Start-ScheduledTask -TaskName 'AION-qa-embed'
+foreach ($d in $defs) { Start-ScheduledTask -TaskName $d.N }
 
-# 5. wait until it answers
-$ok = $false
-foreach ($i in 1..40) {
-  try { if ((Invoke-WebRequest 'http://127.0.0.1:8768/health' -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { $ok = $true; break } } catch { Start-Sleep -Milliseconds 500 }
+# 5. wait until both answer
+$ok = $true
+foreach ($c in @(@{N='AION-qa-embed'; U='http://127.0.0.1:8768/health'}, @{N='AION-qa-service'; U='http://127.0.0.1:8769/api/qa/status'})) {
+  $up = $false
+  foreach ($i in 1..40) {
+    try { if ((Invoke-WebRequest $c.U -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { $up = $true; break } } catch { Start-Sleep -Milliseconds 500 }
+  }
+  '{0,-16} {1} answers={2}' -f $c.N, (Get-ScheduledTask -TaskName $c.N).State, $up
+  if (-not $up) { $ok = $false }
 }
-'{0,-16} {1} health={2}' -f 'AION-qa-embed', (Get-ScheduledTask -TaskName 'AION-qa-embed').State, $ok
-Get-NetTCPConnection -LocalPort 8768 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { "listen $($_.LocalAddress):$($_.LocalPort)" }
+Get-NetTCPConnection -LocalPort 8768,8769 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { "listen $($_.LocalAddress):$($_.LocalPort)" }
 if (-not $ok) { exit 1 }
