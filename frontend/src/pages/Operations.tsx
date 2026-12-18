@@ -24,7 +24,7 @@ export default function Operations() {
 }
 
 function Body({ fleet }: { fleet: FleetPayload }) {
-  const { date, link, days, setDate } = useDeck();
+  const { date, link, days, setDate, access } = useDeck();
   const navigate = useNavigate();
   const runs = fleet.runs;
   const messages = useMemo(() => {
@@ -158,7 +158,9 @@ function Body({ fleet }: { fleet: FleetPayload }) {
                         <td>{flag(d.data_present)}</td>
                         <td>{flag(d.has_analysis)}</td>
                         <td>
-                          {d.has_daily_inspection_html ? (
+                          {d.has_daily_inspection_html && !access.canDownload ? (
+                            flag(true)
+                          ) : d.has_daily_inspection_html ? (
                             <a className="mono" href={api.export("daily_inspection.html", d.date)} onClick={(e) => e.stopPropagation()}>
                               下载 ↓
                             </a>
@@ -169,7 +171,9 @@ function Body({ fleet }: { fleet: FleetPayload }) {
                           )}
                         </td>
                         <td>
-                          {d.has_registration_xlsx ? (
+                          {d.has_registration_xlsx && !access.canDownload ? (
+                            flag(true)
+                          ) : d.has_registration_xlsx ? (
                             <a className="mono" href={api.export("registration.xlsx", d.date)} onClick={(e) => e.stopPropagation()}>
                               下载 ↓
                             </a>

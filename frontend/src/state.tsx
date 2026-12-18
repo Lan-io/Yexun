@@ -1,8 +1,9 @@
 import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { ApiError, api, useAutoRefresh, useGateActive, useResource } from "./api/client";
+import { ApiError, api, useAutoRefresh, useGateMode, useResource } from "./api/client";
 import type { Dataset, DayRow, DaysPayload } from "./api/types";
 import { ErrorNote, Loader } from "./components/ui";
+import { accessOf, type Access, type Me } from "./lib/access";
 
 interface Deck {
   date: string;
@@ -20,6 +21,8 @@ interface Deck {
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
   gated: boolean;
+  /** LAN-217: who is signed in and what the page may offer. The server enforces it. */
+  access: Access;
 }
 
 const DeckContext = createContext<Deck | null>(null);
@@ -59,7 +62,11 @@ function localToday(): string {
 export function DeckProvider({ children }: { children: ReactNode }) {
   const days = useResource<DaysPayload>(api.days());
   useAutoRefresh();
-  const gated = useGateActive();
+  const gateMode = useGateMode();
+  const gated = gateMode !== "";
+  const me = useResource<Me>(gateMode === "accounts" ? api.me() : null);
+  const known = days.data !== null;
+  const access = useMemo(() => accessOf(gateMode, known, me.data), [gateMode, known, me.data]);
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -104,8 +111,9 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       paletteOpen,
       setPaletteOpen,
       gated,
+      access,
     }),
-    [date, latest, days.data, days.loading, days.error, days.retry, hasValidDateParam, dateReady, setDate, link, paletteOpen, gated],
+    [date, latest, days.data, days.loading, days.error, days.retry, hasValidDateParam, dateReady, setDate, link, paletteOpen, gated, access],
   );
 
   const isWallRoute = location.pathname === "/wall" || location.pathname === "/wall/";

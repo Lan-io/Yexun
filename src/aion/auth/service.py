@@ -8,6 +8,7 @@ Keeps the access gate's addresses, so nginx can switch between the two by upstre
     GET  /_gate/auth-ask      the same for the Q&A switch of the account
     GET  /_gate/              the page for where this visitor stands
     POST /_gate/login | totp | password | totp-setup | logout
+    /api/auth/*               account management for the cockpit page, see ``aion.auth.api``
 
 The ``auth*`` answers carry ``X-Aion-User``. nginx passes the address asked for in
 ``X-Original-URI``; without an account file every answer is 503, so nginx lets nobody in.
@@ -17,6 +18,7 @@ Threaded: one slow sign-in must not hold up the check nginx makes for everybody 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sqlite3
 import sys
@@ -28,13 +30,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from aion.auth import pages, radius
+from aion.auth import api, pages, radius
 from aion.auth.cli import DEFAULT_DB
 from aion.auth.store import Account, AuthError, Policy, Session, Store
 from aion.demo.gate import GATE_PREFIX, GATE_TZ, client_ip, read_cookie
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
+API_PREFIX = "/api/auth/"
 COOKIE_NAME = "aion_session"
 MAX_BODY_BYTES = 4096
 SOCKET_TIMEOUT_S = 10
@@ -83,17 +86,27 @@ def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[Base
 
         # -------------------------------------------------------- answers
 
-        def _send(self, code: int, body: bytes = b"", headers: dict[str, str] | None = None) -> None:
+        def _send(
+            self,
+            code: int,
+            body: bytes = b"",
+            headers: dict[str, str] | None = None,
+            content_type: str = "text/html; charset=utf-8",
+        ) -> None:
             self.send_response(code)
             self.send_header("Cache-Control", "no-store")
             if body:
-                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             for key, value in (headers or {}).items():
                 self.send_header(key, value)
             self.end_headers()
             if body and self.command != "HEAD":
                 self.wfile.write(body)
+
+        def _json(self, code: int, value: dict[str, Any]) -> None:
+            body = json.dumps(value, ensure_ascii=False).encode("utf-8")
+            self._send(code, body, content_type="application/json; charset=utf-8")
 
         def _go(self, where: str, token: str | None = None) -> None:
             headers = {"Location": where}
@@ -123,6 +136,9 @@ def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[Base
 
         def do_GET(self) -> None:  # noqa: N802 - stdlib name
             path = urlparse(self.path).path
+            if path.startswith(API_PREFIX):
+                self._guarded(lambda store: self._api(store, path.removeprefix(API_PREFIX)))
+                return
             checks: dict[str, Callable[[Account], bool]] = {
                 "auth": lambda a: True,
                 "auth-admin": lambda a: a.role == "admin",
@@ -142,7 +158,11 @@ def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[Base
         do_HEAD = do_GET  # noqa: N815
 
         def do_POST(self) -> None:  # noqa: N802 - stdlib name
-            name = urlparse(self.path).path.removeprefix(f"{GATE_PREFIX}/")
+            path = urlparse(self.path).path
+            if path.startswith(API_PREFIX):
+                self._guarded(lambda store: self._api(store, path.removeprefix(API_PREFIX)))
+                return
+            name = path.removeprefix(f"{GATE_PREFIX}/")
             actions: dict[str, Callable[[Store, dict[str, str]], None]] = {
                 "login": self._login,
                 "totp": self._totp,
@@ -161,14 +181,20 @@ def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[Base
                 return
             self._guarded(lambda store: actions[name](store, form))
 
-        def _form(self) -> dict[str, str] | None:
+        def _body(self, wanted: str) -> bytes | None:
             raw_length = self.headers.get("Content-Length") or ""
             length = int(raw_length) if raw_length.isascii() and raw_length.isdigit() else 0
             ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            if not 0 < length <= MAX_BODY_BYTES or ctype != "application/x-www-form-urlencoded":
+            if not 0 < length <= MAX_BODY_BYTES or ctype != wanted:
+                return None
+            return self.rfile.read(length)
+
+        def _form(self) -> dict[str, str] | None:
+            body = self._body("application/x-www-form-urlencoded")
+            if body is None:
                 return None
             try:
-                fields = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True, max_num_fields=4)
+                fields = parse_qs(body.decode("utf-8"), keep_blank_values=True, max_num_fields=4)
             except ValueError:
                 return None
             return {key: values[0] for key, values in fields.items()}
@@ -190,6 +216,32 @@ def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[Base
             elif name == "auth-ask" and ok and asked == ASK_PATH:
                 store.audit("ask", actor=account.username, ip=client_ip(self))
             self._send(204 if ok else 403, headers={"X-Aion-User": account.username})
+
+        # ------------------------------------------------------ management
+
+        def _api(self, store: Store, name: str) -> None:
+            post = self.command == "POST"
+            known = api.FIELDS.keys() if post else ("me", "accounts", "audit")
+            session = store.session(self._token())
+            if name not in known:
+                self._json(404, {"error": "not_found"})
+            elif session is None or session.stage != "full":
+                self._json(401, {"error": "unauthorized"})
+            elif name == "me":
+                self._json(200, api.me(session.account))
+            elif session.account.role != "admin":
+                self._json(403, {"error": "forbidden"})
+            elif not post:
+                query = {key: values[0] for key, values in parse_qs(urlparse(self.path).query).items()}
+                self._json(*api.read(store, name, query))
+            else:
+                # JSON from our own page only: another site cannot send this type without asking first.
+                raw = self._body("application/json") if same_site(self.headers) else None
+                try:
+                    body = json.loads(raw) if raw is not None else None
+                except ValueError:
+                    body = None
+                self._json(*api.change(store, name, body, session.account.username, client_ip(self)))
 
         # ----------------------------------------------------------- pages
 

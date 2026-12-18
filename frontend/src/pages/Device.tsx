@@ -76,7 +76,7 @@ export default function Device() {
 }
 
 function Body({ d, trend, days, setDays, nav }: { d: DevicePayload; trend: DeviceTrendPayload | null; days: number; setDays: (n: number) => void; nav: ReactNode }) {
-  const { date, setDate } = useDeck();
+  const { date, setDate, access } = useDeck();
   const c = d.card;
   const s = asStatus(c.status);
   const an = d.analysis;
@@ -312,7 +312,7 @@ function Body({ d, trend, days, setDays, nav }: { d: DevicePayload; trend: Devic
                   <dd>{c.backup.change_summary || "—"}</dd>
                 </dl>
                 <p className="muted" style={{ fontSize: 11.5, marginTop: 12 }}>
-                  配置正文含敏感信息，驾驶舱不展示。按日查看变更与下载当日配置：
+                  配置正文含敏感信息，驾驶舱不展示。{access.canDownload ? "按日查看变更与下载当日配置：" : "按日查看变更："}
                   <Link to={`/deck/backups?date=${date}&month=${date.slice(0, 7)}`} className="signal">
                     05 配置备份 →
                   </Link>

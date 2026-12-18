@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-217: Accounts and audit page, no downloads for viewers (2026-12-18)
+
+- **Added**: `/api/auth/*` on the sign-in service (`src/aion/auth/api.py`): own identity for everybody signed in; accounts and audit for administrators. Role, origin and content type are checked on the server for every request.
+- **Added**: cockpit page 08 账号与审计 (administrators only): create, edit, reset password or second factor, unlock, sign out, delete; audit by person and event.
+- **Changed**: a viewer sees no download link anywhere in the cockpit; the name of the person signed in is shown, with links to the own password and second factor.
+- **Boundary**: the page follows the proxy header `X-Aion-Gate: accounts`, which nothing sends before LAN-218; demo, local start and the gate code look the same as before. An administrator cannot weaken or delete the own account here.
+- **Verified**: `tests/test_lan217_accounts_api.py`, `frontend/tests/accounts.test.mjs`, full pytest, pyright; signed in as administrator and viewer on sample data at 1440 and 375 px.
+
 ### LAN-216: RADIUS sign-in, off by default (2026-12-18)
 
 - **Added**: `src/aion/auth/radius.py` — RADIUS PAP client with the standard library; signs every request, checks every reply and by default refuses replies without Message-Authenticator (CVE-2024-3596).

@@ -31,6 +31,14 @@ export const MODULES = [
   { idx: "07", path: "/deck/ask", name: "问答", short: "问答", en: "ASK" },
 ];
 
+/** LAN-217: administrators only, with personal accounts. Not in the phone bar (eight tabs fill it) but under 更多. */
+const ACCOUNTS = { idx: "08", path: "/deck/accounts", name: "账号与审计", short: "账号", en: "ACCOUNTS", end: false };
+
+function useModules() {
+  const { access } = useDeck();
+  return useMemo(() => (access.admin ? [...MODULES, ACCOUNTS] : MODULES), [access.admin]);
+}
+
 /** Tab glyphs for the phone bar: drawn on a 20px grid, stroke follows currentColor. */
 function TabGlyph({ path }: { path: string }) {
   const i = ["/deck", "/deck/fleet", "/deck/risks", "/deck/timeline", "/deck/ops", "/deck/arch", "/deck/backups", "/deck/ask"].indexOf(path);
@@ -145,7 +153,8 @@ function exportLinkProps(href: string, available: boolean | undefined) {
 
 export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { label: string; to?: string }[] }) {
   const deck = useDeck();
-  const { link, date, setPaletteOpen, dayRow, dataset, gated } = deck;
+  const { link, date, setPaletteOpen, dayRow, dataset, gated, access } = deck;
+  const modules = useModules();
   const [sheet, setSheet] = useState(false);
   const [openPicker, setOpenPicker] = useState<"desktop" | "mobile" | null>(null);
   const pickerOpen = openPicker !== null;
@@ -200,7 +209,7 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
   // The device dossier lives under the fleet module.
   const current = location.pathname.startsWith("/deck/device/")
     ? MODULES[1]
-    : MODULES.find((m) => (m.end ? location.pathname === m.path : location.pathname.startsWith(m.path))) ?? MODULES[0];
+    : [...MODULES, ACCOUNTS].find((m) => (m.end ? location.pathname === m.path : location.pathname.startsWith(m.path))) ?? MODULES[0];
   const pageTitle = crumbs.length ? crumbs[crumbs.length - 1].label : current.name;
   const navigate = useNavigate();
   const now = useClock();
@@ -266,13 +275,13 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
         return;
       }
       if (/^\d$/.test(e.key)) {
-        const mod = MODULES[Number(e.key)];
+        const mod = modules[Number(e.key)];
         if (mod) navigate(link(mod.path));
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [older, newer, deck, link, navigate, setPaletteOpen, sheet, pickerOpen]);
+  }, [older, newer, deck, link, navigate, setPaletteOpen, sheet, pickerOpen, modules]);
 
   const clock = now.toLocaleTimeString("zh-CN", { hour12: false });
 
@@ -287,7 +296,7 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
             <span>模块</span>
             <span>MODULES</span>
           </div>
-          {MODULES.map((m) => (
+          {modules.map((m) => (
             <NavLink
               key={m.path}
               to={link(m.path)}
@@ -310,7 +319,7 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
           <div className="rail-keys">
             <span><i className="kbd">Ctrl</i><i className="kbd">K</i> 查找设备</span>
             <span><i className="kbd">[</i><i className="kbd">]</i> 前 / 后一日</span>
-            <span><i className="kbd">0</i>–<i className="kbd">{MODULES.length - 1}</i> 切换模块</span>
+            <span><i className="kbd">0</i>–<i className="kbd">{modules.length - 1}</i> 切换模块</span>
           </div>
           <button
             type="button"
@@ -331,6 +340,12 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
             <div className="kv"><span>DATA</span><b>{demo ? "SANITIZED" : "LOCAL"}</b></div>
             <div className="kv"><span>MODEL</span><b>{demo ? "NONE" : "LOCAL"}</b></div>
             <div className="kv"><span>LOCAL</span><b className="num">{clock}</b></div>
+            {access.me && (
+              <>
+                <div className="kv"><span>USER</span><b className="ellipsis">{access.me.display_name}</b></div>
+                <div className="rail-own"><OwnLinks /></div>
+              </>
+            )}
           </div>
           <div className="rail-foot-bar">
             <span
@@ -385,16 +400,25 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
             <span>查找</span>
             <span className="kbd">Ctrl K</span>
           </button>
-          <a className="btn" {...exportLinkProps(api.export("daily_inspection.html", date), dayRow?.has_daily_inspection_html)}>
-            拂晓简报 ↓
-          </a>
-          <a
-            className="btn"
-            {...exportLinkProps(api.export("registration.xlsx", date), dayRow?.has_registration_xlsx)}
-            title={xlsxWithheld ? "演示环境不发布登记表（二进制文件未脱敏）" : undefined}
-          >
-            登记表 ↓
-          </a>
+          {access.canDownload && (
+            <>
+              <a className="btn" {...exportLinkProps(api.export("daily_inspection.html", date), dayRow?.has_daily_inspection_html)}>
+                拂晓简报 ↓
+              </a>
+              <a
+                className="btn"
+                {...exportLinkProps(api.export("registration.xlsx", date), dayRow?.has_registration_xlsx)}
+                title={xlsxWithheld ? "演示环境不发布登记表（二进制文件未脱敏）" : undefined}
+              >
+                登记表 ↓
+              </a>
+            </>
+          )}
+          {access.me && (
+            <span className="topbar-user ellipsis" title={`当前登录：${access.me.display_name}（${access.me.username}）`}>
+              {access.me.display_name}
+            </span>
+          )}
         </header>
         <header className="mtop">
           <Link to={link("/deck")} className="mtop-brand" aria-label="返回总览">
@@ -481,12 +505,27 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
                 跳到最新巡检日 · {deck.latest}
               </button>
             )}
-            <a className="btn" {...exportLinkProps(api.export("daily_inspection.html", date), dayRow?.has_daily_inspection_html)} data-off={dayRow?.has_daily_inspection_html ? undefined : ""}>
-              下载拂晓简报 HTML
-            </a>
-            <a className="btn" {...exportLinkProps(api.export("registration.xlsx", date), dayRow?.has_registration_xlsx)} data-off={dayRow?.has_registration_xlsx ? undefined : ""}>
-              {xlsxWithheld ? "登记表 · 演示环境不发布" : "下载登记表 xlsx"}
-            </a>
+            {access.canDownload && (
+              <>
+                <a className="btn" {...exportLinkProps(api.export("daily_inspection.html", date), dayRow?.has_daily_inspection_html)} data-off={dayRow?.has_daily_inspection_html ? undefined : ""}>
+                  下载拂晓简报 HTML
+                </a>
+                <a className="btn" {...exportLinkProps(api.export("registration.xlsx", date), dayRow?.has_registration_xlsx)} data-off={dayRow?.has_registration_xlsx ? undefined : ""}>
+                  {xlsxWithheld ? "登记表 · 演示环境不发布" : "下载登记表 xlsx"}
+                </a>
+              </>
+            )}
+            {access.admin && (
+              <Link className="btn" to={link(ACCOUNTS.path)}>
+                账号与审计
+              </Link>
+            )}
+            {access.me && (
+              <div className="msheet-own">
+                <span className="ellipsis">当前登录：{access.me.display_name}</span>
+                <OwnLinks />
+              </div>
+            )}
             {gated && (
               <form className="msheet-logout" method="post" action={`${import.meta.env.BASE_URL}_gate/logout`}>
                 <button type="submit" className="btn msheet-logout-btn">
@@ -506,7 +545,18 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
   );
 }
 
+/** The own password and second factor live on the sign-in pages, outside this app. */
+function OwnLinks() {
+  return (
+    <>
+      <a href={`${import.meta.env.BASE_URL}_gate/password`}>改密码</a>
+      <a href={`${import.meta.env.BASE_URL}_gate/totp-setup`}>双因素</a>
+    </>
+  );
+}
+
 function Palette() {
+  const modules = useModules();
   const { paletteOpen, setPaletteOpen, date, link } = useDeck();
   const fleet = useResource<FleetPayload>(paletteOpen ? api.fleet(date) : null);
   const [q, setQ] = useState("");
@@ -554,7 +604,7 @@ function Palette() {
   useEffect(() => setPaletteOpen(false), [location.pathname, setPaletteOpen]);
 
   const items = useMemo(() => {
-    const pages = MODULES.map((m) => ({ key: m.path, kind: "page" as const, title: m.name, sub: m.en, to: link(m.path), status: undefined as string | undefined }));
+    const pages = modules.map((m) => ({ key: m.path, kind: "page" as const, title: m.name, sub: m.en, to: link(m.path), status: undefined as string | undefined }));
     const devices = (fleet.data?.devices ?? []).map((d) => ({
       key: d.device_id,
       kind: "device" as const,
@@ -567,7 +617,7 @@ function Palette() {
     const all = [...pages, ...devices];
     if (!needle) return all;
     return all.filter((it) => `${it.title} ${it.sub}`.toLowerCase().includes(needle));
-  }, [fleet.data, q, link]);
+  }, [fleet.data, q, link, modules]);
 
   const go = (i: number) => {
     const it = items[i];
