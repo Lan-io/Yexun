@@ -16,6 +16,7 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     proxy: {
+      "/api/qa": "http://127.0.0.1:8769",
       "/api": "http://127.0.0.1:8766",
       "/export": "http://127.0.0.1:8766",
     },

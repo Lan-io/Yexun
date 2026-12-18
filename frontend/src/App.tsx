@@ -12,6 +12,7 @@ const Operations = lazy(() => import("./pages/Operations"));
 const Device = lazy(() => import("./pages/Device"));
 const Architecture = lazy(() => import("./pages/Architecture"));
 const Backups = lazy(() => import("./pages/Backups"));
+const Ask = lazy(() => import("./pages/Ask"));
 const Wall = lazy(() => import("./wall/Wall"));
 
 function RedirectToDeck() {
@@ -58,6 +59,7 @@ export default function App() {
                   <Route path="/deck/device/:id" element={<Device />} />
                   <Route path="/deck/backups" element={<Backups />} />
                   <Route path="/deck/arch" element={<Architecture />} />
+                  <Route path="/deck/ask" element={<Ask />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </Suspense>

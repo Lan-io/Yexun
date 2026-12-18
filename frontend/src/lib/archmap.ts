@@ -5,6 +5,7 @@
  * src/aion/*, scripts/*, deploy/cloud-demo/*); every edge is a real data or control
  * path. Coordinates live in a 1440 × 848 viewBox. LAN-201: the daytime model
  * side-commentary band (AI-OM-assist) sits between the nightly grid and the cloud demo band.
+ * LAN-209: the Q&A service shares that band and the model host.
  */
 
 export const VIEW_W = 1440;
@@ -87,9 +88,10 @@ export const NODES: ArchNode[] = [
   { id: "demo", no: "N18", ...band(3), title: "脱敏数据集", sub: "SANITIZE · LEAK SCAN", src: "scripts/build_demo_dataset.py · aion.demo.sanitize", role: "替换主机名、IP、MAC、序列号与账号；泄漏扫描干净才写清单。", phases: ["demo"] },
   { id: "gate", no: "N19", ...band(4), title: "门禁 + nginx", sub: "TLS · AUTH · :8767", src: "aion.demo.gate · deploy/cloud-demo/", role: "门禁码散列存储，错 2 次锁定地址；所有路径先过门禁。", phases: ["demo"] },
   { id: "cloud", no: "N20", ...band(5), title: "云端演示", sub: "SAME API · SAME UI", src: "deploy/cloud-demo/*.service", role: "同一套 API 与前端，数据根换成脱敏输出；不连现场、不采集。", phases: ["demo"] },
-  { id: "llm", no: "N21", ...aiBand(0), title: "本地模型", sub: "开发 MAC · LM STUDIO", src: "docs/assist.md 「模型机」", role: "OpenAI 兼容接口，令牌认证，只对 aiom 开放；只收摘要与日志级，个人设备不收配置。", phases: ["assist"] },
+  { id: "llm", no: "N21", ...aiBand(0), title: "本地模型", sub: "开发 MAC · LM STUDIO", src: "docs/assist.md 「模型机」", role: "OpenAI 兼容接口，令牌认证，只对 aiom 开放；只收摘要与日志级，个人设备不收配置。解读与问答共用，一次只处理一个请求。", phases: ["assist", "serve"] },
   { id: "assist", no: "N22", ...aiBand(1), title: "AI-OM-assist", sub: "白天任务 · 每 30 分钟", src: "scripts/run_assist.py · aion.assist", role: "只读已落盘的数据，化名后发给模型；回答过程序检查才落盘。不进日批，日批锁被占时不动。", phases: ["assist"] },
   { id: "queue", no: "N23", ...aiBand(2), title: "离线队列", sub: "assist/queue · status.json", src: "src/aion/assist/queue.py", role: "模型机不在线时排队等；同一输入只解读一次，每条最多 3 次，7 天过期。", phases: ["assist"] },
+  { id: "qa", no: "N26", ...aiBand(3), title: "问答服务", sub: "STDLIB HTTP · :8769", src: "scripts/serve_qa.py · aion.assist.qa", role: "门禁之外另有口令；先按规则和本机嵌入小模型判范围，查到平台资料才请本地模型写回答，查不到就回「无数据」。问题排在白天解读前面。", phases: ["serve"] },
   { id: "briefing", no: "N24", ...aiBand(4), title: "简报解读", sub: "AI 解读 · 仅供参考", src: "aion.assist.briefing · logs", role: "把拂晓简报讲成人话、归类未识别日志；从不改风险等级、健康设备率与日报。", phases: ["assist", "serve"] },
   { id: "faultcard", no: "N25", ...aiBand(5), title: "故障指导卡片", sub: "风险台账 · 每条风险", src: "aion.assist.fault_guide", role: "每条风险给可能原因、排查步骤与只读命令；命令由人执行，平台不执行。", phases: ["assist", "serve"] },
 ];
@@ -182,8 +184,13 @@ export const EDGES: ArchEdge[] = [
     to: "demo",
     kind: "data",
     phases: ["demo"],
-    label: "SANITIZE",
-    pts: [[mid(3) - 30, ROWS[2] + NODE_H], [mid(3) - 30, BAND]],
+    pts: [
+      [COLS[3] + 44, ROWS[2] + NODE_H],
+      [COLS[3] + 44, AI_BAND - 66],
+      [COLS[3] - 20, AI_BAND - 66],
+      [COLS[3] - 20, BAND + NODE_H / 2],
+      [COLS[3], BAND + NODE_H / 2],
+    ],
   },
   { id: "e-demo-gate", from: "demo", to: "gate", kind: "data", phases: ["demo"], pts: [[right(3), BAND + NODE_H / 2], [COLS[4], BAND + NODE_H / 2]] },
   { id: "e-gate-cloud", from: "gate", to: "cloud", kind: "data", phases: ["demo"], pts: [[right(4), BAND + NODE_H / 2], [COLS[5], BAND + NODE_H / 2]] },
@@ -207,7 +214,7 @@ export const EDGES: ArchEdge[] = [
   },
   { id: "e-assist-llm", from: "assist", to: "llm", kind: "data", phases: ["assist"], both: true, label: "令牌 · 化名", pts: [[COLS[1], acy], [right(0), acy]] },
   { id: "e-assist-queue", from: "assist", to: "queue", kind: "data", phases: ["assist"], both: true, pts: [[right(1), acy], [COLS[2], acy]] },
-  { id: "e-queue-briefing", from: "queue", to: "briefing", kind: "data", phases: ["assist"], label: "结果文件", pts: [[right(2), acy], [COLS[4], acy]] },
+  { id: "e-queue-briefing", from: "queue", to: "briefing", kind: "data", phases: ["assist"], label: "结果文件", pts: [[mid(2), AI_BAND + NODE_H], [mid(2), AI_BAND + NODE_H + 14], [mid(4), AI_BAND + NODE_H + 14], [mid(4), AI_BAND + NODE_H]] },
   {
     id: "e-queue-fault",
     from: "queue",
@@ -231,6 +238,27 @@ export const EDGES: ArchEdge[] = [
     kind: "data",
     phases: ["assist", "serve"],
     pts: [[COLS[5], acy - 10], [COLS[5] - 8, acy - 10], [COLS[5] - 8, cy(2) + 22], [COLS[5], cy(2) + 22]],
+  },
+  // LAN-209: cockpit Q&A.
+  {
+    id: "e-spa-qa",
+    from: "spa",
+    to: "qa",
+    kind: "data",
+    phases: ["serve"],
+    both: true,
+    label: "/api/qa",
+    pts: [[mid(5), ROWS[3] + NODE_H], [mid(5), AI_BAND - 28], [COLS[3] + 130, AI_BAND - 28], [COLS[3] + 130, AI_BAND]],
+  },
+  { id: "e-storage-qa", from: "storage", to: "qa", kind: "data", phases: ["serve"], pts: [[COLS[3] + 72, ROWS[2] + NODE_H], [COLS[3] + 72, AI_BAND]] },
+  {
+    id: "e-qa-llm",
+    from: "qa",
+    to: "llm",
+    kind: "data",
+    phases: ["serve"],
+    both: true,
+    pts: [[COLS[3] + 30, AI_BAND + NODE_H], [COLS[3] + 30, AI_BAND + NODE_H + 28], [mid(0), AI_BAND + NODE_H + 28], [mid(0), AI_BAND + NODE_H]],
   },
 ];
 

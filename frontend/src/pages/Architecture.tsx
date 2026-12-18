@@ -63,7 +63,7 @@ export default function Architecture() {
         <PageHead code={`06 / ARCHITECTURE · ${NODES.length} COMPONENTS · ${EDGES.length} PATHS`} title="系统架构">
           <span className="arch-principle">READ-ONLY</span>
           <span className="arch-principle">OFFLINE</span>
-          <span className="arch-principle">NO MODEL AT RUNTIME</span>
+          <span className="arch-principle">NO MODEL IN NIGHTLY</span>
         </PageHead>
 
         <section className="arch-deck">
@@ -242,7 +242,7 @@ function ArchMap({
       <g className="arch-band arch-band-ai">
         <rect x={16} y={AI_BAND_Y - 50} width={VIEW_W - 32} height={NODE_H + 92} />
         <text className="arch-band-k" x={32} y={AI_BAND_Y - 24}>
-          DAYTIME AI · 模型旁路解读（不进日批 · 仅供参考）
+          LOCAL AI · 模型旁路解读与问答（不进日批 · 仅供参考）
         </text>
       </g>
 

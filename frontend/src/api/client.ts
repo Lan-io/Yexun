@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { QaFailure } from "../lib/ask";
 
 export class ApiError extends Error {
   constructor(
@@ -110,6 +111,29 @@ export function fetchJson<T>(url: string): Promise<T> {
   request.catch(() => cache.delete(url));
   cache.set(url, request);
   return request;
+}
+
+export class QaError extends Error {
+  constructor(public failure: QaFailure) {
+    super(failure.code);
+  }
+}
+
+/** LAN-209: one uncached call to the Q&A service; POST when ``body`` is given. Throws ``QaError``. */
+export async function qaCall<T = unknown>(path: string, body?: Record<string, string>): Promise<T> {
+  const res = await fetch(`${BASE}api/qa/${path}`, {
+    method: body ? "POST" : "GET",
+    cache: "no-store",
+    headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  }).catch(() => {
+    throw new QaError({ status: 0, code: "network" });
+  });
+  const data = await res.json().catch(() => null);
+  if (res.ok && data) return data as T;
+  // 401 is the access gate (see fetchJson); the Q&A passcode answers 403.
+  if (res.status === 401) window.location.assign(`${import.meta.env.BASE_URL}_gate/`);
+  throw new QaError({ status: res.status, code: data?.error ?? "http_error", remaining: data?.remaining });
 }
 
 export interface Resource<T> {
