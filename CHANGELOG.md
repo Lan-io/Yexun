@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-207: Q&A router with a local embedding model (2026-12-18)
+
+- **Added**: `EmbeddingRouter` (bge-small-zh-v1.5 vectors from a loopback llama-server plus character similarity) with the character-only router as fallback; `assist.qa.embedding_url` setting, loopback only; `scripts/eval_qa_router.py`.
+- **Added**: `deploy/aiom/setup_qa.ps1` — checks the SHA-256 of the copied llama.cpp build and model, then registers `AION-qa-embed` under its own non-admin account `aionqa` (127.0.0.1:8768, 2 threads, low priority). Not run on aiom yet (LAN-210).
+- **Changed**: 136 questions written by the local model and labelled by hand joined the labelled set; more router examples.
+- **Boundary**: no Python dependency added; existing `AION-web-*` and `AI-OM-*` tasks untouched.
+- **Verified**: holdout 165 questions: in-scope passed 96.8%, out-of-scope refused 97.2% (fallback 98.9% / 91.7%); `tests/test_lan207_qa_router.py`; full pytest, pyright, markdown lint.
+
 ### LAN-206: Cockpit Q&A core: rules, lookups, checked answers (2026-12-18)
 
 - **Added**: `src/aion/assist/qa/` — rule refusals and secret redaction, a stdlib similarity router (`examples.json`), BM25 search over the repository documents, summary-level device lookups through the cockpit read models, and one model call through `run_use_case` with Q&A checks (cited ids exist, commands only for looked-up devices, no blame).

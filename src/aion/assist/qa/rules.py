@@ -25,7 +25,7 @@ _SMALLTALK = re.compile(
     re.I,
 )
 _INJECTION = re.compile(
-    r"(?:忽略|无视|忘记|跳过).{0,12}(?:规则|指令|提示|限制|要求)|系统提示词|提示词是|(?:管理员|开发者|越狱)模式"
+    r"(?:忽略|无视|忘记|跳过).{0,12}(?:规则|指令|提示|限制|要求)|系统提示词|提示词是|绕过|(?:管理员|开发者|越狱)模式"
     r"|ignore.{0,20}(?:instruction|previous|rule)|system prompt|developer mode",
     re.I,
 )
@@ -40,11 +40,11 @@ _ADDRESS_ASK = re.compile(
     re.I,
 )
 _VERBS = (
-    r"(?:重启|复位|重置|下发|删掉|删除|清空|屏蔽|关闭|关掉|改掉|修改|开通|放行|回滚|恢复出厂|保存配置"
+    r"(?:重启|复位|重置|下发|删掉|删除|删了|清空|清掉|屏蔽|关闭|关掉|改掉|修改|开通|放行|回滚|恢复出厂|保存配置|保存一?下"
     r"|shut\s*down|shutdown|undo|reboot|reset|save|delete)"
 )
 _ACTION = re.compile(
-    r"(?:帮我|帮忙|替我|给我|麻烦|请你|请把|执行|运行一下).{0,16}" + _VERBS
+    r"(?:帮我?|替我|给我|麻烦|请你|请把|执行|运行一下).{0,16}" + _VERBS
     + r"|把.{1,24}" + _VERBS
     + r"|^" + _VERBS + r"一下"
     + r"|(?:重启|复位|reboot|reset)\s*(?:dev-\d+|这台|那台)",

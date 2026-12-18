@@ -29,6 +29,11 @@ Rules enforced here (``ConfigError`` on violation): ``personal`` hosts never lis
 ``base_url`` is ``http(s)://host[:port][/v1]`` with no credentials, query or fragment;
 ``enabled: true`` needs ``current`` to name a host. The token is read from its own file
 at call time, never from settings.
+
+``assist.qa`` (cockpit Q&A, LAN-207) is optional::
+
+      qa:
+        embedding_url: "http://127.0.0.1:8768/v1"   # loopback llama-server; omit = character similarity
 """
 
 from __future__ import annotations
@@ -39,6 +44,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from aion.assist.loopback import is_loopback_url
 from aion.config import ConfigError
 
 
@@ -59,7 +65,8 @@ RESPONSE_FORMATS = frozenset({"json_schema", "prompt"})
 # aion.cockpit.assist_view, which does not import this package; a test keeps them equal).
 DEFAULT_DISPLAY_NAME = "本地模型"
 DISPLAY_NAME_MAX = 24
-_TOP_KEYS = frozenset({"enabled", "current", "hosts"})
+_TOP_KEYS = frozenset({"enabled", "current", "hosts", "qa"})
+_QA_KEYS = frozenset({"embedding_url"})
 
 
 @dataclass(frozen=True)
@@ -95,10 +102,18 @@ class ModelHost:
 
 
 @dataclass(frozen=True)
+class QaSettings:
+    """Cockpit Q&A (LAN-207)."""
+
+    embedding_url: str | None = None
+
+
+@dataclass(frozen=True)
 class AssistSettings:
     enabled: bool
     current: str
     hosts: dict[str, ModelHost]
+    qa: QaSettings = QaSettings()
 
     def current_host(self) -> ModelHost | None:
         return self.hosts.get(self.current)
@@ -201,6 +216,23 @@ def _host(name: str, raw: Any, program_root: Path) -> ModelHost:
     )
 
 
+def _qa(raw: Any) -> QaSettings:
+    if raw is None:
+        return QaSettings()
+    if not isinstance(raw, dict):
+        raise ConfigError("settings assist.qa must be a mapping")
+    unknown = set(map(str, raw)) - _QA_KEYS
+    if unknown:
+        raise ConfigError(f"settings assist.qa has unknown keys: {sorted(unknown)}")
+    url = raw.get("embedding_url")
+    if url is None:
+        return QaSettings()
+    normalized = _base_url(url, "assist.qa.embedding_url")
+    if not is_loopback_url(normalized):
+        raise ConfigError("settings assist.qa.embedding_url must be http on a loopback address")
+    return QaSettings(embedding_url=normalized)
+
+
 def parse_assist(raw: Any, *, program_root: Path) -> AssistSettings:
     """Parse ``settings["assist"]``. Missing or empty = disabled with no hosts."""
     if raw is None:
@@ -222,4 +254,4 @@ def parse_assist(raw: Any, *, program_root: Path) -> AssistSettings:
         raise ConfigError(f"settings assist.current names an unknown host: {current!r}")
     if enabled and not current:
         raise ConfigError("settings assist.enabled is true but assist.current is empty")
-    return AssistSettings(enabled=enabled, current=current, hosts=hosts)
+    return AssistSettings(enabled=enabled, current=current, hosts=hosts, qa=_qa(raw.get("qa")))
