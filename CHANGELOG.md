@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-199 deploy: daytime model side-commentary live on aiom (2026-12-18)
+
+- **Fixed**: `deploy/aiom/setup_aiomsvc.ps1` grants aiomsvc modify on `assist/` (queue + `status.json`, LAN-191) like `data` / `reports` / `logs` / `temp`; the program root is read-only, so the first run on aiom failed with `PermissionError`.
+- **Changed (ops)**: aiom `config/settings.yaml` gains the `assist` section (dev Mac, `personal`, summary + log, `response_format: prompt`); LM Studio on the Mac requires a token and listens only on its ZeroTier address. `docs/assist.md` notes where the new LM Studio UI keeps these options.
+- **Boundary**: nightly batch, `-EnableAssist` switch, risks and report untouched; config-level use cases stay skipped (personal host).
+- **Verified**: from aiom `/v1/models` 200 with token, 401 without; manual `AI-OM-assist` run `enqueued=12 done=11 retried=1`; `/api/assist` shows the briefing and 10 fault cards (read-only `display` commands). Rollback: restore `settings.yaml.bak-assist-20261218`, `register_aiom_tasks.ps1 -DisableAssist`.
+
 ### LAN-199 review fix: fault card only for the risk as it is that day (2026-12-16)
 
 - **Fixed**: `/api/assist` `fault_guides` took the newest item with the risk's key, whatever risk content it was made for. A risk that changed while the daytime task had not run that day, or changed back (A, B, A: A's hash was seen, so nothing new is queued), got another content's card labelled 「风险未变」. The cockpit now takes the newest item whose level and problem text (kept answer's `risk`, or the queued input) match the day's row; a failed / expired item (input dropped) counts only on its own day; no match → no card.
