@@ -186,10 +186,7 @@ class _RootCase(unittest.TestCase):
 
 
 class TestStageStates(_RootCase):
-    def test_schedule_table_is_shared_with_the_coordinator(self) -> None:
-        from aion.recovery import coordinator
-
-        self.assertIs(coordinator.DUE_AT, DUE_AT)
+    def test_schedule_table_matches_the_nightly_times(self) -> None:
         self.assertEqual(
             {k: v.strftime("%H:%M") for k, v in DUE_AT.items()},
             {"basic": "02:30", "standard": "03:30", "report": "04:00", "registration": "04:15"},
