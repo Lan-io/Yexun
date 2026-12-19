@@ -28,8 +28,8 @@ The system has been in nightly production use since September 2026.
 | --- | --- |
 | Scope | 22 devices from 3 vendors on the campus and metro network of a public-sector IT center |
 | Host | A single Windows Server 2022 VM runs collection, file store, index and cockpit; no internet access required |
-| Schedule | Four Windows Task Scheduler jobs, run nightly |
-| Access | Office network only, through nginx (TLS) and an access code |
+| Schedule | One sequential nightly batch in Windows Task Scheduler, four stages in order |
+| Access | Office network only, through nginx (TLS) and personal accounts |
 | Public demo | A separate cloud host serves the same cockpit on sanitized data, also behind an access code |
 
 > Formerly **AI-OM-Platform**. The Python package is still named `aion`, and older documents and
@@ -60,9 +60,11 @@ The system has been in nightly production use since September 2026.
 - **Read-only cockpit.** A React + TypeScript single-page application, served as static files by a
   Python standard-library HTTP server that binds to `127.0.0.1` and answers `GET` only. It reads a
   SQLite index rebuilt from the file store. Views: overview, device fleet, risk ledger, timeline,
-  collection jobs, configuration backups (calendar view, gated download), architecture,
-  per-device record and a 1920×1080 presentation mode (`/wall`). Fonts and chart code are bundled,
-  so the cockpit loads nothing from the internet.
+  collection jobs, configuration backups (calendar view, downloads for administrators only),
+  architecture, Q&A, per-device record, accounts and audit (administrators only) and a 1920×1080
+  presentation mode (`/wall`). Access uses personal accounts with roles, optional TOTP second
+  factor and RADIUS login (off by default); the access-code gate stays for the public demo and as
+  rollback. Fonts and chart code are bundled, so the cockpit loads nothing from the internet.
 - **Sanitized demo data.** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py)
   replaces hostnames, sites, addresses, MAC addresses, serial numbers and account names, then scans
   every output file for leftover identifiers and refuses to publish on any match.
@@ -128,7 +130,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/lint_markdown.py
 ```
 
-The suite currently includes 894 pytest tests covering read-only command enforcement, module
+The suite currently includes 1,383 pytest tests covering read-only command enforcement, module
 import boundaries, three-vendor parsers, the risk engine, reporting, cockpit APIs and the demo
 sanitizer. On Windows, use `.venv\Scripts\python.exe`, as [CI](.github/workflows/ci.yml) does.
 Windows-only tests (file locks, PowerShell wrappers) are skipped on macOS and Linux.
@@ -217,6 +219,8 @@ src/aion/
   report/        daily report rendering (Jinja2)
   registration/  Excel asset register
   cockpit/       SQLite index, read model, HTTP server
+  auth/          personal cockpit accounts: passwords, TOTP, RADIUS, sessions, audit
+  assist/        model side-commentary and Q&A (checks, queue, routing)
   recovery/      file locks, stage status
   demo/          demo sanitizer, leak scan, access gate
 frontend/        cockpit source (React + TypeScript + Vite) and built dist/
@@ -272,7 +276,8 @@ repository.
 | [`docs/profiles.md`](docs/profiles.md) | Commands per collection profile and success criteria |
 | [`docs/reporting.md`](docs/reporting.md) | Risk rules, scoring, trends, backup comparison |
 | [`docs/conventions.md`](docs/conventions.md) | Directory layout, CLI, encoding rules |
-| [`docs/assist.md`](docs/assist.md) | Phase 7 model commentary: model hosts, data tiers, queue, display |
+| [`docs/assist.md`](docs/assist.md) | Phase 7 model commentary and Q&A: model hosts, data tiers, queue, display |
+| [`docs/accounts.md`](docs/accounts.md) | Cockpit personal accounts: roles, lockout, TOTP, RADIUS, audit |
 | [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | Building, publishing and gating the sanitized demo |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development setup, ground rules, pull requests |
 | [`SECURITY.md`](SECURITY.md) | Reporting vulnerabilities; read-only and SSH security design |
