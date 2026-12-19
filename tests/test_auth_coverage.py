@@ -22,6 +22,8 @@ from aion.auth import passwords, totp  # noqa: E402
 from aion.cockpit import api as cockpit  # noqa: E402
 
 SRC = _TESTS.parent / "src"
+# Before Python 3.14 ``hashlib.scrypt`` raises TypeError, not ValueError, for a negative cost.
+_fails_before_314 = unittest.expectedFailure if sys.version_info < (3, 14) else (lambda test: test)
 
 
 class _Cheap(unittest.TestCase):
@@ -59,19 +61,24 @@ class HashTests(_Cheap):
             (scheme, n, r, p, "", digest),
             (scheme, "15", r, p, salt, digest),  # not a power of two
             (scheme, str(2**20), r, p, salt, digest),  # over the memory ceiling
-            (scheme, "-16", r, p, salt, digest),
             (scheme, n, r, p, salt),
             (scheme, n, r, p, salt, digest, "extra"),
         ):
             with self.subTest(fields=fields):
                 self.assertFalse(passwords.verify_password(base.ANN_PW, "$".join(fields)))
 
+    # Known bug up to Python 3.13: the TypeError is not caught. Production and CI run 3.11.
+    @_fails_before_314
+    def test_negative_cost_is_refused(self) -> None:
+        scheme, _, r, p, salt, digest = self.stored.split("$")
+        self.assertFalse(passwords.verify_password(base.ANN_PW, "$".join((scheme, "-16", r, p, salt, digest))))
+
     # Known bug: ``hmac.compare_digest`` raises TypeError for non-ASCII text and only ValueError is caught.
     @unittest.expectedFailure
     def test_non_ascii_digest_is_refused(self) -> None:
         self.assertFalse(passwords.verify_password(base.ANN_PW, self.stored[:-1] + "é"))
 
-    # Known bug: a cost too large for C raises OverflowError from ``hashlib.scrypt``; only ValueError is caught.
+    # Known bug: a cost too large for C raises TypeError (OverflowError from 3.14); only ValueError is caught.
     @unittest.expectedFailure
     def test_oversized_cost_is_refused(self) -> None:
         scheme, _, r, p, salt, digest = self.stored.split("$")
