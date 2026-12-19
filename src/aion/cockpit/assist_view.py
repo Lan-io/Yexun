@@ -100,6 +100,20 @@ def _strings(value: Any, limit: int, count: int) -> list[str]:
     return [t for t in (_text(v, limit) for v in value[:count]) if t]
 
 
+def _named(text: str | None, names: dict[str, str]) -> str | None:
+    """``text`` with inventory device ids written as hostnames (LAN-226).
+
+    Models sometimes write the id from their input (``dev-06``). Only whole ids of this
+    inventory are replaced, in one pass; the result file keeps the model's own words.
+    """
+    ids = [i for i, name in names.items() if i and name and i != name]
+    if not text or not ids:
+        return text
+    ids.sort(key=len, reverse=True)
+    pattern = r"(?<![A-Za-z0-9_.-])(?:" + "|".join(map(re.escape, ids)) + r")(?![A-Za-z0-9_-]|\.[A-Za-z0-9])"
+    return re.sub(pattern, lambda m: names[m.group()], text)
+
+
 def _state(status: Any, iid: str) -> tuple[str, str | None]:
     if not isinstance(status, dict):
         return "none", None
@@ -157,10 +171,11 @@ def _briefing(root: Path, day: str, status: Any, names: dict[str, str]) -> dict[
             focus = _rows(answer.get("focus"), ("device_id", "note"))
             for row in focus:
                 row["hostname"] = names.get(row["device_id"], row["device_id"])
+                row["note"] = _named(row["note"], names) or ""
             commands = _rows(answer.get("commands"), ("device_id", "command"))
             for row in commands:
                 row["hostname"] = names.get(row["device_id"], row["device_id"])
-            out = {**_done(prov, status), "summary": summary, "focus": focus, "commands": commands}
+            out = {**_done(prov, status), "summary": _named(summary, names), "focus": focus, "commands": commands}
     return out
 
 
@@ -197,7 +212,7 @@ def _logs(root: Path, day: str, status: Any, names: dict[str, str]) -> dict[str,
             {
                 "label": _text(g.get("label"), 40),
                 "keywords": _strings(g.get("keywords"), 60, 3),
-                "why": _text(g.get("why"), 200),
+                "why": _named(_text(g.get("why"), 200), names),
                 "devices": [names.get(d, d) for d in devices],
                 "examples": examples,
             }
@@ -205,7 +220,7 @@ def _logs(root: Path, day: str, status: Any, names: dict[str, str]) -> dict[str,
     total = answer.get("line_total")
     return {
         **_done(prov, status),
-        "summary": summary,
+        "summary": _named(summary, names),
         "groups": groups,
         "line_total": total if isinstance(total, int) and not isinstance(total, bool) else None,
     }
@@ -328,8 +343,8 @@ def _fault_guide(
         answer, prov = kept
         if not _same_risk(answer.get("risk"), risk):
             continue
-        causes = _strings(answer.get("causes"), 160, 4)
-        steps = _strings(answer.get("steps"), 200, 5)
+        causes = [_named(t, names) for t in _strings(answer.get("causes"), 160, 4)]
+        steps = [_named(t, names) for t in _strings(answer.get("steps"), 200, 5)]
         if not causes or not steps:
             state, last_error = _state(status, iid)
             return {"state": state, "last_error": last_error, "from_day": from_day}
