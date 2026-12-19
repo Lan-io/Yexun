@@ -24,6 +24,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-221 | `51e937c` | #238 | Overview right column: one cell per device and a 30-day health calendar instead of the sparkline |
 | LAN-220 | `3e25a87` | #237 | Overview groups P0–P2 rows by new / continuing / long-running / resolved, one grid cell per risk row; counts are risk rows, not ports |
 | LAN-218 | `884cfb1` | #233 | `/export/` for administrators only, Q&A by account, nginx template for accounts, `switch_login.ps1`, CI job `web-stack` |
 | LAN-217 | `178e8e4` | #232 | Page 08 账号与审计 (administrators only) on `/api/auth/*`; viewers see no download links; shows only once accounts are in use |

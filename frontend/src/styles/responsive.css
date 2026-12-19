@@ -177,9 +177,9 @@
     gap: 8px;
     height: 52px;
     padding: 0 12px;
-    border-bottom: 1px solid var(--line);
-    background: color-mix(in srgb, var(--bg) 90%, transparent);
-    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--glass-line);
+    background: var(--glass);
+    backdrop-filter: var(--glass-filter);
   }
 
   .mtop-brand {
@@ -261,7 +261,6 @@
     inset: 0;
     z-index: 59;
     background: color-mix(in srgb, var(--bg) 62%, transparent);
-    backdrop-filter: blur(2px);
     animation: fade-in 0.14s var(--ease) both;
   }
 
@@ -308,8 +307,7 @@
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
     border-top: 1px solid var(--line-2);
-    background: color-mix(in srgb, var(--panel) 94%, transparent);
-    backdrop-filter: blur(12px);
+    background: var(--panel);
   }
 
   .mtab {

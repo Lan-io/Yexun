@@ -375,9 +375,17 @@
   align-items: center;
   gap: 14px;
   padding: 0 22px;
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--glass-line);
+  background: var(--glass);
+  backdrop-filter: var(--glass-filter);
+}
+
+/* Muted text on glass steps up one ink, so it stays AA over whatever scrolls below. */
+.topbar,
+.mtop,
+.tip,
+.drawer-sheet {
+  --ink-3: var(--ink-2);
 }
 
 .crumbs {
@@ -1184,15 +1192,16 @@
   min-width: 168px;
   max-width: 320px;
   padding: 9px 12px 8px 14px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  background: var(--glass);
   color: var(--ink);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--glass-line);
+  border-radius: 8px;
   font-size: 11.5px;
   line-height: 1.55;
   box-shadow:
     0 1px 0 var(--line),
     0 14px 34px -12px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(8px);
+  backdrop-filter: var(--glass-filter);
 }
 
 .tip-float {
@@ -1361,7 +1370,6 @@
 .msheet-dlg::backdrop,
 .dev-drawer::backdrop {
   background: color-mix(in srgb, var(--bg) 55%, transparent);
-  backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -1390,8 +1398,11 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--panel);
-  border-left: 1px solid var(--line-2);
+  background: var(--glass);
+  backdrop-filter: var(--glass-filter);
+  border-left: 1px solid var(--glass-line);
+  border-radius: 8px 0 0 8px;
+  overflow: hidden;
   min-width: 0;
 }
 
@@ -1399,8 +1410,7 @@
   display: grid;
   gap: 6px;
   padding: 14px 16px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--rail-bg);
+  border-bottom: 1px solid var(--glass-line);
   flex: none;
 }
 

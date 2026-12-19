@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api, useResource } from "../api/client";
 import type { FleetPayload } from "../api/types";
+import { readGlass, saveGlass } from "../lib/glass";
 import { devNo } from "../lib/format";
 import { STATUS_LABEL, asStatus } from "../lib/status";
 import { useDeck } from "../state";
@@ -9,6 +10,7 @@ import { DatePicker } from "./DatePicker";
 import { DatasetBadge } from "./ui";
 import { YexunLockup, YexunMark } from "./YexunMark";
 
+const GLASS_LABEL = (on: boolean) => (on ? "关闭玻璃效果" : "开启玻璃效果");
 const RAIL_PINNED_KEY = "yexun-rail-pinned";
 
 export function isEditableTarget(target: EventTarget | null): boolean {
@@ -115,6 +117,15 @@ function PinGlyph({ pinned }: { pinned: boolean }) {
   );
 }
 
+function GlassGlyph({ on }: { on: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+      <rect x="2" y="2" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="5" y="5" width="9" height="9" fill={on ? "currentColor" : "none"} fillOpacity="0.45" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
 function LogoutGlyph() {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
@@ -160,6 +171,11 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
   const pickerOpen = openPicker !== null;
   const sheetRef = useRef<HTMLDialogElement>(null);
   const [pinned, setPinned] = useState<boolean>(readPinned);
+  const [glass, setGlass] = useState<boolean>(readGlass);
+  const toggleGlass = () => {
+    saveGlass(!glass);
+    setGlass(!glass);
+  };
   const location = useLocation();
   useEffect(() => {
     setSheet(false);
@@ -331,6 +347,16 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
           >
             <PinGlyph pinned={pinned} />
             <span className="rail-pin-label">{pinned ? "侧栏已锁定" : "锁定侧栏"}</span>
+          </button>
+          <button
+            type="button"
+            className="rail-pin"
+            aria-label={GLASS_LABEL(glass)}
+            title={`${GLASS_LABEL(glass)}（只影响本浏览器）`}
+            onClick={toggleGlass}
+          >
+            <GlassGlyph on={glass} />
+            <span className="rail-pin-label">{GLASS_LABEL(glass)}</span>
           </button>
         </div>
         <div className="rail-foot">
@@ -520,6 +546,9 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
                 账号与审计
               </Link>
             )}
+            <button type="button" className="btn" onClick={toggleGlass}>
+              {GLASS_LABEL(glass)}
+            </button>
             {access.me && (
               <div className="msheet-own">
                 <span className="ellipsis">当前登录：{access.me.display_name}</span>
