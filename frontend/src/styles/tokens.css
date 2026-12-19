@@ -83,12 +83,35 @@
   --heat-4: #a4502a;
   --heat-5: #d85a24;
 
+  /* LAN-222 glass: floating layers only (top bar, tooltip, device drawer) */
+  --glass-solid: #161920;
+  --glass: rgba(22, 25, 32, 0.78);
+  --glass-line: rgba(242, 241, 236, 0.08);
+  --glass-filter: blur(14px) saturate(140%);
+
   --shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --rail-w: 56px;
   --rail-open: 216px;
   --top-h: 48px;
   color-scheme: dark;
+}
+
+/* Opaque when switched off in this browser, unsupported, or not wanted by the system. */
+:root[data-glass="off"] {
+  --glass: var(--glass-solid);
+  --glass-filter: none;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  :root { --glass: var(--glass-solid); }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root {
+    --glass: var(--glass-solid);
+    --glass-filter: none;
+  }
 }
 
 @media (forced-colors: active) {

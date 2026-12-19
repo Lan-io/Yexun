@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-222: Glass on floating layers only, with a switch (2026-12-19)
+
+- **Changed**: the top bar, tooltips and the device drawer share one glass style (`--glass*` in `tokens.css`: 78% opaque, 14 px blur); tooltip and drawer get an 8 px radius. Content cards keep 2 px and stay solid, the page background stays one plain colour.
+- **Removed**: blur behind dialogs and the phone date picker, and on the phone tab bar, so at most three blurred layers are on screen.
+- **Added**: 「关闭玻璃效果」 in the side rail and the phone menu, kept per browser. Glass is also opaque with reduced transparency, forced colours, or no `backdrop-filter` support.
+- **Changed**: muted text on glass uses `--ink-2`, so it stays AA over the brightest content below.
+- **Boundary**: frontend styling only; no animation on blur, no new dependency.
+- **Verified**: `frontend/tests/glass.test.mjs` computes contrast from the tokens; full pytest, pyright, `npm run build`; screenshots at 500, 1440, 1920 and 2560 px; switch checked in the browser.
+
 ### LAN-221: Device health cells and 30-day calendar on the overview (2026-12-19)
 
 - **Changed**: the right column replaces the 30-day sparkline with one cell per device, grouped by role and worst first (click opens the device), and a calendar of the last 30 days with weeks from Monday (click picks the day). The change in points names the day it is compared with.

@@ -121,7 +121,7 @@ Large, low-opacity radial light behind the gate page content; never used for tex
 - **Obsidian Sunk** (`#040507`): Recessed meter wells, rail chain dock, and status tracks.
 - **Obsidian Void** (`#08090c`): Primary viewport canvas background.
 - **Obsidian Rail** (`#0c0e13`): Slim navigation rail and command surface.
-- **Obsidian Panel** (`#101217`): Container cards, sticky topbar, and primary table surfaces.
+- **Obsidian Panel** (`#101217`): Container cards and primary table surfaces.
 - **Obsidian Raised** (`#161920`): Sticky table headers, active hover states, and secondary inset surfaces.
 - **Ink Primary** (`#f2f1ec`): Warm off-white primary readings and headlines (`>16:1`).
 - **Ink Secondary** (`#c5c3ba`): Body text, secondary metadata, and hardware states (`~10.2:1`).
@@ -149,6 +149,7 @@ Large, low-opacity radial light behind the gate page content; never used for tex
 
 - **Shell Architecture**: `56px` default slim rail (`--rail-w: 56px`, expands to `216px` overlay on hover/focus or pinned grid toggle), `48px` sticky top utility bar, `2px` solid divider strip (replacing decorative gradient `.ruler`), and mobile bottom tab dock (`<= 900px`).
 - **夜巡 `BrandMark`**: Crescent (C1 r22 cut by C2 r20) with a `#ff6a2b` patrol light (r4) on the C1 orbit; a thicker small variant below 40px and for `favicon.svg`. Geometry and SVG paths: `docs/designs/yexun-brand.md`. Replaces the Option B1 `AxionCore`.
+- **Glass (LAN-222, floating layers only)**: top bar, tooltip, device drawer and the hold-list detail use `--glass` (`#161920` at 78%), `--glass-filter` (14px blur) and `--glass-line`. Tooltip, drawer and hold detail have an 8px radius; content cards keep 2px and stay solid. Muted text on glass steps up to `--ink-2`. Opaque `#161920` when switched off, with reduced transparency, in forced colours, or without `backdrop-filter`.
 - **Presentation Stage (`/wall` only)**: Fixed 1920×1080 stage scaled with `transform: scale()` and letterboxed; 60px safe area; 24px minimum type; no ellipsis. Rules: `docs/designs/yexun-wall.md`.
 
 ## Do's and Don'ts
@@ -164,6 +165,7 @@ Large, low-opacity radial light behind the gate page content; never used for tex
 
 ### Don't
 
+- **Don't** put glass, gradients or ambient light on the deck background or on content cards; don't blur more than 16px, show more than three blurred layers at once, or animate a blur. The ambient colours above stay on the gate page.
 - **Don't** apply CSS `zoom`, `Geist`/`Geist Mono`, decorative CSS grid-line backgrounds on non-canvas containers, or left-edge stripe accents flagged by `impeccable detect`.
 - **Don't** fabricate `P0`–`P3` risk grades or score deductions on client-side telemetry (e.g., `error_in_sum`).
 - **Don't** lock desktop pages in global `100dvh; overflow: hidden` scroll traps that break `Ctrl+F` or Windows DPI scaling. The only exception is the `/wall` presentation stage.
