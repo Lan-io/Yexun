@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-226: Readable device names on the overview (2026-12-19)
+
+- **Changed**: where the model wrote an inventory device id (`dev-06`) in its briefing, log triage or fault guidance text, the cockpit shows the hostname. Whole ids of this inventory only; the result file keeps the model's words.
+- **Changed**: long hostnames in the overview's risk rows wrap instead of being cut off, so switches with the same prefix can be told apart.
+- **Boundary**: display only (`assist_view.py`, one style); prompts, checks, result files, risk level and health rate unchanged.
+- **Verified**: `tests/test_lan226_assist_names.py`, full pytest, pyright, frontend tests, `npm run build`; screenshots with long names at 500, 1440, 1920 and 2560 px.
+
 ### LAN-225: No blank window after an upgrade (2026-12-19)
 
 - **Fixed**: a tab opened before an upgrade went blank when it moved to another page, because the old page file was gone (404); the same happened when the session had ended. The tab now reloads itself once and gets the new version, or the sign-in page.
