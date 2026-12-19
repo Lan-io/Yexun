@@ -13,7 +13,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **Overview redesign** (owner decision 2026-12-19): LAN-220 changes first → LAN-221 health cells and calendar → LAN-222 glass on floating layers only, plain background → LAN-223 hold list (`config/risk-holds.yaml`, display only). One PR each; deploy to aiom outside 02:30–04:30.
+- **Overview redesign** (LAN-220–LAN-223): live on aiom since 2026-12-19 (`4d8497e`, rollback `884cfb1`). Next: the owner fills `config/risk-holds.yaml` on aiom from the sample; until then nothing is held. Rules: `docs/reporting.md`「风险挂起清单」.
 - **Personal cockpit accounts** (LAN-213): live on aiom since 2026-12-18 (LAN-219); the owner checked an administrator and a viewer sign-in and the 2026-12-19 nightly was fine, LAN-219 closed. Removing the gate code and the Q&A passcode, and switching RADIUS on, each need the owner's OK. Rules: `docs/accounts.md`.
 - **Cockpit Q&A** (owner decisions 2026-12-18): LAN-205 rules (`2727367`, #220) → LAN-206 core (`d754d5e`, #221) → LAN-207 embedding router (`c1de2ef`, #222) → LAN-208 service + passphrase (`7058654`, #223) → LAN-209 page (`bdd8d6a`, #224) → LAN-210 on aiom since 2026-12-18 (the owner set the passcode and tested it the same day); the 2026-12-19 nightly was fine, LAN-210 closed. Scope and limits: `docs/assist.md`「问答」.
 - First Phase 7 batch (LAN-188–LAN-204) is done. LAN-196 sequential nightly on aiom since 2026-12-14 (`-Sequential`; rollback `-Fixed`).
@@ -24,6 +24,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-223 | `4d8497e` | #240 | Hold list `config/risk-holds.yaml` folds known risks until a review date; display only, states worked out from the daily reports |
 | LAN-222 | `d46f569` | #239 | Glass only on top bar, tooltip and drawer, plain background, per-browser switch; rules in `DESIGN.md` |
 | LAN-221 | `51e937c` | #238 | Overview right column: one cell per device and a 30-day health calendar instead of the sparkline |
 | LAN-220 | `3e25a87` | #237 | Overview groups P0–P2 rows by new / continuing / long-running / resolved, one grid cell per risk row; counts are risk rows, not ports |
