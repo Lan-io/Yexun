@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ageStep, dayChanges } from "../src/lib/changes.ts";
+import { ageStep, dayChanges, firstRowOf } from "../src/lib/changes.ts";
 
 const risk = (device_id, code, severity, trend, consecutive_days, extra = {}) => ({
   device_id, code, severity, trend, consecutive_days, ...extra,
@@ -85,4 +85,20 @@ test("holds fold a known risk, never a new port, and expired ones come back", ()
   assert.deepEqual(ids(c.groups.long), ["dev-02", "dev-03", "dev-04"]);
   assert.deepEqual(c.groups.long.map((i) => i.hold?.state ?? null), ["active", "expired", null]);
   assert.equal(c.items.length, 4); // a hold never lowers the count
+});
+
+test("LAN-224: a device name leads to its first row, held rows last, hints only on a calm day", () => {
+  const rows = [
+    risk("dev-01", "cpu_high", "P2", "continuing", 20),
+    risk("dev-01", "mem_high", "P2", "new", 1),
+    risk("dev-02", "cpu_high", "P2", "continuing", 20),
+  ];
+  const c = dayChanges({ risks: rows, trend: { available: true } }, [], [
+    { device_id: "dev-02", code: "cpu_high", state: "active" },
+  ]);
+  const hint = { key: "h", kind: "recent", row: risk("dev-09", "ntp_unsync", "P3", "continuing", 3) };
+  assert.equal(firstRowOf(c, [hint], "dev-01").row.code, "mem_high");
+  assert.equal(firstRowOf(c, [hint], "dev-02").kind, "held");
+  assert.equal(firstRowOf(c, [hint], "dev-09"), null); // P3 rows are not listed that day
+  assert.equal(firstRowOf(dayChanges(null), [hint], "dev-09").key, "h");
 });

@@ -30,7 +30,26 @@ test("AI text is never rendered as HTML", () => {
   const raw = readFileSync(new URL("../src/components/AssistNote.tsx", import.meta.url), "utf8");
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
-  assert.match(src, /\{b\.summary\}/);
+  assert.match(src, /splitLead\(b\.summary\)/);
+  assert.match(src, /\{lead\}/);
+  assert.match(src, /\{rest\}/);
+});
+
+test("LAN-224: the first sentence is the conclusion, nothing is lost or split on a number", async () => {
+  const { splitLead } = await import("../src/lib/assist.ts");
+  assert.deepEqual(splitLead("全网 22 台正常。先看温度。再看内存。"), { lead: "全网 22 台正常。", rest: "先看温度。再看内存。" });
+  assert.deepEqual(splitLead("CPU 85.5%，192.0.2.1 偏高。其余正常"), { lead: "CPU 85.5%，192.0.2.1 偏高。", rest: "其余正常" });
+  assert.deepEqual(splitLead("他说“正常。”其余待查。"), { lead: "他说“正常。”", rest: "其余待查。" });
+  assert.deepEqual(splitLead("第一行\n第二行"), { lead: "第一行", rest: "第二行" });
+  assert.deepEqual(splitLead("没有句号"), { lead: "没有句号", rest: "" });
+  assert.deepEqual(splitLead(undefined), { lead: "", rest: "" });
+});
+
+test("LAN-224: the commentary is open, only the commands are folded", () => {
+  const src = readFileSync(new URL("../src/components/AssistNote.tsx", import.meta.url), "utf8");
+  assert.equal(src.match(/<details/g).length, 1);
+  assert.match(src, /<details className="ov-ai-cmds">/);
+  assert.match(src, /平台不执行/);
 });
 
 test("LAN-193: log triage panel states", async () => {

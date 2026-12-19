@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-224: AI commentary open by default on the overview (2026-12-19)
+
+- **Changed**: the overview's AI commentary is open instead of one line (owner decision, replaces that part of LAN-220). The first sentence stands alone in bold, each device worth a look has its own line. Past about 250 px the text fades out with 「展开全部」.
+- **Added**: device names are buttons that scroll to the device's first risk row and mark its rows for a moment, opening a folded group or the held list when the row is in there. A device without a listed row opens its drawer.
+- **Added**: the suggested read-only commands sit in 「排查命令」, closed at first, each with a copy button and the note that the platform does not run them.
+- **Boundary**: frontend only; still plain text under 「AI 解读 · 仅供参考」. Model, prompt, result files, risk level and health rate unchanged; no new dependency.
+- **Verified**: frontend tests, full pytest, pyright, `npm run build`; screenshots at 500, 1440, 1920 and 2560 px; jumps, keyboard and copy checked in the browser.
+
 ### LAN-223: Hold list for known risks (2026-12-19)
 
 - **Added**: `config/risk-holds.yaml` (kept on the machine, sample in the repository) folds a known risk on the overview until its review date, with reason, note and who registered it. The detail opens as a floating layer with 30 daily dots; held cells are hatched in the risk grid and the device cells.

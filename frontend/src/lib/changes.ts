@@ -117,3 +117,10 @@ export function dayChanges(
     devices: new Set(rows.map((r) => r.device_id)).size,
   };
 }
+
+/** LAN-224: the risk row a device name leads to: the first one on the page, held rows last. */
+export function firstRowOf(changes: DayChanges, hints: ChangeItem[], id: string): ChangeItem | null {
+  const g = changes.groups;
+  const shown = changes.items.length ? [...g.new, ...g.undated, ...g.recent, ...g.long, ...g.held] : hints;
+  return shown.find((i) => i.row.device_id === id) ?? null;
+}
