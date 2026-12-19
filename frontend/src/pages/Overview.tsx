@@ -6,7 +6,7 @@ import { Columns, HBars, LineChart } from "../components/charts/Charts";
 import { DeviceDrawer } from "../components/DeviceDrawer";
 import { OverviewBoard } from "../components/Fleetviz";
 import { AssistNote } from "../components/AssistNote";
-import { ChangeGroups, RiskGrid, RowGroup } from "../components/DayChanges";
+import { ChangeGroups, HoldNotes, RiskGrid, RowGroup } from "../components/DayChanges";
 import { HealthCalendar, HealthCells } from "../components/HealthPanel";
 import { PipelineStrip } from "../components/PipelineStrip";
 import { Shell } from "../components/Shell";
@@ -92,7 +92,11 @@ function Body({
   const t = useMemo(() => fleetTotals(fleet), [fleet]);
   const riskDevCount = useMemo(() => riskDeviceCount(fleet), [fleet]);
   const riskRowCount = Array.isArray(a?.risks) ? a.risks.length : null;
-  const changes = useMemo(() => dayChanges(a, fleet.devices), [a, fleet.devices]);
+  const changes = useMemo(
+    () => dayChanges(a, fleet.devices, fleet.holds?.items),
+    [a, fleet.devices, fleet.holds],
+  );
+  const heldRows = useMemo(() => changes.groups.held.map((i) => i.row), [changes]);
   const deviceMap = useMemo(() => new Map(fleet.devices.map((d) => [d.device_id, d])), [fleet.devices]);
 
   const now = new Date();
@@ -211,7 +215,7 @@ function Body({
   // P0–P2 rows drive the band; P3 is a hint and only listed on a calm day.
   const p3Items = (a?.risks ?? [])
     .filter((r) => (r.severity ?? "").toUpperCase() === "P3")
-    .map((row, i) => ({ key: `p3-${i}`, kind: "undated" as const, row, days: null, addedPorts: 0 }));
+    .map((row, i) => ({ key: `p3-${i}`, kind: "undated" as const, row, days: null, addedPorts: 0, hold: null }));
   const sevText = ["P0", "P1", "P2"]
     .map((k) => [k, changes.items.filter((i) => i.row.severity?.toUpperCase() === k).length] as const)
     .filter(([, n]) => n > 0)
@@ -354,6 +358,7 @@ function Body({
                 </p>
               </div>
             )}
+            <HoldNotes changes={changes} errors={fleet.holds?.errors ?? []} />
             <ChangeGroups changes={changes} deviceMap={deviceMap} dayWord={dayWord} onInspect={openInspect} />
             {changes.items.length === 0 && (
               <RowGroup title="P3 提示" items={p3Items} deviceMap={deviceMap} onInspect={openInspect} />
@@ -382,7 +387,7 @@ function Body({
             <div className="ov-sub">
               {healthyN !== null && inspectedN !== null ? `${healthyN}/${inspectedN} 台无 P0–P2 风险` : "未巡检，不计算"}
             </div>
-            <HealthCells devices={fleet.devices} risks={a.risks ?? []} onInspect={openInspect} />
+            <HealthCells devices={fleet.devices} risks={a.risks ?? []} held={heldRows} onInspect={openInspect} />
             {timeline ? (
               <HealthCalendar series={series} date={date} onPick={setDate} />
             ) : (

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { DeviceCard, RiskRow, TimelinePoint } from "../api/types";
-import { RATE_STEPS, healthCalendar, healthGroups } from "../lib/health";
+import { RATE_STEPS, cellRank, healthCalendar, healthGroups } from "../lib/health";
 import type { HealthCell } from "../lib/health";
 import { weekday } from "../lib/format";
 import { STATUS_LABEL, codeLabel } from "../lib/status";
@@ -12,16 +12,19 @@ const cellText = (c: HealthCell) => (c.severity ? `有 ${c.severity} 风险` : S
 export function HealthCells({
   devices,
   risks,
+  held,
   onInspect,
 }: {
   devices: DeviceCard[];
   risks: RiskRow[];
+  held: RiskRow[];
   onInspect: (id: string) => void;
 }) {
   const tip = useTip();
-  const groups = useMemo(() => healthGroups(devices, risks), [devices, risks]);
+  const groups = useMemo(() => healthGroups(devices, risks, held), [devices, risks, held]);
   const legend = new Map<string, { s: string; n: number }>();
-  for (const c of groups.flatMap((g) => g.cells)) {
+  const ranked = groups.flatMap((g) => g.cells).sort((a, b) => cellRank(a) - cellRank(b));
+  for (const c of ranked) {
     const key = c.severity ?? STATUS_LABEL[c.status];
     const row = legend.get(key) ?? { s: c.severity ?? c.status, n: 0 };
     legend.set(key, { ...row, n: row.n + 1 });
@@ -37,13 +40,14 @@ export function HealthCells({
           <div className="hc-cells">
             {g.cells.map((c) => {
               const host = c.card.hostname ?? c.card.device_id;
-              const text = `${host} · ${problems(c.card.device_id).join("、") || cellText(c)}`;
+              const text = `${host} · ${problems(c.card.device_id).join("、") || cellText(c)}${c.held ? " · 已挂起" : ""}`;
               return (
                 <button
                   key={c.card.device_id}
                   type="button"
                   className="hc-cell"
                   data-s={c.severity ?? c.status}
+                  data-held={c.held || undefined}
                   aria-label={text}
                   onClick={() => onInspect(c.card.device_id)}
                   onPointerMove={(e) => tip.show(e, text)}
@@ -57,14 +61,18 @@ export function HealthCells({
         </div>
       ))}
       <div className="rg-legend hc-legend">
-        {[...legend.entries()]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([label, { s, n }]) => (
-            <span key={label}>
-              <i data-s={s} aria-hidden="true" />
-              {label} <b className="num">{n}</b>
-            </span>
-          ))}
+        {[...legend].map(([label, { s, n }]) => (
+          <span key={label}>
+            <i data-s={s} aria-hidden="true" />
+            {label} <b className="num">{n}</b>
+          </span>
+        ))}
+        {groups.some((g) => g.cells.some((c) => c.held)) && (
+          <span>
+            <i data-kind="held" aria-hidden="true" />
+            已挂起
+          </span>
+        )}
       </div>
       {tip.node}
     </div>

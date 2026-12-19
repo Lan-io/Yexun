@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DeviceCard, RiskRow } from "../api/types";
 import { LONG_DAYS, ageStep } from "../lib/changes";
 import type { ChangeItem, DayChanges } from "../lib/changes";
@@ -14,6 +14,7 @@ const GROUP_LIMIT = 12;
 const isFresh = (item: ChangeItem) => item.kind === "new" || item.kind === "undated";
 
 function ageText(item: ChangeItem): string {
+  if (item.kind === "held") return `已挂起 · ${item.hold?.reason ?? ""}`;
   if (item.kind === "new") return "新增";
   if (item.kind === "undated") return "无前日对比";
   return item.days === null ? "持续" : `${item.days} 天`;
@@ -47,6 +48,7 @@ export function RiskGrid({ changes, onInspect }: { changes: DayChanges; onInspec
     ["undated", "无前日对比", groups.undated.length],
     ["recent", `持续 <${LONG_DAYS} 天`, groups.recent.length],
     ["long", `长期 ≥${LONG_DAYS} 天`, groups.long.length],
+    ["held", "已挂起", groups.held.length],
     ["resolved", "恢复", resolved.length],
   ];
   return (
@@ -94,9 +96,93 @@ export function ChangeGroups({
       {group(`${dayWord}风险 · 缺少前一日简报，无法对比`, groups.undated)}
       {group(`持续未恢复 · 不足 ${LONG_DAYS} 天`, groups.recent)}
       {group(`长期未恢复 · ${LONG_DAYS} 天及以上`, groups.long)}
+      <HeldGroup items={groups.held} onInspect={onInspect} />
       <GoneGroup title={`${dayWord}恢复`} rows={resolved} tone="resolved" onInspect={onInspect} />
       <GoneGroup title={`${dayWord}未采集，无法确认是否恢复`} rows={unconfirmed} tone="unconfirmed" onInspect={onInspect} />
     </>
+  );
+}
+
+/* LAN-223: one line until opened; the detail floats over the card. */
+function HeldGroup({ items, onInspect }: { items: ChangeItem[]; onInspect: Inspect }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: Event) => {
+      const box = ref.current;
+      if (!box?.open) return;
+      if (e instanceof KeyboardEvent) {
+        if (e.key !== "Escape") return;
+        box.querySelector("summary")?.focus();
+      } else if (box.contains(e.target as Node)) return;
+      box.open = false;
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, []);
+  if (!items.length) return null;
+  const reasons = new Map<string, number>();
+  for (const i of items) reasons.set(i.hold?.reason ?? "", (reasons.get(i.hold?.reason ?? "") ?? 0) + 1);
+  const next = items.map((i) => i.hold?.until ?? "").sort()[0];
+  return (
+    <details className="held" ref={ref}>
+      <summary>
+        <span>
+          已挂起 <b className="num">{items.length}</b>
+        </span>
+        <span className="ellipsis">{[...reasons].map(([r, n]) => `${r} ${n}`).join(" · ")}</span>
+        <span>最近复核 {next?.slice(5)}</span>
+      </summary>
+      <ul className="held-pop">
+        {items.map(({ key, row, hold }) => (
+          <li key={key}>
+            <button type="button" onClick={() => onInspect(row.device_id)}>
+              <b>{row.hostname ?? row.device_id}</b> {row.severity} {codeLabel(row.code)}
+            </button>
+            {hold && (
+              <>
+                <p>
+                  {hold.reason}
+                  {hold.note && `：${hold.note}`}
+                </p>
+                <p className="held-meta">
+                  复核 {hold.until} · {hold.by} 登记于 {hold.since}
+                </p>
+                <span
+                  className="held-dots"
+                  role="img"
+                  aria-label={`近 30 日有 ${hold.history.filter((v) => v === true).length} 天在简报中`}
+                >
+                  {hold.history.map((v, i) => (
+                    <i key={i} data-v={v === null ? "unknown" : v ? "on" : "off"} />
+                  ))}
+                </span>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Expired holds and mistakes in the list: said once, above the groups. */
+export function HoldNotes({ changes, errors }: { changes: DayChanges; errors: string[] }) {
+  const expired = changes.items.filter((i) => i.hold?.state === "expired").length;
+  if (!expired && !errors.length) return null;
+  return (
+    <div className="hold-notes" role="note">
+      {expired > 0 && <p>{expired} 条挂起已到复核日仍未恢复，已放回下面的分组。</p>}
+      {errors.length > 0 && (
+        <p>
+          挂起清单有 {errors.length} 处写错，未生效：{errors.slice(0, 3).join("；")}
+          {errors.length > 3 && "……"}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -167,6 +253,7 @@ function ChangeRow({ item, device, onInspect }: { item: ChangeItem; device: Devi
             时钟!
           </span>
         )}
+        {item.hold?.state === "expired" && <span className="ov-age">挂起到期</span>}
         {item.addedPorts > 0 && <span className="ov-age new">新增 {item.addedPorts} 个端口</span>}
         {item.kind !== "undated" && <span className={`ov-age${item.kind === "new" ? " new" : ""}`}>{ageText(item)}</span>}
         {!isFresh(item) && item.days !== null && (

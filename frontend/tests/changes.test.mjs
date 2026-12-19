@@ -68,3 +68,21 @@ test("missing analysis and missing day counts do not break", () => {
 test("age ticks: 1-3, 4-13, 14-30, over 30 days", () => {
   assert.deepEqual([1, 3, 4, 13, 14, 30, 31].map(ageStep), [1, 1, 2, 2, 3, 3, 4]);
 });
+
+test("holds fold a known risk, never a new port, and expired ones come back", () => {
+  const row = (device_id, extra = {}) => ({
+    device_id, code: "alarm_port_down", severity: "P2", trend: "continuing", consecutive_days: 20, ...extra,
+  });
+  const hold = (device_id, state) => ({ device_id, code: "alarm_port_down", state });
+  const rows = ["dev-01", "dev-02", "dev-03", "dev-04"].map((id) => row(id));
+  const c = dayChanges(
+    { risks: rows, trend: { available: true, new: [row("dev-02", { port: "GE1" })], continuing: [], resolved: [] } },
+    [],
+    [hold("dev-01", "active"), hold("dev-02", "active"), hold("dev-03", "expired"), hold("dev-04", "ended")],
+  );
+  const ids = (list) => list.map((i) => i.row.device_id);
+  assert.deepEqual(ids(c.groups.held), ["dev-01"]);
+  assert.deepEqual(ids(c.groups.long), ["dev-02", "dev-03", "dev-04"]);
+  assert.deepEqual(c.groups.long.map((i) => i.hold?.state ?? null), ["active", "expired", null]);
+  assert.equal(c.items.length, 4); // a hold never lowers the count
+});

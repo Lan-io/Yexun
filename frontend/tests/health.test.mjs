@@ -50,3 +50,10 @@ test("every device gets one cell, worst first inside its role", () => {
   assert.deepEqual(groups[1].cells.map((c) => c.card.device_id), ["dev-04", "dev-03"]);
   assert.equal(groups.flatMap((g) => g.cells).length, 6);
 });
+
+test("a device is hatched only when all its P0–P2 risks are on hold", () => {
+  const devices = ["dev-01", "dev-02", "dev-03"].map((device_id) => ({ device_id, role: "core", status: "warning" }));
+  const risks = [["dev-01", "P1"], ["dev-01", "P3"], ["dev-02", "P1"], ["dev-02", "P2"]].map(([device_id, severity]) => ({ device_id, severity }));
+  const held = healthGroups(devices, risks, [risks[0], risks[2]])[0].cells.filter((c) => c.held);
+  assert.deepEqual(held.map((c) => [c.card.device_id, c.severity]), [["dev-01", "P1"]]);
+});

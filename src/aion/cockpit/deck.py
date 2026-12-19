@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from aion.cockpit.holds import assemble_holds
 from aion.cockpit.read_model import (
     assemble_day,
     assemble_history,
@@ -554,6 +555,10 @@ def assemble_fleet(
             "standard": _summary_detail(root, day, "standard"),
         },
         "devices": cards,
+        # LAN-223: display only; nothing above reads it.
+        "holds": assemble_holds(
+            root, day, program_root=program_root, known_devices=set(inv_by_id) or None
+        ),
     }
 
 
