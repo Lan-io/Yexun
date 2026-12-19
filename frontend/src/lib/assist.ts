@@ -45,6 +45,17 @@ export function assistView(p: AssistPayload | null | undefined): AssistView {
   return sectionView(p, p.briefing, Boolean(p.briefing.summary), STATE_NOTE.none);
 }
 
+/**
+ * LAN-224: the first sentence is the conclusion and gets its own line. Only full-width
+ * sentence ends and line breaks split, so "85.5%" or an address never does.
+ */
+export function splitLead(summary: string | undefined): { lead: string; rest: string } {
+  const text = (summary ?? "").trim();
+  const m = /^[^。！？\n]*(?:[。！？]+[”」』）]*|\n)/.exec(text);
+  if (!m) return { lead: text, rest: "" };
+  return { lead: m[0].trim(), rest: text.slice(m[0].length).trim() };
+}
+
 /** The brief's source line when no model commentary is shown (LAN-201). */
 export const RULE_SOURCE = "规则引擎 · 不调用模型";
 

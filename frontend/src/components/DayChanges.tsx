@@ -8,6 +8,18 @@ import { Sev } from "./ui";
 
 type Inspect = (id: string) => void;
 
+/** LAN-224: the row a device name in the AI commentary leads to; null once the mark has faded. */
+export interface Located {
+  id: string;
+  key: string;
+}
+
+function bringIntoView(el: HTMLElement | null) {
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  el?.querySelector("button")?.focus({ preventScroll: true });
+}
+
 /** Rows shown before a group folds. */
 const GROUP_LIMIT = 12;
 
@@ -79,16 +91,18 @@ export function ChangeGroups({
   changes,
   deviceMap,
   dayWord,
+  located,
   onInspect,
 }: {
   changes: DayChanges;
   deviceMap: Map<string, DeviceCard>;
   dayWord: string;
+  located: Located | null;
   onInspect: Inspect;
 }) {
   const { groups, resolved, unconfirmed } = changes;
   const group = (title: string, items: ChangeItem[]) => (
-    <RowGroup title={title} items={items} deviceMap={deviceMap} onInspect={onInspect} />
+    <RowGroup title={title} items={items} deviceMap={deviceMap} located={located} onInspect={onInspect} />
   );
   return (
     <>
@@ -96,7 +110,7 @@ export function ChangeGroups({
       {group(`${dayWord}风险 · 缺少前一日简报，无法对比`, groups.undated)}
       {group(`持续未恢复 · 不足 ${LONG_DAYS} 天`, groups.recent)}
       {group(`长期未恢复 · ${LONG_DAYS} 天及以上`, groups.long)}
-      <HeldGroup items={groups.held} onInspect={onInspect} />
+      <HeldGroup items={groups.held} located={located} onInspect={onInspect} />
       <GoneGroup title={`${dayWord}恢复`} rows={resolved} tone="resolved" onInspect={onInspect} />
       <GoneGroup title={`${dayWord}未采集，无法确认是否恢复`} rows={unconfirmed} tone="unconfirmed" onInspect={onInspect} />
     </>
@@ -104,8 +118,14 @@ export function ChangeGroups({
 }
 
 /* LAN-223: one line until opened; the detail floats over the card. */
-function HeldGroup({ items, onInspect }: { items: ChangeItem[]; onInspect: Inspect }) {
+function HeldGroup({ items, located, onInspect }: { items: ChangeItem[]; located: Located | null; onInspect: Inspect }) {
   const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!located || !ref.current || !items.some((i) => i.key === located.key)) return;
+    ref.current.open = true;
+    bringIntoView(ref.current.querySelector<HTMLElement>("li[data-located]"));
+    // Only a new jump opens the list, not a refresh of the rows.
+  }, [located]);
   useEffect(() => {
     const close = (e: Event) => {
       const box = ref.current;
@@ -138,7 +158,7 @@ function HeldGroup({ items, onInspect }: { items: ChangeItem[]; onInspect: Inspe
       </summary>
       <ul className="held-pop">
         {items.map(({ key, row, hold }) => (
-          <li key={key}>
+          <li key={key} data-located={located?.id === row.device_id || undefined}>
             <button type="button" onClick={() => onInspect(row.device_id)}>
               <b>{row.hostname ?? row.device_id}</b> {row.severity} {codeLabel(row.code)}
             </button>
@@ -198,14 +218,19 @@ export function RowGroup({
   title,
   items,
   deviceMap,
+  located,
   onInspect,
 }: {
   title: string;
   items: ChangeItem[];
   deviceMap: Map<string, DeviceCard>;
+  located: Located | null;
   onInspect: Inspect;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (located && items.findIndex((i) => i.key === located.key) >= GROUP_LIMIT) setOpen(true);
+  }, [located, items]);
   if (!items.length) return null;
   const shown = open ? items : items.slice(0, GROUP_LIMIT);
   return (
@@ -213,7 +238,7 @@ export function RowGroup({
       <GroupHead title={title} n={items.length} />
       <ol className="ov-todo">
         {shown.map((item) => (
-          <ChangeRow key={item.key} item={item} device={deviceMap.get(item.row.device_id)} onInspect={onInspect} />
+          <ChangeRow key={item.key} item={item} device={deviceMap.get(item.row.device_id)} located={located} onInspect={onInspect} />
         ))}
       </ol>
       {items.length > GROUP_LIMIT && (
@@ -225,14 +250,28 @@ export function RowGroup({
   );
 }
 
-function ChangeRow({ item, device, onInspect }: { item: ChangeItem; device: DeviceCard | undefined; onInspect: Inspect }) {
+function ChangeRow({
+  item,
+  device,
+  located,
+  onInspect,
+}: {
+  item: ChangeItem;
+  device: DeviceCard | undefined;
+  located: Located | null;
+  onInspect: Inspect;
+}) {
   const { row } = item;
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (located?.key === item.key) bringIntoView(ref.current);
+  }, [located, item.key]);
   const host = row.hostname ?? device?.hostname ?? row.device_id;
   const ip = row.management_ip ?? device?.management_ip ?? "";
   const clockWarn = Boolean(row.clock_unreliable ?? device?.clock_unreliable);
   const clockText = "时钟不可靠（NTP 未对齐，不采信设备时间）";
   return (
-    <li data-kind={item.kind} className={isFresh(item) ? undefined : "known"}>
+    <li ref={ref} data-kind={item.kind} data-located={located?.id === row.device_id || undefined} className={isFresh(item) ? undefined : "known"}>
       <Sev level={row.severity} />
       <button
         type="button"

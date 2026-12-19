@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
 import type { AssistPayload, DayRow, DeviceCard, FleetPayload, RiskRow, TimelinePayload } from "../api/types";
@@ -7,13 +7,14 @@ import { DeviceDrawer } from "../components/DeviceDrawer";
 import { OverviewBoard } from "../components/Fleetviz";
 import { AssistNote } from "../components/AssistNote";
 import { ChangeGroups, HoldNotes, RiskGrid, RowGroup } from "../components/DayChanges";
+import type { Located } from "../components/DayChanges";
 import { HealthCalendar, HealthCells } from "../components/HealthPanel";
 import { PipelineStrip } from "../components/PipelineStrip";
 import { Shell } from "../components/Shell";
 import { CellBar, Empty, ErrorNote, Kpi, Loader, MiniMeters, MiniStack, Panel, Seg, Sev, loadTone } from "../components/ui";
 import { RULE_SOURCE, briefSource } from "../lib/assist";
 import { nightlyChain } from "../lib/chain";
-import { LONG_DAYS, dayChanges } from "../lib/changes";
+import { LONG_DAYS, dayChanges, firstRowOf } from "../lib/changes";
 import { SEV_COLOR, STATUS_COLOR, fleetTotals, riskDeviceCount } from "../lib/fleet";
 import { bytes, duration, num, pct, signed, timeOf, weekday } from "../lib/format";
 import { DAY_RISK_LABEL, STATUS_LABEL, STATUS_ORDER, asStatus, codeLabel, roleLabel, statusRank } from "../lib/status";
@@ -80,6 +81,14 @@ function Body({
     },
     [searchParams, setSearchParams],
   );
+
+  // LAN-224: a device name in the AI commentary marks its risk row for a moment.
+  const [located, setLocated] = useState<Located | null>(null);
+  useEffect(() => {
+    if (!located) return;
+    const t = window.setTimeout(() => setLocated(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [located]);
 
   const closeInspect = useCallback(() => {
     if (!searchParams.has("inspect")) return;
@@ -333,7 +342,16 @@ function Body({
               {p3Items.length > 0 ? `另有 ${p3Items.length} 条 P3 提示。` : ""}
             </p>
             {/* LAN-192: model commentary beside the rule-engine lines; never feeds them */}
-            <AssistNote date={date} />
+            <AssistNote
+              key={date}
+              date={date}
+              hasRow={(id) => firstRowOf(changes, p3Items, id) !== null}
+              onLocate={(id) => {
+                const row = firstRowOf(changes, p3Items, id);
+                if (row) setLocated({ id, key: row.key });
+                else openInspect(id);
+              }}
+            />
             <div className="ov-cta">
               <Link className="btn ink" to={link("/deck/risks")}>
                 查看风险台账 →
@@ -359,9 +377,9 @@ function Body({
               </div>
             )}
             <HoldNotes changes={changes} errors={fleet.holds?.errors ?? []} />
-            <ChangeGroups changes={changes} deviceMap={deviceMap} dayWord={dayWord} onInspect={openInspect} />
+            <ChangeGroups changes={changes} deviceMap={deviceMap} dayWord={dayWord} located={located} onInspect={openInspect} />
             {changes.items.length === 0 && (
-              <RowGroup title="P3 提示" items={p3Items} deviceMap={deviceMap} onInspect={openInspect} />
+              <RowGroup title="P3 提示" items={p3Items} deviceMap={deviceMap} located={located} onInspect={openInspect} />
             )}
             <div className="ov-more">
               <span>
