@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-225: No blank window after an upgrade (2026-12-19)
+
+- **Fixed**: a tab opened before an upgrade went blank when it moved to another page, because the old page file was gone (404); the same happened when the session had ended. The tab now reloads itself once and gets the new version, or the sign-in page.
+- **Added**: if that fails again within a minute, or a page fails to draw, a short note offers 「重新加载」 and 「返回总览」 instead of a blank window. Never a reload loop.
+- **Boundary**: frontend only (`lib/lazyload.ts`, `PageGuard.tsx`); sign-in, nginx and nightly unchanged. Found while checking the owner's report of a page that did not open; aiom itself was up, and what the owner saw is not confirmed.
+- **Verified**: `frontend/tests/lazyload.test.mjs`, full pytest, pyright, `npm run build`; a page file removed and put back in a browser.
+
 ### LAN-224: AI commentary open by default on the overview (2026-12-19)
 
 - **Changed**: the overview's AI commentary is open instead of one line (owner decision, replaces that part of LAN-220). The first sentence stands alone in bold, each device worth a look has its own line. Past about 250 px the text fades out with 「展开全部」.

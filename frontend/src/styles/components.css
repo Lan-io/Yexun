@@ -1986,3 +1986,28 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* LAN-225: shown instead of a blank window */
+.page-failed {
+  align-content: center;
+}
+
+.page-failed h1 {
+  margin: 0;
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.page-failed p {
+  margin: 0;
+  max-width: 30em;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.page-failed > div {
+  display: flex;
+  gap: 10px;
+}
