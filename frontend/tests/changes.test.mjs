@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ageStep, dayChanges, firstRowOf } from "../src/lib/changes.ts";
+import { ageStep, dayChanges, firstRowOf, shortHosts } from "../src/lib/changes.ts";
 
 const risk = (device_id, code, severity, trend, consecutive_days, extra = {}) => ({
   device_id, code, severity, trend, consecutive_days, ...extra,
@@ -101,4 +101,16 @@ test("LAN-224: a device name leads to its first row, held rows last, hints only 
   assert.equal(firstRowOf(c, [hint], "dev-02").kind, "held");
   assert.equal(firstRowOf(c, [hint], "dev-09"), null); // P3 rows are not listed that day
   assert.equal(firstRowOf(dayChanges(null), [hint], "dev-09").key, "h");
+});
+
+test("card names drop the shared start but never become ambiguous", () => {
+  const s = shortHosts(["SITE-9F-Access-S5720-28-3", "SITE-A-FW-1", "SITE-8F-Access-S5735-4", "SITE-9F-Access-S5735-4"]);
+  assert.equal(s.get("SITE-9F-Access-S5720-28-3"), "…Access-S5720-28-3");
+  assert.equal(s.get("SITE-A-FW-1"), "SITE-A-FW-1");
+  assert.equal(s.get("SITE-8F-Access-S5735-4"), "…8F-Access-S5735-4");
+  assert.equal(s.get("SITE-9F-Access-S5735-4"), "…9F-Access-S5735-4");
+  // Same end everywhere: keep the full name rather than show two devices alike.
+  const twins = shortHosts(["NORTH-Access-Switch-Room-1", "SOUTH-Access-Switch-Room-1"]);
+  assert.equal(new Set(twins.values()).size, 2);
+  assert.equal(shortHosts(["averyveryverylongnamewithoutparts"]).get("averyveryverylongnamewithoutparts"), "averyveryverylongnamewithoutparts");
 });
