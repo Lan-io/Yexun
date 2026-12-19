@@ -15,13 +15,20 @@ export function AssistNote({ date }: { date: string }) {
   const b = res.data.briefing;
   return (
     <aside className="ov-ai" data-tone={view.tone} aria-label={view.head}>
-      <div className="ov-ai-hd">
-        <span className="label">{view.head}</span>
-      </div>
       {view.note ? (
-        <p className="ov-ai-note">{view.note}</p>
-      ) : (
         <>
+          <div className="ov-ai-hd">
+            <span className="label">{view.head}</span>
+          </div>
+          <p className="ov-ai-note">{view.note}</p>
+        </>
+      ) : (
+        // LAN-220: one line by default, opened on demand.
+        <details>
+          <summary>
+            <span className="label">{view.head}</span>
+            <span className="ov-ai-peek">{b.summary}</span>
+          </summary>
           <p className="ov-ai-text">{b.summary}</p>
           {b.focus && b.focus.length > 0 && (
             <ul className="ov-ai-list">
@@ -41,7 +48,7 @@ export function AssistNote({ date }: { date: string }) {
               ))}
             </ul>
           )}
-        </>
+        </details>
       )}
     </aside>
   );

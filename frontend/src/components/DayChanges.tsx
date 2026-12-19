@@ -1,0 +1,200 @@
+import { useState } from "react";
+import type { DeviceCard, RiskRow } from "../api/types";
+import { LONG_DAYS, ageStep } from "../lib/changes";
+import type { ChangeItem, DayChanges } from "../lib/changes";
+import { codeLabel } from "../lib/status";
+import { useTip } from "./charts/hooks";
+import { Sev } from "./ui";
+
+type Inspect = (id: string) => void;
+
+/** Rows shown before a group folds. */
+const GROUP_LIMIT = 12;
+
+const isFresh = (item: ChangeItem) => item.kind === "new" || item.kind === "undated";
+
+function ageText(item: ChangeItem): string {
+  if (item.kind === "new") return "新增";
+  if (item.kind === "undated") return "无前日对比";
+  return item.days === null ? "持续" : `${item.days} 天`;
+}
+
+/* LAN-220: one cell per risk row. Fill carries the change, the text carries the severity. */
+export function RiskGrid({ changes, onInspect }: { changes: DayChanges; onInspect: Inspect }) {
+  const tip = useTip();
+  const { groups, resolved } = changes;
+  const cell = (key: string, row: RiskRow, kind: string, text: string, state: string) => {
+    const label = `${row.hostname ?? row.device_id} · ${row.severity ?? ""} ${codeLabel(row.code)} · ${state}`;
+    return (
+      <button
+        key={key}
+        type="button"
+        className="rg-cell"
+        data-kind={kind}
+        data-s={kind === "resolved" ? "resolved" : row.severity}
+        aria-label={label}
+        onClick={() => onInspect(row.device_id)}
+        onPointerMove={(e) => tip.show(e, label)}
+        onPointerLeave={tip.hide}
+      >
+        <b>{text}</b>
+        <span className="ellipsis">{codeLabel(row.code)}</span>
+      </button>
+    );
+  };
+  const legend: [string, string, number][] = [
+    ["new", "新增", groups.new.length],
+    ["undated", "无前日对比", groups.undated.length],
+    ["recent", `持续 <${LONG_DAYS} 天`, groups.recent.length],
+    ["long", `长期 ≥${LONG_DAYS} 天`, groups.long.length],
+    ["resolved", "恢复", resolved.length],
+  ];
+  return (
+    <div className="rg">
+      {changes.items.length + resolved.length > 0 && (
+        <div className="rg-cells" role="group" aria-label="风险格子图，每格一条风险">
+          {changes.items.map((i) => cell(i.key, i.row, i.kind, i.row.severity ?? "—", ageText(i)))}
+          {resolved.map((r) => cell(`r-${r.device_id}-${r.code}`, r, "resolved", "✓", "已恢复"))}
+        </div>
+      )}
+      <div className="rg-legend">
+        {legend
+          .filter(([, , n]) => n > 0)
+          .map(([kind, label, n]) => (
+            <span key={kind}>
+              <i data-kind={kind} aria-hidden="true" />
+              {label} <b className="num">{n}</b>
+            </span>
+          ))}
+      </div>
+      {tip.node}
+    </div>
+  );
+}
+
+/* LAN-220: every P0–P2 row of the day, grouped by what changed. Only new rows are coloured. */
+export function ChangeGroups({
+  changes,
+  deviceMap,
+  dayWord,
+  onInspect,
+}: {
+  changes: DayChanges;
+  deviceMap: Map<string, DeviceCard>;
+  dayWord: string;
+  onInspect: Inspect;
+}) {
+  const { groups, resolved, unconfirmed } = changes;
+  const group = (title: string, items: ChangeItem[]) => (
+    <RowGroup title={title} items={items} deviceMap={deviceMap} onInspect={onInspect} />
+  );
+  return (
+    <>
+      {group(`${dayWord}新增`, groups.new)}
+      {group(`${dayWord}风险 · 缺少前一日简报，无法对比`, groups.undated)}
+      {group(`持续未恢复 · 不足 ${LONG_DAYS} 天`, groups.recent)}
+      {group(`长期未恢复 · ${LONG_DAYS} 天及以上`, groups.long)}
+      <GoneGroup title={`${dayWord}恢复`} rows={resolved} tone="resolved" onInspect={onInspect} />
+      <GoneGroup title={`${dayWord}未采集，无法确认是否恢复`} rows={unconfirmed} tone="unconfirmed" onInspect={onInspect} />
+    </>
+  );
+}
+
+function GroupHead({ title, n }: { title: string; n: number }) {
+  return (
+    <h3 className="cg-hd">
+      {title} <b className="num">{n}</b>
+    </h3>
+  );
+}
+
+export function RowGroup({
+  title,
+  items,
+  deviceMap,
+  onInspect,
+}: {
+  title: string;
+  items: ChangeItem[];
+  deviceMap: Map<string, DeviceCard>;
+  onInspect: Inspect;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  const shown = open ? items : items.slice(0, GROUP_LIMIT);
+  return (
+    <section className="cg">
+      <GroupHead title={title} n={items.length} />
+      <ol className="ov-todo">
+        {shown.map((item) => (
+          <ChangeRow key={item.key} item={item} device={deviceMap.get(item.row.device_id)} onInspect={onInspect} />
+        ))}
+      </ol>
+      {items.length > GROUP_LIMIT && (
+        <button type="button" className="cg-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "收起" : `再显示 ${items.length - GROUP_LIMIT} 条`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function ChangeRow({ item, device, onInspect }: { item: ChangeItem; device: DeviceCard | undefined; onInspect: Inspect }) {
+  const { row } = item;
+  const host = row.hostname ?? device?.hostname ?? row.device_id;
+  const ip = row.management_ip ?? device?.management_ip ?? "";
+  const clockWarn = Boolean(row.clock_unreliable ?? device?.clock_unreliable);
+  const clockText = "时钟不可靠（NTP 未对齐，不采信设备时间）";
+  return (
+    <li data-kind={item.kind} className={isFresh(item) ? undefined : "known"}>
+      <Sev level={row.severity} />
+      <button
+        type="button"
+        onClick={() => onInspect(row.device_id)}
+        className="ov-todo-host ov-row-link ov-row-trigger"
+        title={`${host}${ip ? ` (${ip})` : ""}`}
+      >
+        <b>{host}</b>
+        <span>{ip || row.device_id}</span>
+      </button>
+      <span className="ov-todo-prob" title={`${codeLabel(row.code)} · ${row.problem ?? ""}`}>
+        <em>{codeLabel(row.code)}</em>
+        {row.problem ? ` · ${row.problem}` : ""}
+      </span>
+      <span className="ov-todo-end">
+        {clockWarn && (
+          <span tabIndex={0} role="note" className="ov-clk-tag" aria-label={clockText} title={clockText} data-tip={clockText}>
+            时钟!
+          </span>
+        )}
+        {item.addedPorts > 0 && <span className="ov-age new">新增 {item.addedPorts} 个端口</span>}
+        {item.kind !== "undated" && <span className={`ov-age${item.kind === "new" ? " new" : ""}`}>{ageText(item)}</span>}
+        {!isFresh(item) && item.days !== null && (
+          <span className="age-ticks" aria-hidden="true">
+            {[1, 2, 3, 4].map((n) => (
+              <i key={n} data-on={n <= ageStep(item.days as number) || undefined} />
+            ))}
+          </span>
+        )}
+      </span>
+    </li>
+  );
+}
+
+function GoneGroup({ title, rows, tone, onInspect }: { title: string; rows: RiskRow[]; tone: string; onInspect: Inspect }) {
+  if (!rows.length) return null;
+  return (
+    <section className="cg">
+      <GroupHead title={title} n={rows.length} />
+      <ul className="cg-gone" data-tone={tone}>
+        {rows.map((r) => (
+          <li key={`${r.device_id}-${r.code}`}>
+            <button type="button" onClick={() => onInspect(r.device_id)}>
+              <span aria-hidden="true">{tone === "resolved" ? "✓" : "?"}</span> {r.hostname ?? r.device_id} {codeLabel(r.code)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

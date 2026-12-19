@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-220: Overview grouped by what changed today (2026-12-19)
+
+- **Changed**: the middle column lists every P0–P2 row (was the first 5), grouped as new, continuing under 14 days, continuing 14 days or more, and resolved. Only new rows carry the severity colour; known rows keep an outline badge, the day count in small type and four age ticks.
+- **Changed**: the left column shows three figures (devices inspected, risk rows and devices, new and resolved) and a grid with one cell per risk row. The AI commentary is one line until opened.
+- **Fixed**: all of these count risk rows. `trend.counts` counts device + problem + port, so its "new 9 / resolved 3" could not be read against "12 risks"; the B2 panel, which still uses it, now says so.
+- **Added**: a continuing row says how many of its ports are new today; a risk gone from a device that was not collected is listed as unconfirmed, not as resolved.
+- **Boundary**: frontend only (`lib/changes.ts`, `DayChanges.tsx`). Risk level, health rate, scores and the report are unchanged; no new dependency.
+- **Verified**: `frontend/tests/changes.test.mjs`, full pytest, pyright, `npm run build`; screenshots at 500, 1280, 1440, 1920 and 2560 px; grouping checked against the 2026-12-19 production report.
+
 ### LAN-219: Personal accounts live on aiom (2026-12-18)
 
 - **Changed**: the aiom cockpit signs people in by personal account. Deployed `884cfb1`; the owner created the first administrator.
