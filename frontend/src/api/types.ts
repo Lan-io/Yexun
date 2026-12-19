@@ -273,7 +273,22 @@ export interface RunSummary {
   devices: { device_id: string; hostname?: string; vendor?: string; management_ip?: string; status?: string; message?: string }[];
 }
 
+/** LAN-223: one entry of config/risk-holds.yaml with its state on the selected day. */
+export interface RiskHold {
+  device_id: string;
+  code: string;
+  reason: string;
+  note: string;
+  since: string;
+  until: string;
+  by: string;
+  state: "active" | "expired" | "ended";
+  /** Last 30 days, oldest first: on the report / not / unknown. */
+  history: (boolean | null)[];
+}
+
 export interface FleetPayload {
+  holds?: { items: RiskHold[]; errors: string[] };
   date: string;
   day: DaySummary;
   analysis: AnalysisView | null;

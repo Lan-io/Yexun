@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-223: Hold list for known risks (2026-12-19)
+
+- **Added**: `config/risk-holds.yaml` (kept on the machine, sample in the repository) folds a known risk on the overview until its review date, with reason, note and who registered it. The detail opens as a floating layer with 30 daily dots; held cells are hatched in the risk grid and the device cells.
+- **Added**: `holds` in `GET /api/fleet`. A hold expires on its review date and ends for good once the device was collected and the problem was absent; a missing report or a failed collection is not a recovery. A new port in a held row keeps the row in sight that day.
+- **Added**: a wrong entry is named on the overview and skipped, the others still work. `since` (registration date) is required, so a recurrence can be told from the old fault without writing state.
+- **Boundary**: display only, no write interface. Risk level, health rate, scores, report and nightly do not read the list; a demo root never reads the real one.
+- **Verified**: `tests/test_lan223_risk_holds.py`, frontend tests, full pytest, pyright, `npm run build`; screenshots at 500, 1440, 1920 and 2560 px.
+
 ### LAN-222: Glass on floating layers only, with a switch (2026-12-19)
 
 - **Changed**: the top bar, tooltips and the device drawer share one glass style (`--glass*` in `tokens.css`: 78% opaque, 14 px blur); tooltip and drawer get an 8 px radius. Content cards keep 2 px and stay solid, the page background stays one plain colour.

@@ -1,4 +1,4 @@
-import type { AnalysisView, DeviceCard, RiskRow } from "../api/types";
+import type { AnalysisView, DeviceCard, RiskHold, RiskRow } from "../api/types";
 
 /**
  * LAN-220: the overview's 「今日变化」 groups. Pure, display only: severity, health rate and
@@ -12,7 +12,7 @@ import type { AnalysisView, DeviceCard, RiskRow } from "../api/types";
 /** A continuing risk of this many days or more is 「长期未恢复」. */
 export const LONG_DAYS = 14;
 
-export type ChangeKind = "new" | "recent" | "long" | "undated";
+export type ChangeKind = "new" | "recent" | "long" | "undated" | "held";
 
 export interface ChangeItem {
   key: string;
@@ -22,6 +22,8 @@ export interface ChangeItem {
   days: number | null;
   /** Ports that are new today inside a row that is otherwise continuing. */
   addedPorts: number;
+  /** The hold on this risk: folded while active, back in its group once expired (LAN-223). */
+  hold: RiskHold | null;
 }
 
 export interface DayChanges {
@@ -52,6 +54,7 @@ export function ageStep(days: number): 1 | 2 | 3 | 4 {
 export function dayChanges(
   analysis: Pick<AnalysisView, "risks" | "trend"> | null | undefined,
   devices: Pick<DeviceCard, "device_id" | "status">[] = [],
+  holds: RiskHold[] = [],
 ): DayChanges {
   const trend = analysis?.trend;
   const comparable = trend?.available === true;
@@ -68,16 +71,21 @@ export function dayChanges(
     if (r.port) newPorts.set(riskKey(r), (newPorts.get(riskKey(r)) ?? 0) + 1);
   }
 
+  const held = new Map(holds.filter((h) => h.state !== "ended").map((h) => [`${h.device_id}::${h.code}`, h]));
+
   const items = rows.map((row, i): ChangeItem => {
     const days = row.consecutive_days ?? longest.get(riskKey(row)) ?? null;
     let kind: ChangeKind = "undated";
     if (comparable && row.trend === "new") kind = "new";
     else if (comparable && row.trend === "continuing") kind = days !== null && days >= LONG_DAYS ? "long" : "recent";
     const addedPorts = kind === "recent" || kind === "long" ? (newPorts.get(riskKey(row)) ?? 0) : 0;
-    return { key: `${riskKey(row)}::${i}`, kind, row, days, addedPorts };
+    const hold = held.get(riskKey(row)) ?? null;
+    // A port that went bad today is a new problem: the row stays in sight for the day.
+    if (hold?.state === "active" && addedPorts === 0) kind = "held";
+    return { key: `${riskKey(row)}::${i}`, kind, row, days, addedPorts, hold };
   });
 
-  const groups: DayChanges["groups"] = { new: [], recent: [], long: [], undated: [] };
+  const groups: DayChanges["groups"] = { new: [], recent: [], long: [], undated: [], held: [] };
   for (const item of items) groups[item.kind].push(item);
   for (const list of Object.values(groups)) {
     list.sort(
@@ -102,7 +110,7 @@ export function dayChanges(
 
   return {
     comparable,
-    items: [...groups.new, ...groups.undated, ...groups.recent, ...groups.long],
+    items: [...groups.new, ...groups.undated, ...groups.recent, ...groups.long, ...groups.held],
     groups,
     resolved,
     unconfirmed,

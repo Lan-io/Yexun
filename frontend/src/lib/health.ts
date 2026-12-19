@@ -9,6 +9,8 @@ export interface HealthCell {
   /** Worst P0–P2 on the day's report, else null (the device counts as healthy). */
   severity: "P0" | "P1" | "P2" | null;
   status: DisplayStatus;
+  /** Every P0–P2 risk of the device is on hold (LAN-223). */
+  held: boolean;
 }
 
 export interface HealthGroup {
@@ -25,8 +27,13 @@ const GROUPS: { key: string; label: string; roles: string[] }[] = [
   { key: "management", label: "管理", roles: ["management"] },
 ];
 
+/** Worst first; used by the cells and their legend. */
+export const cellRank = (c: HealthCell) => (c.severity ? SEVERITIES.indexOf(c.severity) : c.status === "healthy" ? 9 : 5);
+
 /** One cell per device, grouped by role, worst first. No device is ever left out. */
-export function healthGroups(devices: DeviceCard[], risks: RiskRow[] = []): HealthGroup[] {
+export function healthGroups(devices: DeviceCard[], risks: RiskRow[] = [], heldRows: RiskRow[] = []): HealthGroup[] {
+  const onHold = new Set(heldRows);
+  const open = new Set(risks.filter((r) => r.severity !== "P3" && !onHold.has(r)).map((r) => r.device_id));
   const worst = new Map<string, number>();
   for (const r of risks) {
     const rank = (SEVERITIES as readonly string[]).indexOf((r.severity ?? "").toUpperCase());
@@ -43,14 +50,14 @@ export function healthGroups(devices: DeviceCard[], risks: RiskRow[] = []): Heal
       card,
       severity: rank === undefined ? null : SEVERITIES[rank],
       status: asStatus(card.status),
+      held: rank !== undefined && !open.has(card.device_id),
     });
   }
-  const order = (c: HealthCell) => (c.severity ? SEVERITIES.indexOf(c.severity) : c.status === "healthy" ? 9 : 5);
   return [...groups.values()]
     .filter((g) => g.cells.length > 0)
     .map((g) => ({
       ...g,
-      cells: g.cells.sort((a, b) => order(a) - order(b) || a.card.device_id.localeCompare(b.card.device_id)),
+      cells: g.cells.sort((a, b) => cellRank(a) - cellRank(b) || a.card.device_id.localeCompare(b.card.device_id)),
     }));
 }
 
