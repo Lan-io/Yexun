@@ -22,15 +22,16 @@ aiom 的系统准备记录（加固前配置备份、安装包、安装日志、
 | 账户 | 用途 | 权限 |
 | --- | --- | --- |
 | `Administrator` | 运维登录（SSH 密钥 / RDP 6688） | 管理员 |
-| `aiomsvc` | 四个日批 | 非管理员；只能被任务计划调起（拒绝本地、RDP、网络登录）；只对运行时目录可写；`raw/` 只有它与管理员可读，`backups/` 另给 `aionweb` 只读 |
-| `aionweb` | 驾驶舱 Web（nginx、门禁、只读 API） | 非管理员；同上拒绝登录；对程序根、`data/`、`reports/` 只读；`backups/` 只读（LAN-170，供驾驶舱经门禁原样下载单个 `.cfg`）；`logs/` 只读（LAN-110，供总览「今晚流水线」读日批日志）；读不到 `raw/` 与 `aiomsvc` 的 `~/.ssh` |
+| `aiomsvc` | 日批与白天模型任务 | 非管理员；只能被任务计划调起（拒绝本地、RDP、网络登录）；只对运行时目录可写；`raw/` 只有它与管理员可读，`backups/` 另给 `aionweb` 只读 |
+| `aionweb` | 驾驶舱 Web（nginx、登录、门禁、只读 API） | 非管理员；同上拒绝登录；对程序根、`data/`、`reports/` 只读；`backups/` 只读（LAN-170，供驾驶舱经 nginx 鉴权原样下载单个 `.cfg`）；`logs/` 只读（LAN-110，供总览「今晚流水线」读日批日志）；读不到 `raw/` 与 `aiomsvc` 的 `~/.ssh` |
+| `aionqa` | 问答与嵌入服务（`AION-qa-*`） | 非管理员；同上拒绝登录；读取程序根、`C:\aion-qa`（嵌入服务与模型）、摘要与模型令牌；只写 `assist/qa/`（记录与模型锁）与 `C:\ProgramData\aion-qa\` |
 
 任务登录方式为 **Password（不论用户是否登录都运行）**，不是 Interactive：服务器无人登录，补丁重启后 Interactive 任务就不跑了。  
 本机替其他本地账户注册 S4U 任务会被拒绝（`E_ACCESSDENIED`），所以用存储口令：注册脚本每次生成随机口令，只交给任务计划程序，不显示、不落盘。  
 重新注册一律跑脚本（它会同时重注册该账户的全部任务），不要在任务计划程序界面里单独改某个任务。
 
 - 账户与目录权限：`deploy/aiom/setup_aiomsvc.ps1`（程序根、开发副本对 Users 只读，C 盘根默认的「任意用户可新建文件」已去掉）
-- 日批：`deploy/aiom/register_aiom_tasks.ps1`（每次都重注册四个任务并保留启停状态；`-Test` 加跑临时数据根试跑；`-Enable` 仅切换时用；`-Disable` 回退用）
+- 日批与白天任务：`deploy/aiom/register_aiom_tasks.ps1`（每次重注册四个阶段任务、`AI-OM-nightly` 与 `AI-OM-assist`，保留启停与触发器状态；`-Test` 加跑临时数据根试跑；`-Sequential` / `-Fixed` 切换顺序日批与固定时刻；`-Enable` 仅切换时用；`-Disable` 回退用；`-EnableAssist` / `-DisableAssist` 开关白天任务）
 - Web：`deploy/aiom/setup_aion_web.ps1`（先要有本机主机配置，见下节）
 
 ## 主机配置（LAN-184）
@@ -76,8 +77,8 @@ aiom 上驾驶舱作为常驻服务，地址 `https://<aiom 办公网地址>/`�
 - 四个开机任务 `AION-web-nginx` / `AION-web-auth` / `AION-web-gate` / `AION-web-cockpit`，崩溃后每分钟重启。不是日批，不进 `AI-OM-*`。
 - 三个 Python 服务只绑 `127.0.0.1`；对外只有 nginx，防火墙只放主机配置 `TrustedCidrs` 里的网段（ZeroTier 网段与办公网段）。
 - 门禁与云端演示是同一套代码（`src/aion/demo/gate.py`）：同一地址输错 2 次即锁定；`AION-web-gate` 显式传入 `--mode prod` 显示夜巡内网生产门禁页（云端默认 `demo`）。配置与状态在 `C:\ProgramData\aion-gate\`。
-- 配置备份下载（LAN-170，`/export/backup/<日>/<设备id>.cfg`）：`AION-web-cockpit` 是计划任务直接起 `python.exe`，它写到 stderr 的 `backup-download …` 行不落盘；aiom 上的下载记录以 nginx `C:\aion-web\nginx\logs\access.log` 为准（时间、来源地址、带日期与设备 id 的请求路径、状态码）；stderr 行里的 `ip` 来自 `X-Real-IP`，只作参考。已知边界：8766 不鉴权，本机账户可绕过门禁直连下载；aiom 上只有 Administrator、`aiomsvc`（本就能读 `backups/`）与 `aionweb`，两个服务账户拒绝交互 / RDP / 网络登录，不要再加可登录账户。
-- 未设门禁码时门禁服务起不来，页面返回 503「夜巡暂不可用」访客提示页，`/api/*` 返回 503 JSON，即默认拒绝；首次部署设置门禁码见下文命令。
+- 配置备份下载（LAN-170，`/export/backup/<日>/<设备id>.cfg`）：`AION-web-cockpit` 是计划任务直接起 `python.exe`，它写到 stderr 的 `backup-download …` 行不落盘；aiom 上的下载记录以 nginx `C:\aion-web\nginx\logs\access.log` 为准（时间、来源地址、带日期与设备 id 的请求路径、状态码）；stderr 行里的 `ip` 来自 `X-Real-IP`，只作参考。已知边界：8766 不鉴权，本机账户可绕过 nginx 鉴权直连下载；aiom 上只有 Administrator、`aiomsvc`（本就能读 `backups/`）、`aionweb` 与 `aionqa`，服务账户拒绝交互 / RDP / 网络登录，不要再加可登录账户。
+- 门禁码模式下未设门禁码时门禁服务起不来，页面返回 503「夜巡暂不可用」访客提示页，`/api/*` 返回 503 JSON，即默认拒绝；首次部署默认门禁码，设置门禁码见下文命令。个人账号模式由 `serve_auth.py`（8770）鉴权，账号库不存在时同样一律 503，见下文「个人账号登录」。
 - 访问端导入 CA 时要选「登录」或「系统」钥匙串；选 iCloud 会报 `-25294`（找不到钥匙串）。
 - 证书：本机私有 CA（`C:\ProgramData\aiom-setup\ca\`，名称约束只允许主机配置里的两个 IP 与主机名）签发的服务器证书，825 天。到期前跑 `setup_aion_web.ps1 -RenewCert`。
 - 访问端信任一次 CA：把 `C:\aion-web\aion-local-ca.crt` 导入本机信任（macOS：钥匙串 → 系统 → 始终信任）。
@@ -95,12 +96,13 @@ Start-ScheduledTask -TaskName AION-web-gate
 
 - 两个开机任务 `AION-qa-embed`（嵌入服务，`127.0.0.1:8768`）与 `AION-qa-service`（问答服务，`127.0.0.1:8769`），账户 `aionqa`，由 `deploy/aiom/setup_qa.ps1` 安装；不动 `AION-web-*` 与 `AI-OM-*` 任务。
 - `config/settings.yaml` 的 `assist.qa.enabled: true` 才开启；改完重启 `AION-qa-service`。
-- 问答口令只由 owner 设置，与门禁码分开。在 aiom 上以管理员运行（交互输入两次，不用重启服务）：
+- 门禁码模式下，问答口令只由 owner 设置，与门禁码分开。在 aiom 上以管理员运行（交互输入两次，不用重启服务）：
 
   ```powershell
   C:\ai-om-platform\.venv\Scripts\python.exe C:\ai-om-platform\scripts\demo_gate.py --config C:\ProgramData\aion-qa\gate.json --state C:\ProgramData\aion-qa\state.json set-code
   ```
 
+- 个人账号模式不用问答口令；由管理员在「08 账号与审计」按账号开通，见下文「个人账号登录」。
 - 停用：把 `assist.qa.enabled` 改回 `false` 并重启 `AION-qa-service`，或停掉该任务（页面显示不可用，其余页面不受影响）。
 
 ### 个人账号登录（LAN-218，2026-12-18 启用）
@@ -143,7 +145,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy\aiom\setup_aion_web.ps1
    ```
 
-4. 验证：`AION-web-*` 任务都在 Running，`AION-web-gate` 参数含 `--mode prod`；8766 / 8767 只绑 `127.0.0.1`；`gate.json` sha256 不变；
+4. 验证：`AION-web-*` 任务都在 Running，`AION-web-gate` 参数含 `--mode prod`；8766 / 8767 / 8770 只绑 `127.0.0.1`；`gate.json` sha256 不变；
    `https://127.0.0.1/_gate/` 200 且是用户名密码登录页（门禁码模式下是「请输入门禁码」），响应头 `X-Aion-Gate` 与当前方式一致，未登录 `/api/days` 401；
    `http://127.0.0.1:8766/` 的 `index.html` 与仓库 `frontend/dist/index.html` 是同一 blob（aiom `core.autocrlf=true`，按 `git hash-object` 比，不按文件哈希）。
 5. owner 用自己的账号登录 `https://<aiom 办公网地址>/` 确认。
