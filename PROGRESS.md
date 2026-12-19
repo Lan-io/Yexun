@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-19
 **Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -13,6 +13,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
+- **Overview redesign** (owner decision 2026-12-19): LAN-220 changes first → LAN-221 health cells and calendar → LAN-222 glass on floating layers only, plain background → LAN-223 hold list (`config/risk-holds.yaml`, display only). One PR each; deploy to aiom outside 02:30–04:30.
 - **Personal cockpit accounts** (LAN-213): live on aiom since 2026-12-18 (LAN-219); the owner checked an administrator and a viewer sign-in and the 2026-12-19 nightly was fine, LAN-219 closed. Removing the gate code and the Q&A passcode, and switching RADIUS on, each need the owner's OK. Rules: `docs/accounts.md`.
 - **Cockpit Q&A** (owner decisions 2026-12-18): LAN-205 rules (`2727367`, #220) → LAN-206 core (`d754d5e`, #221) → LAN-207 embedding router (`c1de2ef`, #222) → LAN-208 service + passphrase (`7058654`, #223) → LAN-209 page (`bdd8d6a`, #224) → LAN-210 on aiom since 2026-12-18 (the owner set the passcode and tested it the same day); the 2026-12-19 nightly was fine, LAN-210 closed. Scope and limits: `docs/assist.md`「问答」.
 - First Phase 7 batch (LAN-188–LAN-204) is done. LAN-196 sequential nightly on aiom since 2026-12-14 (`-Sequential`; rollback `-Fixed`).
@@ -103,6 +104,7 @@ These hold until an explicit owner decision changes them.
 - Import boundaries (`tests/test_import_boundaries.py`): `aion.parsers.*` must not
   import `profiles` / `vendors` / `collect` / `ssh`; root `aion` imports no `aion.*`.
   Allowed long-term edges: `profiles.basic|standard → vendors`, `config → thresholds`.
+- `trend.counts` counts device + problem + port, not risk rows; use `dayChanges` (`frontend/src/lib/changes.ts`) for figures shown next to a row count.
 - `day_index.risk_total` counts devices with a P0–P3 rollup, not risk rows.
 - Use local `date.today()` (via `_local_today`), not UTC, for the business day.
   Tests patch `_local_today`.

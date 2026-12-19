@@ -6,14 +6,16 @@ import { Columns, HBars, LineChart } from "../components/charts/Charts";
 import { DeviceDrawer } from "../components/DeviceDrawer";
 import { OverviewBoard } from "../components/Fleetviz";
 import { AssistNote } from "../components/AssistNote";
+import { ChangeGroups, RiskGrid, RowGroup } from "../components/DayChanges";
 import { PipelineStrip } from "../components/PipelineStrip";
 import { Shell } from "../components/Shell";
 import { CellBar, Empty, ErrorNote, Kpi, Loader, MiniMeters, MiniStack, Panel, Seg, Sev, loadTone } from "../components/ui";
 import { RULE_SOURCE, briefSource } from "../lib/assist";
 import { nightlyChain } from "../lib/chain";
+import { LONG_DAYS, dayChanges } from "../lib/changes";
 import { SEV_COLOR, STATUS_COLOR, fleetTotals, riskDeviceCount } from "../lib/fleet";
 import { bytes, duration, num, pct, signed, timeOf, weekday } from "../lib/format";
-import { DAY_RISK_LABEL, STATUS_LABEL, STATUS_ORDER, asStatus, codeLabel, dayRiskTone, roleLabel, severityRank, statusRank } from "../lib/status";
+import { DAY_RISK_LABEL, STATUS_LABEL, STATUS_ORDER, asStatus, codeLabel, roleLabel, statusRank } from "../lib/status";
 import { useDeck } from "../state";
 
 export default function Overview() {
@@ -89,6 +91,7 @@ function Body({
   const t = useMemo(() => fleetTotals(fleet), [fleet]);
   const riskDevCount = useMemo(() => riskDeviceCount(fleet), [fleet]);
   const riskRowCount = Array.isArray(a?.risks) ? a.risks.length : null;
+  const changes = useMemo(() => dayChanges(a, fleet.devices), [a, fleet.devices]);
   const deviceMap = useMemo(() => new Map(fleet.devices.map((d) => [d.device_id, d])), [fleet.devices]);
 
   const now = new Date();
@@ -113,13 +116,6 @@ function Body({
         : rate >= 70
           ? "var(--st-medium)"
           : "var(--st-warning)";
-  const dayTone = dayRiskTone(a?.risk_level);
-  const ledeTone =
-    dayTone === "critical" || dayTone === "high"
-      ? "warn"
-      : dayTone === "medium"
-        ? "warn"
-        : "";
 
   const c = a?.counts ?? {};
   const sev: Record<string, number> = {};
@@ -210,30 +206,15 @@ function Body({
     return s.note ?? (s.done ? "OK" : a === null ? "等待简报" : "未生成");
   };
 
-  // Enrich and sort risks for "今日需处理"
-  const continuingDays = new Map<string, number>();
-  for (const row of a?.trend?.continuing ?? []) {
-    if (row.device_id && row.code && typeof row.consecutive_days === "number") {
-      continuingDays.set(`${row.device_id}::${row.code}`, row.consecutive_days);
-    }
-  }
-  const allRisks = [...(a?.risks ?? [])].sort((x, y) => {
-    const sr = severityRank(x.severity) - severityRank(y.severity);
-    if (sr !== 0) return sr;
-    const xn = x.trend === "new" ? 0 : 1;
-    const yn = y.trend === "new" ? 0 : 1;
-    if (xn !== yn) return xn - yn;
-    const xd = x.consecutive_days ?? continuingDays.get(`${x.device_id}::${x.code ?? ""}`) ?? 0;
-    const yd = y.consecutive_days ?? continuingDays.get(`${y.device_id}::${y.code ?? ""}`) ?? 0;
-    if (xd !== yd) return yd - xd;
-    return x.device_id.localeCompare(y.device_id);
-  });
-  const p02Risks = allRisks.filter((r) => ["P0", "P1", "P2"].includes((r.severity ?? "").toUpperCase()));
-  const p3Risks = allRisks.filter((r) => (r.severity ?? "").toUpperCase() === "P3");
-  const primaryTodo = p02Risks.slice(0, 5);
-  const fillerTodo = p02Risks.length > 0 ? p3Risks.slice(0, Math.max(0, 4 - primaryTodo.length)) : [];
-  const calmP3 = p02Risks.length === 0 ? p3Risks.slice(0, 3) : [];
-  const trendCounts = a?.trend?.available ? a.trend.counts : undefined;
+  // P0–P2 rows drive the band; P3 is a hint and only listed on a calm day.
+  const p3Items = (a?.risks ?? [])
+    .filter((r) => (r.severity ?? "").toUpperCase() === "P3")
+    .map((row, i) => ({ key: `p3-${i}`, kind: "undated" as const, row, days: null, addedPorts: 0 }));
+  const sevText = ["P0", "P1", "P2"]
+    .map((k) => [k, changes.items.filter((i) => i.row.severity?.toUpperCase() === k).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `${k} ${n}`)
+    .join(" · ");
 
   // 30-day sparkline points (strict null for missing-report days)
   const sparkPts = series.map((s) => (typeof s.healthy_rate === "number" ? s.healthy_rate : null));
@@ -317,34 +298,45 @@ function Body({
                 </div>
               )}
             </div>
-            <p className="ov-lede">
-              {dayWord}巡检 <span className="n">{inspectedCount}</span>/<span className="n">{totalDevs}</span> 台
-              {failedCount > 0 ? (
-                <>
-                  ，<span className="n fail">{failedCount}</span> 台采集失败
-                </>
-              ) : inspectedCount >= totalDevs && totalDevs > 0 ? (
-                "，全部完成采集"
-              ) : null}
-              {notRunCount > 0 && (
-                <>
-                  ，<span className="n">{notRunCount}</span> 台未运行
-                </>
-              )}
-              。规则研判{" "}
-              <span className={`n${ledeTone ? ` ${ledeTone}` : ""}`}>{riskRowCount ?? "—"}</span> 条风险，涉及{" "}
-              <span className="n">{riskDevCount ?? "—"}</span> 台。
-            </p>
-            <p className="ov-tail">
-              {trendCounts ? (
-                <>
-                  较前日新增 {trendCounts.new ?? 0} 条、消失 {trendCounts.resolved ?? 0} 条；
-                </>
-              ) : (
-                "缺少前一日拂晓简报，无法对比；"
-              )}
-              健康设备率 {rate === null ? "—" : `${rate}%`}
-              {healthyN !== null && inspectedN !== null ? `（${healthyN}/${inspectedN} 台无 P0–P2）` : ""}。
+            <div className="ov-trio ov-facts">
+              <div>
+                <span className="label">巡检完成</span>
+                <b className="num">
+                  {inspectedCount}
+                  <small>/{totalDevs} 台</small>
+                </b>
+                <span className={`sub${failedCount > 0 ? " fail" : ""}`}>
+                  {failedCount > 0 ? `采集失败 ${failedCount}` : "无采集失败"}
+                  {notRunCount > 0 ? ` · 未运行 ${notRunCount}` : ""}
+                </span>
+              </div>
+              <div>
+                <span className="label">{dayWord}风险</span>
+                <b className="num">
+                  {changes.items.length}
+                  <small> 条 · </small>
+                  {changes.devices}
+                  <small> 台</small>
+                </b>
+                <span className="sub">{sevText || "无 P0–P2"}</span>
+              </div>
+              <div>
+                <span className="label">较前日</span>
+                {changes.comparable ? (
+                  <b className="num">
+                    <span className={changes.groups.new.length > 0 ? "up" : undefined}>+{changes.groups.new.length}</span>{" "}
+                    <span className={changes.resolved.length > 0 ? "down" : undefined}>−{changes.resolved.length}</span>
+                  </b>
+                ) : (
+                  <b className="num">—</b>
+                )}
+                <span className="sub">{changes.comparable ? "新增 · 恢复" : "缺少前一日简报"}</span>
+              </div>
+            </div>
+            <RiskGrid changes={changes} onInspect={openInspect} />
+            <p className="ov-unit">
+              以上都按风险行计数：一台设备的同一类问题算一条，只含 P0–P2。
+              {p3Items.length > 0 ? `另有 ${p3Items.length} 条 P3 提示。` : ""}
             </p>
             {/* LAN-192: model commentary beside the rule-engine lines; never feeds them */}
             <AssistNote date={date} />
@@ -361,65 +353,26 @@ function Body({
 
           <div className="ov-brief-col ov-todo-col">
             <div className="ov-sect-hd">
-              <span className="label">{dayWord}需处理 · P0–P2</span>
-              <span className="label">{riskRowCount !== null ? `${p02Risks.length} 条` : "—"}</span>
+              <span className="label">{dayWord}变化 · P0–P2</span>
+              <span className="label">{changes.items.length} 条</span>
             </div>
-            {p02Risks.length > 0 ? (
-              <ol className="ov-todo">
-                {primaryTodo.map((r, i) => (
-                  <TodoRow
-                    key={`${r.device_id}-${r.code ?? i}-${i}`}
-                    row={r}
-                    device={deviceMap.get(r.device_id)}
-                    continuingDays={continuingDays}
-                    dayWord={dayWord}
-                    onInspect={openInspect}
-                  />
-                ))}
-                {fillerTodo.map((r, i) => (
-                  <TodoRow
-                    key={`p3-${r.device_id}-${r.code ?? i}-${i}`}
-                    row={r}
-                    device={deviceMap.get(r.device_id)}
-                    continuingDays={continuingDays}
-                    dayWord={dayWord}
-                    onInspect={openInspect}
-                    dim
-                  />
-                ))}
-              </ol>
-            ) : (
-              <>
-                <div className="ov-calm">
-                  <b>{dayWord}无 P0–P2 风险</b>
-                  <p>
-                    {p3Risks.length ? `另有 ${p3Risks.length} 条 P3 提示，不影响健康设备率。` : "也没有 P3 提示。"}
-                    {trendCounts ? `较前日消失 ${trendCounts.resolved ?? 0} 条。` : ""}
-                  </p>
-                </div>
-                {calmP3.length > 0 && (
-                  <ol className="ov-todo">
-                    {calmP3.map((r, i) => (
-                      <TodoRow
-                        key={`calm-${r.device_id}-${r.code ?? i}-${i}`}
-                        row={r}
-                        device={deviceMap.get(r.device_id)}
-                        continuingDays={continuingDays}
-                        dayWord={dayWord}
-                        onInspect={openInspect}
-                        dim
-                      />
-                    ))}
-                  </ol>
-                )}
-              </>
+            {changes.items.length === 0 && (
+              <div className="ov-calm">
+                <b>{dayWord}无 P0–P2 风险</b>
+                <p>
+                  {p3Items.length ? `另有 ${p3Items.length} 条 P3 提示，不影响健康设备率。` : "也没有 P3 提示。"}
+                </p>
+              </div>
+            )}
+            <ChangeGroups changes={changes} deviceMap={deviceMap} dayWord={dayWord} onInspect={openInspect} />
+            {changes.items.length === 0 && (
+              <RowGroup title="P3 提示" items={p3Items} deviceMap={deviceMap} onInspect={openInspect} />
             )}
             <div className="ov-more">
               <span>
-                按严重度、再按新增排序
-                {p02Risks.length > 0 && p02Risks.length < 4 && fillerTodo.length > 0 ? " · P3 仅补位显示" : ""}
+                {changes.comparable ? `颜色只标新增；满 ${LONG_DAYS} 天归入长期未恢复` : "无法对比前一日，颜色按严重度"}
               </span>
-              <Link to={link("/deck/risks")}>全部 {riskRowCount ?? "—"} 条 → 风险台账</Link>
+              <Link to={link("/deck/risks")}>全部 {riskRowCount ?? "—"} 条（含 P3）→ 风险台账</Link>
             </div>
           </div>
 
@@ -734,7 +687,7 @@ function Body({
         </Panel>
 
         <div className="col" style={{ gap: 12, minWidth: 0 }}>
-          <Panel idx="B2" title="较前日变化" meta={<span>vs {a?.trend?.previous_date ?? "—"}</span>} flush>
+          <Panel idx="B2" title="较前日变化" meta={<span>vs {a?.trend?.previous_date ?? "—"} · 按端口逐项计数</span>} flush>
             {a?.trend?.available ? (
               <div className="delta" style={{ maxHeight: 220 }}>
                 <div className="delta-head">
@@ -991,63 +944,6 @@ function buildSparkPath(
   if (runLen === 1 && lastPt) isolated.push(lastPt);
   else if (cur) segments.push(cur);
   return { segments, isolated };
-}
-
-function TodoRow({
-  row,
-  device,
-  continuingDays,
-  dayWord,
-  onInspect,
-  dim,
-}: {
-  row: RiskRow;
-  device: DeviceCard | undefined;
-  continuingDays: Map<string, number>;
-  dayWord: string;
-  onInspect: (id: string) => void;
-  dim?: boolean;
-}) {
-  const host = row.hostname ?? device?.hostname ?? row.device_id;
-  const ip = row.management_ip ?? device?.management_ip ?? "";
-  const days = row.consecutive_days ?? continuingDays.get(`${row.device_id}::${row.code ?? ""}`);
-  const isNew = row.trend === "new";
-  const ageText = isNew ? "新增" : typeof days === "number" && days > 0 ? `持续 ${days} 天` : row.trend_label ?? dayWord;
-  const clockWarn = Boolean(row.clock_unreliable ?? device?.clock_unreliable);
-
-  return (
-    <li className={dim ? "dim" : undefined}>
-      <Sev level={row.severity} />
-      <button
-        type="button"
-        onClick={() => onInspect(row.device_id)}
-        className="ov-todo-host ov-row-link ov-row-trigger"
-        title={`${host}${ip ? ` (${ip})` : ""}`}
-      >
-        <b>{host}</b>
-        <span>{ip || row.device_id}</span>
-      </button>
-      <span className="ov-todo-prob" title={`${codeLabel(row.code)} · ${row.problem ?? ""}`}>
-        <em>{codeLabel(row.code)}</em>
-        {row.problem ? ` · ${row.problem}` : ""}
-      </span>
-      <span className="ov-todo-end">
-        {clockWarn && (
-          <span
-            tabIndex={0}
-            role="note"
-            className="ov-clk-tag"
-            aria-label="时钟不可靠（NTP 未对齐，不采信设备时间）"
-            title="时钟不可靠（NTP 未对齐，不采信设备时间）"
-            data-tip="时钟不可靠（NTP 未对齐，不采信设备时间）"
-          >
-            时钟!
-          </span>
-        )}
-        <span className={`ov-age${isNew ? " new" : ""}`}>{ageText}</span>
-      </span>
-    </li>
-  );
 }
 
 function RoleChip({

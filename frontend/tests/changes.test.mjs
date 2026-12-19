@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ageStep, dayChanges } from "../src/lib/changes.ts";
+
+const risk = (device_id, code, severity, trend, consecutive_days, extra = {}) => ({
+  device_id, code, severity, trend, consecutive_days, ...extra,
+});
+
+test("rows are grouped by change, worst first, and nothing is cut off", () => {
+  const risks = [
+    risk("dev-01", "env_fan_fault", "P1", "continuing", 36),
+    risk("dev-02", "cpu_high", "P2", "new", 1),
+    risk("dev-03", "temperature_abnormal", "P1", "new", 1),
+    risk("dev-04", "mem_high", "P2", "continuing", 13),
+    risk("dev-05", "mem_high", "P2", "continuing", 14),
+    risk("dev-06", "ntp_unsync", "P3", "new", 1),
+  ];
+  const c = dayChanges({ risks, trend: { available: true } });
+  assert.deepEqual(c.groups.new.map((i) => i.row.device_id), ["dev-03", "dev-02"]);
+  assert.deepEqual(c.groups.recent.map((i) => i.row.device_id), ["dev-04"]);
+  assert.deepEqual(c.groups.long.map((i) => i.row.device_id), ["dev-01", "dev-05"]);
+  assert.equal(c.items.length, 5); // P3 is not in this band
+  assert.equal(c.devices, 5);
+});
+
+test("counts are risk rows, not ports", () => {
+  const port = (p, extra = {}) => ({ device_id: "dev-01", code: "alarm_port_down", severity: "P2", port: p, ...extra });
+  const c = dayChanges({
+    risks: [risk("dev-01", "alarm_port_down", "P2", "continuing", 19, { ports: ["GE1", "GE2", "GE3"] })],
+    trend: {
+      available: true,
+      new: [port("GE2"), port("GE3")],
+      continuing: [port("GE1", { consecutive_days: 19 })],
+      resolved: [port("GE7"), { ...port("GE1"), device_id: "dev-02" }, { ...port("GE2"), device_id: "dev-02" }],
+      counts: { new: 2, continuing: 1, resolved: 3 },
+    },
+  });
+  assert.equal(c.groups.new.length, 0);
+  assert.equal(c.groups.long.length, 1);
+  assert.equal(c.groups.long[0].addedPorts, 2); // a new port in an old row stays visible
+  // dev-01 still has the problem on other ports; dev-02's two ports are one row.
+  assert.deepEqual(c.resolved.map((r) => r.device_id), ["dev-02"]);
+});
+
+test("a risk gone from a device that was not collected is not a recovery", () => {
+  const gone = (id) => ({ device_id: id, code: "env_fan_fault", severity: "P1" });
+  const c = dayChanges(
+    { risks: [], trend: { available: true, resolved: [gone("dev-01"), gone("dev-02"), { ...gone("dev-03"), severity: "P3" }] } },
+    [{ device_id: "dev-01", status: "healthy" }, { device_id: "dev-02", status: "collect_failed" }],
+  );
+  assert.deepEqual(c.resolved.map((r) => r.device_id), ["dev-01"]);
+  assert.deepEqual(c.unconfirmed.map((r) => r.device_id), ["dev-02"]);
+});
+
+test("without a previous report nothing is called new or resolved", () => {
+  const c = dayChanges({ risks: [risk("dev-01", "cpu_high", "P2")], trend: { available: false, resolved: [] } });
+  assert.equal(c.comparable, false);
+  assert.equal(c.groups.undated.length, 1);
+  assert.equal(c.groups.new.length, 0);
+});
+
+test("missing analysis and missing day counts do not break", () => {
+  assert.equal(dayChanges(null).items.length, 0);
+  const c = dayChanges({ risks: [risk("dev-01", "cpu_high", "P2", "continuing")], trend: { available: true } });
+  assert.equal(c.groups.recent[0].days, null);
+});
+
+test("age ticks: 1-3, 4-13, 14-30, over 30 days", () => {
+  assert.deepEqual([1, 3, 4, 13, 14, 30, 31].map(ageStep), [1, 1, 2, 2, 3, 3, 4]);
+});

@@ -135,8 +135,6 @@
   .brief > .ov-todo-col {
     grid-column: 1 / -1;
     grid-row: 2;
-    border-left: 0;
-    border-top: 1px solid var(--line);
   }
 
   .ov-row2,
@@ -536,10 +534,7 @@
     padding: 16px;
   }
 
-  .ov-brief-col + .ov-brief-col,
   .brief > .ov-todo-col {
-    border-left: 0;
-    border-top: 1px solid var(--line);
     grid-column: auto;
     grid-row: auto;
   }
@@ -683,6 +678,14 @@
   .ov-src {
     margin-left: 0;
     width: 100%;
+  }
+
+  .rg-cell {
+    height: 48px;
+  }
+
+  .ov-todo {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .ov-todo li {

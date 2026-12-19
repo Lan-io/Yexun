@@ -159,6 +159,7 @@ Large, low-opacity radial light behind the gate page content; never used for tex
 - **Do** enforce `font-variant-numeric: tabular-nums` and `min-width: 0` / `ellipsis` on all device hostnames, IPs, scores, and deltas.
 - **Do** pair every semantic color with explicit `P0`–`P3` / status text and Forced Colors Mode (`@media (forced-colors: active)`) boundaries.
 - **Do** preserve `NO MODEL AT RUNTIME` accuracy in Phase 6 UI and keep `ErrorNote` actionable with an explicit Retry action.
+- **Do** spend severity colour on change (LAN-220): on the overview only new P0–P2 rows are filled; continuing rows use an outline badge in `--ink-3`, and age is small text plus four neutral ticks. Age never turns red and is never drawn as a long bar.
 
 ### Don't
 
