@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Changed**: the aiom cockpit signs people in by personal account. Deployed `884cfb1`; the owner created the first administrator.
 - **Verified**: `switch_login.ps1` refused before an administrator existed, then accounts → gate → accounts, each checked; nginx on aiom accepts the template; gate code file unchanged; nothing is served without signing in.
+- **Accepted** (2026-12-19): the owner checked an administrator and a viewer account; the first nightly after the switch finished with result 0.
 - **Boundary**: documentation only in the repository. Gate code and Q&A passcode are kept for rollback; RADIUS is off.
 
 ### LAN-218: Roles on downloads and Q&A, sign-in switch for aiom (2026-12-18)
