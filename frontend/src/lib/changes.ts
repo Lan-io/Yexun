@@ -124,3 +124,25 @@ export function firstRowOf(changes: DayChanges, hints: ChangeItem[], id: string)
   const shown = changes.items.length ? [...g.new, ...g.undated, ...g.recent, ...g.long, ...g.held] : hints;
   return shown.find((i) => i.row.device_id === id) ?? null;
 }
+
+/**
+ * LAN-227: hostnames cut to fit a small card. Site names share a long start and differ at the
+ * end, so whole leading parts go first ("…S5720-28-3"), and only while no other name in the
+ * list ends the same way. The full name stays in the tooltip and the accessible name.
+ */
+export function shortHosts(names: string[], max = 18): Map<string, string> {
+  const all = [...new Set(names)];
+  const out = new Map<string, string>();
+  for (const name of all) {
+    let short = name;
+    while (short.length > max) {
+      const cut = short.indexOf("-");
+      const rest = short.slice(cut + 1);
+      if (cut < 0 || !rest.includes("-")) break;
+      if (all.some((other) => other !== name && (other === rest || other.endsWith(`-${rest}`)))) break;
+      short = rest;
+    }
+    out.set(name, short === name ? name : `…${short}`);
+  }
+  return out;
+}

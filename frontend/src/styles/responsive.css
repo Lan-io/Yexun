@@ -678,10 +678,6 @@
     width: 100%;
   }
 
-  .rg-cell {
-    height: 48px;
-  }
-
   .ov-todo {
     grid-template-columns: minmax(0, 1fr);
   }

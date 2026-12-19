@@ -150,6 +150,7 @@ Large, low-opacity radial light behind the gate page content; never used for tex
 - **Shell Architecture**: `56px` default slim rail (`--rail-w: 56px`, expands to `216px` overlay on hover/focus or pinned grid toggle), `48px` sticky top utility bar, `2px` solid divider strip (replacing decorative gradient `.ruler`), and mobile bottom tab dock (`<= 900px`).
 - **夜巡 `BrandMark`**: Crescent (C1 r22 cut by C2 r20) with a `#ff6a2b` patrol light (r4) on the C1 orbit; a thicker small variant below 40px and for `favicon.svg`. Geometry and SVG paths: `docs/designs/yexun-brand.md`. Replaces the Option B1 `AxionCore`.
 - **Glass (LAN-222, floating layers only)**: top bar, tooltip, device drawer and the hold-list detail use `--glass` (`#161920` at 78%), `--glass-filter` (14px blur) and `--glass-line`. Tooltip, drawer and hold detail have an 8px radius; content cards keep 2px and stay solid. Muted text on glass steps up to `--ink-2`. Opaque `#161920` when switched off, with reduced transparency, in forced colours, or without `backdrop-filter`.
+- **Risk cards (LAN-227, overview brief)**: one small solid card per risk row, grouped by change; the group title is the legend. `--panel-2`, 1px hairline, 4px radius, a 1px light top edge; hover lifts it slightly. Severity is a 7px dot plus its `P` text, never a filled block or an edge stripe. New cards add an 11% severity tint and a 48% severity border; rows of 14 days or more, held and resolved ones are transparent with a hollow dot or a tick.
 - **Presentation Stage (`/wall` only)**: Fixed 1920×1080 stage scaled with `transform: scale()` and letterboxed; 60px safe area; 24px minimum type; no ellipsis. Rules: `docs/designs/yexun-wall.md`.
 
 ## Do's and Don'ts
@@ -160,7 +161,7 @@ Large, low-opacity radial light behind the gate page content; never used for tex
 - **Do** enforce `font-variant-numeric: tabular-nums` and `min-width: 0` / `ellipsis` on all device hostnames, IPs, scores, and deltas.
 - **Do** pair every semantic color with explicit `P0`–`P3` / status text and Forced Colors Mode (`@media (forced-colors: active)`) boundaries.
 - **Do** preserve `NO MODEL AT RUNTIME` accuracy in Phase 6 UI and keep `ErrorNote` actionable with an explicit Retry action.
-- **Do** spend severity colour on change (LAN-220): on the overview only new P0–P2 rows are filled; continuing rows use an outline badge in `--ink-3`, and age is small text plus four neutral ticks. Age never turns red and is never drawn as a long bar.
+- **Do** spend severity colour on change (LAN-220): on the overview's list only new P0–P2 rows have a filled badge; continuing rows use an outline badge in `--ink-3`, and age is small text plus four neutral ticks. Age never turns red and is never drawn as a long bar.
 - **Do** use `--heat-1` to `--heat-5` only for the 30-day health calendar (LAN-221); the date on every cell and the legend carry the meaning, not the colour alone.
 
 ### Don't

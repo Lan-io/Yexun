@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-227: Risk cards on the overview (2026-12-19)
+
+- **Changed**: the block grid in the overview's brief is now small cards grouped by new, under 14 days, 14 days and more, held and resolved. Each card says severity, problem, device and days; before, it said only severity and problem.
+- **Changed**: new risks get a light tint and a thin coloured border instead of a solid fill; long-running, held and resolved ones step back. Group titles replace the legend. At most 8 cards per group; the list beside them keeps every row.
+- **Added**: `shortHosts` drops the shared start of long hostnames, never so far that two devices look alike; the full name is in the tooltip and the accessible name.
+- **Docs**: `DESIGN.md` has the risk card rule.
+- **Boundary**: display only; grouping, counts, risk level, health rate and the change list unchanged.
+- **Verified**: frontend tests, full pytest, pyright, `npm run build`; screenshots at 500, 1440, 1920 and 2560 px, and a day with many new risks.
+
 ### LAN-226: Readable device names on the overview (2026-12-19)
 
 - **Changed**: where the model wrote an inventory device id (`dev-06`) in its briefing, log triage or fault guidance text, the cockpit shows the hostname. Whole ids of this inventory only; the result file keeps the model's words.

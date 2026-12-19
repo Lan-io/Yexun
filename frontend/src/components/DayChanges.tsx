@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import type { JSX } from "react";
 import type { DeviceCard, RiskRow } from "../api/types";
-import { LONG_DAYS, ageStep } from "../lib/changes";
+import { LONG_DAYS, ageStep, shortHosts } from "../lib/changes";
 import type { ChangeItem, DayChanges } from "../lib/changes";
 import { codeLabel } from "../lib/status";
 import { useTip } from "./charts/hooks";
@@ -32,55 +33,66 @@ function ageText(item: ChangeItem): string {
   return item.days === null ? "持续" : `${item.days} 天`;
 }
 
-/* LAN-220: one cell per risk row. Fill carries the change, the text carries the severity. */
+/** Cards shown per group; the list beside them always has every row. */
+const CARD_LIMIT = 8;
+
+/* LAN-227: one small card per risk row, grouped by what changed. The group title is the legend. */
 export function RiskGrid({ changes, onInspect }: { changes: DayChanges; onInspect: Inspect }) {
   const tip = useTip();
   const { groups, resolved } = changes;
-  const cell = (key: string, row: RiskRow, kind: string, text: string, state: string) => {
-    const label = `${row.hostname ?? row.device_id} · ${row.severity ?? ""} ${codeLabel(row.code)} · ${state}`;
+  const names = shortHosts(changes.items.map((i) => i.row.hostname ?? i.row.device_id));
+  const card = (key: string, row: RiskRow, kind: string, age: string, state: string) => {
+    const host = row.hostname ?? row.device_id;
+    const gone = kind === "resolved";
+    const label = `${host} · ${row.severity ?? ""} ${codeLabel(row.code)} · ${state}`;
     return (
-      <button
-        key={key}
-        type="button"
-        className="rg-cell"
-        data-kind={kind}
-        data-s={kind === "resolved" ? "resolved" : row.severity}
-        aria-label={label}
-        onClick={() => onInspect(row.device_id)}
-        onPointerMove={(e) => tip.show(e, label)}
-        onPointerLeave={tip.hide}
-      >
-        <b>{text}</b>
-        <span className="ellipsis">{codeLabel(row.code)}</span>
-      </button>
+      <li key={key}>
+        <button
+          type="button"
+          className="rg-card"
+          data-kind={kind}
+          data-s={row.severity}
+          aria-label={label}
+          onClick={() => onInspect(row.device_id)}
+          onPointerMove={(e) => tip.show(e, label)}
+          onPointerLeave={tip.hide}
+        >
+          <span className="rg-top">
+            <i className="rg-dot" aria-hidden="true">
+              {gone ? "✓" : ""}
+            </i>
+            <b>{row.severity ?? "—"}</b>
+            <em className="ellipsis">{codeLabel(row.code)}</em>
+            {age && <small>{age}</small>}
+          </span>
+          {!gone && <span className="rg-host ellipsis">{names.get(host)}</span>}
+        </button>
+      </li>
     );
   };
-  const legend: [string, string, number][] = [
-    ["new", "新增", groups.new.length],
-    ["undated", "无前日对比", groups.undated.length],
-    ["recent", `持续 <${LONG_DAYS} 天`, groups.recent.length],
-    ["long", `长期 ≥${LONG_DAYS} 天`, groups.long.length],
-    ["held", "已挂起", groups.held.length],
-    ["resolved", "恢复", resolved.length],
-  ];
+  const group = (kind: string, title: string, cards: JSX.Element[]) =>
+    cards.length > 0 && (
+      <section className="rg-group" aria-label={`${title} ${cards.length} 条`}>
+        <h3 className="rg-hd">
+          {title} <b className="num">{cards.length}</b>
+        </h3>
+        <ul className="rg-cards" data-kind={kind}>
+          {cards.slice(0, CARD_LIMIT)}
+        </ul>
+        {cards.length > CARD_LIMIT && <p className="rg-rest">另有 {cards.length - CARD_LIMIT} 条，见变化列表</p>}
+      </section>
+    );
+  const cards = (items: ChangeItem[]) =>
+    items.map((i) => card(i.key, i.row, i.kind, i.days !== null && !isFresh(i) ? `${i.days} 天` : "", ageText(i)));
+  if (changes.items.length + resolved.length === 0) return null;
   return (
     <div className="rg">
-      {changes.items.length + resolved.length > 0 && (
-        <div className="rg-cells" role="group" aria-label="风险格子图，每格一条风险">
-          {changes.items.map((i) => cell(i.key, i.row, i.kind, i.row.severity ?? "—", ageText(i)))}
-          {resolved.map((r) => cell(`r-${r.device_id}-${r.code}`, r, "resolved", "✓", "已恢复"))}
-        </div>
-      )}
-      <div className="rg-legend">
-        {legend
-          .filter(([, , n]) => n > 0)
-          .map(([kind, label, n]) => (
-            <span key={kind}>
-              <i data-kind={kind} aria-hidden="true" />
-              {label} <b className="num">{n}</b>
-            </span>
-          ))}
-      </div>
+      {group("new", "新增", cards(groups.new))}
+      {group("undated", "无前日对比", cards(groups.undated))}
+      {group("recent", `持续 · 不足 ${LONG_DAYS} 天`, cards(groups.recent))}
+      {group("long", `长期 · ${LONG_DAYS} 天及以上`, cards(groups.long))}
+      {group("held", "已挂起", cards(groups.held))}
+      {group("resolved", "恢复", resolved.map((r) => card(`r-${r.device_id}-${r.code}`, r, "resolved", "", "已恢复")))}
       {tip.node}
     </div>
   );
