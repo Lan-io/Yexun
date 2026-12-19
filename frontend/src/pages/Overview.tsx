@@ -7,6 +7,7 @@ import { DeviceDrawer } from "../components/DeviceDrawer";
 import { OverviewBoard } from "../components/Fleetviz";
 import { AssistNote } from "../components/AssistNote";
 import { ChangeGroups, RiskGrid, RowGroup } from "../components/DayChanges";
+import { HealthCalendar, HealthCells } from "../components/HealthPanel";
 import { PipelineStrip } from "../components/PipelineStrip";
 import { Shell } from "../components/Shell";
 import { CellBar, Empty, ErrorNote, Kpi, Loader, MiniMeters, MiniStack, Panel, Seg, Sev, loadTone } from "../components/ui";
@@ -104,7 +105,8 @@ function Body({
   const series = timeline?.series ?? [];
   const dates = series.map((s) => s.date);
   const rate = a?.healthy_rate ?? null;
-  const prevRate = [...series].reverse().find((s) => s.date < date && typeof s.healthy_rate === "number")?.healthy_rate ?? null;
+  const prevPoint = [...series].reverse().find((s) => s.date < date && typeof s.healthy_rate === "number");
+  const prevRate = prevPoint?.healthy_rate ?? null;
   const healthDelta = rate !== null && prevRate !== null ? rate - prevRate : null;
   const inspectedN = a?.inspected_count ?? fleet.day.counts.inspected ?? null;
   const healthyN = a?.healthy_devices ?? null;
@@ -215,18 +217,6 @@ function Body({
     .filter(([, n]) => n > 0)
     .map(([k, n]) => `${k} ${n}`)
     .join(" · ");
-
-  // 30-day sparkline points (strict null for missing-report days)
-  const sparkPts = series.map((s) => (typeof s.healthy_rate === "number" ? s.healthy_rate : null));
-  const sparkNums = sparkPts.filter((v): v is number => v !== null);
-  const sparkLo = sparkNums.length ? Math.max(0, Math.min(70, Math.floor(Math.min(...sparkNums) / 10) * 10 - 10)) : 40;
-  const sparkSy = (v: number) => 56 - ((v - sparkLo) / (100 - sparkLo || 1)) * 52 - 2;
-  const sparkPath = buildSparkPath(sparkPts, 292, sparkSy, 4);
-  const markerIdx = dates.indexOf(date);
-  const dotIdx: number =
-    markerIdx >= 0 && sparkPts[markerIdx] !== null
-      ? markerIdx
-      : sparkPts.reduce<number>((acc, v, i) => (v !== null ? i : acc), -1);
 
   // Fleet matrix status distribution (non-zero in STATUS_ORDER)
   const statusEntries = STATUS_ORDER.map((s) => [s, t.statusCounts[s] ?? 0] as const).filter(([, n]) => n > 0);
@@ -378,60 +368,26 @@ function Body({
 
           <div className="ov-brief-col ov-health">
             <div className="ov-sect-hd">
-              <span className="label">健康设备率 · 30 日</span>
+              <span className="label">健康设备率</span>
             </div>
             <div className="ov-big" style={{ ["--tone" as string]: rateTone }}>
               <b>{rate ?? "—"}</b>
               {rate !== null && <span>%</span>}
+              {healthDelta !== null && prevPoint && (
+                <em className={healthDelta < 0 ? "down" : healthDelta > 0 ? "up" : undefined}>
+                  {signed(healthDelta, 0)} pt <small>较 {prevPoint.date.slice(5)}</small>
+                </em>
+              )}
             </div>
             <div className="ov-sub">
               {healthyN !== null && inspectedN !== null ? `${healthyN}/${inspectedN} 台无 P0–P2 风险` : "未巡检，不计算"}
             </div>
-            <svg className="ov-spark" viewBox="0 0 300 56" preserveAspectRatio="none" aria-label="30 日健康设备率">
-              <line x1="0" x2="300" y1={sparkSy(90)} y2={sparkSy(90)} stroke="var(--line-2)" strokeDasharray="3 3" />
-              {sparkPath.segments.map((d, i) => (
-                <path key={i} d={d} fill="none" stroke="var(--ink-2)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-              ))}
-              {sparkPath.isolated.map(([ix, iy], i) => (
-                <circle key={i} cx={ix} cy={iy} r="2" fill="var(--ink-2)" />
-              ))}
-              {dotIdx >= 0 && sparkPts[dotIdx] !== null && (
-                <circle
-                  cx={sparkPts.length > 1 ? 4 + (dotIdx / (sparkPts.length - 1)) * 292 : 150}
-                  cy={sparkSy(sparkPts[dotIdx] as number)}
-                  r="3.5"
-                  fill={rateTone}
-                />
-              )}
-            </svg>
-            <div className="ov-trio">
-              <div>
-                <span className="label">较前日</span>
-                <b
-                  className="num"
-                  style={{
-                    color:
-                      healthDelta === null
-                        ? "var(--ink-3)"
-                        : healthDelta < 0
-                          ? "var(--st-critical)"
-                          : healthDelta > 0
-                            ? "var(--st-healthy)"
-                            : "var(--ink)",
-                  }}
-                >
-                  {healthDelta === null ? "—" : `${signed(healthDelta, 0)} pt`}
-                </b>
-              </div>
-              <div>
-                <span className="label">已巡检中 P0–P2</span>
-                <b className="num">{healthyN !== null && inspectedN !== null ? inspectedN - healthyN : "—"}</b>
-              </div>
-              <div>
-                <span className="label">风险条目</span>
-                <b className="num">{riskRowCount ?? "—"}</b>
-              </div>
-            </div>
+            <HealthCells devices={fleet.devices} risks={a.risks ?? []} onInspect={openInspect} />
+            {timeline ? (
+              <HealthCalendar series={series} date={date} onPick={setDate} />
+            ) : (
+              <div className="skeleton" style={{ height: 200 }} />
+            )}
           </div>
         </section>
       ) : (
@@ -912,38 +868,6 @@ function Body({
       />
     </div>
   );
-}
-
-function buildSparkPath(
-  values: (number | null)[],
-  width: number,
-  sy: (v: number) => number,
-  padX = 0,
-): { segments: string[]; isolated: [number, number][] } {
-  const segments: string[] = [];
-  const isolated: [number, number][] = [];
-  let cur = "";
-  let runLen = 0;
-  let lastPt: [number, number] | null = null;
-  const n = values.length;
-  values.forEach((v, i) => {
-    if (v === null) {
-      if (runLen === 1 && lastPt) isolated.push(lastPt);
-      else if (cur) segments.push(cur);
-      cur = "";
-      runLen = 0;
-      lastPt = null;
-      return;
-    }
-    const px = n > 1 ? padX + (i / (n - 1)) * width : padX + width / 2;
-    const py = sy(v);
-    lastPt = [px, py];
-    cur += `${cur ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`;
-    runLen += 1;
-  });
-  if (runLen === 1 && lastPt) isolated.push(lastPt);
-  else if (cur) segments.push(cur);
-  return { segments, isolated };
 }
 
 function RoleChip({

@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-221: Device health cells and 30-day calendar on the overview (2026-12-19)
+
+- **Changed**: the right column replaces the 30-day sparkline with one cell per device, grouped by role and worst first (click opens the device), and a calendar of the last 30 days with weeks from Monday (click picks the day). The change in points names the day it is compared with.
+- **Added**: a day without a report stays on the calendar as an outlined cell; `--heat-1` to `--heat-5` colour steps (90, 75, 65 and 55 percent), quiet when healthy.
+- **Boundary**: frontend only (`lib/health.ts`, `HealthPanel.tsx`). Health rate and device status are read as they are, not recomputed; no chart library.
+- **Verified**: `frontend/tests/health.test.mjs` (month boundary, missing days, 30-day cap, colour bounds, every device kept), full pytest, pyright, `npm run build`; screenshots at 500, 1440, 1920 and 2560 px.
+
 ### LAN-220: Overview grouped by what changed today (2026-12-19)
 
 - **Changed**: the middle column lists every P0–P2 row (was the first 5), grouped as new, continuing under 14 days, continuing 14 days or more, and resolved. Only new rows carry the severity colour; known rows keep an outline badge, the day count in small type and four age ticks.
