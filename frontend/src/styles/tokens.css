@@ -76,6 +76,13 @@
   --st-notrun: #686d78;
   --st-nodata: #313640;
 
+  /* LAN-221 health calendar: quiet when healthy, warmer the further off */
+  --heat-1: #1f3a2e;
+  --heat-2: #3a3d45;
+  --heat-3: #6b4a33;
+  --heat-4: #a4502a;
+  --heat-5: #d85a24;
+
   --shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --rail-w: 56px;
