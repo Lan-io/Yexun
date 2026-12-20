@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-20
 **Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -13,11 +13,12 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
+- **AI-OM-assist once a day** (LAN-228): the owner asked 2026-12-20 that the model run only once after the nightly batch (plus Q&A on demand), not every 30 minutes. Task: daily 03:00, waits for the batch, one pass. Next: owner merges, then aiom re-registers `AI-OM-assist` (deploy steps in the PR). Same PR fixes three review bugs (LAN-229); the rest of the 2026-12-19 review (PR #249) waits on the owner.
 - **Overview redesign** (LAN-220–LAN-227): live on aiom since 2026-12-19 (`258e7f1`; rollback `d85a34c`, before the redesign `884cfb1`). Next: the owner fills `config/risk-holds.yaml` on aiom from the sample; until then nothing is held. Rules: `docs/reporting.md`「风险挂起清单」.
 - **Personal cockpit accounts** (LAN-213): live on aiom since 2026-12-18 (LAN-219); the owner checked an administrator and a viewer sign-in and the 2026-12-19 nightly was fine, LAN-219 closed. Removing the gate code and the Q&A passcode, and switching RADIUS on, each need the owner's OK. Rules: `docs/accounts.md`.
 - **Cockpit Q&A** (owner decisions 2026-12-18): LAN-205 rules (`2727367`, #220) → LAN-206 core (`d754d5e`, #221) → LAN-207 embedding router (`c1de2ef`, #222) → LAN-208 service + passphrase (`7058654`, #223) → LAN-209 page (`bdd8d6a`, #224) → LAN-210 on aiom since 2026-12-18 (the owner set the passcode and tested it the same day); the 2026-12-19 nightly was fine, LAN-210 closed. Scope and limits: `docs/assist.md`「问答」.
 - First Phase 7 batch (LAN-188–LAN-204) is done. LAN-196 sequential nightly on aiom since 2026-12-14 (`-Sequential`; rollback `-Fixed`).
-- Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). Daytime `AI-OM-assist` live on aiom since 2026-12-18 against the dev Mac (summary + log levels only); rollback in §3.
+- Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). `AI-OM-assist` live on aiom since 2026-12-18 against the dev Mac (summary + log levels only); rollback in §3.
 - LAN-76 / 77 / 78 cancelled; LAN-75 (MarkItDown) optional. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)

@@ -57,6 +57,10 @@ def verify_password(password: str, stored: str | None) -> bool:
         if scheme != "scrypt":
             return False
         got = _scrypt(password, bytes.fromhex(salt), int(n), int(r), int(p))
-    except ValueError:
+        # compare_digest raises TypeError for non-ASCII text: a damaged hash, never a match.
+        same = hmac.compare_digest(got.hex(), want)
+    except (ValueError, TypeError, OverflowError):
+        # A damaged stored hash (negative or huge cost, non-ASCII digest) is a refusal,
+        # not an exception that drops the sign-in connection (LAN-229).
         return False
-    return hmac.compare_digest(got.hex(), want) and stored is not None
+    return same and stored is not None

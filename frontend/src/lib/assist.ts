@@ -16,7 +16,7 @@ const STATE_NOTE: Record<string, string> = {
   queued: "排队中：模型机连上后自动解读",
   failed: "解读失败：回答未通过程序检查或多次请求失败，未保留回答",
   expired: "已过期：7 天内未能解读",
-  none: "尚未排队：当天简报生成后，白天任务会排队解读",
+  none: "尚未排队：当天日批结束后，解读任务会排队解读",
 };
 
 interface Section {

@@ -1,10 +1,11 @@
-# Daytime wrapper for the model side-commentary queue (LAN-191).
-# Invoked by Task Scheduler (AI-OM-assist, every 30 minutes 08:00-22:00); not part
-# of the nightly batch. scripts/run_assist.py checks the window, assist.enabled and
-# the nightly locks itself and writes one line per run to logs\assist-<day>.log under
-# the data root. Exit 0 also when the model host is offline. This wrapper only
-# finds the interpreter and passes the exit code on.
-# It takes no lock: the daytime task must never hold a nightly lock.
+# Wrapper for the daily model side-commentary pass (LAN-191, LAN-228).
+# Invoked by Task Scheduler (AI-OM-assist, once a day at 03:00); not part of the
+# nightly batch. scripts/run_assist.py waits until that day's batch has finished and
+# the nightly locks are free, checks assist.enabled, works through the queue once and
+# writes one line per run to logs\assist-<day>.log under the data root. Exit 0 also
+# when the model host is offline. This wrapper only finds the interpreter and passes
+# the exit code on.
+# It takes no lock: the model task must never hold a nightly lock.
 
 $ErrorActionPreference = "Continue"
 $RepoRoot = Split-Path -Parent $PSScriptRoot

@@ -17,7 +17,8 @@
                 run when started by hand (single-stage rerun, docs/ops-windows-recovery.md). Owner-approved switch.
   -Fixed      : the four stage tasks back on their daily triggers, AI-OM-nightly disabled (rollback).
   No switch keeps every task's current state and trigger (password rotation only).
-  LAN-191 daytime model side-commentary: AI-OM-assist (run_assist.ps1, every 30 minutes 08:00-22:00), created
+  LAN-191 model side-commentary: AI-OM-assist (run_assist.ps1, once a day at 03:00; LAN-228: it waits for that
+  day's nightly batch to finish, then runs the queue once, so the model host is idle during the day), created
   Disabled and never touched by the switches above: -EnableAssist / -DisableAssist only (owner-approved).
   Host-specific template for aiom; runbook: docs/ops-migrate-gw-to-vm.md.
   Usage (elevated, on aiom): powershell -NoProfile -ExecutionPolicy Bypass -File deploy\aiom\register_aiom_tasks.ps1 [-Test] [-Fixed|-Enable|-Sequential|-Disable] [-EnableAssist|-DisableAssist]
@@ -62,8 +63,9 @@ try {
     foreach ($d in $defs) { $d.Mode = 'fixed' }
     $nightlyDef.S = $nightlyDef.Script; $nightlyDef.T = $nightlyDef.At; $nightlyDef.Mode = 'sequential'
     $defs += $nightlyDef
-    # LAN-191: daytime queue for model side-commentary; not part of the nightly batch.
-    $assistDef = @{N='AI-OM-assist'; Script='run_assist.ps1'; At='08:00'; L=(New-TimeSpan -Minutes 25); D='AI-OM-Platform daytime model side-commentary queue, every 30 min 08:00-22:00 (LAN-191)'}
+    # LAN-191 / LAN-228: model side-commentary queue, once a day after the nightly batch; not part of the batch.
+    # 5 hours: up to 3 hours waiting for the batch, a 60-minute queue budget, then the last item.
+    $assistDef = @{N='AI-OM-assist'; Script='run_assist.ps1'; At='03:00'; L=(New-TimeSpan -Hours 5); D='AI-OM-Platform model side-commentary, one pass a day after the nightly batch (LAN-191, LAN-228)'}
     $assistDef.S = $assistDef.Script; $assistDef.T = $assistDef.At; $assistDef.Mode = 'assist'
     $defs += $assistDef
     # LAN-172: a failure must not leave the remaining tasks on the old password.
@@ -92,9 +94,8 @@ try {
         $reg = @{ TaskName=$d.N; Action=(Wrapper-Action $d.S $null); User=$user; Password=$pw; RunLevel='Limited'; Description=$d.D; Force=$true }
         if (-not $manualOnly) { $reg.Trigger = New-ScheduledTaskTrigger -Daily -At $d.T }
         if ($d.Mode -eq 'assist') {
-          # Repeat every 30 minutes for 14 hours: last start 21:30. run_assist.py also refuses outside 08:00-22:00.
-          $rep = New-ScheduledTaskTrigger -Once -At $d.T -RepetitionInterval (New-TimeSpan -Minutes 30) -RepetitionDuration (New-TimeSpan -Hours 14)
-          $reg.Trigger.Repetition = $rep.Repetition
+          # LAN-228: daily trigger only, no repetition (the old 30-minute repetition kept the model loaded all day).
+          # A missed 03:00 start is not caught up later in the day.
           $set.MultipleInstances = 'IgnoreNew'
           $set.StartWhenAvailable = $false
         }

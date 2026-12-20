@@ -1,9 +1,10 @@
-"""LAN-191: offline queue and the daytime ``run_assist`` task. No real model.
+"""LAN-191: offline queue and the ``run_assist`` task. No real model.
 
 Recorded answers come from tests/fixtures/assist/ (LAN-190). Covers: disabled and
 busy runs do nothing, an unreachable host leaves work queued with one log line,
 dedupe by input hash, oldest first, retries up to 3, final refusals, expiry after
-7 days, pruning, the time budget, the 08:00-22:00 window and CLI exit codes.
+7 days, pruning, the time budget and CLI exit codes. The once-a-day schedule after
+the nightly batch (LAN-228) is in tests/test_lan228_assist_daily.py.
 """
 
 from __future__ import annotations
@@ -320,21 +321,16 @@ assist:
     def _log(self, day: str = "2026-12-14") -> str:
         return (self.data / "logs" / f"assist-{day}.log").read_text(encoding="utf-8")
 
-    def test_outside_window_logs_one_line(self) -> None:
-        code = cli.main(["--config", str(self.config)], now=lambda: _NOW.replace(hour=23), lock_busy=lambda: False)
-        self.assertEqual(code, 0)
-        self.assertEqual(self._log().splitlines(), ["[2026-12-14 23:00:00] outcome=outside_window"])
-
     def test_disabled(self) -> None:
         self._write(enabled=False)
-        code = cli.main(["--config", str(self.config)], now=lambda: _NOW, lock_busy=lambda: False)
+        code = cli.main(["--config", str(self.config), "--no-wait"], now=lambda: _NOW, lock_busy=lambda: False)
         self.assertEqual(code, 0)
         self.assertIn("outcome=disabled", self._log())
 
     def test_unreachable_host_is_exit_zero_with_one_line(self) -> None:
         fake = FakeTransport(probe_status=503)
         with mock.patch("aion.assist.cli.REGISTRY", _registry()):
-            code = cli.main(["--config", str(self.config)], now=lambda: _NOW, lock_busy=lambda: False, transport=fake)
+            code = cli.main(["--config", str(self.config), "--no-wait"], now=lambda: _NOW, lock_busy=lambda: False, transport=fake)
         self.assertEqual(code, 0)
         lines = self._log().splitlines()
         self.assertEqual(len(lines), 1)
@@ -342,14 +338,9 @@ assist:
 
     def test_bad_settings_exit_2(self) -> None:
         self._write(enabled=True, extra="  surprise: 1\n")
-        code = cli.main(["--config", str(self.config)], now=lambda: _NOW, lock_busy=lambda: False)
+        code = cli.main(["--config", str(self.config), "--no-wait"], now=lambda: _NOW, lock_busy=lambda: False)
         self.assertEqual(code, 2)
 
-    def test_window(self) -> None:
-        self.assertFalse(cli.in_window(_NOW.replace(hour=7, minute=59)))
-        self.assertTrue(cli.in_window(_NOW.replace(hour=8)))
-        self.assertTrue(cli.in_window(_NOW.replace(hour=21, minute=59)))
-        self.assertFalse(cli.in_window(_NOW.replace(hour=22)))
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows-only: kernel32 lock")
@@ -400,8 +391,9 @@ class TestWrapperWindows(unittest.TestCase):
 class TestScripts(unittest.TestCase):
     def test_task_template(self) -> None:
         text = (_ROOT / "deploy" / "aiom" / "register_aiom_tasks.ps1").read_text(encoding="utf-8")
-        self.assertRegex(text, r"N='AI-OM-assist';\s*Script='run_assist\.ps1';\s*At='08:00';\s*L=\(New-TimeSpan -Minutes 25\)")
-        self.assertIn("-RepetitionInterval (New-TimeSpan -Minutes 30) -RepetitionDuration (New-TimeSpan -Hours 14)", text)
+        # LAN-228: once a day after the nightly batch, never a repeating daytime trigger.
+        self.assertRegex(text, r"N='AI-OM-assist';\s*Script='run_assist\.ps1';\s*At='03:00';\s*L=\(New-TimeSpan -Hours 5\)")
+        self.assertNotIn("RepetitionInterval", text)
         # Only its own switches turn it on or off; a new task is created disabled.
         self.assertIn("if ($EnableAssist) { $on = $true } elseif ($DisableAssist) { $on = $false } else { $on = [bool]$keepOn }", text)
         self.assertIn("$set.MultipleInstances = 'IgnoreNew'", text)
