@@ -36,24 +36,35 @@ export function localToday(now = new Date()): string {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
 
-/** The day on screen, unless that day is still in the future. */
-export function registrationDay(pageDate: string, today: string): string {
-  if (!DAY.test(pageDate) || pageDate > today) return today;
-  return pageDate;
+/** One calendar year later. February 29 lands on February 28. */
+export function addYear(day: string): string {
+  if (!DAY.test(day)) return "";
+  const [year, month, date] = day.split("-").map(Number);
+  const anniversary = new Date(year + 1, month - 1, date);
+  if (anniversary.getMonth() !== month - 1) return localToday(new Date(year + 1, month, 0));
+  return localToday(anniversary);
 }
 
-/** Empty when 挂起 may be saved. */
-export function suspendProblem(input: { reason: string; since: string; until: string; note: string }): string {
+/** Review date limits. ``min`` is after today, and also after the registration day. */
+export function reviewBounds(today: string, since = today): { min: string; max: string } {
+  const tomorrow = dayAfter(today);
+  const afterSince = dayAfter(since);
+  return { min: afterSince > tomorrow ? afterSince : tomorrow, max: addYear(today) };
+}
+
+/** Empty when 挂起 may be saved. The server sets the registration day to today. */
+export function suspendProblem(input: { reason: string; until: string; note: string }, today: string): string {
   if (!HOLD_REASONS.includes(input.reason as HoldReason)) return "请选择原因。";
-  if (!DAY.test(input.since) || !DAY.test(input.until)) return "复核日期要选一天。";
-  if (input.until <= input.since) return "复核日期须晚于登记日期。";
+  if (!DAY.test(input.until)) return "复核日期要选一天。";
+  if (input.until <= today || input.until > addYear(today)) return "复核日期须晚于今天，且不超过一年。";
   if (input.note.length > 200) return "备注最多 200 字。";
   return "";
 }
 
 /** Empty when a change of the review date and the note may be saved. */
-export function editProblem(since: string, until: string, note: string): string {
+export function editProblem(since: string, until: string, note: string, today: string): string {
   if (!DAY.test(until)) return "复核日期要选一天。";
+  if (until <= today || until > addYear(today)) return "复核日期须晚于今天，且不超过一年。";
   if (until <= since) return "复核日期须晚于登记日期。";
   if (note.length > 200) return "备注最多 200 字。";
   return "";
@@ -66,7 +77,7 @@ export function showHoldButton(admin: boolean, kind: string, severity: string | 
   return admin && kind !== "held" && kind !== "resolved" && HOLD_SEVERITY.has(severity ?? "");
 }
 
-/** The first day the review date is allowed to be. */
+/** The day after ``day``. */
 export function dayAfter(day: string): string {
   if (!DAY.test(day)) return "";
   const [year, month, date] = day.split("-").map(Number);

@@ -1,13 +1,14 @@
 """Hold list for known risks (LAN-223): display only.
 
-The owner keeps ``config/risk-holds.yaml`` on the machine (gitignored; sample in
-``config/risk-holds.example.yaml``). A hold folds one device + problem on the overview
-until its review date. It never changes a risk level, the health rate, a score or the
-report.
+The owner keeps ``config/holds/risk-holds.yaml`` on the machine (gitignored; sample in
+``config/risk-holds.example.yaml``). An older ``config/risk-holds.yaml`` is still read
+when the new file is absent. A hold folds one device + problem on the overview until
+its review date. It never changes a risk level, the health rate, a score or the report.
 
-LAN-230 lets an administrator change that same file from the cockpit. The write checks
-the file, copies it aside, then replaces it from a temporary file. A file that does not
-parse is left as it is. Hand edits of a valid file still load.
+LAN-230 lets an administrator change the list from the cockpit. The write checks the
+file, copies it aside under ``config/holds/``, then replaces the new path from a
+temporary file in that same directory. The old path is never deleted. A file that does
+not parse, or that a person still needs to edit, is left as it is.
 
 A hold ends for good once the problem is absent from a later daily report in which the
 device was collected. A missing report, or a day the device was not collected, proves
@@ -21,6 +22,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -32,7 +34,14 @@ from aion.cockpit.read_model import load_analysis
 from aion.inventory import InventoryError, inventory_file, load_inventory
 from aion.paths import is_demo_root
 
-HOLDS_REL = Path("config") / "risk-holds.yaml"
+# The cockpit writes here. On aiom, aionweb may modify this directory and nothing above it.
+HOLDS_DIR = Path("config") / "holds"
+HOLDS_REL = HOLDS_DIR / "risk-holds.yaml"
+# Read-only fallback. The first web save writes HOLDS_REL and leaves this file in place.
+LEGACY_HOLDS_REL = Path("config") / "risk-holds.yaml"
+_BACKUP_KEEP = 20
+# Extra attempts after os.replace fails because the destination is in use (Windows).
+_REPLACE_RETRIES = 3
 # Chosen in the cockpit. The older four still load, so a hand-edited file keeps working.
 UI_REASONS = ("等备件", "已报修", "接受风险", "其他")
 LEGACY_REASONS = ("待备件", "待割接", "计划内", "其它")
@@ -71,6 +80,17 @@ def _date(value: Any) -> date | None:
         return date.fromisoformat(str(value or "").strip())
     except ValueError:
         return None
+
+
+def latest_review_day(day: date) -> date:
+    """The last review date the cockpit accepts: one calendar year after ``day``.
+
+    February 29 lands on February 28 in the following year.
+    """
+    try:
+        return day.replace(year=day.year + 1)
+    except ValueError:
+        return day.replace(year=day.year + 1, day=28)
 
 
 def parse_holds(raw: Any, known_devices: set[str] | None = None) -> tuple[list[Hold], list[str]]:
@@ -115,14 +135,55 @@ def parse_holds(raw: Any, known_devices: set[str] | None = None) -> tuple[list[H
     return holds, errors
 
 
+def _search_roots(root: Path, program_root: Path | None) -> list[Path]:
+    """Data root first. A demo root never sees the real program list."""
+    roots = [Path(root)]
+    if program_root is None or is_demo_root(root):
+        return roots
+    other = Path(program_root)
+    try:
+        same = other.resolve() == Path(root).resolve()
+    except OSError:
+        same = other == Path(root)
+    if not same:
+        roots.append(other)
+    return roots
+
+
+def _present(path: Path) -> bool:
+    """A symlink counts, so a rewrite cannot replace it with a real file."""
+    return path.is_symlink() or path.is_file()
+
+
+def _store_root(root: Path, program_root: Path | None) -> Path:
+    """The root that already has the list, or where a new file is created.
+
+    Nothing on disk yet, and a program root was given: create it there, as before.
+    A demo root is not given the program root, so it creates its own file.
+    """
+    roots = _search_roots(root, program_root)
+    for base in roots:
+        if _present(base / HOLDS_REL) or _present(base / LEGACY_HOLDS_REL):
+            return base
+    return roots[-1]
+
+
+def _readable(base: Path) -> Path | None:
+    """New path first. The old file is only a read-only fallback."""
+    current = base / HOLDS_REL
+    if _present(current):
+        return current
+    legacy = base / LEGACY_HOLDS_REL
+    if _present(legacy):
+        return legacy
+    return None
+
+
 def load_holds(
     root: Path, program_root: Path | None = None, known_devices: set[str] | None = None
 ) -> tuple[list[Hold], list[str]]:
-    path = Path(root) / HOLDS_REL
-    # A sanitized demo root never falls back to the program root's real list.
-    if not path.is_file() and program_root is not None and not is_demo_root(root):
-        path = Path(program_root) / HOLDS_REL
-    if not path.is_file():
+    path = _readable(_store_root(root, program_root))
+    if path is None:
         return [], []
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
@@ -212,12 +273,11 @@ def assemble_holds(
 # ---------------------------------------------------------------- writes (LAN-230)
 
 
-_HEADER = (
-    "# 风险挂起清单（LAN-223 / LAN-230）。驾驶舱管理员可改；手改本文件同样有效。\n"
-    "# 只影响总览怎么显示。reason：等备件 / 已报修 / 接受风险 / 其他"
-    "（手写仍可使用 待备件 / 待割接 / 计划内 / 其它）。\n"
-    "# 规则见 docs/reporting.md「风险挂起清单」。\n"
-)
+class _Dumper(yaml.SafeDumper):
+    """Indent a list the way ``config/risk-holds.example.yaml`` does."""
+
+    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
+        super().increase_indent(flow, False)
 
 
 @dataclass(frozen=True)
@@ -226,6 +286,7 @@ class _Store:
     holds: list[Hold]
     errors: list[str]
     damaged: bool
+    source: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -238,15 +299,6 @@ class HoldChange:
     before: dict[str, str] | None = None
     after: dict[str, str] | None = None
     target: str = ""
-
-
-def _holds_path(root: Path, program_root: Path | None) -> Path:
-    """The file ``load_holds`` would read, or where a new one is created."""
-    primary = Path(root) / HOLDS_REL
-    if primary.is_file() or program_root is None or is_demo_root(root):
-        return primary
-    fallback = Path(program_root) / HOLDS_REL
-    return fallback if fallback.is_file() else fallback
 
 
 def _inside(path: Path, root: Path, program_root: Path | None) -> bool:
@@ -268,23 +320,100 @@ def _syntax_error(exc: yaml.YAMLError) -> str:
     return f"文件格式错误{where}"
 
 
+def _has_comment(text: str) -> bool:
+    """True when a ``#`` starts a YAML comment. A ``#`` inside quotes does not."""
+    for line in text.splitlines():
+        quote = ""
+        index = 0
+        while index < len(line):
+            char = line[index]
+            if quote:
+                if quote == "'" and char == "'" and index + 1 < len(line) and line[index + 1] == "'":
+                    index += 2
+                    continue
+                if quote == '"' and char == "\\":
+                    index += 2
+                    continue
+                if char == quote:
+                    quote = ""
+                index += 1
+                continue
+            if char in {"'", '"'}:
+                quote = char
+            elif char == "#":
+                return True
+            index += 1
+    return False
+
+
+def _needs_a_person(text: str, raw: Any) -> str | None:
+    """A hand edit the web must not rewrite. A web save drops comments and extra keys."""
+    if _has_comment(text):
+        return "文件里有注释。网页保存会去掉注释，所以没有覆盖，请先手工处理"
+    if not isinstance(raw, dict):
+        return None
+    extra = [str(key) for key in raw if key != "holds"]
+    if extra:
+        return f"有 holds 以外的字段 {extra[0][:40]}。网页保存不会保留，请先手工处理"
+    rows = raw.get("holds")
+    if isinstance(rows, list):
+        for number, row in enumerate(rows, start=1):
+            note = row.get("note") if isinstance(row, dict) else None
+            if isinstance(note, str) and len(note.strip()) > _TEXT_CHARS:
+                return f"第 {number} 条备注超过 200 字，请先手工处理"
+    return None
+
+
 def _read_store(root: Path, program_root: Path | None) -> _Store:
-    """Structurally valid rows. ``damaged`` means a rewrite would drop something."""
-    path = _holds_path(root, program_root)
-    if not path.is_file():
-        return _Store(path, [], [], False)
-    if path.is_symlink() or not _inside(path, root, program_root):
-        return _Store(path, [], ["文件无法读取"], True)
+    """Structurally valid rows. ``damaged`` means a rewrite would drop something.
+
+    ``path`` is always the new file. ``source`` is what was read, which may be the
+    old path. The old file is not deleted, and it is not written back to.
+    """
+    base = _store_root(root, program_root)
+    path = base / HOLDS_REL
+    source = _readable(base)
+    if source is None:
+        return _Store(path, [], [], False, None)
+    if (
+        path.is_symlink()
+        or source.is_symlink()
+        or not _inside(path, root, program_root)
+        or not _inside(source, root, program_root)
+    ):
+        return _Store(path, [], ["文件无法读取"], True, source)
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+        text = source.read_text(encoding="utf-8-sig")
+        raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        return _Store(path, [], [_syntax_error(exc)], True)
+        return _Store(path, [], [_syntax_error(exc)], True, source)
     except ValueError:
-        return _Store(path, [], ["文件无法解析，请检查编码和日期"], True)
+        return _Store(path, [], ["文件无法解析，请检查编码和日期"], True, source)
     except OSError:
-        return _Store(path, [], ["文件无法读取"], True)
+        return _Store(path, [], ["文件无法读取"], True, source)
     holds, errors = parse_holds(raw, None)
-    return _Store(path, holds, errors, bool(errors))
+    manual = _needs_a_person(text, raw)
+    if manual:
+        errors = [manual, *errors]
+    return _Store(path, holds, errors, bool(errors), source)
+
+
+def inventory_device_ids(root: Path, program_root: Path | None = None) -> set[str] | None:
+    """Device ids, or None when the inventory cannot be read.
+
+    None is not an empty inventory. An empty set means the file was read and listed
+    no devices. Callers must not mark every hold "不在设备清单内" for None.
+    """
+    path = inventory_file(root)
+    if not path.is_file() and program_root is not None and not is_demo_root(root):
+        alt = inventory_file(Path(program_root))
+        if alt.is_file():
+            path = alt
+    try:
+        rows = load_inventory(path)
+    except InventoryError:
+        return None
+    return {str(row.get("id")) for row in rows if isinstance(row.get("id"), str)}
 
 
 def _hostnames(root: Path, program_root: Path | None) -> dict[str, str]:
@@ -329,9 +458,10 @@ def catalog_holds(
             }
         )
     errors = store.errors
-    if not store.damaged and known_devices is not None and store.path.is_file():
+    # known_devices is None when the inventory could not be read. Do not warn every row.
+    if not store.damaged and known_devices is not None and store.source is not None:
         try:
-            raw = yaml.safe_load(store.path.read_text(encoding="utf-8-sig"))
+            raw = yaml.safe_load(store.source.read_text(encoding="utf-8-sig"))
         except (yaml.YAMLError, ValueError, OSError):
             raw = None
         if raw is not None:
@@ -340,27 +470,69 @@ def catalog_holds(
     return {"items": items, "errors": errors, "damaged": store.damaged}
 
 
-def _note(value: str) -> str | None:
+def _clean_note(value: str) -> tuple[str | None, str]:
     text = value.replace("\r", " ").replace("\n", " ").strip()
-    if len(text) > _TEXT_CHARS or any(ord(ch) < 32 for ch in text):
-        return None
-    return text
+    if "\t" in text or any(ord(ch) < 32 for ch in text):
+        return None, "备注不能包含制表符或其他控制字符"
+    if len(text) > _TEXT_CHARS:
+        return None, "备注最多 200 字"
+    return text, ""
 
 
 def _dump(holds: list[Hold]) -> str:
-    rows = [_public(hold) for hold in holds]
-    body = yaml.safe_dump({"holds": rows}, allow_unicode=True, sort_keys=False, width=1000)
-    return _HEADER + body
+    """No comments. Dates are YAML dates, and the list is indented like the sample."""
+    rows = [
+        {
+            "device_id": hold.device_id,
+            "code": hold.code,
+            "reason": hold.reason,
+            "note": hold.note,
+            "since": hold.since,
+            "until": hold.until,
+            "by": hold.by,
+        }
+        for hold in holds
+    ]
+    body = yaml.dump(
+        {"holds": rows},
+        Dumper=_Dumper,
+        allow_unicode=True,
+        sort_keys=False,
+        default_flow_style=False,
+        width=1000,
+    )
+    return body if body.endswith("\n") else body + "\n"
 
 
 def _backup(path: Path) -> None:
+    """Copy ``path`` beside itself, then keep the newest ``_BACKUP_KEEP`` copies."""
+    folder = path.parent
+    folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
-    dest = path.with_name(f"{path.name}.bak-{stamp}")
+    dest = folder / f"{path.name}.bak-{stamp}"
     number = 0
     while dest.exists():
         number += 1
-        dest = path.with_name(f"{path.name}.bak-{stamp}-{number}")
+        dest = folder / f"{path.name}.bak-{stamp}-{number}"
     shutil.copy2(path, dest)
+    found = sorted(folder.glob(f"{path.name}.bak-*"), key=lambda item: (item.stat().st_mtime, item.name))
+    for old in found[:-_BACKUP_KEEP]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+
+
+def _replace_file(tmp: Path, path: Path) -> None:
+    """Replace ``path``. A file that is in use is retried, then the error is raised."""
+    for attempt in range(_REPLACE_RETRIES + 1):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == _REPLACE_RETRIES:
+                raise
+            time.sleep(0.05)
 
 
 def _replace(path: Path, text: str) -> None:
@@ -372,7 +544,7 @@ def _replace(path: Path, text: str) -> None:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, path)
+        _replace_file(tmp, path)
     except Exception:
         try:
             tmp.unlink(missing_ok=True)
@@ -423,25 +595,35 @@ def apply_hold(
         elif action == "update":
             if current is None:
                 return _fail(404, "unknown_hold", "这条挂起已经不在清单里")
-            cleaned = _note(note)
-            if cleaned is None or until is None or until <= current.since:
-                return _fail(400, "bad_value", "复核日期须晚于登记日期，备注最多 200 字")
+            cleaned, note_problem = _clean_note(note)
+            if note_problem:
+                return _fail(400, "bad_value", note_problem)
+            if until is None or until <= today or until > latest_review_day(today):
+                return _fail(400, "bad_value", "复核日期须晚于今天，且不超过一年")
+            if until <= current.since:
+                return _fail(400, "bad_value", "复核日期须晚于登记日期")
             updated = Hold(
-                current.device_id, current.code, current.reason, cleaned, current.since, until, current.by
+                current.device_id, current.code, current.reason, cleaned or "", current.since, until, current.by
             )
             new_holds = [updated if h is current else h for h in store.holds]
             changed = HoldChange(200, {"ok": True, "item": _public(updated)}, "hold_updated", _public(current), _public(updated), target)
         elif action == "suspend":
-            cleaned = _note(note)
+            cleaned, note_problem = _clean_note(note)
             if reason not in UI_REASONS:
                 return _fail(400, "bad_value", "原因只能是 " + " / ".join(UI_REASONS))
-            if cleaned is None or since is None or until is None or not by.strip():
+            if note_problem:
+                return _fail(400, "bad_value", note_problem)
+            if not by.strip():
                 return _fail(400, "bad_value", "请填写原因和复核日期")
-            if since > today or until <= since:
-                return _fail(400, "bad_value", "复核日期须晚于登记日期")
-            if known_devices is not None and device_id not in known_devices:
+            # The registration day is today, whatever the page sent.
+            since = today
+            if until is None or until <= today or until > latest_review_day(today):
+                return _fail(400, "bad_value", "复核日期须晚于今天，且不超过一年")
+            if known_devices is None:
+                return _fail(503, "unavailable", "设备清单暂时读不到")
+            if device_id not in known_devices:
                 return _fail(400, "unknown_device", "这台设备不在设备清单里")
-            created = Hold(device_id, code, reason, cleaned, since, until, by.strip()[:_TEXT_CHARS])
+            created = Hold(device_id, code, reason, cleaned or "", since, until, by.strip()[:_TEXT_CHARS])
             if current is None:
                 new_holds = [*store.holds, created]
                 changed = HoldChange(200, {"ok": True, "item": _public(created)}, "hold_created", None, _public(created), target)

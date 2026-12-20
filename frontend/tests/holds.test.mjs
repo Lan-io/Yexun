@@ -1,28 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { auditDetail } from "../src/lib/accounts.ts";
-import { dayAfter, editProblem, explained, localToday, registrationDay, showHoldButton, suspendProblem } from "../src/lib/holds.ts";
+import { addYear, dayAfter, editProblem, explained, localToday, reviewBounds, showHoldButton, suspendProblem } from "../src/lib/holds.ts";
 
 const row = (detail) => ({ id: 1, at: 0, kind: "hold_updated", actor: "boss", target: "dev-01 fan", ip: "", detail });
+const today = "2026-12-20";
 
-test("the registration day is the day on screen, and never a future day", () => {
-  assert.equal(registrationDay("2026-12-19", "2026-12-20"), "2026-12-19");
-  assert.equal(registrationDay("2026-12-20", "2026-12-20"), "2026-12-20");
-  assert.equal(registrationDay("2026-12-21", "2026-12-20"), "2026-12-20");
-  assert.equal(registrationDay("nope", "2026-12-20"), "2026-12-20");
+test("a review date is after today and at most one year", () => {
   assert.equal(dayAfter("2026-12-31"), "2027-01-01");
   assert.equal(dayAfter("nope"), "");
   assert.equal(localToday(new Date(2026, 0, 2, 23, 30)), "2026-01-02");
+  assert.equal(addYear(today), "2027-12-20");
+  assert.equal(addYear("2024-02-29"), "2025-02-28");
+  assert.deepEqual(reviewBounds(today), { min: "2026-12-21", max: "2027-12-20" });
+  assert.deepEqual(reviewBounds(today, "2026-12-25"), { min: "2026-12-26", max: "2027-12-20" });
 });
 
 test("the form refuses a missing reason, a review date that is not later, and a long note", () => {
-  const ok = { reason: "等备件", since: "2026-12-20", until: "2026-12-21", note: "" };
-  assert.equal(suspendProblem(ok), "");
-  assert.equal(suspendProblem({ ...ok, reason: "待备件" }), "请选择原因。");
-  assert.equal(suspendProblem({ ...ok, until: "2026-12-20" }), "复核日期须晚于登记日期。");
-  assert.equal(suspendProblem({ ...ok, note: "字".repeat(201) }), "备注最多 200 字。");
-  assert.equal(editProblem("2026-12-20", "2026-12-21", "风扇"), "");
-  assert.equal(editProblem("2026-12-20", "2026-12-20", ""), "复核日期须晚于登记日期。");
+  const ok = { reason: "等备件", until: "2026-12-21", note: "" };
+  assert.equal(suspendProblem(ok, today), "");
+  assert.equal(suspendProblem({ ...ok, reason: "待备件" }, today), "请选择原因。");
+  assert.match(suspendProblem({ ...ok, until: today }, today), /今天/);
+  assert.match(suspendProblem({ ...ok, until: "2027-12-21" }, today), /一年/);
+  assert.equal(suspendProblem({ ...ok, note: "字".repeat(201) }, today), "备注最多 200 字。");
+  assert.equal(editProblem("2026-12-01", "2026-12-21", "风扇", today), "");
+  assert.match(editProblem("2026-12-01", today, "", today), /今天/);
+  assert.match(editProblem("2026-12-25", "2026-12-25", "", today), /登记日期/);
 });
 
 test("only an administrator sees 挂起 on a P0–P2 row that is not already held or resolved", () => {

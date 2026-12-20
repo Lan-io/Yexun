@@ -16,7 +16,7 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 from aion.cockpit.deck import assemble_fleet  # noqa: E402
-from aion.cockpit.holds import HOLDS_REL, assemble_holds, parse_holds  # noqa: E402
+from aion.cockpit.holds import HOLDS_REL, LEGACY_HOLDS_REL, assemble_holds, parse_holds  # noqa: E402
 from aion.config import PROJECT_ROOT  # noqa: E402
 
 DAY = date(2026, 12, 19)
@@ -146,8 +146,9 @@ def test_broken_file_holds_nothing_and_says_so(tmp_path: Path, text: str) -> Non
 @pytest.mark.parametrize("text", [None, "", "holds:\n", "holds: []\n"])
 def test_missing_or_empty_file_is_fine(tmp_path: Path, text: str | None) -> None:
     if text is not None:
-        (tmp_path / "config").mkdir()
-        (tmp_path / HOLDS_REL).write_text(text, encoding="utf-8")
+        path = tmp_path / HOLDS_REL
+        path.parent.mkdir(parents=True)
+        path.write_text(text, encoding="utf-8")
     assert assemble_holds(tmp_path, DAY) == {"items": [], "errors": []}
 
 
@@ -182,6 +183,16 @@ def test_nightly_code_does_not_know_the_hold_list() -> None:
         "src/aion/cockpit/deck.py",
         "src/aion/cockpit/holds.py",
     ]
+
+
+def test_the_old_path_is_shown_until_a_new_file_exists(tmp_path: Path) -> None:
+    legacy = tmp_path / LEGACY_HOLDS_REL
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text(yaml.safe_dump({"holds": [_hold()]}, allow_unicode=True), encoding="utf-8")
+    assert [item["code"] for item in assemble_holds(tmp_path, DAY)["items"]] == [FAN[1]]
+    _list(tmp_path, _hold(code="cpu_high"))
+    assert [item["code"] for item in assemble_holds(tmp_path, DAY)["items"]] == ["cpu_high"]
+    assert legacy.is_file()
 
 
 def test_sample_file_is_valid() -> None:

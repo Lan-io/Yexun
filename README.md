@@ -61,7 +61,8 @@ The system has been in nightly production use since September 2026.
   Python standard-library HTTP server that binds to `127.0.0.1` and answers `GET` only. It reads a
   SQLite index rebuilt from the file store. Views: overview, device fleet, risk ledger, timeline,
   collection jobs, configuration backups (calendar view, downloads for administrators only),
-  architecture, Q&A, per-device record, accounts and audit (administrators only) and a 1920×1080
+  architecture, Q&A, per-device record, accounts and audit (administrators only), a hold list
+  (administrators only; `config/holds/risk-holds.yaml` on the machine) and a 1920×1080
   presentation mode (`/wall`). Access uses personal accounts with roles, optional TOTP second
   factor and RADIUS login (off by default); the access-code gate stays for the public demo and as
   rollback. Fonts and chart code are bundled, so the cockpit loads nothing from the internet.

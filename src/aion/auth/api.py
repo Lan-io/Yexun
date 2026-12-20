@@ -129,21 +129,20 @@ def _day(text: str) -> date | None:
 def holds_request(
     store: Store, name: str, body: Any, actor: str, ip: str, roots: tuple[Path, Path]
 ) -> Answer:
-    """Read or change ``config/risk-holds.yaml``. The caller has already checked the role."""
-    from aion.cockpit.backups import inventory_ids
-    from aion.cockpit.holds import apply_hold, catalog_holds
+    """Read or change ``config/holds/risk-holds.yaml``. The caller has already checked the role."""
+    from aion.cockpit.holds import apply_hold, catalog_holds, inventory_device_ids
 
     data_root, program_root = roots
-    known = inventory_ids(data_root, program_root)
+    known = inventory_device_ids(data_root, program_root)
     today = date.today()
     if name == HOLD_READ:
         return 200, catalog_holds(data_root, today, program_root=program_root, known_devices=known)
     fields = _HOLD_FIELDS[name]
     if not isinstance(body, dict) or set(body) != set(fields) or any(type(body[key]) is not str for key in fields):
         return 400, {"error": "bad_value", "message": "填写的内容不能保存"}
-    since = _day(body["since"]) if "since" in fields else None
+    # Suspend ignores the posted registration day and stores today. Update has no since.
     until = _day(body["until"]) if "until" in fields else None
-    if ("since" in fields and since is None) or ("until" in fields and until is None):
+    if "until" in fields and until is None:
         return 400, {"error": "bad_value", "message": "日期须为 YYYY-MM-DD"}
     action = name.removeprefix("hold-")
     changed = apply_hold(
@@ -155,7 +154,7 @@ def holds_request(
         known_devices=known,
         reason=body.get("reason", ""),
         note=body.get("note", ""),
-        since=since,
+        since=None,
         until=until,
         by=actor,
         today=today,

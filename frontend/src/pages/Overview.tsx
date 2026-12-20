@@ -18,7 +18,7 @@ import { nightlyChain } from "../lib/chain";
 import { LONG_DAYS, dayChanges, firstRowOf } from "../lib/changes";
 import { SEV_COLOR, STATUS_COLOR, fleetTotals, riskDeviceCount } from "../lib/fleet";
 import { bytes, duration, num, pct, signed, timeOf, weekday } from "../lib/format";
-import { localToday, registrationDay, type HoldTarget } from "../lib/holds";
+import { type HoldTarget } from "../lib/holds";
 import { DAY_RISK_LABEL, STATUS_LABEL, STATUS_ORDER, asStatus, codeLabel, roleLabel, statusRank } from "../lib/status";
 import { useDeck } from "../state";
 
@@ -119,7 +119,6 @@ function Body({
   const suspend = (
     <SuspendDialog
       target={holding}
-      since={registrationDay(date, localToday())}
       onClose={() => setHolding(null)}
       onSaved={() => {
         setHolding(null);

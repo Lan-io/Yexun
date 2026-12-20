@@ -4,9 +4,10 @@ import type { ReactNode } from "react";
 import { QaError, authCall } from "../api/client";
 import {
   HOLD_REASONS,
-  dayAfter,
   editProblem,
   explained,
+  localToday,
+  reviewBounds,
   suspendProblem,
   type HoldReason,
   type HoldRow,
@@ -97,12 +98,10 @@ function Dialog({
 
 export function SuspendDialog({
   target,
-  since,
   onClose,
   onSaved,
 }: {
   target: HoldTarget | null;
-  since: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -121,7 +120,9 @@ export function SuspendDialog({
     setError("");
   }, [key]);
 
-  const problem = target ? suspendProblem({ reason, since, until, note }) : "请选择原因。";
+  const today = localToday();
+  const bounds = reviewBounds(today);
+  const problem = target ? suspendProblem({ reason, until, note }, today) : "请选择原因。";
   const save = async () => {
     if (!target || problem) return;
     setBusy(true);
@@ -132,7 +133,7 @@ export function SuspendDialog({
         code: target.code,
         reason,
         note,
-        since,
+        since: today,
         until,
       });
       onSaved();
@@ -160,13 +161,13 @@ export function SuspendDialog({
       </div>
       <label className="hold-field">
         <span className="acc-k">复核日期</span>
-        <input className="field" type="date" value={until} min={dayAfter(since)} onChange={(e) => setUntil(e.target.value)} />
+        <input className="field" type="date" value={until} min={bounds.min} max={bounds.max} onChange={(e) => setUntil(e.target.value)} />
       </label>
       <label className="hold-field">
         <span className="acc-k">备注</span>
         <textarea className="field" value={note} maxLength={200} rows={3} onChange={(e) => setNote(e.target.value)} />
       </label>
-      <p className="acc-hint">只改变总览怎么显示。到复核日仍未恢复，会重新变得醒目。登记日 {since}。</p>
+      <p className="acc-hint">只改变总览怎么显示。到复核日仍未恢复，会重新变得醒目。登记日为今天（{today}），复核日最长一年。</p>
     </Dialog>
   );
 }
@@ -193,7 +194,9 @@ export function EditHoldDialog({
     setError("");
   }, [key, row?.until, row?.note]);
 
-  const problem = row ? editProblem(row.since, until, note) : "复核日期要选一天。";
+  const today = localToday();
+  const bounds = reviewBounds(today, row?.since);
+  const problem = row ? editProblem(row.since, until, note, today) : "复核日期要选一天。";
   const dirty = row ? until !== row.until || note !== row.note : false;
   const save = async () => {
     if (!row || problem || !dirty) return;
@@ -222,13 +225,13 @@ export function EditHoldDialog({
     >
       <label className="hold-field">
         <span className="acc-k">复核日期</span>
-        <input className="field" type="date" value={until} min={row ? dayAfter(row.since) : undefined} onChange={(e) => setUntil(e.target.value)} />
+        <input className="field" type="date" value={until} min={bounds.min} max={bounds.max} onChange={(e) => setUntil(e.target.value)} />
       </label>
       <label className="hold-field">
         <span className="acc-k">备注</span>
         <textarea className="field" value={note} maxLength={200} rows={3} onChange={(e) => setNote(e.target.value)} />
       </label>
-      <p className="acc-hint">{row ? `原因和登记日不变（${row.reason}，${row.since}，${row.by}）。` : ""}</p>
+      <p className="acc-hint">{row ? `原因和登记日不变（${row.reason}，${row.since}，${row.by}）。复核日须晚于今天，最长一年。` : ""}</p>
     </Dialog>
   );
 }
