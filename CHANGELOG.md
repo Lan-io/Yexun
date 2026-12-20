@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-229: Three small bugs from the 2026-12-19 code review (2026-12-20)
+
+- **Fixed**: Q&A read 「一周一共」「这一周三台」 as Monday / Wednesday and answered from the wrong day; 「周 / 星期」 after 一、两、几、每、半 or a digit is no longer a weekday (review H1).
+- **Fixed**: Q&A redaction missed 「密码改成 / 设为 / 换成 X」 and hid `read` instead of the value in `community read X`; read / write / simple / cipher are skipped before the value (review M3).
+- **Fixed**: `verify_password` raised `TypeError` / `OverflowError` for a damaged stored hash (negative or huge cost, non-ASCII digest), dropping the sign-in connection; it now returns false (review L9).
+- **Boundary**: other review findings need the owner's call and are not in this change. PR #251's three `expectedFailure` tests for L9 pass after this fix and must lose their markers.
+- **Verified**: `tests/test_lan229_review_fixes.py`, full pytest, pyright.
+
 ### LAN-228: Model side-commentary once a day after the nightly batch (2026-12-20)
 
 - **Changed**: `AI-OM-assist` starts once a day at 03:00 (was every 30 minutes 08:00–22:00, which kept the model loaded on the model host all day). `run_assist.py` waits until that day's batch has finished (registration `exit=` / `skip=lock` line, or the sequential run's `end` line) and both nightly locks are free, at most `--wait-minutes` (180), then works through the queue once; `outcome=batch_not_finished` if the batch does not finish in time. `--no-wait` for a hand-started rerun.
