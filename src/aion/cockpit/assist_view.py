@@ -1,6 +1,6 @@
 """Model side-commentary for the cockpit (LAN-192). Read-only, never calls a model.
 
-Reads what the daytime task wrote: ``reports/<day>/assist/<id>.json`` (one result)
+Reads what the model task wrote: ``reports/<day>/assist/<id>.json`` (one result)
 and ``assist/status.json`` (queue states). Nothing here feeds risk levels, health
 rate, device scores or the report; those never read these files. The cockpit
 shows the text as plain text under 「AI 解读 · 仅供参考」.
@@ -38,22 +38,22 @@ _MAX_RULES = 16
 
 
 def briefing_item_id(day: str) -> str:
-    """Same id the daytime queue gives the briefing item of ``day``."""
+    """Same id the model queue gives the briefing item of ``day``."""
     return f"{day}_{BRIEFING}_day"
 
 
 def logs_item_id(day: str) -> str:
-    """Same id the daytime queue gives the log triage item of ``day`` (LAN-193)."""
+    """Same id the model queue gives the log triage item of ``day`` (LAN-193)."""
     return f"{day}_{LOGS}_day"
 
 
 def config_item_id(day: str, device_id: str) -> str:
-    """Same id the daytime queue gives the config change item of one device (LAN-195)."""
+    """Same id the model queue gives the config change item of one device (LAN-195)."""
     return _SAFE.sub("_", f"{day}_{CONFIG_CHANGE}_{device_id}")[:120]
 
 
 def baseline_item_id(day: str) -> str:
-    """Same id the daytime queue gives the baseline explanation item of ``day`` (LAN-195)."""
+    """Same id the model queue gives the baseline explanation item of ``day`` (LAN-195)."""
     return f"{day}_{BASELINE}_day"
 
 
@@ -63,7 +63,7 @@ def fault_key(device_id: str, code: str) -> str:
 
 
 def fault_item_id(day: str, device_id: str, code: str) -> str:
-    """Same id the daytime queue gives the fault guidance item of one risk row (LAN-199)."""
+    """Same id the model queue gives the fault guidance item of one risk row (LAN-199)."""
     return _SAFE.sub("_", f"{day}_{FAULT_GUIDE}_{fault_key(device_id, code)}")[:120]
 
 
@@ -137,7 +137,7 @@ def _kept(root: Path, day: str, iid: str) -> tuple[dict[str, Any], dict[str, Any
 def model_label(prov: dict[str, Any], status: Any) -> str:
     """Name the cockpit shows for the host that wrote an answer (LAN-201).
 
-    The daytime task writes each host's ``display_name`` into ``status.json``
+    The model task writes each host's ``display_name`` into ``status.json``
     (``model_labels``); the raw model file name in the provenance is never shown.
     """
     labels = status.get("model_labels") if isinstance(status, dict) else None

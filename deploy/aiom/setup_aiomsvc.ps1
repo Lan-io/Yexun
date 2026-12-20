@@ -41,7 +41,7 @@ foreach ($r in $repo, 'C:\dev\ai-om-platform', 'C:\aiom-migration') {
   if (Test-Path $r) { icacls $r /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' 'Users:(OI)(CI)RX' /Q | Out-Null }
 }
 if (Test-Path 'C:\aiom-migration\parity') { icacls 'C:\aiom-migration\parity' /grant "${u}:(OI)(CI)M" /Q | Out-Null }
-# assist: daytime model queue + status.json at the data root (LAN-191); the program root itself is read-only.
+# assist: model queue (one pass a day after the nightly batch, LAN-228) + status.json at the data root (LAN-191); the program root itself is read-only.
 foreach ($d in 'data','reports','logs','temp','assist') {
   $p = Join-Path $repo $d; New-Item -ItemType Directory -Force $p | Out-Null
   icacls $p /grant "${u}:(OI)(CI)M" /Q | Out-Null

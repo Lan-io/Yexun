@@ -15,8 +15,14 @@ from aion.analysis.backup_continuity import mask_ciphers
 MAX_QUESTION = 300
 
 _SECRET = r"(?:门禁码|问答口令|口令|密码|团体字|令牌|密钥|私钥|password|passwd|token|community|secret)"
-# A secret written out: "密码是 Abc123", "token: xxxx". Asking "密码是多少" has no ASCII value.
-_SECRET_VALUE = re.compile(_SECRET + r"\s*(?:is|是|为|:|：|=)?\s*([!-~]{4,})", re.I)
+# A secret written out: "密码是 Abc123", "密码改成 Abc123", "token: xxxx", "community read Abc123"
+# (keywords like read / cipher are skipped, LAN-229). Asking "密码是多少" has no ASCII value.
+_SECRET_VALUE = re.compile(
+    _SECRET
+    + r"\s*(?:is|是|为|:|：|=|改成|改为|设为|设成|设置为|换成|叫)?\s*"
+    + r"(?:(?:read|write|simple|cipher)\s+)*(?!(?:read|write|simple|cipher)\b)([!-~]{4,})",
+    re.I,
+)
 _LONG_TOKEN = re.compile(r"(?<![A-Za-z0-9+/_=-])(?=[A-Za-z0-9+/_=-]*\d)(?=[A-Za-z0-9+/_=-]*[A-Za-z])[A-Za-z0-9+/_=-]{24,}")
 
 _SMALLTALK = re.compile(

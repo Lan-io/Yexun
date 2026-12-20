@@ -735,7 +735,7 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
       ];
     case "assist":
       return [
-        ["时段", "08:00–22:00"],
+        ["时段", "日批后 · 每天一轮"],
         ["日批", "不参与"],
       ];
     case "queue":

@@ -1,4 +1,4 @@
-"""Registered use cases for the daytime queue (LAN-191).
+"""Registered use cases for the model side-commentary queue (LAN-191).
 
 Each entry pairs a ``UseCase`` (prompt, schema, data level) with a builder that
 turns one day's on-disk data into ``(key, model_input)`` pairs. Inputs must already

@@ -6,7 +6,7 @@ is refused, so a development machine never sends production data while
 evaluating. Every registered use case by default (``--use-case`` picks one): the
 briefing per day's ``analysis.json``, log triage per day's log lines, fault guidance
 for the three worst risk rows of each day (LAN-199). One request per input, one
-at a time, through the same gates and checks as the daytime task
+at a time, through the same gates and checks as the daily queue task
 (``run_use_case``). Nothing is written under the data root.
 
 Use it before and after changing the model, the model host or the prompt::

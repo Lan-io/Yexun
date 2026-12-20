@@ -1,6 +1,6 @@
 """One model request at a time, questions first (LAN-208).
 
-The daytime queue (``run_assist``) and the Q&A service are two processes under two accounts
+The daily queue pass (``run_assist``) and the Q&A service are two processes under two accounts
 that share one model host. Both hold ``<data root>/assist/qa/model.lock`` for the length of
 one request. The Q&A service also touches ``waiting`` while a question is in line; the queue
 does not start its next item while that marker is fresh, so a question waits for at most the
