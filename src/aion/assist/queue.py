@@ -1,8 +1,9 @@
 """Offline work queue for model side-commentary on the collection host (LAN-191).
 
 The model host may be asleep or off the office network. Work waits here, under
-the data root, and a daytime task (``scripts/run_assist.py``) works through it
-whenever the host answers. Nothing here runs in the nightly batch.
+the data root, and the daily pass after the nightly batch (``scripts/run_assist.py``,
+LAN-228) works through it when the host answers. Nothing here runs in the nightly
+batch itself.
 
 Layout under the data root::
 
@@ -44,8 +45,10 @@ MAX_ATTEMPTS = 3
 EXPIRE_AFTER = timedelta(days=7)
 # Final items older than this leave the queue directory and the status file.
 PRUNE_AFTER = timedelta(days=30)
-# One run stays inside the 30-minute cadence of the daytime task.
-DEFAULT_BUDGET_S = 20 * 60
+# One pass a day since LAN-228: room for the whole day's queue (briefing, log grouping
+# ~4 min, fault guidance ~15 s per risk row). AI-OM-assist's 5-hour task limit covers the
+# 3-hour wait for the batch, this budget and the last item (host timeout_s).
+DEFAULT_BUDGET_S = 60 * 60
 # How long an item waits while the cockpit Q&A service uses the model host (LAN-208).
 CHANNEL_WAIT_S = 180.0
 
@@ -281,7 +284,7 @@ def run_once(
     budget_s: float = DEFAULT_BUDGET_S,
     monotonic: Callable[[], float] = time.monotonic,
 ) -> RunReport:
-    """One pass of the daytime task. Never raises for a host or model problem."""
+    """One pass of the daily model task. Never raises for a host or model problem."""
     if not settings.enabled:
         return RunReport("disabled")
     if lock_busy():

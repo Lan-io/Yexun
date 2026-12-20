@@ -11,7 +11,7 @@ Two paths use two files:
 * ``pipeline.lock`` — one daily stage at a time (the four wrappers).
 * ``nightly.lock`` — one sequential nightly run at a time (LAN-196).
 
-The daytime assist task only probes both and stays out while either is held.
+The assist task (once a day after the nightly batch) only probes both and waits while either is held.
 
 ``try_acquire`` does not wait. Re-acquiring a lock this object already holds
 raises ``LockReentryError`` instead of blocking.

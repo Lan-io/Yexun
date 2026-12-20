@@ -85,7 +85,8 @@ def asked_day(question: str, today: date) -> date | None:
     for word, back in (("大前天", 3), ("前天", 2), ("昨天", 1), ("昨日", 1), ("昨晚", 0), ("yesterday", 1)):
         if word in question.lower():
             return today - timedelta(days=back)
-    m = re.search(r"(上上|上|本|这)?(?:个)?(?:周|星期)([一二三四五六日天])", question)
+    # 「一周一共」「这一周三台」「两周」「每周」: a count of weeks, not a weekday (LAN-229).
+    m = re.search(r"(上上|上|本|这)?(?:个)?(?<![一两二三四五六七八九十几每半\d])(?:周|星期)([一二三四五六日天])", question)
     if m:
         target = "一二三四五六日".index(m.group(2).replace("天", "日"))
         monday = today - timedelta(days=today.weekday())

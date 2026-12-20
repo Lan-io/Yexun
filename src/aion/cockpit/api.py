@@ -1,7 +1,7 @@
 """Read-only cockpit HTTP API + static frontend/dist. stdlib only; bind 127.0.0.1.
 
 Does not start collect, does not call a model, does not bind 0.0.0.0.
-(Phase 7 model commentary is produced by a separate daytime job; the cockpit only reads its
+(Phase 7 model commentary is produced by a separate job after the nightly batch; the cockpit only reads its
 files: /api/assist, LAN-192.)
 Export is limited to already-written daily_inspection.html / registration.xlsx, plus
 (LAN-170) one config backup at a time via /export/backup/<day>/<id>.cfg, returned as
@@ -398,7 +398,7 @@ def _dispatch_api(
         return _json_body(assemble_baseline(root, day, program_root=program_root))
 
     if path == "/api/assist":
-        # LAN-192: model side-commentary written by the daytime task; read only.
+        # LAN-192: model side-commentary written by the model task; read only.
         names = {
             str(row["id"]): str(row.get("hostname") or row["id"])
             for row in load_inventory_meta(root, program_root=program_root)
