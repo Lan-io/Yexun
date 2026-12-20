@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-228: Model side-commentary once a day after the nightly batch (2026-12-20)
+
+- **Changed**: `AI-OM-assist` starts once a day at 03:00 (was every 30 minutes 08:00–22:00, which kept the model loaded on the model host all day). `run_assist.py` waits until that day's batch has finished (registration `exit=` / `skip=lock` line, or the sequential run's `end` line) and both nightly locks are free, at most `--wait-minutes` (180), then works through the queue once; `outcome=batch_not_finished` if the batch does not finish in time. `--no-wait` for a hand-started rerun.
+- **Changed**: queue budget 20 → 60 minutes; task limit 25 minutes → 5 hours; no repetition, a missed 03:00 start is not caught up. The 08:00–22:00 window and `--force-window` are gone.
+- **Added**: `src/aion/assist/schedule.py` (read-only "batch finished" check).
+- **Docs**: `AGENTS.md` Hard Rule wording, `docs/assist.md`, `docs/cockpit-guide.md`, READMEs, architecture page text.
+- **Boundary**: nightly stages, report and registration still never call the model; Q&A unchanged (its status probe is `GET /v1/models`, which LM Studio answers without loading a model). Needs a re-registration of `AI-OM-assist` on aiom.
+- **Verified**: `tests/test_lan228_assist_daily.py`, full pytest, pyright, Markdown lint, frontend tests and `npm run build`.
+
 ### LAN-227: Risk cards on the overview (2026-12-19)
 
 - **Changed**: the block grid in the overview's brief is now small cards grouped by new, under 14 days, 14 days and more, held and resolved. Each card says severity, problem, device and days; before, it said only severity and problem.

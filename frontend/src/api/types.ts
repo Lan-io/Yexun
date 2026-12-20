@@ -589,7 +589,7 @@ export interface PipelinePayload {
   nightly?: { started_at: string; ended_at: string | null; open: boolean } | null;
 }
 
-/** LAN-192: model side-commentary, read from files the daytime task wrote. Plain text only. */
+/** LAN-192: model side-commentary, read from files the model task wrote. Plain text only. */
 export type AssistState = "none" | "queued" | "done" | "failed" | "expired";
 
 export interface AssistBriefing {
@@ -667,7 +667,7 @@ export interface AssistFaultGuide {
 export interface AssistPayload {
   day: string;
   label: string;
-  /** False when the daytime task never ran on this data root (no assist/status.json). */
+  /** False when the model task never ran on this data root (no assist/status.json). */
   configured: boolean;
   briefing: AssistBriefing;
   logs?: AssistLogs;

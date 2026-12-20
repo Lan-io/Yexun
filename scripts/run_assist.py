@@ -1,7 +1,9 @@
-"""One pass of the daytime model side-commentary queue (LAN-191). See ``aion.assist.cli``.
+"""The daily model side-commentary pass (LAN-191, LAN-228). See ``aion.assist.cli``.
 
-Not part of the nightly batch. Exit 0 also when the model host is offline, the
-nightly locks are held, assist is disabled or the time is outside 08:00-22:00.
+Not part of the nightly batch: started once a day, it waits for that day's batch to
+finish, then works through the queue once. Exit 0 also when the model host is
+offline, the nightly locks are held, assist is disabled or the batch did not finish
+in time.
 """
 
 from __future__ import annotations

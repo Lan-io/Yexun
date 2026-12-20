@@ -93,7 +93,7 @@ if (@($crt | Where-Object { -not (Test-Path "$dir\$_") }).Count) {
   }
 }
 
-# assist\qa: records of questions and the model lock shared with the daytime task (aiomsvc). Not readable by Users.
+# assist\qa: records of questions and the model lock shared with the daily model task (aiomsvc). Not readable by Users.
 $qa = "$repo\assist\qa"
 New-Item -ItemType Directory -Force $qa, $gate | Out-Null
 icacls $qa /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' "${u}:(OI)(CI)M" 'aiomsvc:(OI)(CI)M' /Q | Out-Null
