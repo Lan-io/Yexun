@@ -25,6 +25,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-231 | `70f7da5` | #251 | Tests for sign-in hashes, the second-factor switch, lost download rights and every way files are handed out, plus a real nginx + cockpit download test for read-only accounts |
 | LAN-229 | `8fc7a5d` | #252 | Q&A no longer reads 「一周一共」 as Monday; redaction covers 「密码改成 X」 and `community read X`; a damaged password hash is refused instead of dropping the connection |
 | LAN-228 | `8fc7a5d` | #252 | `AI-OM-assist` once a day at 03:00, waits for the nightly batch, one pass (was every 30 minutes 08:00–22:00); not yet deployed |
 | LAN-227 | `258e7f1` | #247 | The overview's risk grid is small grouped cards with device and days |
