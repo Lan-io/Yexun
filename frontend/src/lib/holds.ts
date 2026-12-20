@@ -19,6 +19,8 @@ export interface HoldsPayload {
   items: HoldRow[];
   errors: string[];
   damaged: boolean;
+  /** The new file exists and the old config/risk-holds.yaml is still on disk. */
+  legacy_retired?: boolean;
 }
 
 /** What the card and the change row hand to the dialog. */

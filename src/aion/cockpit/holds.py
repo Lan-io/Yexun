@@ -321,34 +321,65 @@ def _syntax_error(exc: yaml.YAMLError) -> str:
 
 
 def _has_comment(text: str) -> bool:
-    """True when a ``#`` starts a YAML comment. A ``#`` inside quotes does not."""
-    for line in text.splitlines():
-        quote = ""
-        index = 0
-        while index < len(line):
-            char = line[index]
-            if quote:
-                if quote == "'" and char == "'" and index + 1 < len(line) and line[index + 1] == "'":
-                    index += 2
-                    continue
-                if quote == '"' and char == "\\":
-                    index += 2
-                    continue
-                if char == quote:
-                    quote = ""
-                index += 1
+    """True when a ``#`` is a YAML comment.
+
+    A ``#`` counts only at the start of a line or after a space or tab, and only
+    outside a quoted string. A quote opens a string only when it begins a key or
+    a value, so the apostrophe in ``it's ok # 备注`` does not hide that comment,
+    and the ``#`` in ``机柜#3`` is part of the text.
+    """
+    quote = ""
+    token = True
+    index = 0
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if quote:
+            if quote == "'" and char == "'" and index + 1 < length and text[index + 1] == "'":
+                index += 2
                 continue
-            if char in {"'", '"'}:
-                quote = char
-            elif char == "#":
-                return True
+            if quote == '"' and char == "\\" and index + 1 < length:
+                index += 2
+                continue
+            if char == quote:
+                quote = ""
             index += 1
+            continue
+        if char in "\r\n":
+            token = True
+            index += 1
+            continue
+        if char in " \t":
+            index += 1
+            continue
+        if char == "#" and (index == 0 or text[index - 1] in " \t\r\n"):
+            return True
+        if token and char in "'\"":
+            quote = char
+            token = False
+        else:
+            token = False
+            nxt = index + 1
+            follows = nxt >= length or text[nxt] in " \t\r\n"
+            if char == ":" and follows:
+                token = True
+            elif (
+                char == "-"
+                and follows
+                and (index == 0 or text[index - 1] in " \t\r\n")
+            ):
+                token = True
+        index += 1
     return False
 
 
-def _needs_a_person(text: str, raw: Any) -> str | None:
-    """A hand edit the web must not rewrite. A web save drops comments and extra keys."""
-    if _has_comment(text):
+def _needs_a_person(text: str, raw: Any, *, comments: bool) -> str | None:
+    """A hand edit the web must not rewrite. A web save drops comments and extra keys.
+
+    Comments in the old ``config/risk-holds.yaml`` do not count: the first save
+    writes a new file and leaves that one alone. Comments in the new file do.
+    """
+    if comments and _has_comment(text):
         return "文件里有注释。网页保存会去掉注释，所以没有覆盖，请先手工处理"
     if not isinstance(raw, dict):
         return None
@@ -392,10 +423,22 @@ def _read_store(root: Path, program_root: Path | None) -> _Store:
     except OSError:
         return _Store(path, [], ["文件无法读取"], True, source)
     holds, errors = parse_holds(raw, None)
-    manual = _needs_a_person(text, raw)
+    # The old file is only read. Its comments are dropped when the new file is written.
+    manual = _needs_a_person(text, raw, comments=source == path)
     if manual:
         errors = [manual, *errors]
     return _Store(path, holds, errors, bool(errors), source)
+
+
+def _legacy_retired(path: Path) -> bool:
+    """The new file is in use, and the old file is still on disk."""
+    if not _present(path):
+        return False
+    try:
+        base = path.parents[len(HOLDS_REL.parts) - 1]
+    except IndexError:
+        return False
+    return _present(base / LEGACY_HOLDS_REL)
 
 
 def inventory_device_ids(root: Path, program_root: Path | None = None) -> set[str] | None:
@@ -467,7 +510,12 @@ def catalog_holds(
         if raw is not None:
             _kept, warned = parse_holds(raw, known_devices)
             errors = warned
-    return {"items": items, "errors": errors, "damaged": store.damaged}
+    return {
+        "items": items,
+        "errors": errors,
+        "damaged": store.damaged,
+        "legacy_retired": _legacy_retired(store.path),
+    }
 
 
 def _clean_note(value: str) -> tuple[str | None, str]:

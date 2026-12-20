@@ -24,7 +24,11 @@ from urllib.parse import urlencode
 
 import yaml
 
-_TESTS = Path(__file__).resolve().parent
+_ROOT = Path(__file__).resolve().parents[1]
+_SRC = _ROOT / "src"
+_TESTS = _ROOT / "tests"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
 if str(_TESTS) not in sys.path:
     sys.path.insert(0, str(_TESTS))
 
@@ -34,6 +38,7 @@ from aion.cockpit.holds import (  # noqa: E402
     HOLDS_REL,
     LEGACY_HOLDS_REL,
     _REPLACE_RETRIES,
+    _has_comment,
     apply_hold,
     catalog_holds,
     inventory_device_ids,
@@ -298,7 +303,7 @@ class WriterTests(unittest.TestCase):
         self.assertEqual(legacy.read_text(encoding="utf-8"), original)
         self.assertEqual(len(list(_file(root).parent.glob("risk-holds.yaml.bak*"))), 1)
 
-    def test_a_new_file_wins_and_a_commented_old_file_is_not_migrated(self) -> None:
+    def test_a_new_file_wins_over_a_later_old_file(self) -> None:
         root = _ready(Path(tempfile.mkdtemp()))
         self.addCleanup(lambda: shutil.rmtree(root.parent, ignore_errors=True))
         self.assertEqual(_suspend(root, note="新的").status, 200)
@@ -306,17 +311,67 @@ class WriterTests(unittest.TestCase):
         legacy.write_text("holds: []\n", encoding="utf-8")
         listed = catalog_holds(root, TODAY, known_devices={"dev-01"})
         self.assertEqual(listed["items"][0]["note"], "新的")
+        self.assertTrue(listed["legacy_retired"])
         self.assertEqual(legacy.read_text(encoding="utf-8"), "holds: []\n")
 
-        other = _ready(Path(tempfile.mkdtemp()))
-        self.addCleanup(lambda: shutil.rmtree(other.parent, ignore_errors=True))
-        old = other / LEGACY_HOLDS_REL
-        old.write_text("# 注释\nholds: []\n", encoding="utf-8")
-        blocked = _suspend(other)
+    def test_a_hash_inside_a_note_does_not_block_the_next_save(self) -> None:
+        root = _ready(Path(tempfile.mkdtemp()))
+        self.addCleanup(lambda: shutil.rmtree(root.parent, ignore_errors=True))
+        first = _suspend(root, note="机柜#3 端口")
+        self.assertEqual(first.status, 200)
+        text = _file(root).read_text(encoding="utf-8")
+        self.assertIn("note: 机柜#3 端口\n", text)
+        second = _suspend(root, code="cpu_high", note="另一条")
+        self.assertEqual(second.status, 200)
+        holds, errors = parse_holds(yaml.safe_load(_file(root).read_text(encoding="utf-8")))
+        self.assertEqual(errors, [])
+        self.assertEqual({item.code: item.note for item in holds}, {"env_fan_fault": "机柜#3 端口", "cpu_high": "另一条"})
+
+    def test_yaml_comments_are_only_a_hash_after_space_outside_quotes(self) -> None:
+        self.assertFalse(_has_comment("note: 机柜#3 端口\n"))
+        self.assertFalse(_has_comment("note: '订单 #12'\n"))
+        self.assertFalse(_has_comment('note: "机柜 #3"\n'))
+        self.assertFalse(_has_comment("note: 'it''s # still'\n"))
+        self.assertTrue(_has_comment("note: it's ok # 备注\n"))
+        self.assertTrue(_has_comment("# 行首\nholds: []\n"))
+        self.assertTrue(_has_comment("holds:\n  # 缩进\n"))
+        root = _ready(Path(tempfile.mkdtemp()))
+        self.addCleanup(lambda: shutil.rmtree(root.parent, ignore_errors=True))
+        path = _file(root)
+        original = _row_text(YEAR_AGO, UNTIL, note="it's ok # 备注")
+        path.write_text(original, encoding="utf-8")
+        blocked = _suspend(root)
         self.assertEqual(blocked.status, 409)
         self.assertIn("注释", blocked.body["errors"][0])
-        self.assertFalse((other / HOLDS_REL).exists())
-        self.assertEqual(old.read_text(encoding="utf-8"), "# 注释\nholds: []\n")
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_comments_in_the_old_file_do_not_block_the_first_save(self) -> None:
+        root = _ready(Path(tempfile.mkdtemp()))
+        self.addCleanup(lambda: shutil.rmtree(root.parent, ignore_errors=True))
+        legacy = root / LEGACY_HOLDS_REL
+        original = "# 样例。网页保存的文件不能有注释。\n" + _row_text(YEAR_AGO, UNTIL, note="旧备注", by="值班")
+        legacy.write_text(original, encoding="utf-8")
+        self.assertFalse(catalog_holds(root, TODAY)["legacy_retired"])
+        changed = _suspend(root, note="新的")
+        self.assertEqual(changed.status, 200)
+        self.assertEqual(legacy.read_text(encoding="utf-8"), original)
+        written = _file(root).read_text(encoding="utf-8")
+        self.assertNotIn("#", written)
+        self.assertIn("新的", written)
+        listed = catalog_holds(root, TODAY, known_devices={"dev-01"})
+        self.assertTrue(listed["legacy_retired"])
+        self.assertFalse(listed["damaged"])
+
+        commented = _ready(Path(tempfile.mkdtemp()))
+        self.addCleanup(lambda: shutil.rmtree(commented.parent, ignore_errors=True))
+        self.assertEqual(_suspend(commented).status, 200)
+        path = _file(commented)
+        kept = "# 注释\n" + path.read_text(encoding="utf-8")
+        path.write_text(kept, encoding="utf-8")
+        blocked = _suspend(commented, note="改")
+        self.assertEqual(blocked.status, 409)
+        self.assertIn("注释", blocked.body["errors"][0])
+        self.assertEqual(path.read_text(encoding="utf-8"), kept)
 
     def test_extra_keys_and_a_long_note_are_left_alone(self) -> None:
         long_note = "字" * 201

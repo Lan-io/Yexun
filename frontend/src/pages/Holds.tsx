@@ -104,6 +104,12 @@ function List() {
 
   return (
     <>
+      {data.legacy_retired && (
+        <div className="note" role="status">
+          <b>旧文件已停用</b>
+          <span>清单已改用 config/holds/risk-holds.yaml。config/risk-holds.yaml 还在，但不再读取。</span>
+        </div>
+      )}
       {data.damaged && (
         <div className="note" data-s="critical" role="alert">
           <b>清单文件有问题，没有改原文件</b>
