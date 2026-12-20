@@ -57,7 +57,7 @@ python scripts/cleanup_old_data.py --date-ref YYYY-MM-DD --dry-run
 - Python 3.11+，依赖已装在仓库 `.venv`（不另装依赖）
 - **不需要** SSH 私钥；本任务不登录设备
 - 运行账户与三份日批相同即可。注册时优先复用已有任务的 Principal，避免 WORKGROUP 下 `USERDOMAIN\USERNAME` 映射失败
-- aiom：本任务**目前未注册**（gw 当年也没有注册，见 `docs/ops-migrate-gw-to-vm.md`「待决」）。若将来注册，运行账户为本机非管理员 `aiomsvc`，登录类型 Password。`deploy/aiom/register_aiom_tasks.ps1` 只注册 `AI-OM-*` 日批与白天任务（四个阶段任务、`AI-OM-nightly` 与 `AI-OM-assist`），但每次运行都会重置 `aiomsvc` 密码，并把其它以 `aiomsvc` 运行的任务（含手工注册的本任务）一并更新为新密码（LAN-172）。本页的 Interactive 片段只适用于有人登录的普通 Windows 采集机（旧采集机 gw 已于 2026-12-13 退役），aiom 不要照抄
+- aiom：本任务**目前未注册**（gw 当年也没有注册，见 `docs/ops-migrate-gw-to-vm.md`「待决」）。若将来注册，运行账户为本机非管理员 `aiomsvc`，登录类型 Password。`deploy/aiom/register_aiom_tasks.ps1` 只注册 `AI-OM-*` 日批与日批后任务（四个阶段任务、`AI-OM-nightly` 与 `AI-OM-assist`），但每次运行都会重置 `aiomsvc` 密码，并把其它以 `aiomsvc` 运行的任务（含手工注册的本任务）一并更新为新密码（LAN-172）。本页的 Interactive 片段只适用于有人登录的普通 Windows 采集机（旧采集机 gw 已于 2026-12-13 退役），aiom 不要照抄
 
 ## 任务参数
 

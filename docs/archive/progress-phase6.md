@@ -849,3 +849,16 @@ F-9 (cockpit P1 label vs report HIGH) was resolved by LAN-155: `frontend/src/lib
 | LAN-159 | `4bc57fb` | #114 | Healthy-device rate + per-device score replace the summed health score |
 | chore | — | — | Markdown lint: one config + ignore list, no line-length rule, maintained docs at 0, CI gate |
 | chore | `26583ec` | #106 | Dev env: `.gitattributes`, ASCII `.ps1` guard, pyright covers `scripts/`, encoding rules |
+
+## Rows moved from `PROGRESS.md` §2 on 2026-12-20 (Phase 6 tickets, verbatim)
+
+| Ticket | Main commit | PR | Summary |
+| --- | --- | --- | --- |
+| LAN-187 | `9b1fe31` | #198 | gw retired (move phase D): AI-OM tasks, keys and folders removed from gw; no archive kept (aiom holds all data); gw is only the ZeroTier-down jump to aiom; GitHub account key not rotated (owner) |
+| LAN-186 | `d30e999` | #196 | Bounded lock wait (standard 1500 s / report 600 s / registration 1200 s, then exit 3 `wait_timeout`) + basic 3000 s hard limit (exit 5); on aiom 2026-12-12, first night 12-13 4/4 with no wait or timeout |
+| LAN-110 | `71cb075` | #195 | Cockpit 「今晚流水线 n/4」 (`/api/pipeline`) + 手动恢复 runbook; coordinator stays undeployed; residual risk accepted by the owner. Closes Phase 6 |
+| LAN-185 | `292ae54` | #193 | `.github/CODEOWNERS`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1); squash-only merging written into 开发流程 |
+| LAN-184 | `6cde732` | #192 | aiom addresses and host name out of Git: `setup_aion_web.ps1` reads aiom's local host config (`deploy/aiom/aiom-host.example.psd1`); docs use placeholders; test guards docs and `deploy/` |
+| LAN-183 | `5cb8ea1` | #191 | Dev workflow in `docs/conventions.md` 开发流程; `pr-lint` CI check (`scripts/check_pr.py`): PR title, Linear link, template |
+| LAN-182 | `8e1abfd` | #189 | `ci.yml` Actions pinned to commit SHAs; `dependabot.yml`: monthly grouped Actions, pip/npm security only |
+| LAN-181 | `013eeb4` | #188 | Linear ticket and PR conventions in `docs/conventions.md`; PR template uses `Fixes` / `Refs LAN-xxx` |

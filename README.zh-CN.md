@@ -104,7 +104,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/lint_markdown.py
 ```
 
-测试集目前包含 1400 多个 pytest 用例，覆盖只读命令守卫、模块导入边界、三厂商解析器、风险引擎、日报与脱敏扫描。
+测试集目前包含约 1,400 个 pytest 用例，覆盖只读命令守卫、模块导入边界、三厂商解析器、风险引擎、日报与脱敏扫描。
 Windows 上使用 `.venv\Scripts\python.exe`，与 [CI](.github/workflows/ci.yml) 一致。Windows 专属测试（文件锁、
 PowerShell 包装脚本）在 macOS 与 Linux 上自动跳过。
 

@@ -22,7 +22,7 @@ aiom 的系统准备记录（加固前配置备份、安装包、安装日志、
 | 账户 | 用途 | 权限 |
 | --- | --- | --- |
 | `Administrator` | 运维登录（SSH 密钥 / RDP 6688） | 管理员 |
-| `aiomsvc` | 日批与白天模型任务 | 非管理员；只能被任务计划调起（拒绝本地、RDP、网络登录）；只对运行时目录可写；`raw/` 只有它与管理员可读，`backups/` 另给 `aionweb` 只读 |
+| `aiomsvc` | 日批与日批后模型任务 | 非管理员；只能被任务计划调起（拒绝本地、RDP、网络登录）；只对运行时目录可写；`raw/` 只有它与管理员可读，`backups/` 另给 `aionweb` 只读 |
 | `aionweb` | 驾驶舱 Web（nginx、登录、门禁、只读 API） | 非管理员；同上拒绝登录；对程序根、`data/`、`reports/` 只读；`backups/` 只读（LAN-170，供驾驶舱经 nginx 鉴权原样下载单个 `.cfg`）；`logs/` 只读（LAN-110，供总览「今晚流水线」读日批日志）；读不到 `raw/` 与 `aiomsvc` 的 `~/.ssh` |
 | `aionqa` | 问答与嵌入服务（`AION-qa-*`） | 非管理员；同上拒绝登录；读取程序根、`C:\aion-qa`（嵌入服务与模型）、摘要与模型令牌；只写 `assist/qa/`（记录与模型锁）与 `C:\ProgramData\aion-qa\` |
 
@@ -31,7 +31,7 @@ aiom 的系统准备记录（加固前配置备份、安装包、安装日志、
 重新注册一律跑脚本（它会同时重注册该账户的全部任务），不要在任务计划程序界面里单独改某个任务。
 
 - 账户与目录权限：`deploy/aiom/setup_aiomsvc.ps1`（程序根、开发副本对 Users 只读，C 盘根默认的「任意用户可新建文件」已去掉）
-- 日批与白天任务：`deploy/aiom/register_aiom_tasks.ps1`（每次重注册四个阶段任务、`AI-OM-nightly` 与 `AI-OM-assist`，保留启停与触发器状态；`-Test` 加跑临时数据根试跑；`-Sequential` / `-Fixed` 切换顺序日批与固定时刻；`-Enable` 仅切换时用；`-Disable` 回退用；`-EnableAssist` / `-DisableAssist` 开关白天任务）
+- 日批与日批后任务：`deploy/aiom/register_aiom_tasks.ps1`（每次重注册四个阶段任务、`AI-OM-nightly` 与 `AI-OM-assist`，保留启停状态与阶段任务的触发器，`AI-OM-assist` 固定为每天 03:00（LAN-228）；`-Test` 加跑临时数据根试跑；`-Sequential` / `-Fixed` 切换顺序日批与固定时刻；`-Enable` 仅切换时用；`-Disable` 回退用；`-EnableAssist` / `-DisableAssist` 开关日批后任务）
 - Web：`deploy/aiom/setup_aion_web.ps1`（先要有本机主机配置，见下节）
 
 ## 主机配置（LAN-184）
