@@ -1,17 +1,17 @@
-# 风险挂起清单样例（LAN-223）。复制为 config/risk-holds.yaml 后按实际填写；该文件不入库。
-# 只影响总览怎么显示：不改风险等级、健康设备率、设备分和日报。规则见 docs/reporting.md「风险挂起清单」。
+# 风险挂起清单样例（LAN-223 / LAN-230）。复制为 config/risk-holds.yaml 后按实际填写；该文件不入库。
+# 驾驶舱管理员可改；手改本文件同样有效。只影响总览怎么显示。规则见 docs/reporting.md「风险挂起清单」。
 #
 # device_id  设备清单里的 id
 # code       问题类型代码，见风险台账或 analysis.json 的 risks[].code
-# reason     待备件 / 待割接 / 计划内 / 其它
+# reason     等备件 / 已报修 / 接受风险 / 其他（手写仍可使用 待备件 / 待割接 / 计划内 / 其它）
 # note       备注，可不写；不要写密码等敏感内容
 # since      登记日期
 # until      复核日期：到这一天仍未恢复，就自动变回醒目
-# by         登记人
+# by         登记人。从驾驶舱保存时写成当时的登录名
 holds:
   - device_id: dev-01
     code: env_fan_fault
-    reason: 待备件
+    reason: 等备件
     note: 风扇模块已下单
     since: 2026-12-01
     until: 2027-01-15

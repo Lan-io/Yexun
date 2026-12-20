@@ -32,6 +32,8 @@ config/settings.yaml.bak*
 config/license.json
 # LAN-223: hold list of this site (device ids, names); sample: config/risk-holds.example.yaml
 config/risk-holds.yaml
+# LAN-230: copy made beside the file before the cockpit replaces it
+config/risk-holds.yaml.bak*
 # LAN-190: model host API tokens (one file per host)
 config/*.token
 

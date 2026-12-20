@@ -57,6 +57,9 @@ AUDIT_KINDS = (
     "export",
     "export_denied",
     "ask",
+    "hold_created",
+    "hold_updated",
+    "hold_restored",
 )
 
 _SCHEMA = """

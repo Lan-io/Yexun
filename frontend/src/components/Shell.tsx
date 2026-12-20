@@ -35,10 +35,13 @@ export const MODULES = [
 
 /** LAN-217: administrators only, with personal accounts. Not in the phone bar (eight tabs fill it) but under 更多. */
 const ACCOUNTS = { idx: "08", path: "/deck/accounts", name: "账号与审计", short: "账号", en: "ACCOUNTS", end: false };
+/** LAN-230: same place as accounts. The phone bar stays the eight modules. */
+const HOLDS = { idx: "09", path: "/deck/holds", name: "挂起清单", short: "挂起", en: "HOLDS", end: true };
+const RAIL = [...MODULES, ACCOUNTS, HOLDS];
 
 function useModules() {
   const { access } = useDeck();
-  return useMemo(() => (access.admin ? [...MODULES, ACCOUNTS] : MODULES), [access.admin]);
+  return useMemo(() => (access.admin ? [...MODULES, ACCOUNTS, HOLDS] : MODULES), [access.admin]);
 }
 
 /** Tab glyphs for the phone bar: drawn on a 20px grid, stroke follows currentColor. */
@@ -225,7 +228,7 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
   // The device dossier lives under the fleet module.
   const current = location.pathname.startsWith("/deck/device/")
     ? MODULES[1]
-    : [...MODULES, ACCOUNTS].find((m) => (m.end ? location.pathname === m.path : location.pathname.startsWith(m.path))) ?? MODULES[0];
+    : RAIL.find((m) => (m.end ? location.pathname === m.path : location.pathname.startsWith(m.path))) ?? MODULES[0];
   const pageTitle = crumbs.length ? crumbs[crumbs.length - 1].label : current.name;
   const navigate = useNavigate();
   const now = useClock();
@@ -542,9 +545,14 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
               </>
             )}
             {access.admin && (
-              <Link className="btn" to={link(ACCOUNTS.path)}>
-                账号与审计
-              </Link>
+              <>
+                <Link className="btn" to={link(ACCOUNTS.path)}>
+                  账号与审计
+                </Link>
+                <Link className="btn" to={link(HOLDS.path)}>
+                  挂起清单
+                </Link>
+              </>
             )}
             <button type="button" className="btn" onClick={toggleGlass}>
               {GLASS_LABEL(glass)}

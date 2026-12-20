@@ -17,6 +17,7 @@ const Architecture = lazy(loadPage(() => import("./pages/Architecture")));
 const Backups = lazy(loadPage(() => import("./pages/Backups")));
 const Ask = lazy(loadPage(() => import("./pages/Ask")));
 const Accounts = lazy(loadPage(() => import("./pages/Accounts")));
+const Holds = lazy(loadPage(() => import("./pages/Holds")));
 const Wall = lazy(loadPage(() => import("./wall/Wall")));
 
 function RedirectToDeck() {
@@ -74,6 +75,7 @@ export default function App() {
                     <Route path="/deck/arch" element={<Architecture />} />
                     <Route path="/deck/ask" element={<Ask />} />
                     <Route path="/deck/accounts" element={<Accounts />} />
+                    <Route path="/deck/holds" element={<Holds />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>

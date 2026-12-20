@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-230: Administrators suspend a risk from the cockpit (2026-12-20)
+
+- **Added**: on the overview, an administrator sees 「挂起」 on a P0–P2 card (hover, keyboard or touch), on its change row, and when the device is open. The dialog asks for a reason (等备件 / 已报修 / 接受风险 / 其他), a review date and a note. Saving moves that row into 「已挂起」.
+- **Added**: page 09 挂起清单 at `/deck/holds` lists device, problem, reason, review date, note, operator and registration date, and can change the date, the note, or restore early. Viewers see no entry. The sign-in service returns 403; no session stays 401.
+- **Added**: writes go to the same `config/risk-holds.yaml` through `/api/auth/hold-suspend`, `hold-update` and `hold-restore`. The file is checked first, copied aside, then replaced from a temporary file. A file that does not parse is shown and left untouched. Hand edits of a valid file still load, including the older four reasons.
+- **Added**: suspend, change and restore are audited (`hold_created`, `hold_updated`, `hold_restored`) with the operator and the before/after text.
+- **Boundary**: display only. Health rate, risk level, scores, the report and nightly do not read the list. On the review date the risk is prominent again. No new dependency. Cockpit `GET /api/` stays read-only.
+- **Verified**: `tests/test_lan230_hold_writes.py`, frontend tests, full pytest, pyright, Markdown lint, `npm run build`; screenshots at 500, 1440, 1920 and 2560 px.
+
 ### LAN-232: README, status board and ops docs match current main (2026-12-20)
 
 - **Changed**: `README.md` / `README.zh-CN.md`: schedule is one sequential nightly batch; access is personal accounts (access code kept for the demo and as rollback); cockpit modules add Q&A and accounts / audit; `src/aion/auth/`, `src/aion/assist/` and `docs/accounts.md` listed; test count "about 1,400".

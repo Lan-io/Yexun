@@ -177,7 +177,11 @@ def test_nightly_code_does_not_know_the_hold_list() -> None:
         for p in (PROJECT_ROOT / folder).rglob("*.py")
         if "risk-holds" in (text := p.read_text(encoding="utf-8")) or "cockpit.holds" in text
     ]
-    assert sorted(users) == ["src/aion/cockpit/deck.py", "src/aion/cockpit/holds.py"]
+    assert sorted(users) == [
+        "src/aion/auth/api.py",
+        "src/aion/cockpit/deck.py",
+        "src/aion/cockpit/holds.py",
+    ]
 
 
 def test_sample_file_is_valid() -> None:
