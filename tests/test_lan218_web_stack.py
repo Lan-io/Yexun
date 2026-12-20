@@ -33,6 +33,7 @@ from aion.assist.qa import service as qa  # noqa: E402
 from aion.assist.qa.engine import Outcome  # noqa: E402
 from aion.auth import service as auth  # noqa: E402
 from aion.auth.store import Store  # noqa: E402
+from aion.cockpit import api as cockpit  # noqa: E402
 from aion.demo import gate  # noqa: E402
 
 AIOM = REPO / "deploy" / "aiom"
@@ -181,7 +182,15 @@ def _answer(_question: str, thinking: Callable[[], None], _user: str) -> Outcome
 
 
 @pytest.fixture
-def stack(tmp_path: Path) -> Iterator[Callable[[str], int]]:
+def backend() -> Iterator[HTTPServer]:
+    """What answers on :8766. ``TestRealCockpitDownloads`` puts the real read-only API here."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Cockpit)
+    yield server
+    server.server_close()
+
+
+@pytest.fixture
+def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]:
     if NGINX is None or OPENSSL is None:
         pytest.skip("needs nginx and openssl")
     nginx, openssl = NGINX, OPENSSL
@@ -210,7 +219,7 @@ def stack(tmp_path: Path) -> Iterator[Callable[[str], int]]:
         account=lambda *a: qa.ask_sign_in(*a, port=sign_in.server_address[1]),
     )
     servers: list[Any] = [
-        ThreadingHTTPServer(("127.0.0.1", 0), Cockpit),
+        backend,
         HTTPServer(("127.0.0.1", 0), gate.make_handler(gate.Gate(tmp_path / "gate.json", tmp_path / "state.json"))),
         qa.QaServer(("127.0.0.1", 0), asks),
         sign_in,
@@ -328,3 +337,67 @@ def test_gate_mode_is_as_before(stack: Callable[[str], int]) -> None:
     assert visitor.call("POST", "/api/qa/ask", {"question": "q"}, X_Aion_Gate="accounts")[:2] == (403, {"error": "passcode_required"})
     assert visitor.call("POST", "/api/qa/login", {"code": CODE})[0] == 200
     assert visitor.call("POST", "/api/qa/ask", {"question": "q"})[0] == 202
+
+
+# ------------------------------------------- downloads, with the real cockpit
+
+# Every file the cockpit hands out, under a made-up data root. Each holds the marker.
+MARK = "FAKE-FILE-CONTENT"
+DOWNLOADS = {
+    "/export/daily_inspection.html?date=2026-12-18": "reports/2026-12-18/daily_inspection.html",
+    "/export/registration.xlsx?date=2026-12-18": "reports/2026-12-18/registration.xlsx",
+    "/export/backup/2026-12-18/dev-01.cfg": "backups/2026-12-18/dev-01.cfg",
+}
+# Other spellings of one address; ``{}`` is the part after ``/export/``.
+SPELLINGS = (
+    "//export/{}", "//x/export/{}", "/%65xport/{}", "/export%2f{}", "/./export/{}", "/deck/../export/{}",
+    "/api/%2e%2e/export/{}", "https://localhost/export/{}",
+)  # fmt: skip
+
+
+def _spelled() -> list[str]:
+    return [form.format(path.removeprefix("/export/")) for path in DOWNLOADS for form in SPELLINGS]
+
+
+class TestRealCockpitDownloads:
+    """A read-only account gets no file: real nginx, real sign-in service, real cockpit API."""
+
+    @pytest.fixture
+    def backend(self, tmp_path: Path) -> Iterator[HTTPServer]:
+        root = tmp_path / "data-root"
+        (root / "docs").mkdir(parents=True)
+        (root / "docs" / "device-inventory.json").write_text(json.dumps([{"id": "dev-01"}]), encoding="utf-8")
+        for name in DOWNLOADS.values():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes(f"{MARK} {name}".encode())
+        server = cockpit.serve(root, port=0, program_root=root)
+        yield server
+        server.server_close()
+
+    def test_each_file_is_for_administrators_only(self, stack: Callable[[str], int]) -> None:
+        port = stack("accounts")
+        ann, bob, boss = (Visitor(port).login(user) for user in ("ann", "bob", "boss"))
+        for path, name in DOWNLOADS.items():
+            assert Visitor(port).call("GET", path)[:2] == (401, {"error": "unauthorized"}), path
+            for reader in (ann, bob):  # bob has the Q&A switch, which gives no download either
+                assert reader.call("GET", path)[:2] == (403, {"error": "forbidden"}), path
+                assert reader.call("HEAD", path)[0] == 403, path
+                assert reader.call("POST", path)[0] == 403, path
+            code, body, headers = boss.call("GET", path)
+            assert (code, body) == (200, f"{MARK} {name}"), path
+            assert headers["Content-Disposition"].startswith("attachment; filename="), path
+        # An export added later is closed to readers before anybody thinks of it.
+        assert (ann.get("/export/something-new"), boss.get("/export/something-new")) == (403, 404)
+        rows = boss.call("GET", "/api/auth/audit?kind=export_denied")[1]["rows"]
+        assert {path.split("?")[0] for path in DOWNLOADS} <= {row["target"] for row in rows}
+
+    def test_no_spelling_of_an_address_hands_a_reader_a_file(self, stack: Callable[[str], int]) -> None:
+        port = stack("accounts")
+        ann, boss = Visitor(port).login("ann"), Visitor(port).login("boss")
+        direct = [f"/{name}" for name in DOWNLOADS.values()]  # the folders themselves are not served
+        for path in (*ODD_EXPORTS, *_spelled(), *direct):
+            code, body, _ = ann.call("GET", path)
+            assert code != 429 and MARK not in str(body), (path, code)
+        # Control: many of these spellings do reach a file, for the account that may have it.
+        reached = [path for path in _spelled() if MARK in str(boss.call("GET", path)[1])]
+        assert len(reached) >= len(DOWNLOADS) * 4, reached
