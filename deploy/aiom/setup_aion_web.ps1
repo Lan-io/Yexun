@@ -72,6 +72,11 @@ if (Test-Path "$repo\backups") { icacls "$repo\backups" /grant "${u}:(OI)(CI)RX"
 # LAN-110: read-only on logs/ for /api/pipeline (tonight's wrapper start / exit / skip=lock lines). The program root
 # already gives Users RX by inheritance; this grant states it explicitly. Never write access.
 if (Test-Path "$repo\logs") { icacls "$repo\logs" /grant "${u}:(OI)(CI)RX" /Q | Out-Null }
+# LAN-230: cockpit hold list. Modify on config\holds only; config\ itself stays read-only.
+# setup_aiomsvc.ps1 applies the same ACL (whichever script runs last).
+$holds = Join-Path $repo 'config\holds'
+New-Item -ItemType Directory -Force $holds | Out-Null
+icacls $holds /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' 'Users:(OI)(CI)RX' 'aionweb:(OI)(CI)M' /Q | Out-Null
 
 # 3. TLS
 $ca = "$setup\ca"; $tls = "$ng\conf\tls"

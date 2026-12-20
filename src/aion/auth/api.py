@@ -2,7 +2,9 @@
 
     GET  me                                   anybody signed in
     GET  accounts | audit?user=&kind=&before=  administrators
+    GET  holds                                 administrators (LAN-230)
     POST create | update | delete | reset-password | reset-totp | unlock | kick   administrators
+    POST hold-suspend | hold-update | hold-restore   administrators (LAN-230)
 
 The service checks the session, the role and where a POST comes from before it calls ``answer``.
 An administrator cannot lock out or weaken the own account here: the own password is changed on
@@ -12,6 +14,7 @@ the sign-in page with the old one, the rest is for another administrator or the 
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +47,13 @@ FIELDS: dict[str, dict[str, type]] = {
 }
 NOT_ON_YOURSELF = ("delete", "reset-password", "reset-totp")
 NOT_ON_YOURSELF_FIELDS = ("role", "source", "enabled")
+HOLD_READ = "holds"
+HOLD_WRITES = ("hold-suspend", "hold-update", "hold-restore")
+_HOLD_FIELDS = {
+    "hold-suspend": ("device_id", "code", "reason", "note", "since", "until"),
+    "hold-update": ("device_id", "code", "note", "until"),
+    "hold-restore": ("device_id", "code"),
+}
 
 Answer = tuple[int, dict[str, Any]]
 
@@ -107,3 +117,55 @@ def change(store: Store, name: str, body: Any, actor: str, ip: str) -> Answer:
             raise
         return {"unknown_account": 404, "exists": 409, "last_admin": 409}.get(code, 400), {"error": code}
     return 200, {"ok": True}
+
+
+def _day(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def holds_request(
+    store: Store, name: str, body: Any, actor: str, ip: str, roots: tuple[Path, Path]
+) -> Answer:
+    """Read or change ``config/holds/risk-holds.yaml``. The caller has already checked the role."""
+    from aion.cockpit.holds import apply_hold, catalog_holds, inventory_device_ids
+
+    data_root, program_root = roots
+    known = inventory_device_ids(data_root, program_root)
+    today = date.today()
+    if name == HOLD_READ:
+        return 200, catalog_holds(data_root, today, program_root=program_root, known_devices=known)
+    fields = _HOLD_FIELDS[name]
+    if not isinstance(body, dict) or set(body) != set(fields) or any(type(body[key]) is not str for key in fields):
+        return 400, {"error": "bad_value", "message": "填写的内容不能保存"}
+    # Suspend ignores the posted registration day and stores today. Update has no since.
+    until = _day(body["until"]) if "until" in fields else None
+    if "until" in fields and until is None:
+        return 400, {"error": "bad_value", "message": "日期须为 YYYY-MM-DD"}
+    action = name.removeprefix("hold-")
+    changed = apply_hold(
+        data_root,
+        action=action,
+        device_id=body["device_id"],
+        code=body["code"],
+        program_root=program_root,
+        known_devices=known,
+        reason=body.get("reason", ""),
+        note=body.get("note", ""),
+        since=None,
+        until=until,
+        by=actor,
+        today=today,
+    )
+    if changed.kind:
+        store.audit(
+            changed.kind,
+            actor=actor,
+            target=changed.target,
+            ip=ip,
+            before=changed.before,
+            after=changed.after,
+        )
+    return changed.status, changed.body

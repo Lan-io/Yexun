@@ -3,11 +3,23 @@ import type { JSX } from "react";
 import type { DeviceCard, RiskRow } from "../api/types";
 import { LONG_DAYS, ageStep, shortHosts } from "../lib/changes";
 import type { ChangeItem, DayChanges } from "../lib/changes";
+import { showHoldButton, type HoldTarget } from "../lib/holds";
 import { codeLabel } from "../lib/status";
 import { useTip } from "./charts/hooks";
 import { Sev } from "./ui";
 
 type Inspect = (id: string) => void;
+type OnHold = (target: HoldTarget) => void;
+
+function holdTarget(row: RiskRow): HoldTarget | null {
+  if (!row.code) return null;
+  return {
+    device_id: row.device_id,
+    code: row.code,
+    hostname: row.hostname ?? row.device_id,
+    label: codeLabel(row.code),
+  };
+}
 
 /** LAN-224: the row a device name in the AI commentary leads to; null once the mark has faded. */
 export interface Located {
@@ -37,7 +49,7 @@ function ageText(item: ChangeItem): string {
 const CARD_LIMIT = 8;
 
 /* LAN-227: one small card per risk row, grouped by what changed. The group title is the legend. */
-export function RiskGrid({ changes, onInspect }: { changes: DayChanges; onInspect: Inspect }) {
+export function RiskGrid({ changes, onInspect, onHold }: { changes: DayChanges; onInspect: Inspect; onHold?: OnHold }) {
   const tip = useTip();
   const { groups, resolved } = changes;
   const names = shortHosts(changes.items.map((i) => i.row.hostname ?? i.row.device_id));
@@ -45,6 +57,8 @@ export function RiskGrid({ changes, onInspect }: { changes: DayChanges; onInspec
     const host = row.hostname ?? row.device_id;
     const gone = kind === "resolved";
     const label = `${host} · ${row.severity ?? ""} ${codeLabel(row.code)} · ${state}`;
+    const target = holdTarget(row);
+    const offer = Boolean(onHold && target && showHoldButton(true, kind, row.severity));
     return (
       <li key={key}>
         <button
@@ -67,6 +81,11 @@ export function RiskGrid({ changes, onInspect }: { changes: DayChanges; onInspec
           </span>
           {!gone && <span className="rg-host ellipsis">{names.get(host)}</span>}
         </button>
+        {offer && target && (
+          <button type="button" className="hold-btn rg-hold" onClick={() => onHold?.(target)}>
+            挂起
+          </button>
+        )}
       </li>
     );
   };
@@ -105,16 +124,18 @@ export function ChangeGroups({
   dayWord,
   located,
   onInspect,
+  onHold,
 }: {
   changes: DayChanges;
   deviceMap: Map<string, DeviceCard>;
   dayWord: string;
   located: Located | null;
   onInspect: Inspect;
+  onHold?: OnHold;
 }) {
   const { groups, resolved, unconfirmed } = changes;
   const group = (title: string, items: ChangeItem[]) => (
-    <RowGroup title={title} items={items} deviceMap={deviceMap} located={located} onInspect={onInspect} />
+    <RowGroup title={title} items={items} deviceMap={deviceMap} located={located} onInspect={onInspect} onHold={onHold} />
   );
   return (
     <>
@@ -232,12 +253,14 @@ export function RowGroup({
   deviceMap,
   located,
   onInspect,
+  onHold,
 }: {
   title: string;
   items: ChangeItem[];
   deviceMap: Map<string, DeviceCard>;
   located: Located | null;
   onInspect: Inspect;
+  onHold?: OnHold;
 }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -250,7 +273,7 @@ export function RowGroup({
       <GroupHead title={title} n={items.length} />
       <ol className="ov-todo">
         {shown.map((item) => (
-          <ChangeRow key={item.key} item={item} device={deviceMap.get(item.row.device_id)} located={located} onInspect={onInspect} />
+          <ChangeRow key={item.key} item={item} device={deviceMap.get(item.row.device_id)} located={located} onInspect={onInspect} onHold={onHold} />
         ))}
       </ol>
       {items.length > GROUP_LIMIT && (
@@ -267,11 +290,13 @@ function ChangeRow({
   device,
   located,
   onInspect,
+  onHold,
 }: {
   item: ChangeItem;
   device: DeviceCard | undefined;
   located: Located | null;
   onInspect: Inspect;
+  onHold?: OnHold;
 }) {
   const { row } = item;
   const ref = useRef<HTMLLIElement>(null);
@@ -282,6 +307,8 @@ function ChangeRow({
   const ip = row.management_ip ?? device?.management_ip ?? "";
   const clockWarn = Boolean(row.clock_unreliable ?? device?.clock_unreliable);
   const clockText = "时钟不可靠（NTP 未对齐，不采信设备时间）";
+  const target = holdTarget(row);
+  const offer = Boolean(onHold && target && showHoldButton(true, item.kind, row.severity));
   return (
     <li ref={ref} data-kind={item.kind} data-located={located?.id === row.device_id || undefined} className={isFresh(item) ? undefined : "known"}>
       <Sev level={row.severity} />
@@ -313,6 +340,11 @@ function ChangeRow({
               <i key={n} data-on={n <= ageStep(item.days as number) || undefined} />
             ))}
           </span>
+        )}
+        {offer && target && (
+          <button type="button" className="hold-btn" onClick={() => onHold?.(target)}>
+            挂起
+          </button>
         )}
       </span>
     </li>

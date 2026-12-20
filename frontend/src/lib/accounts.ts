@@ -59,6 +59,9 @@ export const AUDIT_LABEL: Record<string, string> = {
   export: "下载",
   export_denied: "下载被拒",
   ask: "问答提问",
+  hold_created: "挂起风险",
+  hold_updated: "修改挂起",
+  hold_restored: "提前恢复",
 };
 
 /** Rows an administrator should notice. */
@@ -130,7 +133,19 @@ export function auditDetail(row: AuditRow): string {
   if ("enabled" in d) parts.push(d.enabled ? "启用" : "停用");
   if (typeof d.display_name === "string") parts.push(`姓名：${d.display_name}`);
   if (typeof d.sessions === "number") parts.push(`${d.sessions} 个登录`);
+  const before = holdText(d.before);
+  const after = holdText(d.after);
+  if (before && after && before !== after) parts.push(`${before} → ${after}`);
+  else if (after) parts.push(after);
+  else if (before) parts.push(before);
   return parts.join(" · ");
+}
+
+/** Reason, review date and note from one side of a hold audit. Other objects add nothing. */
+function holdText(value: unknown): string {
+  if (!value || typeof value !== "object") return "";
+  const row = value as Record<string, unknown>;
+  return [row.reason, row.until, row.note].filter((part) => typeof part === "string" && part).join(" ");
 }
 
 export type Draft = Pick<AccountRow, "display_name" | "role" | "source" | "can_ask" | "enabled">;

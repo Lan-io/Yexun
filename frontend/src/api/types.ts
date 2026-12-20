@@ -273,7 +273,7 @@ export interface RunSummary {
   devices: { device_id: string; hostname?: string; vendor?: string; management_ip?: string; status?: string; message?: string }[];
 }
 
-/** LAN-223: one entry of config/risk-holds.yaml with its state on the selected day. */
+/** LAN-223: one entry of config/holds/risk-holds.yaml with its state on the selected day. */
 export interface RiskHold {
   device_id: string;
   code: string;

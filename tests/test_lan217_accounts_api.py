@@ -52,10 +52,10 @@ class RoleTests(ApiCase):
 
     def test_viewer_is_refused_everywhere(self) -> None:
         before = self.store.accounts()
-        for name in ("accounts", "audit"):
+        for name in ("accounts", "audit", "holds"):
             self.assertEqual(self.api(name, cookie=self.ann), (403, {"error": "forbidden"}))
             self.assertEqual(self.api(name, cookie="")[0], 401)
-        for name in api.FIELDS:
+        for name in (*api.FIELDS, *api.HOLD_WRITES):
             body = {"username": "boss", "password": TEMP_PW}
             self.assertEqual(self.api(name, body, cookie=self.ann)[0], 403)
             self.assertEqual(self.api(name, body, cookie="")[0], 401)

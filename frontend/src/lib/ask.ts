@@ -33,6 +33,9 @@ export interface QaFailure {
   status: number;
   code: string;
   remaining?: number;
+  /** Server sentence, when it sent one. Hold writes use this. */
+  message?: string;
+  errors?: string[];
 }
 
 export interface Turn {

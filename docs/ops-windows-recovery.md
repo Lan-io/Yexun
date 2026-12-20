@@ -92,6 +92,7 @@
 - 云端演示与示例数据根（有 `DEMO_MANIFEST.json`）、没有 `logs/` 的数据根显示「无数据」，不伪造状态。
 - aiom 上驾驶舱服务账户 `aionweb` 对 `logs/` 只读：程序根的 Users 只读继承已覆盖，`deploy/aiom/setup_aion_web.ps1`
   另外显式授权（LAN-110）。显示「驾驶舱账户读不了 logs/」时，在 aiom 上用管理员重跑该脚本。
+  挂起清单只写 `config\holds\`（LAN-230）：同一脚本和 `setup_aiomsvc.ps1` 给 `aionweb` 该目录的修改权，不给整个 `config\`。
 - 包装在解析数据根之前写 `skip=lock`：设了 `$env:AION_DATA_ROOT` 就写那里的 `logs/`，否则写程序根的 `logs/`。
   驾驶舱两处都读。aiom 是未拆布局，两处是同一目录。
 

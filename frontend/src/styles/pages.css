@@ -1781,6 +1781,7 @@
 }
 
 .rg-cards li {
+  position: relative;
   min-width: 0;
 }
 
@@ -1880,6 +1881,44 @@
   box-shadow: inset 0 1px 0 rgba(242, 241, 236, 0.06), 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
+/* LAN-230: beside the card, never inside it. Hidden until hover, focus, or a touch screen. */
+.hold-btn {
+  position: relative;
+  z-index: 2;
+  padding: 1px 7px;
+  font: 11px/1.6 var(--font-sans);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+}
+
+.hold-btn:hover,
+.hold-btn:focus-visible {
+  border-color: var(--ink);
+}
+
+.rg-hold {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rg-cards li:hover .rg-hold,
+.rg-cards li:focus-within .rg-hold {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .rg-hold {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 /* Over today: one quiet line each, the list names the devices */
 .rg-cards[data-kind="resolved"] {
   display: flex;
@@ -1903,6 +1942,12 @@
 
   .rg-card[data-kind="resolved"] .rg-dot {
     color: CanvasText;
+  }
+
+  .hold-btn {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
   }
 }
 

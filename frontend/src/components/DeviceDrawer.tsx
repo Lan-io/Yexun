@@ -4,6 +4,7 @@ import { ApiError, api, useResource } from "../api/client";
 import type { DeviceCard, DevicePayload, DeviceTrendPayload } from "../api/types";
 import { TEMP_TONE_VAR, interfaceErrorSum, tempTone } from "../lib/fleet";
 import { alarmText, bytes, devNo, num, pct, shortDate, signed, uptimeShort } from "../lib/format";
+import { showHoldButton, type HoldTarget } from "../lib/holds";
 import { STATUS_LABEL, asStatus, codeLabel, roleLabel, typeLabel } from "../lib/status";
 import { useDeck } from "../state";
 import { Sparkline } from "./charts/Charts";
@@ -17,12 +18,17 @@ export function DeviceDrawer({
   cards,
   onSelect,
   onClose,
+  onHold,
+  held,
 }: {
   deviceId: string | null;
   orderedIds: string[];
   cards?: DeviceCard[];
   onSelect: (id: string) => void;
   onClose: () => void;
+  onHold?: (target: HoldTarget) => void;
+  /** True when this problem is already folded into 已挂起. */
+  held?: (deviceId: string, code: string) => boolean;
 }) {
   const { date, link, paletteOpen } = useDeck();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -271,6 +277,22 @@ export function DeviceDrawer({
                           )}
                           {typeof r.consecutive_days === "number" && (
                             <span className="mono muted">{r.consecutive_days}d</span>
+                          )}
+                          {onHold && r.code && showHoldButton(true, held?.(r.device_id, r.code) ? "held" : "open", r.severity) && (
+                            <button
+                              type="button"
+                              className="hold-btn"
+                              onClick={() =>
+                                onHold({
+                                  device_id: r.device_id,
+                                  code: r.code ?? "",
+                                  hostname: card?.hostname ?? r.hostname ?? r.device_id,
+                                  label: codeLabel(r.code),
+                                })
+                              }
+                            >
+                              挂起
+                            </button>
                           )}
                         </div>
                         {r.problem && <div className="drawer-risk-prob">{r.problem}</div>}

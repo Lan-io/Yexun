@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { api, useResource } from "../api/client";
+import { api, refreshAll, useResource } from "../api/client";
 import type { AssistPayload, DayRow, DeviceCard, FleetPayload, RiskRow, TimelinePayload } from "../api/types";
 import { Columns, HBars, LineChart } from "../components/charts/Charts";
 import { DeviceDrawer } from "../components/DeviceDrawer";
@@ -8,6 +8,7 @@ import { OverviewBoard } from "../components/Fleetviz";
 import { AssistNote } from "../components/AssistNote";
 import { ChangeGroups, HoldNotes, RiskGrid, RowGroup } from "../components/DayChanges";
 import type { Located } from "../components/DayChanges";
+import { SuspendDialog } from "../components/HoldDialog";
 import { HealthCalendar, HealthCells } from "../components/HealthPanel";
 import { PipelineStrip } from "../components/PipelineStrip";
 import { Shell } from "../components/Shell";
@@ -17,6 +18,7 @@ import { nightlyChain } from "../lib/chain";
 import { LONG_DAYS, dayChanges, firstRowOf } from "../lib/changes";
 import { SEV_COLOR, STATUS_COLOR, fleetTotals, riskDeviceCount } from "../lib/fleet";
 import { bytes, duration, num, pct, signed, timeOf, weekday } from "../lib/format";
+import { type HoldTarget } from "../lib/holds";
 import { DAY_RISK_LABEL, STATUS_LABEL, STATUS_ORDER, asStatus, codeLabel, roleLabel, statusRank } from "../lib/status";
 import { useDeck } from "../state";
 
@@ -67,6 +69,8 @@ function Body({
   setDate: (d: string) => void;
   navigate: (to: string) => void;
 }) {
+  const { access } = useDeck();
+  const [holding, setHolding] = useState<HoldTarget | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [deltaMetric, setDeltaMetric] = useState<"cpu" | "mem">("cpu");
   // LAN-201: the brief's source line says so when a model commentary is shown under it.
@@ -107,6 +111,21 @@ function Body({
   );
   const heldRows = useMemo(() => changes.groups.held.map((i) => i.row), [changes]);
   const deviceMap = useMemo(() => new Map(fleet.devices.map((d) => [d.device_id, d])), [fleet.devices]);
+  const onHold = access.admin ? setHolding : undefined;
+  const held = useCallback(
+    (id: string, code: string) => changes.groups.held.some((item) => item.row.device_id === id && item.row.code === code),
+    [changes],
+  );
+  const suspend = (
+    <SuspendDialog
+      target={holding}
+      onClose={() => setHolding(null)}
+      onSaved={() => {
+        setHolding(null);
+        refreshAll();
+      }}
+    />
+  );
 
   const now = new Date();
   const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -189,7 +208,10 @@ function Body({
           cards={fleet.devices}
           onSelect={openInspect}
           onClose={closeInspect}
+          onHold={onHold}
+          held={held}
         />
+        {suspend}
       </div>
     );
   }
@@ -336,7 +358,7 @@ function Body({
                 <span className="sub">{changes.comparable ? "新增 · 恢复" : "缺少前一日简报"}</span>
               </div>
             </div>
-            <RiskGrid changes={changes} onInspect={openInspect} />
+            <RiskGrid changes={changes} onInspect={openInspect} onHold={onHold} />
             <p className="ov-unit">
               以上都按风险行计数：一台设备的同一类问题算一条，只含 P0–P2。
               {p3Items.length > 0 ? `另有 ${p3Items.length} 条 P3 提示。` : ""}
@@ -377,7 +399,7 @@ function Body({
               </div>
             )}
             <HoldNotes changes={changes} errors={fleet.holds?.errors ?? []} />
-            <ChangeGroups changes={changes} deviceMap={deviceMap} dayWord={dayWord} located={located} onInspect={openInspect} />
+            <ChangeGroups changes={changes} deviceMap={deviceMap} dayWord={dayWord} located={located} onInspect={openInspect} onHold={onHold} />
             {changes.items.length === 0 && (
               <RowGroup title="P3 提示" items={p3Items} deviceMap={deviceMap} located={located} onInspect={openInspect} />
             )}
@@ -888,7 +910,10 @@ function Body({
         cards={fleet.devices}
         onSelect={openInspect}
         onClose={closeInspect}
+        onHold={onHold}
+        held={held}
       />
+      {suspend}
     </div>
   );
 }

@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from aion.auth import api, pages, radius
 from aion.auth.cli import DEFAULT_DB
 from aion.auth.store import Account, AuthError, Policy, Session, Store
+from aion.config import PROJECT_ROOT, ConfigError, resolve_data_root
 from aion.demo.gate import GATE_PREFIX, GATE_TZ, client_ip, read_cookie
 
 BIND_HOST = "127.0.0.1"
@@ -75,7 +76,17 @@ class Accounts:
         return self._store
 
 
-def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[BaseHTTPRequestHandler]:
+def default_holds_roots() -> tuple[Path, Path]:
+    """Same roots the cockpit reads: data root first, then the program root."""
+    return resolve_data_root(), PROJECT_ROOT
+
+
+def make_handler(
+    accounts: Accounts,
+    *,
+    secure_cookie: bool = True,
+    holds_roots: Callable[[], tuple[Path, Path]] | None = None,
+) -> type[BaseHTTPRequestHandler]:
     class AuthHandler(BaseHTTPRequestHandler):
         server_version = "aion-auth"
         sys_version = ""
@@ -219,9 +230,18 @@ def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[Base
 
         # ------------------------------------------------------ management
 
+        def _holds_roots(self) -> tuple[Path, Path] | None:
+            try:
+                data_root, program_root = (holds_roots or default_holds_roots)()
+                return Path(data_root), Path(program_root)
+            except (ConfigError, OSError) as exc:
+                print(f"[error] holds: {type(exc).__name__} {exc}", file=sys.stderr, flush=True)
+                return None
+
         def _api(self, store: Store, name: str) -> None:
             post = self.command == "POST"
-            known = api.FIELDS.keys() if post else ("me", "accounts", "audit")
+            hold_names = (api.HOLD_READ, *api.HOLD_WRITES)
+            known = (*api.FIELDS, *api.HOLD_WRITES) if post else ("me", "accounts", "audit", api.HOLD_READ)
             session = store.session(self._token())
             if name not in known:
                 self._json(404, {"error": "not_found"})
@@ -231,6 +251,22 @@ def make_handler(accounts: Accounts, *, secure_cookie: bool = True) -> type[Base
                 self._json(200, api.me(session.account))
             elif session.account.role != "admin":
                 self._json(403, {"error": "forbidden"})
+            elif name in hold_names:
+                body = None
+                if post:
+                    raw = self._body("application/json") if same_site(self.headers) else None
+                    try:
+                        body = json.loads(raw) if raw is not None else None
+                    except ValueError:
+                        body = None
+                    if body is None:
+                        self._json(400, {"error": "bad_value", "message": "填写的内容不能保存"})
+                        return
+                roots = self._holds_roots()
+                if roots is None:
+                    self._json(503, {"error": "unavailable", "message": "挂起清单暂时不可用"})
+                    return
+                self._json(*api.holds_request(store, name, body, session.account.username, client_ip(self), roots))
             elif not post:
                 query = {key: values[0] for key, values in parse_qs(urlparse(self.path).query).items()}
                 self._json(*api.read(store, name, query))
@@ -365,8 +401,16 @@ class AuthServer(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
 
 
-def serve(accounts: Accounts, port: int = DEFAULT_PORT, *, secure_cookie: bool = True) -> AuthServer:
-    return AuthServer((BIND_HOST, port), make_handler(accounts, secure_cookie=secure_cookie))
+def serve(
+    accounts: Accounts,
+    port: int = DEFAULT_PORT,
+    *,
+    secure_cookie: bool = True,
+    holds_roots: Callable[[], tuple[Path, Path]] | None = None,
+) -> AuthServer:
+    return AuthServer(
+        (BIND_HOST, port), make_handler(accounts, secure_cookie=secure_cookie, holds_roots=holds_roots)
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:

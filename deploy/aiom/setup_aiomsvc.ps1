@@ -7,6 +7,7 @@
     inheritance is cut so only Administrators, SYSTEM and aiomsvc can read them (not Users).
     Exception (LAN-170): aionweb gets read-only on backups/ so the gated cockpit can return one .cfg as stored.
     raw/ stays closed to aionweb. setup_aion_web.ps1 adds the same grant (whichever script runs last).
+    Exception (LAN-230): aionweb may modify config\holds\ (the cockpit hold list) and nothing else under config\.
   - C:\Users\aiomsvc\.ssh: aiomsvc + SYSTEM + Administrators only. Device keys go here at cutover.
   The account password is random, never shown; register_aiom_tasks.ps1 resets it when it registers tasks.
   Host-specific template for aiom; runbook: docs/ops-migrate-gw-to-vm.md.
@@ -55,6 +56,13 @@ foreach ($d in 'raw','backups') {
 # LAN-170: cockpit config-backup download. Read + list only; never write. raw/ is not granted.
 if (Get-LocalUser -Name 'aionweb' -ErrorAction SilentlyContinue) {
   icacls (Join-Path $repo 'backups') /grant 'aionweb:(OI)(CI)RX' /Q | Out-Null
+}
+# LAN-230: cockpit hold list. Modify on this directory only. config\ stays the read-only tree
+# from the reset above. setup_aion_web.ps1 applies the same ACL (whichever script runs last).
+$holds = Join-Path $repo 'config\holds'
+New-Item -ItemType Directory -Force $holds | Out-Null
+if (Get-LocalUser -Name 'aionweb' -ErrorAction SilentlyContinue) {
+  icacls $holds /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' 'Users:(OI)(CI)RX' 'aionweb:(OI)(CI)M' /Q | Out-Null
 }
 $ssh = "C:\Users\$u\.ssh"
 if (Test-Path "C:\Users\$u") {

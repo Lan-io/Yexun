@@ -145,7 +145,9 @@ async function serviceCall<T>(path: string, body?: Record<string, unknown>): Pro
   if (res.ok && data) return data as T;
   // 401 means signed out (see fetchJson); a missing right or the Q&A passcode answers 403.
   if (res.status === 401) window.location.assign(`${import.meta.env.BASE_URL}_gate/`);
-  throw new QaError({ status: res.status, code: data?.error ?? "http_error", remaining: data?.remaining });
+  const message = typeof data?.message === "string" ? data.message : undefined;
+  const errors = Array.isArray(data?.errors) ? data.errors.filter((item: unknown) => typeof item === "string") : undefined;
+  throw new QaError({ status: res.status, code: data?.error ?? "http_error", remaining: data?.remaining, message, errors });
 }
 
 export interface Resource<T> {

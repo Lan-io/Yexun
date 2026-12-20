@@ -18,7 +18,7 @@
   - `src/aion/report/`：报告渲染
   - `src/aion/registration/`：设备登记表
   - `src/aion/cockpit/`：驾驶舱只读索引、Read Model 与查询
-  - `src/aion/auth/`：驾驶舱个人账号（账号、密码、会话、审计，只用标准库；LAN-213 起，2026-12-18 在 aiom 启用；切换与退回门禁码用 `deploy/aiom/switch_login.ps1`，切换须负责人同意）
+  - `src/aion/auth/`：驾驶舱个人账号（账号、密码、会话、审计，只用标准库；LAN-213 起，2026-12-18 在 aiom 启用；切换与退回门禁码用 `deploy/aiom/switch_login.ps1`，切换须负责人同意）。挂起清单的读写也在这里（`/api/auth/hold-*`），文件在 `config/holds/risk-holds.yaml`，`aionweb` 只对该目录可写
   - `src/aion/demo/`：云端演示用的脱敏数据集生成（只读源数据，输出新数据根）与演示门禁服务
   - `deploy/cloud-demo/`：云端演示的 nginx / systemd / fail2ban 模板（不含任何密钥或门禁码）
   - `deploy/aiom/`：采集 VM（aiom）的日批注册与驾驶舱 443（nginx + 门禁）模板（不含任何密钥或门禁码）

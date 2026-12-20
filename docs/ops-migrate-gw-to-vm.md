@@ -23,7 +23,7 @@ aiom 的系统准备记录（加固前配置备份、安装包、安装日志、
 | --- | --- | --- |
 | `Administrator` | 运维登录（SSH 密钥 / RDP 6688） | 管理员 |
 | `aiomsvc` | 日批与日批后模型任务 | 非管理员；只能被任务计划调起（拒绝本地、RDP、网络登录）；只对运行时目录可写；`raw/` 只有它与管理员可读，`backups/` 另给 `aionweb` 只读 |
-| `aionweb` | 驾驶舱 Web（nginx、登录、门禁、只读 API） | 非管理员；同上拒绝登录；对程序根、`data/`、`reports/` 只读；`backups/` 只读（LAN-170，供驾驶舱经 nginx 鉴权原样下载单个 `.cfg`）；`logs/` 只读（LAN-110，供总览「今晚流水线」读日批日志）；读不到 `raw/` 与 `aiomsvc` 的 `~/.ssh` |
+| `aionweb` | 驾驶舱 Web（nginx、登录、门禁、只读 API） | 非管理员；同上拒绝登录；对程序根、`data/`、`reports/` 只读；`backups/` 只读（LAN-170，供驾驶舱经 nginx 鉴权原样下载单个 `.cfg`）；`logs/` 只读（LAN-110，供总览「今晚流水线」读日批日志）；`config/holds/` 可写（LAN-230，挂起清单，不给整个 `config/` 写权限）；读不到 `raw/` 与 `aiomsvc` 的 `~/.ssh` |
 | `aionqa` | 问答与嵌入服务（`AION-qa-*`） | 非管理员；同上拒绝登录；读取程序根、`C:\aion-qa`（嵌入服务与模型）、摘要与模型令牌；只写 `assist/qa/`（记录与模型锁）与 `C:\ProgramData\aion-qa\` |
 
 任务登录方式为 **Password（不论用户是否登录都运行）**，不是 Interactive：服务器无人登录，补丁重启后 Interactive 任务就不跑了。  
