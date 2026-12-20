@@ -13,7 +13,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **AI-OM-assist once a day** (LAN-228): the owner asked 2026-12-20 that the model run only once after the nightly batch (plus Q&A on demand), not every 30 minutes. Task: daily 03:00, waits for the batch, one pass. Next: owner merges, then aiom re-registers `AI-OM-assist` (deploy steps in the PR). Same PR fixes three review bugs (LAN-229); the rest of the 2026-12-19 review (PR #249) waits on the owner.
+- **AI-OM-assist once a day** (LAN-228, merged `8fc7a5d`, #252): the model runs once after the nightly batch (task daily 03:00, waits for the batch), plus Q&A on demand. Next: deploy to aiom (code push, `setup_aion_web.ps1`, restart `AION-qa-service`, change the `AI-OM-assist` trigger; steps in #252). Review follow-ups LAN-233–LAN-236 wait on the owner.
 - **Overview redesign** (LAN-220–LAN-227): live on aiom since 2026-12-19 (`258e7f1`; rollback `d85a34c`, before the redesign `884cfb1`). Next: the owner fills `config/risk-holds.yaml` on aiom from the sample; until then nothing is held. Rules: `docs/reporting.md`「风险挂起清单」.
 - **Personal cockpit accounts** (LAN-213): live on aiom since 2026-12-18 (LAN-219); the owner checked an administrator and a viewer sign-in and the 2026-12-19 nightly was fine, LAN-219 closed. Removing the gate code and the Q&A passcode, and switching RADIUS on, each need the owner's OK. Rules: `docs/accounts.md`.
 - **Cockpit Q&A** (owner decisions 2026-12-18): LAN-205 rules (`2727367`, #220) → LAN-206 core (`d754d5e`, #221) → LAN-207 embedding router (`c1de2ef`, #222) → LAN-208 service + passphrase (`7058654`, #223) → LAN-209 page (`bdd8d6a`, #224) → LAN-210 on aiom since 2026-12-18 (the owner set the passcode and tested it the same day); the 2026-12-19 nightly was fine, LAN-210 closed. Scope and limits: `docs/assist.md`「问答」.
@@ -25,6 +25,9 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-231 | `70f7da5` | #251 | Tests for sign-in hashes, the second-factor switch, lost download rights and every way files are handed out, plus a real nginx + cockpit download test for read-only accounts |
+| LAN-229 | `8fc7a5d` | #252 | Q&A no longer reads 「一周一共」 as Monday; redaction covers 「密码改成 X」 and `community read X`; a damaged password hash is refused instead of dropping the connection |
+| LAN-228 | `8fc7a5d` | #252 | `AI-OM-assist` once a day at 03:00, waits for the nightly batch, one pass (was every 30 minutes 08:00–22:00); not yet deployed |
 | LAN-227 | `258e7f1` | #247 | The overview's risk grid is small grouped cards with device and days |
 | LAN-226 | `d85a34c` | #245 | AI text shows hostnames instead of device ids; long hostnames in the overview's risk rows wrap |
 | LAN-225 | `3b0fc93` | #244 | A tab left open over an upgrade reloads itself once; a page that fails shows a note, not a blank window |
@@ -60,14 +63,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-190 | `33c9db9` | #201 | `aion.assist` base (off by default): settings with data levels, stdlib OpenAI-compatible client, pseudonymize + leak scan, answer checks, provenance; no caller yet |
 | LAN-189 | `c36356c` | #200 | Config diff view: click a change day in 05 配置备份 → redacted line diff vs the previous backup (`/api/backups/diff`, stdlib `difflib`); demo roots get fictional configs |
 | LAN-188 | `b4bf8ad` | #199 | Phase 7 renamed; `AGENTS.md` Hard Rules 「模型旁路解读」 (daytime job, off by default, data tiers, cockpit-only display) + `docs/assist.md` |
-| LAN-187 | `9b1fe31` | #198 | gw retired (move phase D): AI-OM tasks, keys and folders removed from gw; no archive kept (aiom holds all data); gw is only the ZeroTier-down jump to aiom; GitHub account key not rotated (owner) |
-| LAN-186 | `d30e999` | #196 | Bounded lock wait (standard 1500 s / report 600 s / registration 1200 s, then exit 3 `wait_timeout`) + basic 3000 s hard limit (exit 5); on aiom 2026-12-12, first night 12-13 4/4 with no wait or timeout |
-| LAN-110 | `71cb075` | #195 | Cockpit 「今晚流水线 n/4」 (`/api/pipeline`) + 手动恢复 runbook; coordinator stays undeployed; residual risk accepted by the owner. Closes Phase 6 |
-| LAN-185 | `292ae54` | #193 | `.github/CODEOWNERS`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1); squash-only merging written into 开发流程 |
-| LAN-184 | `6cde732` | #192 | aiom addresses and host name out of Git: `setup_aion_web.ps1` reads aiom's local host config (`deploy/aiom/aiom-host.example.psd1`); docs use placeholders; test guards docs and `deploy/` |
-| LAN-183 | `5cb8ea1` | #191 | Dev workflow in `docs/conventions.md` 开发流程; `pr-lint` CI check (`scripts/check_pr.py`): PR title, Linear link, template |
-| LAN-182 | `8e1abfd` | #189 | `ci.yml` Actions pinned to commit SHAs; `dependabot.yml`: monthly grouped Actions, pip/npm security only |
-| LAN-181 | `013eeb4` | #188 | Linear ticket and PR conventions in `docs/conventions.md`; PR template uses `Fixes` / `Refs LAN-xxx` |
 
 Keep at most ~20 rows. Move older rows to the archive.
 
@@ -97,7 +92,7 @@ These hold until an explicit owner decision changes them.
   `C:\ai-om-platform`). Its cockpit runs as `AION-web-*` startup tasks (owner decision 2026-11-20), never `0.0.0.0`
   for the Python services.
 - Owner name + phone in the report footer / registration come only from aiom `config/settings.yaml` `report`; never commit them (`docs/ops-migrate-gw-to-vm.md`).
-- Cockpit sign-in on aiom is by personal account (2026-12-18, owner). Rollback: `switch_login.ps1 -Mode gate`; code before LAN-218: `dbfb7cd`. Keep `AION-web-gate`, its code and the Q&A passcode until the owner decides.
+- Cockpit sign-in on aiom is by personal account (2026-12-18, owner). Rollback: `switch_login.ps1 -Mode gate`; code before accounts (LAN-214–LAN-218): `dbfb7cd`. Keep `AION-web-gate`, its code and the Q&A passcode until the owner decides.
 - Model side-commentary (2026-12-18, owner): aiom `assist` section → dev Mac (`personal`, summary + log), token in `config/assist-dev-mac.token`. Rollback: restore `config/settings.yaml.bak-assist-20261218`, `register_aiom_tasks.ps1 -DisableAssist`.
 - Branch `wip/lan-162-tactical` is an archive of the superseded LAN-162 tactical draft: salvage from it, never merge it.
 

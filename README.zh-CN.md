@@ -23,8 +23,8 @@
 | --- | --- |
 | 覆盖范围 | 某公共事业单位信息中心的园区网与城域网，共 22 台设备、3 个厂商 |
 | 部署主机 | 单台 Windows Server 2022 虚拟机，承载采集、文件存储、索引与驾驶舱，无需访问外网 |
-| 调度 | Windows 任务计划程序，4 个任务每晚执行 |
-| 访问方式 | 仅限办公网，经 nginx（TLS）与门禁码访问 |
+| 调度 | Windows 任务计划程序，每晚一个顺序日批入口按顺序跑四个阶段 |
+| 访问方式 | 仅限办公网，经 nginx（TLS）与个人账号登录 |
 | 公开演示 | 独立云主机以脱敏数据运行同一套驾驶舱，同样受门禁码保护 |
 
 > 项目原名 **AI-OM-Platform**。Python 包名仍为 `aion`，较早的文档与变更记录沿用旧名。
@@ -46,8 +46,9 @@
 - **每日交付物。** `analysis.json`、可打印的 A4 HTML 日报「拂晓简报」，以及 Excel 设备登记表。
 - **只读驾驶舱。** React + TypeScript 单页应用，构建为静态文件，由 Python 标准库 HTTP 服务提供；
   服务仅绑定 `127.0.0.1`，仅响应 `GET`。数据来自由文件存储重建的 SQLite 索引。视图包括总览、设备群、风险台账、
-  历史时间线、采集作业、配置备份（月历视图与受控下载）、系统架构、单设备档案，以及 1920×1080 汇报模式（`/wall`）。
-  字体与图表代码均随包分发，不从外网加载任何资源。
+  历史时间线、采集作业、配置备份（月历视图，仅管理员可下载）、系统架构、问答、单设备档案、账号与审计（仅管理员），
+  以及 1920×1080 汇报模式（`/wall`）。访问使用个人账号（角色、可选的 TOTP 双因素与默认关闭的 RADIUS 登录），
+  门禁码保留用于公开演示与退回。字体与图表代码均随包分发，不从外网加载任何资源。
 - **脱敏演示数据。** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py) 替换主机名、站点、地址、
   MAC 地址、序列号与账号，随后扫描全部输出文件，发现残留标识即拒绝发布。
 
@@ -103,7 +104,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/lint_markdown.py
 ```
 
-测试集目前包含 894 个 pytest 用例，覆盖只读命令守卫、模块导入边界、三厂商解析器、风险引擎、日报与脱敏扫描。
+测试集目前包含约 1,400 个 pytest 用例，覆盖只读命令守卫、模块导入边界、三厂商解析器、风险引擎、日报与脱敏扫描。
 Windows 上使用 `.venv\Scripts\python.exe`，与 [CI](.github/workflows/ci.yml) 一致。Windows 专属测试（文件锁、
 PowerShell 包装脚本）在 macOS 与 Linux 上自动跳过。
 
@@ -185,6 +186,8 @@ src/aion/
   report/        日报渲染（Jinja2）
   registration/  Excel 设备登记表
   cockpit/       SQLite 索引、Read Model、HTTP 服务
+  auth/          驾驶舱个人账号：密码、TOTP、RADIUS、会话、审计
+  assist/        本地模型旁路解读与问答（检查、队列、路由）
   recovery/      文件锁、阶段状态
   demo/          演示数据脱敏、泄漏扫描、门禁
 frontend/        驾驶舱源码（React + TypeScript + Vite）与构建产物 dist/
@@ -226,7 +229,8 @@ tests/           pytest 测试集；fixtures 来自真实设备回显
 | [`docs/profiles.md`](docs/profiles.md) | 各采集 profile 的命令与成功标准 |
 | [`docs/reporting.md`](docs/reporting.md) | 风险规则、计分、趋势、备份比对 |
 | [`docs/conventions.md`](docs/conventions.md) | 目录结构、CLI、编码规范 |
-| [`docs/assist.md`](docs/assist.md) | Phase 7 模型旁路解读：模型机、数据分级、队列、显示 |
+| [`docs/assist.md`](docs/assist.md) | Phase 7 模型旁路解读与问答：模型机、数据分级、队列、显示 |
+| [`docs/accounts.md`](docs/accounts.md) | 驾驶舱个人账号：角色、锁定、TOTP、RADIUS、审计 |
 | [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | 脱敏演示的构建、发布与门禁 |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | 开发环境、基本规则、PR 流程（英文） |
 | [`SECURITY.md`](SECURITY.md) | 漏洞报告方式；只读与 SSH 安全设计（英文） |
