@@ -130,7 +130,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/lint_markdown.py
 ```
 
-The suite currently includes 1,383 pytest tests covering read-only command enforcement, module
+The suite currently includes 1,400+ pytest tests covering read-only command enforcement, module
 import boundaries, three-vendor parsers, the risk engine, reporting, cockpit APIs and the demo
 sanitizer. On Windows, use `.venv\Scripts\python.exe`, as [CI](.github/workflows/ci.yml) does.
 Windows-only tests (file locks, PowerShell wrappers) are skipped on macOS and Linux.

@@ -47,8 +47,9 @@ closed. The points below describe the current code; the linked files are the ref
 
 ### Cockpit and demo
 
-- The cockpit API and the access-code gate bind to `127.0.0.1` only. Remote access goes through a
-  reverse proxy with TLS and an access code.
+- The cockpit API, the sign-in service and the access-code gate bind to `127.0.0.1` only. Remote
+  access goes through a reverse proxy with TLS. Production uses personal accounts (see
+  `docs/accounts.md`); the access code is used for the public demo and kept as a fallback.
 - The public demo serves only datasets produced by `scripts/build_demo_dataset.py`, which sanitizes
   hostnames, addresses and free-text identifiers and fails on a detected leak.
 - Device inventories, credentials, SSH keys, raw device output and runtime data are not part of the

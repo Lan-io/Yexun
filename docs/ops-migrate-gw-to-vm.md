@@ -78,7 +78,7 @@ aiom 上驾驶舱作为常驻服务，地址 `https://<aiom 办公网地址>/`�
 - 三个 Python 服务只绑 `127.0.0.1`；对外只有 nginx，防火墙只放主机配置 `TrustedCidrs` 里的网段（ZeroTier 网段与办公网段）。
 - 门禁与云端演示是同一套代码（`src/aion/demo/gate.py`）：同一地址输错 2 次即锁定；`AION-web-gate` 显式传入 `--mode prod` 显示夜巡内网生产门禁页（云端默认 `demo`）。配置与状态在 `C:\ProgramData\aion-gate\`。
 - 配置备份下载（LAN-170，`/export/backup/<日>/<设备id>.cfg`）：`AION-web-cockpit` 是计划任务直接起 `python.exe`，它写到 stderr 的 `backup-download …` 行不落盘；aiom 上的下载记录以 nginx `C:\aion-web\nginx\logs\access.log` 为准（时间、来源地址、带日期与设备 id 的请求路径、状态码）；stderr 行里的 `ip` 来自 `X-Real-IP`，只作参考。已知边界：8766 不鉴权，本机账户可绕过 nginx 鉴权直连下载；aiom 上只有 Administrator、`aiomsvc`（本就能读 `backups/`）、`aionweb` 与 `aionqa`，服务账户拒绝交互 / RDP / 网络登录，不要再加可登录账户。
-- 门禁码模式下未设门禁码时门禁服务起不来，页面返回 503「夜巡暂不可用」访客提示页，`/api/*` 返回 503 JSON，即默认拒绝；首次部署默认门禁码，设置门禁码见下文命令。个人账号模式由 `serve_auth.py`（8770）鉴权，账号库不存在时同样一律 503，见下文「个人账号登录」。
+- 门禁码模式下未设门禁码时门禁服务起不来，页面返回 503「夜巡暂不可用」访客提示页，`/api/*` 返回 503 JSON，即默认拒绝；首次部署设置门禁码见下文命令。个人账号模式由 `serve_auth.py`（8770）鉴权，账号库不存在时同样一律 503，见下文「个人账号登录」。
 - 访问端导入 CA 时要选「登录」或「系统」钥匙串；选 iCloud 会报 `-25294`（找不到钥匙串）。
 - 证书：本机私有 CA（`C:\ProgramData\aiom-setup\ca\`，名称约束只允许主机配置里的两个 IP 与主机名）签发的服务器证书，825 天。到期前跑 `setup_aion_web.ps1 -RenewCert`。
 - 访问端信任一次 CA：把 `C:\aion-web\aion-local-ca.crt` 导入本机信任（macOS：钥匙串 → 系统 → 始终信任）。
