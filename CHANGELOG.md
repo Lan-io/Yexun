@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Changed**: `SECURITY.md`, `docs/cockpit-guide.md`, `docs/ops-migrate-gw-to-vm.md`, `docs/ops-windows-cockpit.md`, `docs/ops-windows-cleanup-schedule.md`, `docs/assist.md`: personal-account sign-in, Q&A by account, `aionqa` account row, 8770 bound to loopback, collection scope per profile, `AI-OM-assist` as the task after the nightly batch (LAN-228).
 - **Boundary**: documentation only; no code, tests, config or CI.
 - **Verified**: Markdown lint, full pytest, pyright.
+
 ### LAN-231: Tests for account sign-in and read-only downloads (2026-12-20)
 
 - **Added**: `tests/test_auth_coverage.py`: password hashes (two salts, empty password, tampered and damaged hashes), the second-factor switch (unconfirmed secret, missing / wrong / expired / early codes), what ends an administrator's download right (demoted, disabled, signed out, idle), and a guard that lists every way the code hands out files.
