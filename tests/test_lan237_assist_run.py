@@ -904,6 +904,38 @@ class TestDeployScripts(unittest.TestCase):
         after = kept + f"(A;;GRGX;;;{sid})"
         self.assertEqual(pattern.sub("", after) + f"(A;;GRGX;;;{sid})", after, "a second run changes nothing")
 
+    def test_acl_grant_accepts_the_mapped_mask(self) -> None:
+        # On aiom Task Scheduler stored (A;;GRGX;;;sid) as (A;;0x1200a9;;;sid): the same read + execute rights.
+        # The check after writing and the rerun check must take both forms, and nothing wider.
+        text = (_DEPLOY / "assist_run_acl.ps1").read_text(encoding="ascii")
+        found = re.search(r"\$granted = '([^\n]*?)' \+ \[regex\]::Escape\(\$sid\) \+ '([^\n]*?)'", text)
+        assert found is not None
+        sid = "S-1-5-21-2267124420-2908455685-3942357611-1001"
+        other = "S-1-5-21-2267124420-2908455685-3942357611-1000"
+        granted = re.compile(found.group(1) + re.escape(sid) + found.group(2))
+        for ok in (f"(A;;GRGX;;;{sid})", f"(A;;0x1200a9;;;{sid})", f"(A;;0x1200A9;;;{sid})"):
+            self.assertIsNotNone(granted.search(ok), ok)
+        for wrong in (
+            f"(A;;GRGXGW;;;{sid})", f"(A;;0x1201bf;;;{sid})", f"(A;;FA;;;{sid})", f"(A;;GR;;;{sid})",
+            f"(A;;0x1200a9;;;{other})", f"(D;;0x1200a9;;;{sid})", f"(A;OICI;0x1200a9;;;{sid})",
+            f"(A;;0x1200a9;;;{sid})(A;;FA;;;{sid})",
+        ):
+            self.assertIsNone(granted.search(wrong), wrong)
+        # The rerun says "unchanged" only for exactly one aionweb entry in either form, never under -Remove.
+        self.assertIn("if (-not $Remove -and $mine.Count -eq 1 -and $mine[0] -match $granted)", text)
+        # The check after writing uses the same pattern, not the literal text that was written.
+        self.assertIn("$stored[0] -notmatch $granted", text)
+        self.assertNotIn('[regex]::Escape("(A;;GRGX;;;$sid)")', text)
+        # The descriptor seen on aiom after deployment (2026-12-21): one aionweb entry, in the mapped form.
+        stored = (
+            f"D:AI(A;;FR;;;{other})(A;;0x1200a9;;;{sid})(A;ID;0x1f019f;;;BA)(A;ID;0x1f019f;;;SY)(A;ID;FA;;;BA)"
+        )
+        entry = re.search(r"\$entry = '([^\n]*?)' \+ \[regex\]::Escape\(\$sid\) \+ '([^\n]*?)'", text)
+        assert entry is not None
+        mine = re.findall(entry.group(1) + re.escape(sid) + entry.group(2), stored)
+        self.assertEqual(len(mine), 1)
+        self.assertIsNotNone(granted.search(mine[0]))
+
     def test_registering_and_web_setup_call_the_acl_script(self) -> None:
         register = (_DEPLOY / "register_aiom_tasks.ps1").read_text(encoding="utf-8")
         self.assertLess(register.index("Register-ScheduledTask @reg"), register.index("assist_run_acl.ps1')"))

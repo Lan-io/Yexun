@@ -155,7 +155,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
 4. 重跑 `setup_aion_web.ps1`（见下「升级」第 3 步）带上新的服务和 `frontend/dist`；它也调用 `assist_run_acl.ps1`（幂等，授权已在则「unchanged」）。授权步骤本身不改任何口令，也不新增 `config\` 的写权限。
 5. 核对：
    - `AI-OM-assist` 只有一个每天 13:00 的触发器，没有重复，时限 2 小时，启停状态与部署前一致；`AI-OM-nightly` 仍是 02:30，四个阶段任务不变。
-   - `assist_run_acl.ps1` 的输出写着授予 `aionweb`；用备份时的方法再取 `AI-OM-assist` 的描述符，多了 `(A;;GRGX;;;<aionweb 的 SID>)`，其余任务的描述符与备份相同。
+   - `assist_run_acl.ps1` 的输出写着授予 `aionweb`；用备份时的方法再取 `AI-OM-assist` 的描述符，多了一条 `aionweb` 的「读取 + 执行」：任务计划程序把写入的 `(A;;GRGX;;;<aionweb 的 SID>)` 存成等价的 `(A;;0x1200a9;;;<aionweb 的 SID>)`，两种写法都算授权成功；其余任务的描述符与备份相同。
    - 负责人用管理员账号登录总览，看到「AI 解读运行」一栏：模型机不在线时点「立即执行」得「模型机不在线」；在线时变「运行中」，结束后显示结果；用只读账号确认没有这一栏、直接调接口得 403；审计页出现「手动运行 AI 解读」。`aionweb` 不能登录，所以不要试图以它直接跑 `schtasks`，用上面的页面核对。
    - `assist\` 下出现 `run.lock`、`run-state.json`，`aiomsvc` 可写、`aionweb` 只读（`assist\` 原有的授权已够，没有新增）。
 
