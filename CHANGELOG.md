@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-237: assist_run_acl.ps1 accepts the stored form of the grant (2026-12-21)
+
+- **Fixed**: on aiom Task Scheduler stored the written `(A;;GRGX;;;<aionweb SID>)` as `(A;;0x1200a9;;;<aionweb SID>)` (the same read + execute rights). The check after writing compared the literal text, so `assist_run_acl.ps1` threw although the entry was stored, `register_aiom_tasks.ps1` exited 1, and every rerun rewrote the descriptor. Both forms now count as the grant: one `aionweb` entry in either form is "unchanged" on a rerun, and the check after writing accepts either.
+- **Boundary**: same single entry on `\AI-OM-assist` only; no other task, folder, file or password. `-Remove` unchanged. The deployment of 2026-12-21 (`1a1a532`) already holds the right; this change only stops the false failure.
+- **Verified**: new test in `tests/test_lan237_assist_run.py` (fails on the old script); the new check run read-only with PowerShell 5.1 on aiom against the live descriptor: rerun "unchanged", check after writing passes. Full pytest, pyright, Markdown lint.
+
 ### LAN-237: AI-OM-assist runs daily at 13:00, with an administrator's run button (2026-12-21)
 
 - **Changed**: `AI-OM-assist` runs once a day at 13:00 (was 03:00), time limit 2 hours (was 5), wait for the nightly batch at most 30 minutes (was 180; at 13:00 the batch is long over, only a hand start can meet it). The 02:30 batch is untouched.
