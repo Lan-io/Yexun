@@ -31,6 +31,10 @@ _INVALID = 0xFFFFFFFFFFFFFFFF
 _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
 _OPEN_ALWAYS = 4
+_OPEN_EXISTING = 3
+_FILE_SHARE_READ = 0x1
+_FILE_SHARE_WRITE = 0x2
+_FILE_SHARE_DELETE = 0x4
 _FILE_ATTRIBUTE_NORMAL = 0x80
 _FILE_TYPE_UNKNOWN = 0
 
@@ -215,3 +219,30 @@ def _handle_alive(handle: int) -> bool:
     if kind == _FILE_TYPE_UNKNOWN and err != 0:
         return False
     return True
+
+
+def probe_open_error(path: Path) -> int:
+    """Open ``path`` for reading, sharing everything; return 0 if it opened, else the Win32 error.
+
+    Read only: ``OPEN_EXISTING`` never creates the file and the handle is closed at once. The access
+    must be ``GENERIC_READ``: an open with no data access ignores the sharing mode and would succeed
+    even while another handle holds the file exclusively. Off Windows there is no such lock: 0.
+    """
+    if _kernel32 is None:
+        return 0
+    ctypes.set_last_error(0)
+    raw = _kernel32.CreateFileW(
+        str(path),
+        _GENERIC_READ,
+        _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
+        None,
+        _OPEN_EXISTING,
+        _FILE_ATTRIBUTE_NORMAL,
+        None,
+    )
+    err = ctypes.get_last_error()
+    value = _as_int(raw)
+    if _invalid(value):
+        return err or 1
+    _kernel32.CloseHandle(wintypes.HANDLE(value))
+    return 0

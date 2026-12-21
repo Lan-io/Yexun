@@ -391,8 +391,8 @@ class TestWrapperWindows(unittest.TestCase):
 class TestScripts(unittest.TestCase):
     def test_task_template(self) -> None:
         text = (_ROOT / "deploy" / "aiom" / "register_aiom_tasks.ps1").read_text(encoding="utf-8")
-        # LAN-228: once a day after the nightly batch, never a repeating daytime trigger.
-        self.assertRegex(text, r"N='AI-OM-assist';\s*Script='run_assist\.ps1';\s*At='03:00';\s*L=\(New-TimeSpan -Hours 5\)")
+        # LAN-228 / LAN-237: once a day at 13:00, never a repeating daytime trigger.
+        self.assertRegex(text, r"N='AI-OM-assist';\s*Script='run_assist\.ps1';\s*At='13:00';\s*L=\(New-TimeSpan -Hours 2\)")
         self.assertNotIn("RepetitionInterval", text)
         # Only its own switches turn it on or off; a new task is created disabled.
         self.assertIn("if ($EnableAssist) { $on = $true } elseif ($DisableAssist) { $on = $false } else { $on = [bool]$keepOn }", text)

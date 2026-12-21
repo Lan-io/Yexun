@@ -78,6 +78,11 @@ $holds = Join-Path $repo 'config\holds'
 New-Item -ItemType Directory -Force $holds | Out-Null
 icacls $holds /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' 'Users:(OI)(CI)RX' 'aionweb:(OI)(CI)M' /Q | Out-Null
 
+# LAN-237: the cockpit run button starts the scheduled task AI-OM-assist as aionweb. Grants that one right on that one
+# task's security descriptor (assist_run_acl.ps1; idempotent; skipped while the task is not registered yet).
+# No password is touched and no folder gets write access for this.
+try { & (Join-Path $PSScriptRoot 'assist_run_acl.ps1') } catch { "assist run right failed: $($_.Exception.Message) (rerun deploy\aiom\assist_run_acl.ps1)" }
+
 # 3. TLS
 $ca = "$setup\ca"; $tls = "$ng\conf\tls"
 New-Item -ItemType Directory -Force $ca, $tls | Out-Null

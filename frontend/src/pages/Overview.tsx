@@ -6,6 +6,7 @@ import { Columns, HBars, LineChart } from "../components/charts/Charts";
 import { DeviceDrawer } from "../components/DeviceDrawer";
 import { OverviewBoard } from "../components/Fleetviz";
 import { AssistNote } from "../components/AssistNote";
+import { AssistRunBar } from "../components/AssistRunBar";
 import { ChangeGroups, HoldNotes, RiskGrid, RowGroup } from "../components/DayChanges";
 import type { Located } from "../components/DayChanges";
 import { SuspendDialog } from "../components/HoldDialog";
@@ -363,6 +364,8 @@ function Body({
               以上都按风险行计数：一台设备的同一类问题算一条，只含 P0–P2。
               {p3Items.length > 0 ? `另有 ${p3Items.length} 条 P3 提示。` : ""}
             </p>
+            {/* LAN-237: when the model pass last ran, and (administrators) run it now */}
+            <AssistRunBar />
             {/* LAN-192: model commentary beside the rule-engine lines; never feeds them */}
             <AssistNote
               key={date}

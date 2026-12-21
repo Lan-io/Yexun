@@ -62,6 +62,7 @@ export const AUDIT_LABEL: Record<string, string> = {
   hold_created: "挂起风险",
   hold_updated: "修改挂起",
   hold_restored: "提前恢复",
+  assist_run: "手动运行 AI 解读",
 };
 
 /** Rows an administrator should notice. */
@@ -119,6 +120,18 @@ const RADIUS_WORD: Record<string, string> = {
 
 const on = (value: unknown) => (value ? "开" : "关");
 
+/** LAN-237: what became of one press of 「立即执行」; the row's kind already says what it was. */
+const RUN_RESULT: Record<string, string> = {
+  started: "已触发",
+  busy: "已在运行，未启动",
+  offline: "模型机离线，未启动",
+  disabled: "未启用，未启动",
+  start_failed: "计划任务没有启动",
+  unavailable: "状态不可用，未启动",
+  denied: "无权限，被拒绝",
+  bad_request: "请求不合规，被拒绝",
+};
+
 /** The detail column: what changed or why it failed. Unknown keys are left out rather than shown raw. */
 export function auditDetail(row: AuditRow): string {
   const d = row.detail;
@@ -133,6 +146,7 @@ export function auditDetail(row: AuditRow): string {
   if ("enabled" in d) parts.push(d.enabled ? "启用" : "停用");
   if (typeof d.display_name === "string") parts.push(`姓名：${d.display_name}`);
   if (typeof d.sessions === "number") parts.push(`${d.sessions} 个登录`);
+  if (row.kind === "assist_run" && typeof d.result === "string") parts.push(RUN_RESULT[d.result] ?? "结果未知");
   const before = holdText(d.before);
   const after = holdText(d.after);
   if (before && after && before !== after) parts.push(`${before} → ${after}`);

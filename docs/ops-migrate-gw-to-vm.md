@@ -31,7 +31,7 @@ aiom 的系统准备记录（加固前配置备份、安装包、安装日志、
 重新注册一律跑脚本（它会同时重注册该账户的全部任务），不要在任务计划程序界面里单独改某个任务。
 
 - 账户与目录权限：`deploy/aiom/setup_aiomsvc.ps1`（程序根、开发副本对 Users 只读，C 盘根默认的「任意用户可新建文件」已去掉）
-- 日批与日批后任务：`deploy/aiom/register_aiom_tasks.ps1`（每次重注册四个阶段任务、`AI-OM-nightly` 与 `AI-OM-assist`，保留启停状态与阶段任务的触发器，`AI-OM-assist` 固定为每天 03:00（LAN-228）；`-Test` 加跑临时数据根试跑；`-Sequential` / `-Fixed` 切换顺序日批与固定时刻；`-Enable` 仅切换时用；`-Disable` 回退用；`-EnableAssist` / `-DisableAssist` 开关日批后任务）
+- 日批与日批后任务：`deploy/aiom/register_aiom_tasks.ps1`（每次重注册四个阶段任务、`AI-OM-nightly` 与 `AI-OM-assist`，保留启停状态与阶段任务的触发器，`AI-OM-assist` 固定为每天 13:00、时限 2 小时（LAN-237，之前每天 03:00），注册完调用 `assist_run_acl.ps1` 把「启动这一个任务」的权限还给 `aionweb`；`-Test` 加跑临时数据根试跑；`-Sequential` / `-Fixed` 切换顺序日批与固定时刻；`-Enable` 仅切换时用；`-Disable` 回退用；`-EnableAssist` / `-DisableAssist` 开关日批后任务）
 - Web：`deploy/aiom/setup_aion_web.ps1`（先要有本机主机配置，见下节）
 
 ## 主机配置（LAN-184）
@@ -132,6 +132,40 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
 ```
 
 重跑 `setup_aion_web.ps1` 会保留当前的登录方式。代码退回 LAN-218 之前的提交再重跑它，就回到门禁码。
+
+### AI 解读改每天 13:00 与「立即执行」（LAN-237）
+
+规则见 `docs/assist.md`「手动执行」。下面是部署、核对和回退；部署须负责人同意，避开 02:30–04:30 和 13:00 前后，不动 `AI-OM-nightly` 与四个阶段任务。
+
+1. 备份（管理员，Windows PowerShell 5.1；目录只有管理员与 SYSTEM 可读）：各 `AI-OM-*` 任务的 XML 和安全描述符，记下 aiom 当前的提交（回退用）。
+
+   ```powershell
+   $b = 'C:\ProgramData\aiom-setup\backup-lan237'; New-Item -ItemType Directory -Force $b | Out-Null
+   $svc = New-Object -ComObject Schedule.Service; $svc.Connect()
+   foreach ($t in Get-ScheduledTask -TaskName 'AI-OM-*') {
+     Export-ScheduledTask -TaskName $t.TaskName | Set-Content (Join-Path $b "$($t.TaskName).xml") -Encoding utf8
+     "$($t.TaskName) $($svc.GetFolder('\').GetTask($t.TaskName).GetSecurityDescriptor(4))" | Add-Content (Join-Path $b 'descriptors.txt')
+   }
+   git -C C:\ai-om-platform rev-parse HEAD | Set-Content (Join-Path $b 'commit.txt')
+   ```
+
+2. 开发机：合并后的 `main` 推到 aiom（`git push aiom main`），确认 aiom 上 `git -C C:\ai-om-platform rev-parse HEAD` 等于 `origin/main`、工作区干净。
+3. aiom 上以管理员重跑 `register_aiom_tasks.ps1`（不带开关，保留各任务当前的启停状态）。这一步会轮换一次 `aiomsvc` 的随机口令（与 LAN-228 部署时相同；授权脚本本身不改密码）；`AI-OM-assist` 变为每天 13:00、时限 2 小时，之后脚本调用 `assist_run_acl.ps1` 授权。
+   不要在任务计划程序界面或用 `Set-ScheduledTask` 单独改触发器：任务存的是 `aiomsvc` 的口令，直接改会报凭据错误。
+4. 重跑 `setup_aion_web.ps1`（见下「升级」第 3 步）带上新的服务和 `frontend/dist`；它也调用 `assist_run_acl.ps1`（幂等，授权已在则「unchanged」）。授权步骤本身不改任何口令，也不新增 `config\` 的写权限。
+5. 核对：
+   - `AI-OM-assist` 只有一个每天 13:00 的触发器，没有重复，时限 2 小时，启停状态与部署前一致；`AI-OM-nightly` 仍是 02:30，四个阶段任务不变。
+   - `assist_run_acl.ps1` 的输出写着授予 `aionweb`；用备份时的方法再取 `AI-OM-assist` 的描述符，多了 `(A;;GRGX;;;<aionweb 的 SID>)`，其余任务的描述符与备份相同。
+   - 负责人用管理员账号登录总览，看到「AI 解读运行」一栏：模型机不在线时点「立即执行」得「模型机不在线」；在线时变「运行中」，结束后显示结果；用只读账号确认没有这一栏、直接调接口得 403；审计页出现「手动运行 AI 解读」。`aionweb` 不能登录，所以不要试图以它直接跑 `schtasks`，用上面的页面核对。
+   - `assist\` 下出现 `run.lock`、`run-state.json`，`aiomsvc` 可写、`aionweb` 只读（`assist\` 原有的授权已够，没有新增）。
+
+回退（顺序执行，各步独立）：
+
+1. 去掉启动权限：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy\aiom\assist_run_acl.ps1 -Remove`（只删 `aionweb` 在 `AI-OM-assist` 上的那一条；原描述符见备份的 `descriptors.txt`）。
+2. 触发器改回 03:00、时限 5 小时：检出部署前的提交（备份里的 `commit.txt`）后重跑 `register_aiom_tasks.ps1`（会再轮换一次 `aiomsvc` 口令）。
+3. 代码与前端（不强推）：在开发机对 LAN-237 合并后的提交做 `git revert <LAN-237 squash 合并后的提交>`（本仓库的 PR 一律 squash 合并，进 `main` 的是只有一个父提交的普通提交，所以不带 `-m`），生成新提交后普通 `git push origin main`、`git push aiom main`，确认 aiom 上 `git -C C:\ai-om-platform rev-parse HEAD` 等于该提交，再重跑 `setup_aion_web.ps1`。旧代码不读 `assist/run.lock`、`run-state.json`，留着无害，可以手动删除。
+   不能先走 `main` 时的替代办法：在 aiom 上 `git -C C:\ai-om-platform checkout <备份里 commit.txt 的提交>`，再重跑 `setup_aion_web.ps1`。这会让工作区处于分离头指针，下次部署前必须先 `git -C C:\ai-om-platform checkout main`，否则开发机的 `git push aiom main` 不会更新到正在运行的代码。
+4. 备份的 XML 只用来对照，不要直接 `Register-ScheduledTask -Xml` 导回（任务需要 `aiomsvc` 的当前口令）。
 
 ### 升级
 

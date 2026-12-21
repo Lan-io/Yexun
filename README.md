@@ -19,7 +19,7 @@ Yexun collects device state over read-only SSH every night, keeps the raw device
 with vendor-specific parsers and evaluates it against deterministic risk rules. The results are
 delivered as a printable daily report, an Excel asset register and a read-only web cockpit. No
 language model is involved in collection, risk evaluation or reporting: the same input files always
-produce the same report. An optional job (off by default, Phase 7) that runs once a day after the nightly batch can ask a self-hosted model on the
+produce the same report. An optional job (off by default, Phase 7) that runs once a day at 13:00 (an administrator can also start it from the cockpit) can ask a self-hosted model on the
 local network for read-only commentary, shown separately in the cockpit and never fed back into risk or reports.
 
 The system has been in nightly production use since September 2026.
@@ -262,7 +262,7 @@ repository.
   and data roots, offline license check, batch fault tolerance, SSH robustness.
 - **Phase 7 (in progress, from December 2026): configuration analysis, fault guidance and local model assistance.**
   Configuration diffs between backup days and deterministic baseline checks; an optional job that runs once a day
-  after the nightly batch, off by default, that sends tiered, pseudonymized data to a self-hosted OpenAI-compatible model and shows its checked
+  at 13:00 (administrators can also run it from the cockpit), off by default, that sends tiered, pseudonymized data to a self-hosted OpenAI-compatible model and shows its checked
   answers as "for reference only" commentary and fault guidance cards in the cockpit; a Q&A page that answers
   from the platform's own documents and inspection data. Only locally deployed, non-internet models are used;
   the nightly pipeline, risk levels and reports stay model-free.
