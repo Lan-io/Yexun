@@ -118,7 +118,7 @@
 
 - 点击时网页进程先读 `assist/run.lock` 看是否在运行，再无令牌探测模型机：读 `config/settings.yaml`（只读）里的地址，`GET <地址>/models`，3 秒超时，任何 HTTP 应答算在线，连不上或超时算离线；不读模型令牌。离线就直接提示，不排队、不启动。
 - 启动的办法固定为 `schtasks.exe /run /tn AI-OM-assist`（`shell=False`，参数不含任何请求内容，10 秒超时）。网页进程账号 `aionweb` 只在这一个任务的安全描述符上有「读取 + 执行」，不能改、删、启动其他任务；不新增 `config\` 的写权限，不改 `aiomsvc` 的密码。
-- 定时和手动互斥：运行的那一方整个过程持有 `assist/run.lock`，后来者拿不到锁就记 `outcome=already_running` 退出，不覆盖正在运行那次的状态。内核在进程结束（包括崩溃）时放锁。网页侧用只读方式打开锁文件：被占用（`winerror 32`）算运行中，文件不存在或能打开算没在运行；再加进程内 60 秒窗口和进程内互斥，防止连点。
+- 定时和手动互斥：运行的那一方整个过程持有 `assist/run.lock`，后来者拿不到锁就记 `outcome=already_running` 退出，不覆盖正在运行那次的状态。内核在进程结束（包括崩溃）时放锁。网页侧用 `CreateFileW` 只读探测锁文件（`GENERIC_READ`、全部共享标志、`OPEN_EXISTING`，不创建、不写，句柄立刻关闭）：只有 `ERROR_SHARING_VIOLATION`（32）算运行中，文件不存在、拒绝访问或能打开都算没在运行；不用 Python 的 `open()`，它在 Windows 上对共享冲突抛的 `PermissionError` 不带 `winerror`；再加进程内 60 秒窗口和进程内互斥，防止连点。
 - 结果写在 `assist/run-state.json`（只有运行的那一方写）：
 
   | 运行结果（`outcome`） | 显示 |

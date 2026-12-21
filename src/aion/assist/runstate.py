@@ -11,8 +11,9 @@ cockpit. Two files under the data root's ``assist/`` folder, both written by the
   ``outcome`` is the raw word of the log line; ``reason`` says why (``offline``, ``partial`` ...).
 
 The cockpit's login service (aionweb, read only here) never writes either file: it asks
-``lock_held`` by opening the lock file for reading. While the pass holds the file open without
-sharing, that open fails with ``ERROR_SHARING_VIOLATION`` (winerror 32). Nothing in this module
+``lock_held`` by opening the lock file for reading (``CreateFileW``, ``GENERIC_READ``, every share
+flag, ``OPEN_EXISTING``). While the pass holds the file open without sharing, that open fails with
+``ERROR_SHARING_VIOLATION`` (32); every other error reads as "not running". Nothing in this module
 reads the token, talks to the model host or writes anything but these two files.
 """
 
@@ -27,7 +28,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from aion.recovery.lock import ERROR_SHARING_VIOLATION, ExclusiveFileLock
+from aion.recovery.lock import ERROR_SHARING_VIOLATION, ExclusiveFileLock, probe_open_error
 
 LOCK_NAME = "run.lock"
 STATE_NAME = "run-state.json"
@@ -128,19 +129,15 @@ def acquire_run_lock(root: Path) -> RunToken | None:
     return acquire_with_retry(lambda: ExclusiveFileLock(lock_path(root)))
 
 
-def lock_held(root: Path) -> bool:
+def lock_held(root: Path, *, probe: Callable[[Path], int] = probe_open_error) -> bool:
     """True when a run holds ``run.lock``. Opens the file for reading only; never creates or writes it.
 
-    A missing file, a file that opens, and any other error all read as "not running": the page may
-    then start a run, and the run itself still takes the lock, so a wrong guess cannot start two.
+    Only ``ERROR_SHARING_VIOLATION`` counts as held. A missing file, access denied, a file that
+    opens and any other error read as "not running": the page may then start a run, and the run
+    itself still takes the lock, so a wrong guess cannot start two. (Python's ``open`` is no use
+    here: on Windows it raises ``PermissionError`` without a ``winerror`` for a sharing violation.)
     """
-    try:
-        with lock_path(root).open("rb"):
-            return False
-    except PermissionError as exc:
-        return getattr(exc, "winerror", None) == ERROR_SHARING_VIOLATION
-    except OSError:
-        return False
+    return probe(lock_path(root)) == ERROR_SHARING_VIOLATION
 
 
 def _write_json(path: Path, payload: dict[str, Any]) -> None:

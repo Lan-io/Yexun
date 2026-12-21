@@ -34,6 +34,7 @@ from aion.assist.client import AssistTransportError  # noqa: E402
 from aion.assist.queue import QUEUED, load_items  # noqa: E402
 from aion.auth import assist_run, passwords, service  # noqa: E402
 from aion.auth.store import Store  # noqa: E402
+from aion.recovery.lock import probe_open_error  # noqa: E402
 from test_lan190_assist import FakeTransport  # noqa: E402
 from test_lan191_assist_queue import _registry  # noqa: E402
 
@@ -176,22 +177,67 @@ class TestAcquireRetry(unittest.TestCase):
         self.assertEqual((runstate.ACQUIRE_ATTEMPTS, runstate.ACQUIRE_DELAY_S), (5, 0.2))
 
 
-@unittest.skipUnless(os.name == "nt", "the run lock is a Windows kernel lock (kernel32); CI on windows-latest covers it")
+class TestLockHeldMapping(unittest.TestCase):
+    """Only a sharing violation means a run holds the lock (runs on any OS: the probe is injected)."""
+
+    def test_only_error_32_counts_as_held(self) -> None:
+        root = Path("unused-root")
+        for code, held in ((0, False), (2, False), (3, False), (5, False), (32, True), (33, False), (1, False)):
+            with self.subTest(win32_error=code):
+                self.assertEqual(runstate.lock_held(root, probe=lambda _path, c=code: c), held)
+
+    def test_probe_is_given_the_lock_file_path(self) -> None:
+        seen: list[Path] = []
+        runstate.lock_held(Path("data"), probe=lambda path: seen.append(path) or 0)
+        self.assertEqual(seen, [runstate.lock_path(Path("data"))])
+
+    def test_default_probe_off_windows_reads_as_not_running(self) -> None:
+        if os.name == "nt":
+            self.skipTest("the real probe is covered by TestRealLock")
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(runstate.lock_held(Path(tmp)))
+            self.assertFalse(runstate.lock_path(Path(tmp)).exists())
+
+
+@unittest.skipUnless(os.name == "nt", "kernel file lock is Windows only")
 class TestRealLock(unittest.TestCase):
     def test_probe_sees_the_held_lock_and_its_release(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             token = runstate.acquire_run_lock(root)
-            self.assertIsNotNone(token)
-            self.assertTrue(runstate.lock_held(root))
-            self.assertIsNone(runstate.acquire_run_lock(root), "a second run does not get the lock")
-            assert token is not None
-            token.release()
+            try:
+                self.assertIsNotNone(token)
+                self.assertTrue(runstate.lock_held(root))
+                self.assertIsNone(runstate.acquire_run_lock(root), "a second run does not get the lock")
+            finally:
+                if token is not None:
+                    token.release()
             self.assertFalse(runstate.lock_held(root))
             again = runstate.acquire_run_lock(root)
-            self.assertIsNotNone(again)
-            assert again is not None
-            again.release()
+            try:
+                self.assertIsNotNone(again)
+            finally:
+                if again is not None:
+                    again.release()
+
+    def test_probe_never_creates_the_lock_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertFalse(runstate.lock_held(root))
+            self.assertFalse(runstate.lock_path(root).exists())
+            self.assertEqual(probe_open_error(runstate.lock_path(root)), 2)  # ERROR_FILE_NOT_FOUND
+            self.assertFalse(runstate.lock_path(root).parent.exists())
+
+    def test_probe_error_codes_against_a_real_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "run.lock"
+            path.write_bytes(b"")
+            self.assertEqual(probe_open_error(path), 0)
+            holder = path.open("rb")  # Python opens share read/write: still readable
+            try:
+                self.assertEqual(probe_open_error(path), 0)
+            finally:
+                holder.close()
 
 
 class _CliCase(unittest.TestCase):
