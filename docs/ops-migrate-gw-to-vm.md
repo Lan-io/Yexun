@@ -163,7 +163,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
 
 1. 去掉启动权限：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy\aiom\assist_run_acl.ps1 -Remove`（只删 `aionweb` 在 `AI-OM-assist` 上的那一条；原描述符见备份的 `descriptors.txt`）。
 2. 触发器改回 03:00、时限 5 小时：检出部署前的提交（备份里的 `commit.txt`）后重跑 `register_aiom_tasks.ps1`（会再轮换一次 `aiomsvc` 口令）。
-3. 代码与前端（不强推）：在开发机对 LAN-237 的合并提交做 `git revert <合并提交>`（合并提交加 `-m 1`），生成新提交后普通 `git push origin main`、`git push aiom main`，确认 aiom 上 `git -C C:\ai-om-platform rev-parse HEAD` 等于该提交，再重跑 `setup_aion_web.ps1`。旧代码不读 `assist/run.lock`、`run-state.json`，留着无害，可以手动删除。
+3. 代码与前端（不强推）：在开发机对 LAN-237 合并后的提交做 `git revert <LAN-237 squash 合并后的提交>`（本仓库的 PR 一律 squash 合并，进 `main` 的是只有一个父提交的普通提交，所以不带 `-m`），生成新提交后普通 `git push origin main`、`git push aiom main`，确认 aiom 上 `git -C C:\ai-om-platform rev-parse HEAD` 等于该提交，再重跑 `setup_aion_web.ps1`。旧代码不读 `assist/run.lock`、`run-state.json`，留着无害，可以手动删除。
    不能先走 `main` 时的替代办法：在 aiom 上 `git -C C:\ai-om-platform checkout <备份里 commit.txt 的提交>`，再重跑 `setup_aion_web.ps1`。这会让工作区处于分离头指针，下次部署前必须先 `git -C C:\ai-om-platform checkout main`，否则开发机的 `git push aiom main` 不会更新到正在运行的代码。
 4. 备份的 XML 只用来对照，不要直接 `Register-ScheduledTask -Xml` 导回（任务需要 `aiomsvc` 的当前口令）。
 

@@ -833,6 +833,7 @@ class TestDeployScripts(unittest.TestCase):
         section = text[start : text.index("### 升级", start)]
         self.assertNotIn("--force", section)
         self.assertIn("git revert", section)
+        self.assertNotIn("-m 1", section, "a squash-merged PR is a plain commit; revert -m fails on it")
 
     def test_the_audit_kind_exists(self) -> None:
         from aion.auth.store import AUDIT_KINDS
