@@ -60,6 +60,7 @@ AUDIT_KINDS = (
     "hold_created",
     "hold_updated",
     "hold_restored",
+    "assist_run",
 )
 
 _SCHEMA = """

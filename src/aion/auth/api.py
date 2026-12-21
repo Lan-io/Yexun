@@ -5,6 +5,7 @@
     GET  holds                                 administrators (LAN-230)
     POST create | update | delete | reset-password | reset-totp | unlock | kick   administrators
     POST hold-suspend | hold-update | hold-restore   administrators (LAN-230)
+    GET  assist-run   POST assist-run-start          administrators (LAN-237, see assist_run.py)
 
 The service checks the session, the role and where a POST comes from before it calls ``answer``.
 An administrator cannot lock out or weaken the own account here: the own password is changed on
@@ -47,6 +48,8 @@ FIELDS: dict[str, dict[str, type]] = {
 }
 NOT_ON_YOURSELF = ("delete", "reset-password", "reset-totp")
 NOT_ON_YOURSELF_FIELDS = ("role", "source", "enabled")
+ASSIST_READ = "assist-run"
+ASSIST_START = "assist-run-start"
 HOLD_READ = "holds"
 HOLD_WRITES = ("hold-suspend", "hold-update", "hold-restore")
 _HOLD_FIELDS = {

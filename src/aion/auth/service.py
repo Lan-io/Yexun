@@ -31,6 +31,8 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 from aion.auth import api, pages, radius
+from aion.auth.assist_run import AUDIT_TARGET, AssistRunControl
+from aion.auth.assist_run import bad_value as assist_run_bad_value
 from aion.auth.cli import DEFAULT_DB
 from aion.auth.store import Account, AuthError, Policy, Session, Store
 from aion.config import PROJECT_ROOT, ConfigError, resolve_data_root
@@ -86,7 +88,11 @@ def make_handler(
     *,
     secure_cookie: bool = True,
     holds_roots: Callable[[], tuple[Path, Path]] | None = None,
+    assist_run: AssistRunControl | None = None,
 ) -> type[BaseHTTPRequestHandler]:
+    # LAN-237: one control for the whole service; it keeps the 60-second window and the one-at-a-time guard.
+    control = assist_run or AssistRunControl()
+
     class AuthHandler(BaseHTTPRequestHandler):
         server_version = "aion-auth"
         sys_version = ""
@@ -238,10 +244,40 @@ def make_handler(
                 print(f"[error] holds: {type(exc).__name__} {exc}", file=sys.stderr, flush=True)
                 return None
 
+        def _assist_run(self, store: Store, name: str, actor: str) -> None:
+            """LAN-237: the state of the model pass, and the button that starts it. Administrators only."""
+            roots = self._holds_roots()
+            if name == api.ASSIST_READ:
+                if roots is None:
+                    self._json(503, {"error": "unavailable", "message": "AI 解读状态暂时不可用"})
+                else:
+                    self._json(200, control.view(roots))
+                return
+            note = {"actor": actor, "target": AUDIT_TARGET, "ip": client_ip(self)}
+            raw = self._body("application/json") if same_site(self.headers) else None
+            try:
+                body = json.loads(raw) if raw is not None else None
+            except ValueError:
+                body = None
+            if body != {}:  # nothing a request says reaches the task: the body is an empty object or it is refused
+                store.audit("assist_run", result="bad_request", **note)
+                self._json(*assist_run_bad_value())
+            elif roots is None:
+                store.audit("assist_run", result="unavailable", **note)
+                self._json(503, {"error": "unavailable", "message": "AI 解读状态暂时不可用"})
+            else:
+                answer, result = control.start(roots)
+                store.audit("assist_run", result=result, **note)
+                self._json(*answer)
+
         def _api(self, store: Store, name: str) -> None:
             post = self.command == "POST"
             hold_names = (api.HOLD_READ, *api.HOLD_WRITES)
-            known = (*api.FIELDS, *api.HOLD_WRITES) if post else ("me", "accounts", "audit", api.HOLD_READ)
+            known = (
+                (*api.FIELDS, *api.HOLD_WRITES, api.ASSIST_START)
+                if post
+                else ("me", "accounts", "audit", api.HOLD_READ, api.ASSIST_READ)
+            )
             session = store.session(self._token())
             if name not in known:
                 self._json(404, {"error": "not_found"})
@@ -250,7 +286,11 @@ def make_handler(
             elif name == "me":
                 self._json(200, api.me(session.account))
             elif session.account.role != "admin":
+                if name == api.ASSIST_START:  # the one place that starts a process: a refused try is recorded
+                    store.audit("assist_run", actor=session.account.username, target=AUDIT_TARGET, ip=client_ip(self), result="denied")
                 self._json(403, {"error": "forbidden"})
+            elif name in (api.ASSIST_READ, api.ASSIST_START):
+                self._assist_run(store, name, session.account.username)
             elif name in hold_names:
                 body = None
                 if post:
@@ -407,9 +447,11 @@ def serve(
     *,
     secure_cookie: bool = True,
     holds_roots: Callable[[], tuple[Path, Path]] | None = None,
+    assist_run: AssistRunControl | None = None,
 ) -> AuthServer:
     return AuthServer(
-        (BIND_HOST, port), make_handler(accounts, secure_cookie=secure_cookie, holds_roots=holds_roots)
+        (BIND_HOST, port),
+        make_handler(accounts, secure_cookie=secure_cookie, holds_roots=holds_roots, assist_run=assist_run),
     )
 
 

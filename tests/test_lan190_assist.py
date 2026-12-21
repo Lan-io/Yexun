@@ -498,13 +498,26 @@ class DependencyTests(unittest.TestCase):
                     with self.subTest(file=path.name, module=name):
                         self.assertTrue(top in stdlib or top in ("aion", "__future__"), name)
 
+    # LAN-237: the one module outside ``aion.assist`` that may use it. It belongs to the cockpit's sign-in
+    # service (the administrator's run button), not to collection, the report or registration.
+    _OUTSIDE_ALLOWED = frozenset({("auth", "assist_run.py")})
+
     def test_nothing_in_the_nightly_path_imports_assist(self) -> None:
         for path in (_SRC / "aion").rglob("*.py"):
             if "assist" in path.parts:
                 continue
             text = path.read_text(encoding="utf-8")
             with self.subTest(file=str(path.relative_to(_SRC))):
+                if tuple(path.parts[-2:]) in self._OUTSIDE_ALLOWED:
+                    continue
                 self.assertNotIn("aion.assist", text)
+
+    def test_the_allowed_outsider_is_imported_by_the_sign_in_service_only(self) -> None:
+        for path in (_SRC / "aion").rglob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            if "aion.auth.assist_run" in text:
+                with self.subTest(file=str(path.relative_to(_SRC))):
+                    self.assertIn(path.name, ("service.py", "assist_run.py"))
 
 
 if __name__ == "__main__":

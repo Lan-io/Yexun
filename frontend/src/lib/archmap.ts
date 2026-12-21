@@ -41,7 +41,7 @@ export const PHASES: Phase[] = [
   { key: "report", at: "随后", en: "REPORT", name: "拂晓简报" },
   { key: "registry", at: "随后", en: "REGISTRY", name: "登记表 · 索引" },
   { key: "serve", at: "随时", en: "SERVE", name: "驾驶舱 · 问答" },
-  { key: "assist", at: "日批后", en: "ASSIST", name: "模型旁路解读" },
+  { key: "assist", at: "13:00", en: "ASSIST", name: "模型旁路解读" },
   { key: "demo", at: "手动", en: "DEMO", name: "脱敏发布" },
 ];
 
@@ -107,7 +107,7 @@ export const NODES: ArchNode[] = [
   { id: "gate", no: "N19", c: 4, r: "demo", title: "云端门禁", sub: "NGINX · TLS · 门禁码", src: "aion.demo.gate · deploy/cloud-demo/", role: "门禁码散列存储，错 2 次锁定地址；所有路径先过门禁。", phases: ["demo"] },
   { id: "cloud", no: "N20", c: 5, r: "demo", title: "云端演示", sub: "SAME API · SAME UI", src: "deploy/cloud-demo/*.service", role: "同一套 API 与前端，数据根换成脱敏输出；不连现场、不采集。", phases: ["demo"] },
   { id: "llm", no: "N21", c: 2, r: "ai", title: "本地模型", sub: "开发 MAC · LM STUDIO", src: "docs/assist.md 「模型机」", role: "OpenAI 兼容接口，令牌认证，只对 aiom 开放；只收摘要与日志级，个人设备不收配置。解读与问答共用，一次只处理一个请求。", phases: ["assist", "serve"] },
-  { id: "assist", no: "N22", c: 1, r: "ai", title: "AI-OM-assist", sub: "日批后 · 每天一轮", src: "scripts/run_assist.py · aion.assist", role: "只读已落盘的数据，化名后发给模型；回答过程序检查才落盘。不进日批：等当天日批结束后跑一轮，其余时间不调用模型。", phases: ["assist"] },
+  { id: "assist", no: "N22", c: 1, r: "ai", title: "AI-OM-assist", sub: "每天 13:00 · 一轮", src: "scripts/run_assist.py · aion.assist", role: "只读已落盘的数据，化名后发给模型；回答过程序检查才落盘。不进日批：每天 13:00 跑一轮（管理员也可在首页立即执行），其余时间不调用模型。", phases: ["assist"] },
   { id: "queue", no: "N23", c: 0, r: "ai", title: "离线队列", sub: "queue/ · status.json", src: "src/aion/assist/queue.py", role: "模型机不在线时排队等；同一输入只解读一次，每条最多 3 次，7 天过期。", phases: ["assist"] },
   { id: "qa", no: "N26", c: 4, r: "ai", title: "问答服务", sub: "STDLIB HTTP · :8769", src: "scripts/serve_qa.py · aion.assist.qa", role: "门禁之外另有口令；先按规则和本机嵌入小模型判范围，查到平台资料才请本地模型写回答，查不到就回「无数据」。问题排在旁路解读前面。", phases: ["serve"] },
   { id: "briefing", no: "N24", c: 5, r: "aiBottom", title: "简报解读", sub: "AI 解读 · 仅供参考", src: "aion.assist.briefing · logs", role: "把拂晓简报讲成人话、归类未识别日志；从不改风险等级、健康设备率与日报。", phases: ["assist", "serve"] },

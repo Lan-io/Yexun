@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-21
 **Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -13,7 +13,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **AI-OM-assist once a day** (LAN-228, merged `8fc7a5d`, #252): the model runs once after the nightly batch (task daily 03:00, waits for the batch), plus Q&A on demand. Next: deploy to aiom (code push, `setup_aion_web.ps1`, restart `AION-qa-service`, change the `AI-OM-assist` trigger; steps in #252). Review follow-ups LAN-233–LAN-236 wait on the owner.
+- **AI-OM-assist daily 13:00 + run button** (LAN-237, PR open, not on aiom yet): the model pass runs once a day at 13:00 (was 03:00; LAN-228 is on aiom) and an administrator can start it from the overview (`立即执行` → `schtasks /run`, `aionweb` holds the run right on that one task only). Offline = 「跳过」, nothing retried that day, queue kept. Deploy and rollback: `docs/ops-migrate-gw-to-vm.md`「LAN-237」; redeploy re-registers tasks (one `aiomsvc` password rotation). Review follow-ups LAN-233–LAN-236 wait on the owner.
 - **Overview redesign** (LAN-220–LAN-227): live on aiom since 2026-12-19 (`258e7f1`; rollback `d85a34c`, before the redesign `884cfb1`). Holds already on aiom stay in the file until LAN-230 is deployed. Rules: `docs/reporting.md`「风险挂起清单」.
 - **Hold from the cockpit** (LAN-230, not on aiom yet): an administrator suspends a P0–P2 risk on the overview and manages it on 09 挂起清单. Writes go to `config/holds/risk-holds.yaml` (`aionweb` may write that directory only). A `#` inside a note is kept; comments in the old file do not block the first save. Display only; nightly and scores do not read it.
 - **Personal cockpit accounts** (LAN-213): live on aiom since 2026-12-18 (LAN-219); the owner checked an administrator and a viewer sign-in and the 2026-12-19 nightly was fine, LAN-219 closed. Removing the gate code and the Q&A passcode, and switching RADIUS on, each need the owner's OK. Rules: `docs/accounts.md`.
@@ -28,7 +28,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | --- | --- | --- | --- |
 | LAN-231 | `70f7da5` | #251 | Tests for sign-in hashes, the second-factor switch, lost download rights and every way files are handed out, plus a real nginx + cockpit download test for read-only accounts |
 | LAN-229 | `8fc7a5d` | #252 | Q&A no longer reads 「一周一共」 as Monday; redaction covers 「密码改成 X」 and `community read X`; a damaged password hash is refused instead of dropping the connection |
-| LAN-228 | `8fc7a5d` | #252 | `AI-OM-assist` once a day at 03:00, waits for the nightly batch, one pass (was every 30 minutes 08:00–22:00); not yet deployed |
+| LAN-228 | `8fc7a5d` | #252 | `AI-OM-assist` once a day, one pass (was every 30 minutes 08:00–22:00); on aiom; LAN-237 moves it from 03:00 to 13:00 |
 | LAN-227 | `258e7f1` | #247 | The overview's risk grid is small grouped cards with device and days |
 | LAN-226 | `d85a34c` | #245 | AI text shows hostnames instead of device ids; long hostnames in the overview's risk rows wrap |
 | LAN-225 | `3b0fc93` | #244 | A tab left open over an upgrade reloads itself once; a page that fails shows a note, not a blank window |

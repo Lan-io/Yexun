@@ -17,9 +17,12 @@
                 run when started by hand (single-stage rerun, docs/ops-windows-recovery.md). Owner-approved switch.
   -Fixed      : the four stage tasks back on their daily triggers, AI-OM-nightly disabled (rollback).
   No switch keeps every task's current state and trigger (password rotation only).
-  LAN-191 model side-commentary: AI-OM-assist (run_assist.ps1, once a day at 03:00; LAN-228: it waits for that
-  day's nightly batch to finish, then runs the queue once, so the model host is idle during the day), created
-  Disabled and never touched by the switches above: -EnableAssist / -DisableAssist only (owner-approved).
+  LAN-191 model side-commentary: AI-OM-assist (run_assist.ps1, once a day at 13:00, LAN-237; LAN-228: it works
+  through the queue once, so the model host is idle the rest of the day; an administrator may also start it from
+  the cockpit), created Disabled and never touched by the switches above: -EnableAssist / -DisableAssist only
+  (owner-approved). Registering a task replaces its security descriptor, so after AI-OM-assist is registered this
+  script runs assist_run_acl.ps1, which gives aionweb (the cockpit web account) the right to START that one task
+  and nothing else (skipped while aionweb does not exist). It does not touch any password.
   Host-specific template for aiom; runbook: docs/ops-migrate-gw-to-vm.md.
   Usage (elevated, on aiom): powershell -NoProfile -ExecutionPolicy Bypass -File deploy\aiom\register_aiom_tasks.ps1 [-Test] [-Fixed|-Enable|-Sequential|-Disable] [-EnableAssist|-DisableAssist]
 #>
@@ -63,9 +66,10 @@ try {
     foreach ($d in $defs) { $d.Mode = 'fixed' }
     $nightlyDef.S = $nightlyDef.Script; $nightlyDef.T = $nightlyDef.At; $nightlyDef.Mode = 'sequential'
     $defs += $nightlyDef
-    # LAN-191 / LAN-228: model side-commentary queue, once a day after the nightly batch; not part of the batch.
-    # 5 hours: up to 3 hours waiting for the batch, a 60-minute queue budget, then the last item.
-    $assistDef = @{N='AI-OM-assist'; Script='run_assist.ps1'; At='03:00'; L=(New-TimeSpan -Hours 5); D='AI-OM-Platform model side-commentary, one pass a day after the nightly batch (LAN-191, LAN-228)'}
+    # LAN-191 / LAN-228 / LAN-237: model side-commentary queue, once a day at 13:00 (host local time, UTC+8 on aiom);
+    # not part of the nightly batch. 2 hours: up to 30 minutes waiting for the batch (a hand start only), a 60-minute
+    # queue budget, then the last item.
+    $assistDef = @{N='AI-OM-assist'; Script='run_assist.ps1'; At='13:00'; L=(New-TimeSpan -Hours 2); D='AI-OM-Platform model side-commentary, one pass a day at 13:00 or started from the cockpit (LAN-191, LAN-228, LAN-237)'}
     $assistDef.S = $assistDef.Script; $assistDef.T = $assistDef.At; $assistDef.Mode = 'assist'
     $defs += $assistDef
     # LAN-172: a failure must not leave the remaining tasks on the old password.
@@ -95,7 +99,7 @@ try {
         if (-not $manualOnly) { $reg.Trigger = New-ScheduledTaskTrigger -Daily -At $d.T }
         if ($d.Mode -eq 'assist') {
           # LAN-228: daily trigger only, no repetition (the old 30-minute repetition kept the model loaded all day).
-          # A missed 03:00 start is not caught up later in the day.
+          # A missed 13:00 start is not caught up later in the day.
           $set.MultipleInstances = 'IgnoreNew'
           $set.StartWhenAvailable = $false
         }
@@ -103,6 +107,12 @@ try {
         Register-ScheduledTask @reg -Settings $settings | Out-Null
       } catch { $stale += $d.N; "register failed: $($d.N): $($_.Exception.Message)" }
     }
+    # LAN-237: registering AI-OM-assist replaced its security descriptor; put aionweb's right to start it back.
+    # Only that one task, only the right to run it. A failure here is not a password problem: rerun the step alone.
+    $aclFailed = $false
+    if (Get-LocalUser -Name 'aionweb' -ErrorAction SilentlyContinue) {
+      try { & (Join-Path $PSScriptRoot 'assist_run_acl.ps1') } catch { $aclFailed = $true; "assist run right failed: $($_.Exception.Message)" }
+    } else { 'aionweb not found: assist run right skipped' }
     # Other tasks stored with the aiomsvc password (not created by this script): update the password in place.
     $own = $defs | ForEach-Object { $_.N }
     $others = Get-ScheduledTask | Where-Object { $_.Principal.UserId -match '(^|\\)aiomsvc$' -and $own -notcontains $_.TaskName }
@@ -111,9 +121,11 @@ try {
       catch { $stale += "$($t.TaskPath)$($t.TaskName)"; "password update failed: $($t.TaskName): $($_.Exception.Message)" }
     }
     Get-ScheduledTask -TaskName 'AI-OM-*' | ForEach-Object { '{0,-26} {1,-9} triggers={2} {3} {4} {5}' -f $_.TaskName,$_.State,@($_.Triggers | Where-Object { $_ }).Count,$_.Principal.UserId,$_.Principal.LogonType,$_.Principal.RunLevel }
+    if ($aclFailed) { 'Run deploy\aiom\assist_run_acl.ps1 again (elevated); the cockpit run button stays refused until it succeeds.' }
     if ($stale.Count -gt 0) {
       "STALE PASSWORD (will fail to log on): $($stale -join ', '). Rerun this script."
       exit 1
     }
+    if ($aclFailed) { exit 1 }
   }
 } finally { Remove-Variable pw -ErrorAction SilentlyContinue }

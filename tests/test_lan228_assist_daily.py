@@ -1,8 +1,9 @@
 """LAN-228: the model side-commentary runs once a day, after the nightly batch. No real model.
 
 Before LAN-228 ``AI-OM-assist`` started every 30 minutes from 08:00 to 22:00, so the
-model host kept the model loaded all day. Now the task starts once (03:00), waits for
-that day's batch to finish and runs the queue once. Covers: when a batch counts as
+model host kept the model loaded all day. Now the task starts once a day (13:00 since
+LAN-237), waits for that day's batch to finish (only a hand start can find it still
+running) and runs the queue once. Covers: when a batch counts as
 finished, the wait sends nothing to the model host, a pass after the batch, giving up
 after the wait, ``--no-wait``, the task template (daily, no repetition), the nightly
 batch itself never starting a model run, and the Q&A status probe only listing models.
@@ -31,7 +32,7 @@ from test_lan190_assist import FakeTransport  # noqa: E402
 from test_lan191_assist_queue import _registry, _settings  # noqa: E402
 
 _DAY = "2026-12-20"
-_NOW = datetime(2026, 12, 20, 3, 0)
+_NOW = datetime(2026, 12, 20, 13, 0)
 
 
 def _log(root: Path, name: str, *lines: str) -> None:
@@ -222,7 +223,7 @@ assist:
         self.assertEqual(code, 0)
         self.assertEqual(fake.requests, [], "no probe and no chat while the batch is not over")
         self.assertEqual(sum(clock.sleeps), 300)
-        self.assertEqual(self._log().splitlines(), ["[2026-12-20 03:00:00] outcome=batch_not_finished day=2026-12-20 waited=5m"])
+        self.assertEqual(self._log().splitlines(), ["[2026-12-20 13:00:00] outcome=batch_not_finished day=2026-12-20 waited=5m"])
 
     def test_no_wait_skips_the_batch_check(self) -> None:
         fake = FakeTransport()
@@ -240,9 +241,9 @@ assist:
         self.assertEqual((asked, clock.sleeps, fake.requests), ([], [], []))
         self.assertIn("outcome=disabled", self._log())
 
-    def test_default_wait_covers_a_slow_night(self) -> None:
-        # Sequential batch from 02:30 with stage limits under 3 hours; the task starts at 03:00.
-        self.assertGreaterEqual(cli.DEFAULT_WAIT_MINUTES, 180)
+    def test_default_wait_is_short_because_the_task_starts_after_the_batch(self) -> None:
+        # LAN-237: 13:00 is hours after the 02:30 batch; the wait only covers a hand start made too early.
+        self.assertEqual(cli.DEFAULT_WAIT_MINUTES, 30)
 
 
 class TestSchedule(unittest.TestCase):
@@ -253,7 +254,7 @@ class TestSchedule(unittest.TestCase):
 
     def test_task_is_daily_without_repetition(self) -> None:
         text = (_ROOT / "deploy" / "aiom" / "register_aiom_tasks.ps1").read_text(encoding="utf-8")
-        self.assertRegex(text, r"N='AI-OM-assist';\s*Script='run_assist\.ps1';\s*At='03:00';\s*L=\(New-TimeSpan -Hours 5\)")
+        self.assertRegex(text, r"N='AI-OM-assist';\s*Script='run_assist\.ps1';\s*At='13:00';\s*L=\(New-TimeSpan -Hours 2\)")
         self.assertIn("$reg.Trigger = New-ScheduledTaskTrigger -Daily -At $d.T", text)
         block = self._assist_block()
         self.assertNotIn("Repetition", block)
@@ -263,8 +264,8 @@ class TestSchedule(unittest.TestCase):
     def test_task_limit_covers_wait_budget_and_last_item(self) -> None:
         from aion.assist.queue import DEFAULT_BUDGET_S
 
-        # 5-hour task limit: wait + queue budget + one more item at aiom's 600 s host timeout.
-        self.assertLessEqual(cli.DEFAULT_WAIT_MINUTES * 60 + DEFAULT_BUDGET_S + 2 * 600, 5 * 3600)
+        # 2-hour task limit: wait + queue budget + one more item at aiom's 600 s host timeout.
+        self.assertLessEqual(cli.DEFAULT_WAIT_MINUTES * 60 + DEFAULT_BUDGET_S + 2 * 600, 2 * 3600)
 
     def test_nightly_batch_never_starts_a_model_run(self) -> None:
         # Hard rule: the batch stages do not call the model; the pass is a separate task.
