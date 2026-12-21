@@ -140,6 +140,19 @@ def lock_held(root: Path, *, probe: Callable[[Path], int] = probe_open_error) ->
     return probe(lock_path(root)) == ERROR_SHARING_VIOLATION
 
 
+def lock_free(root: Path, *, probe: Callable[[Path], int] | None = None) -> bool:
+    """True only when ``run.lock`` exists and opens for reading: then no run holds it.
+
+    A held lock (``ERROR_SHARING_VIOLATION``), a missing file, access denied or any other error is
+    "cannot tell" (``False``). Off Windows there is no kernel lock to ask, so the answer is ``False``.
+    """
+    if probe is None:
+        if os.name != "nt":
+            return False
+        probe = probe_open_error
+    return probe(lock_path(root)) == 0
+
+
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
@@ -212,12 +225,18 @@ def classify(outcome: str, *, done: int = 0, online: bool | None = None) -> tupl
     return SKIPPED, outcome
 
 
-def describe(root: Path, *, running: bool, now: datetime) -> dict[str, Any]:
+def describe(
+    root: Path, *, running: bool, now: datetime, lock_free: Callable[[], bool] | None = None
+) -> dict[str, Any]:
     """What the cockpit shows: ``{state, started_at, finished_at, result, reason, day}``.
 
     ``running`` is the lock probe. A held lock always means running. A state file that still says
-    ``running`` while the lock is free is a run that died; it counts as failed once ``STALE_AFTER``
-    has passed since its start, and as running until then.
+    ``running`` while the lock is not held is a run that died. When ``lock_free`` says the lock file
+    opens (asked after the state was read), the run is over: the state is read once more, because a
+    run writes ``finished`` before it lets go of the lock; if it still says the same ``running``, the
+    run died and counts as failed at once. When the lock cannot be asked (access denied, no file, not
+    Windows), the run counts as failed once ``STALE_AFTER`` has passed since its start, and as running
+    until then.
     """
     saved = read_state(root) or {}
     state = saved.get("state") if saved.get("state") in (RUNNING, FINISHED) else IDLE
@@ -235,6 +254,13 @@ def describe(root: Path, *, running: bool, now: datetime) -> dict[str, Any]:
             view.update(state=RUNNING, started_at=None, finished_at=None, day=None, result=None, reason=None)
         return view
     if state == RUNNING:
+        if lock_free is not None and lock_free():
+            again = read_state(root) or {}
+            if again.get("state") == RUNNING and again.get("started_at") == saved.get("started_at"):
+                view.update(state=FINISHED, finished_at=None, result=FAILED, reason=REASON_INTERRUPTED)
+                return view
+            if again != saved:  # the run finished, or a new one started, between the two reads
+                return describe(root, running=False, now=now)
         started = _parse(saved.get("started_at"))
         if started is None or now - started > STALE_AFTER:
             view.update(state=FINISHED, finished_at=None, result=FAILED, reason=REASON_INTERRUPTED)

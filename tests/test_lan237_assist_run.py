@@ -120,6 +120,45 @@ class TestDescribe(unittest.TestCase):
         late = runstate.describe(self.root, running=False, now=_NOW + timedelta(hours=2, minutes=1))
         self.assertEqual((late["state"], late["result"], late["reason"]), ("finished", "failed", "interrupted"))
 
+    def test_running_state_with_a_lock_that_opens_fails_at_once(self) -> None:
+        runstate.write_running(self.root, started=_NOW)
+        view = runstate.describe(self.root, running=False, now=_NOW + timedelta(minutes=5), lock_free=lambda: True)
+        self.assertEqual((view["state"], view["result"], view["reason"]), ("finished", "failed", "interrupted"))
+
+    def test_lock_that_cannot_be_asked_keeps_the_two_hour_rule(self) -> None:
+        runstate.write_running(self.root, started=_NOW)
+        view = runstate.describe(self.root, running=False, now=_NOW + timedelta(minutes=5), lock_free=lambda: False)
+        self.assertEqual(view["state"], "running")
+
+    def test_run_that_finished_between_the_reads_shows_its_result(self) -> None:
+        runstate.write_running(self.root, started=_NOW)
+
+        def finished_meanwhile() -> bool:
+            runstate.write_finished(self.root, started=_NOW, finished=_NOW, outcome="drained", result="success")
+            return True
+
+        view = runstate.describe(self.root, running=False, now=_NOW + timedelta(minutes=5), lock_free=finished_meanwhile)
+        self.assertEqual((view["state"], view["result"]), ("finished", "success"))
+
+    def test_new_run_that_started_between_the_reads_is_not_called_interrupted(self) -> None:
+        runstate.write_running(self.root, started=_NOW)
+
+        def restarted() -> bool:
+            runstate.write_running(self.root, started=_NOW + timedelta(minutes=4))
+            return True
+
+        view = runstate.describe(self.root, running=False, now=_NOW + timedelta(minutes=5), lock_free=restarted)
+        self.assertEqual((view["state"], view["result"]), ("running", None))
+
+    def test_lock_free_answers_only_for_a_lock_file_that_opens(self) -> None:
+        for code, free in ((0, True), (32, False), (2, False), (3, False), (5, False)):
+            with self.subTest(code=code):
+                self.assertEqual(runstate.lock_free(self.root, probe=lambda _path, c=code: c), free)
+
+    @unittest.skipIf(os.name == "nt", "off Windows only")
+    def test_lock_free_off_windows_cannot_tell(self) -> None:
+        self.assertFalse(runstate.lock_free(self.root))
+
     def test_damaged_state_file_reads_as_never_run(self) -> None:
         runstate.state_path(self.root).parent.mkdir(parents=True)
         runstate.state_path(self.root).write_text("{", encoding="utf-8")
@@ -447,6 +486,7 @@ class _Web(unittest.TestCase):
             probe=lambda _roots: cls.online[0],
             clock=lambda: cls.now[0],
             lock_held=lambda _root: cls.held[0],
+            lock_free=lambda _root: False,
         )
         cls.httpd = service.serve(
             service.Accounts(cls.db, clock=lambda: 1_800_000_000.0),

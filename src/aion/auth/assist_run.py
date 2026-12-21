@@ -104,6 +104,7 @@ class AssistRunControl:
     probe: Callable[[Roots], bool | None] = host_online
     clock: Callable[[], float] = time.time
     lock_held: Callable[[Path], bool] = runstate.lock_held
+    lock_free: Callable[[Path], bool] = runstate.lock_free
 
     def __post_init__(self) -> None:
         self._guard = threading.Lock()
@@ -114,7 +115,12 @@ class AssistRunControl:
 
     def view(self, roots: Roots) -> dict[str, Any]:
         running = self.lock_held(roots[0])
-        shown = runstate.describe(roots[0], running=running, now=datetime.fromtimestamp(self.clock()))
+        shown = runstate.describe(
+            roots[0],
+            running=running,
+            now=datetime.fromtimestamp(self.clock()),
+            lock_free=lambda: self.lock_free(roots[0]),
+        )
         enabled = _model_host(roots[1]) is not None
         shown["enabled"] = enabled
         shown["can_start"] = enabled and shown["state"] != runstate.RUNNING and not self._recent()

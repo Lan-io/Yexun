@@ -150,7 +150,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
    ```
 
 2. 开发机：合并后的 `main` 推到 aiom（`git push aiom main`），确认 aiom 上 `git -C C:\ai-om-platform rev-parse HEAD` 等于 `origin/main`、工作区干净。
-3. aiom 上以管理员重跑 `register_aiom_tasks.ps1`（不带开关，保留各任务当前的启停状态）。这一步会轮换一次 `aiomsvc` 的随机口令（已知并接受）；`AI-OM-assist` 变为每天 13:00、时限 2 小时，之后脚本调用 `assist_run_acl.ps1` 授权。
+3. aiom 上以管理员重跑 `register_aiom_tasks.ps1`（不带开关，保留各任务当前的启停状态）。这一步会轮换一次 `aiomsvc` 的随机口令（与 LAN-228 部署时相同；授权脚本本身不改密码）；`AI-OM-assist` 变为每天 13:00、时限 2 小时，之后脚本调用 `assist_run_acl.ps1` 授权。
    不要在任务计划程序界面或用 `Set-ScheduledTask` 单独改触发器：任务存的是 `aiomsvc` 的口令，直接改会报凭据错误。
 4. 重跑 `setup_aion_web.ps1`（见下「升级」第 3 步）带上新的服务和 `frontend/dist`；它也调用 `assist_run_acl.ps1`（幂等，授权已在则「unchanged」）。授权步骤本身不改任何口令，也不新增 `config\` 的写权限。
 5. 核对：

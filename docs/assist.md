@@ -117,7 +117,7 @@
   | `POST /api/auth/assist-run-start` | 正文只能是 `{}`。已在运行或 60 秒内刚触发 → 409 `busy`；探测不到模型机 → 409 `offline`，不启动；未启用 → 409 `disabled`；`schtasks` 没能启动 → 503；成功 → 200 |
 
 - 点击时网页进程先读 `assist/run.lock` 看是否在运行，再无令牌探测模型机：读 `config/settings.yaml`（只读）里的地址，`GET <地址>/models`，3 秒超时，任何 HTTP 应答算在线，连不上或超时算离线；不读模型令牌。离线就直接提示，不排队、不启动。
-- 启动的办法固定为 `schtasks.exe /run /tn AI-OM-assist`（`shell=False`，参数不含任何请求内容，10 秒超时）。网页进程账号 `aionweb` 只在这一个任务的安全描述符上有「读取 + 执行」，不能改、删、启动其他任务；不新增 `config\` 的写权限，不改 `aiomsvc` 的密码。
+- 启动的办法固定为 `schtasks.exe /run /tn AI-OM-assist`（`shell=False`，参数不含任何请求内容，10 秒超时）。网页进程账号 `aionweb` 只在这一个任务的安全描述符上有「读取 + 执行」，不能改、删、启动其他任务；不新增 `config\` 的写权限。授权脚本 `assist_run_acl.ps1` 本身不改任何密码；但部署时要重跑 `register_aiom_tasks.ps1`（改触发器），它会照旧轮换一次 `aiomsvc` 的随机口令，见 `docs/ops-migrate-gw-to-vm.md`。
 - 定时和手动互斥：运行的那一方整个过程持有 `assist/run.lock`，后来者拿不到锁就记 `outcome=already_running` 退出，不覆盖正在运行那次的状态。内核在进程结束（包括崩溃）时放锁。网页侧用 `CreateFileW` 只读探测锁文件（`GENERIC_READ`、全部共享标志、`OPEN_EXISTING`，不创建、不写，句柄立刻关闭）：只有 `ERROR_SHARING_VIOLATION`（32）算运行中，文件不存在、拒绝访问或能打开都算没在运行；不用 Python 的 `open()`，它在 Windows 上对共享冲突抛的 `PermissionError` 不带 `winerror`；再加进程内 60 秒窗口和进程内互斥，防止连点。
 - 结果写在 `assist/run-state.json`（只有运行的那一方写）：
 
@@ -128,7 +128,8 @@
   | 探测不到模型机，没有处理任何条目（包括队列为空） | 跳过（模型机离线） |
   | `batch_not_finished` / `pipeline_busy` / `qa_busy` / `budget` / `stopped:*` / `disabled` | 跳过（附原因） |
   | 异常退出 | 失败 |
-  | 状态写着运行中、锁已释放、超过 2 小时 | 失败（运行中断） |
+  | 状态写着运行中，但 `run.lock` 能直接打开（锁已释放，运行已死） | 立即判失败（运行中断） |
+  | 状态写着运行中，锁探测拿不准（拒绝访问、没有锁文件）且超过 2 小时 | 失败（运行中断） |
 
   `disabled` 和 `batch_not_finished` 不经过 `run_once`、不写 `status.json`，也会写 `run-state.json`。
 - 每次点击都写审计（`assist_run`：操作人、时间、地址，`detail.result` 是 `started` / `busy` / `offline` / `disabled` / `start_failed` / `unavailable` / `denied` / `bad_request`），被拒的也记。
