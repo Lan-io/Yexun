@@ -225,8 +225,11 @@ class TestRealLock(unittest.TestCase):
             root = Path(tmp)
             self.assertFalse(runstate.lock_held(root))
             self.assertFalse(runstate.lock_path(root).exists())
-            self.assertEqual(probe_open_error(runstate.lock_path(root)), 2)  # ERROR_FILE_NOT_FOUND
-            self.assertFalse(runstate.lock_path(root).parent.exists())
+            # No assist/ folder either: ERROR_PATH_NOT_FOUND (3). A folder without the file gives 2.
+            self.assertEqual(probe_open_error(runstate.lock_path(root)), 3)
+            runstate.lock_path(root).parent.mkdir()
+            self.assertEqual(probe_open_error(runstate.lock_path(root)), 2)
+            self.assertFalse(runstate.lock_path(root).exists())
 
     def test_probe_error_codes_against_a_real_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
