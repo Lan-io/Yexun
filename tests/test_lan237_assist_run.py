@@ -16,6 +16,7 @@ import tempfile
 import threading
 import unittest
 from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -126,6 +127,53 @@ class TestDescribe(unittest.TestCase):
     def test_probe_of_a_missing_lock_file_creates_nothing(self) -> None:
         self.assertFalse(runstate.lock_held(self.root))
         self.assertFalse(runstate.lock_path(self.root).exists())
+
+
+class _FakeLock:
+    """Busy for the first ``busy`` tries, then free; counts the tries."""
+
+    tries = 0
+
+    def __init__(self, busy: int) -> None:
+        self.busy = busy
+
+    def try_acquire(self) -> object | None:
+        type(self).tries += 1
+        return None if type(self).tries <= self.busy else object()
+
+    def release(self) -> None:
+        return
+
+
+class TestAcquireRetry(unittest.TestCase):
+    def _run(self, busy: int, attempts: int = 5) -> tuple[object, list[float]]:
+        _FakeLock.tries = 0
+        sleeps: list[float] = []
+        got = runstate.acquire_with_retry(
+            lambda: _FakeLock(busy),  # type: ignore[arg-type,return-value]
+            attempts=attempts,
+            delay_s=0.2,
+            sleep=sleeps.append,
+        )
+        return got, sleeps
+
+    def test_a_brief_probe_does_not_make_the_start_give_up(self) -> None:
+        got, sleeps = self._run(busy=3)
+        self.assertIsNotNone(got, "free on the 4th try: the run goes on")
+        self.assertEqual((_FakeLock.tries, sleeps), (4, [0.2, 0.2, 0.2]))
+
+    def test_free_at_once_does_not_sleep(self) -> None:
+        got, sleeps = self._run(busy=0)
+        self.assertIsNotNone(got)
+        self.assertEqual((_FakeLock.tries, sleeps), (1, []))
+
+    def test_a_real_run_still_means_already_running(self) -> None:
+        got, sleeps = self._run(busy=99)
+        self.assertIsNone(got)
+        self.assertEqual((_FakeLock.tries, sleeps), (5, [0.2, 0.2, 0.2, 0.2]))
+
+    def test_defaults_are_five_tries_200ms_apart(self) -> None:
+        self.assertEqual((runstate.ACQUIRE_ATTEMPTS, runstate.ACQUIRE_DELAY_S), (5, 0.2))
 
 
 @unittest.skipUnless(os.name == "nt", "the run lock is a Windows kernel lock (kernel32); CI on windows-latest covers it")
@@ -649,6 +697,76 @@ class TestHostProbe(unittest.TestCase):
         send.assert_not_called()
 
 
+class _Answer(BaseHTTPRequestHandler):
+    """A model host that wants a token: it answers 401 (or whatever ``status`` says) to a request without one."""
+
+    status = 401
+    seen: list[dict[str, str]] = []
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib name
+        type(self).seen.append({"path": self.path, "auth": self.headers.get("Authorization") or ""})
+        self.send_response(type(self).status)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib signature
+        return
+
+
+class TestHostProbeReal(unittest.TestCase):
+    """The real ``urllib_transport``, no mock: a 4xx / 5xx answer is a status code, not an exception."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.program = Path(self._tmp.name)
+        (self.program / "config").mkdir()
+        _Answer.seen = []
+        self.httpd = HTTPServer(("127.0.0.1", 0), _Answer)
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+        self.write(self.httpd.server_address[1])
+
+    def tearDown(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join(timeout=5)
+        self._tmp.cleanup()
+
+    def write(self, port: int) -> None:
+        (self.program / "config" / "settings.yaml").write_text(
+            f"""assist:
+  enabled: true
+  current: dev-mac
+  hosts:
+    dev-mac:
+      base_url: "http://127.0.0.1:{port}/v1"
+      model: "m"
+      token_file: "{(self.program / "no.token").as_posix()}"
+      levels: [summary]
+      personal: true
+""",
+            encoding="utf-8",
+        )
+
+    def test_401_403_and_500_mean_the_host_is_on(self) -> None:
+        for status in (200, 401, 403, 404, 500, 503):
+            _Answer.status = status
+            self.assertIs(assist_run.host_online((self.program, self.program)), True, status)
+        self.assertTrue(_Answer.seen)
+        self.assertTrue(all(row["path"] == "/v1/models" and row["auth"] == "" for row in _Answer.seen), "no token is sent")
+
+    def test_nothing_listening_means_offline(self) -> None:
+        port = self.httpd.server_address[1]
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join(timeout=5)
+        self.write(port)
+        self.assertIs(assist_run.host_online((self.program, self.program)), False)
+        self.httpd = HTTPServer(("127.0.0.1", 0), _Answer)  # so tearDown has something to close
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+
 class TestDeployScripts(unittest.TestCase):
     def test_task_runs_daily_at_1300_for_two_hours(self) -> None:
         text = (_DEPLOY / "register_aiom_tasks.ps1").read_text(encoding="utf-8")
@@ -708,6 +826,13 @@ class TestDeployScripts(unittest.TestCase):
             for line in (_DEPLOY / name).read_text(encoding="utf-8").splitlines():
                 if "aionweb:(OI)(CI)M" in line:
                     self.assertIn("$holds", line, name)
+
+    def test_rollback_never_forces_a_push(self) -> None:
+        text = (_ROOT / "docs" / "ops-migrate-gw-to-vm.md").read_text(encoding="utf-8")
+        start = text.index("### AI 解读改每天 13:00")
+        section = text[start : text.index("### 升级", start)]
+        self.assertNotIn("--force", section)
+        self.assertIn("git revert", section)
 
     def test_the_audit_kind_exists(self) -> None:
         from aion.auth.store import AUDIT_KINDS

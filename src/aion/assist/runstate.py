@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -93,12 +94,38 @@ def _parse(text: Any) -> datetime | None:
         return None
 
 
+# The cockpit's status probe opens the lock file for a moment (read only, no sharing with our exclusive
+# open), so a start that lands in that moment would find the lock "busy". Ask again briefly before giving up.
+ACQUIRE_ATTEMPTS = 5
+ACQUIRE_DELAY_S = 0.2
+
+
+def acquire_with_retry(
+    make_lock: Callable[[], ExclusiveFileLock],
+    *,
+    attempts: int = ACQUIRE_ATTEMPTS,
+    delay_s: float = ACQUIRE_DELAY_S,
+    sleep: Callable[[float], None] = time.sleep,
+) -> RunToken | None:
+    """Take the lock, trying again ``attempts`` times, ``delay_s`` apart, while it reads as busy.
+
+    A page probe holds the file only for an instant; a real run holds it for the whole pass, so
+    after the last try the lock counts as held by that run (``None``).
+    """
+    for attempt in range(max(1, attempts)):
+        lock = make_lock()
+        if lock.try_acquire() is not None:
+            return _Held(lock)
+        if attempt + 1 < attempts:
+            sleep(delay_s)
+    return None
+
+
 def acquire_run_lock(root: Path) -> RunToken | None:
     """The run's lock, or ``None`` when another run holds it. Held until the token is released."""
     if os.name != "nt":
         return _NoLock()
-    lock = ExclusiveFileLock(lock_path(root))
-    return _Held(lock) if lock.try_acquire() is not None else None
+    return acquire_with_retry(lambda: ExclusiveFileLock(lock_path(root)))
 
 
 def lock_held(root: Path) -> bool:
