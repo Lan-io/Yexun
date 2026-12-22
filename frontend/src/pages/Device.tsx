@@ -31,7 +31,7 @@ import { bytes, timeOf, uptimeShort } from "../lib/format";
 import { splitHost } from "../lib/ledger";
 import { nightAxis } from "../lib/nights";
 import { codeLabel, roleLabel, typeLabel } from "../lib/status";
-import { useDeck } from "../state";
+import { useDeck, useJudged } from "../state";
 
 export default function Device() {
   const { id = "" } = useParams();
@@ -63,6 +63,7 @@ export default function Device() {
 
 function Body({ d }: { d: DevicePayload }) {
   const { date, setDate, access, link } = useDeck();
+  const judged = useJudged();
   const navigate = useNavigate();
   const [span, setSpan] = useState(30);
   const [hover, setHover] = useState<number | null>(null);
@@ -84,13 +85,14 @@ function Body({ d }: { d: DevicePayload }) {
         deviceNights(
           dates,
           points.flatMap((p) => (p?.status ? [{ date: p.date, status: p.status, parse_warning: false, risk_level: p.risk_level ?? undefined }] : [])),
+          judged,
         ).map((m) => [m.i, m.k]),
       ),
-    [dates, points],
+    [dates, points, judged],
   );
   const say = (i: number) => {
     const k = marks.get(i);
-    return k === undefined ? "没有问题" : k === "gap" ? "没有数据" : k === "odd" ? "没采到或没解析出来" : `最高 ${k}`;
+    return k === undefined ? "没有问题" : k === "gap" ? (["no_data", "not_run"].includes(points[i]?.status ?? "no_data") ? "没有数据" : "没有简报") : k === "odd" ? "没采到或没解析出来" : `最高 ${k}`;
   };
 
   const ids = fleet?.devices.map((x) => x.device_id) ?? [];

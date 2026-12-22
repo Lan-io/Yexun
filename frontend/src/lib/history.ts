@@ -16,10 +16,10 @@ export interface HistoryRow {
 }
 
 /** Devices with the most troubled nights first; quiet ones keep the inventory's order. */
-export function historyRows(axis: string[], devices: { device_id: string; hostname?: string; cells: MatrixCell[] }[]): HistoryRow[] {
+export function historyRows(axis: string[], devices: { device_id: string; hostname?: string; cells: MatrixCell[] }[], judged?: ReadonlySet<string>): HistoryRow[] {
   return devices
     .map((d) => {
-      const marks = deviceNights(axis, d.cells);
+      const marks = deviceNights(axis, d.cells, judged);
       return { id: d.device_id, host: d.hostname ?? d.device_id, marks, bad: marks.filter((m) => m.k === "P0" || m.k === "P1" || m.k === "P2").length };
     })
     .sort((a, b) => b.bad - a.bad || a.id.localeCompare(b.id));

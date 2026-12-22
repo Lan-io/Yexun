@@ -13,7 +13,7 @@ import { Trend } from "../components/Trend";
 import { duration, num, weekday } from "../lib/format";
 import { historyRows, historySums, windowEnd } from "../lib/history";
 import { nightAxis } from "../lib/nights";
-import { useDeck } from "../state";
+import { useDeck, useJudged } from "../state";
 
 export default function Timeline() {
   const { date, latest } = useDeck();
@@ -67,19 +67,21 @@ const CURVES: { name: string; unit?: string; pick: Pick; always?: boolean; forma
 
 function Body({ data, end, span, setSpan }: { data: TimelinePayload; end: string; span: number; setSpan: (n: number) => void }) {
   const { date, setDate, link } = useDeck();
+  const judged = useJudged();
   const [hover, setHover] = useState<number | null>(null);
   const axis = useMemo(() => nightAxis(end, span), [end, span]);
   const points = useMemo(() => {
     const by = new Map(data.series.map((p) => [p.date, p]));
     return axis.map((d) => by.get(d));
   }, [data, axis]);
-  const rows = useMemo(() => historyRows(axis, data.matrix.devices), [axis, data]);
+  const rows = useMemo(() => historyRows(axis, data.matrix.devices, judged), [axis, data, judged]);
   const sums = useMemo(() => historySums(points), [points]);
   const open = (d: string) => {
     const p = points[axis.indexOf(d)];
     if (d !== date && (p?.data_present || p?.reports_present)) setDate(d);
   };
   const now = points[axis.indexOf(date)];
+  const any = points.some((p) => p?.data_present || p?.reports_present);
 
   return (
     <div className="yx-today">
@@ -111,8 +113,9 @@ function Body({ data, end, span, setSpan }: { data: TimelinePayload; end: string
           <h2>近 {span} 夜</h2>
           <Seg label="看多少夜" options={SPANS} value={span} onChange={setSpan} />
         </div>
-        <NightMatrix axis={axis} points={points} rows={rows} current={date} onNight={open} to={(id) => link(`/deck/device/${id}`)} />
-        <div className="yx-trends yx-trends-late">
+        {!any && <p className="yx-none">这 {span} 夜没有数据。</p>}
+        {any && <NightMatrix axis={axis} points={points} rows={rows} current={date} onNight={open} to={(id) => link(`/deck/device/${id}`)} />}
+        <div className="yx-trends yx-trends-late" hidden={!any}>
           {CURVES.map((c) => (
             <Trend
               key={c.name}
@@ -140,7 +143,7 @@ function Body({ data, end, span, setSpan }: { data: TimelinePayload; end: string
               打开这一夜
             </Link>
           </p>
-          <section>
+          <section hidden={!any}>
             <h3>这 {span} 夜</h3>
             <dl className="yx-facts">
               {(

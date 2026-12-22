@@ -1,0 +1,1 @@
+import{j as r}from"./index-gP3nD6oK.js";function n({label:e,options:s,value:t,onChange:l}){return r.jsx("div",{className:"yx-seg",role:"group","aria-label":e,children:s.map(a=>r.jsx("button",{type:"button","aria-pressed":t===a.key,onClick:()=>l(a.key),children:a.label},a.key))})}const o=[14,30,60,90].map(e=>({key:e,label:String(e)}));export{o as S,n as a};

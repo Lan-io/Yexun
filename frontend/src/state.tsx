@@ -143,6 +143,12 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   return <DeckContext.Provider value={value}>{content}</DeckContext.Provider>;
 }
 
+/** The nights that have a report; undefined while the list of nights is on its way. */
+export function useJudged(): ReadonlySet<string> | undefined {
+  const { days } = useDeck();
+  return useMemo(() => (days.length ? new Set(days.filter((d) => d.has_analysis).map((d) => d.date)) : undefined), [days]);
+}
+
 export function useDeck(): Deck {
   const ctx = useContext(DeckContext);
   if (!ctx) throw new Error("useDeck outside DeckProvider");

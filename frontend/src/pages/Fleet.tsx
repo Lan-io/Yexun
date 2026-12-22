@@ -18,7 +18,7 @@ import { ledger, splitHost } from "../lib/ledger";
 import { axisTicks, nightAxis } from "../lib/nights";
 import { asStatus, codeLabel, roleLabel } from "../lib/status";
 import { districts, roleRank, storeyNote, storeys } from "../lib/town";
-import { useDeck } from "../state";
+import { useDeck, useJudged } from "../state";
 
 export default function Fleet() {
   const { date } = useDeck();
@@ -56,6 +56,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "mark", dir: 1 });
   const narrow = useNarrow();
   const { devices, analysis: a } = fleet;
+  const judged = useJudged();
 
   const patch = useCallback(
     (key: string, value: string | null) =>
@@ -83,11 +84,11 @@ function Body({ fleet }: { fleet: FleetPayload }) {
   const abnormal = params.get("abn") === "1";
   const { q, mark, role, vendor } = f;
   const rows = useMemo(() => {
-    const kept = filterDevices(devices, { q, mark, role, vendor }).filter(
+    const kept = filterDevices(devices, { q, mark, role, vendor }, a !== null).filter(
       (d) => (!oldStatus || asStatus(d.status) === oldStatus) && (!abnormal || asStatus(d.status) !== "healthy"),
     );
-    return sortDevices(kept, sort.key, sort.dir);
-  }, [devices, q, mark, role, vendor, oldStatus, abnormal, sort]);
+    return sortDevices(kept, sort.key, sort.dir, a !== null);
+  }, [devices, a, q, mark, role, vendor, oldStatus, abnormal, sort]);
   const filtering = Boolean(q || mark || role || vendor || oldStatus || abnormal);
   const clear = () =>
     setParams(
@@ -121,7 +122,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
   const axis = useMemo(() => nightAxis(date), [date]);
   const cells = useMemo(() => new Map<string, MatrixCell[]>((timeline?.matrix.devices ?? []).map((d) => [d.device_id, d.cells])), [timeline]);
   const vendors = useMemo(() => [...new Set(devices.map((d) => d.vendor).filter((v): v is string => Boolean(v)))].sort(), [devices]);
-  const count = (m: string) => devices.filter((d) => markOf(d) === m).length;
+  const count = (m: string) => devices.filter((d) => markOf(d, a !== null) === m).length;
   // Held means every open problem of the device was put aside, not just one of them.
   const held = useMemo(() => {
     const live = groups.filter((g) => !["resolved", "unconfirmed", "hint", "held"].includes(g.kind)).flatMap((g) => g.rows.map((r) => r.row.device_id));
@@ -143,6 +144,14 @@ function Body({ fleet }: { fleet: FleetPayload }) {
   );
   const overall = <FleetPanel devices={devices} onSelect={select} />;
 
+  if (!devices.length) {
+    return (
+      <>
+        <Sky title={`设备，${date}`} state="这一夜没有设备记录" />
+        <p className="yx-none yx-pad">换一天看看，或到“采集”查这一夜有没有运行。</p>
+      </>
+    );
+  }
   return (
     <div className="yx-today">
       <div className="yx-left">
@@ -224,11 +233,11 @@ function Body({ fleet }: { fleet: FleetPayload }) {
           </thead>
           <tbody>
             {rows.slice(0, n).map((d) => {
-              const m = markOf(d);
+              const m = markOf(d, a !== null);
               const { lead, tail } = splitHost(d.hostname ?? d.device_id);
               const ports = d.interfaces;
               const errors = interfaceErrorSum(ports);
-              const what = d.risk_codes.map(codeLabel);
+              const what = a ? d.risk_codes.map(codeLabel) : [];
               const notes = doubts(d);
               return (
                 <tr key={d.device_id} data-held={held.has(d.device_id) || undefined} data-on={d.device_id === pickedId || undefined} onClick={() => select(d.device_id === pickedId ? null : d.device_id)}>
@@ -262,7 +271,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
                   <td className="yx-n yx-w">{errors === null ? "—" : num(errors)}</td>
                   <td className="yx-n">{d.device_score ?? "—"}</td>
                   <td>
-                    <NightStrokes nights={deviceNights(axis, cells.get(d.device_id))} span={axis.length} label={d.hostname ?? d.device_id} />
+                    <NightStrokes nights={deviceNights(axis, cells.get(d.device_id), judged)} span={axis.length} label={d.hostname ?? d.device_id} />
                   </td>
                 </tr>
               );

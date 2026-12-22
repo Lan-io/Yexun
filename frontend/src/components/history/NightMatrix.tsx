@@ -46,7 +46,7 @@ export function NightMatrix({
       <div className="yx-mrow yx-mtotal">
         <span>
           每夜风险条数
-          <small>最多 {most} 条</small>
+          {points.some((p) => p?.has_analysis) && <small>最多 {most} 条</small>}
         </span>
         <div className="yx-mcells" {...on} aria-hidden="true">
           {points.map((p, i) => (
