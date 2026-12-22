@@ -19,6 +19,7 @@
   --sky-p1: #ef4e55;
   --sky-p2: #d9a226;
   position: relative;
+  overflow-x: clip;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 44px;

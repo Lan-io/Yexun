@@ -21,6 +21,7 @@ import {
 import { doubts } from "../components/devices/DevicePanels";
 import { Load } from "../components/Load";
 import { NightStrip } from "../components/NightStrip";
+import { SPANS, Seg } from "../components/Seg";
 import { Shell } from "../components/Shell";
 import { Sky } from "../components/Sky";
 import { DeviceNow } from "../components/today/RiskPanel";
@@ -31,8 +32,6 @@ import { splitHost } from "../lib/ledger";
 import { nightAxis } from "../lib/nights";
 import { codeLabel, roleLabel, typeLabel } from "../lib/status";
 import { useDeck } from "../state";
-
-const SPANS = [14, 30, 60, 90];
 
 export default function Device() {
   const { id = "" } = useParams();
@@ -150,13 +149,7 @@ function Body({ d }: { d: DevicePayload }) {
 
         <div className="yx-span">
           <h2>近 {span} 夜</h2>
-          <div className="yx-seg" role="group" aria-label="看多少夜">
-            {SPANS.map((n) => (
-              <button key={n} type="button" aria-pressed={span === n} onClick={() => setSpan(n)}>
-                {n}
-              </button>
-            ))}
-          </div>
+          <Seg label="看多少夜" options={SPANS} value={span} onChange={setSpan} />
         </div>
         <NightStrip
           className="yx-strip-dev"

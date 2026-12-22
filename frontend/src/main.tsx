@@ -17,6 +17,9 @@ import "./styles/sky.css";
 import "./styles/today.css";
 import "./styles/devices.css";
 import "./styles/device.css";
+import "./styles/history.css";
+import "./styles/config.css";
+import "./styles/ops.css";
 
 applyTheme(readTheme());
 
