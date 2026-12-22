@@ -1,11 +1,11 @@
-/* 夜巡 v2. Two palettes over the names the pages already use, then the shell.
+/* 夜巡 v2. Two palettes, then the frame.
    One rule holds everywhere: colour means a problem. The frame, the selection and the
    links are ink; the only orange is the patrol light in the logo. */
 
-:root:not([data-ui="wall"]) {
+:root {
   color-scheme: light;
+  --font-mono: "Yexun Mono", "Cascadia Mono", "Consolas", monospace;
   --font-sans: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Hiragino Sans GB", system-ui, sans-serif;
-  --font-display: var(--font-sans);
   --font-num: var(--font-sans);
 
   /* 月白: pale moonlight, not paper white */
@@ -13,7 +13,6 @@
   --bg-sunk: #dae2e9;
   --panel: #f7f9fb;
   --panel-2: #edf2f6;
-  --rail-bg: var(--bg);
   --ink: #17212e;
   --ink-2: #435160;
   --ink-3: #5b6978;
@@ -22,29 +21,16 @@
   --line-2: rgba(23, 33, 46, 0.2);
   --line-strong: rgba(23, 33, 46, 0.42);
   --tint: rgba(23, 33, 46, 0.055);
-  --grid: transparent;
-  --hatch: rgba(23, 33, 46, 0.08);
-  --hatch-surface: #cbd5de;
-  --hatch-ink: #5b6978;
-  --invert-bg: #17212e;
-  --invert-ink: #f7f9fb;
 
   /* Severity. -t is the same meaning as text. */
   --p0: #8c0a1f;
   --p1: #c2182b;
   --p2: #b57a00;
   --p3: #7d8d9d;
-  --p0-t: #8c0a1f;
   --p1-t: #b01526;
   --p2-t: #855900;
   --p3-t: #435160;
   --p0-on: #ffffff;
-
-  --signal: var(--ink);
-  --signal-ink: var(--panel);
-  --signal-soft: var(--tint);
-  --dawn: var(--ink-2);
-  --badge-ink: #ffffff;
   --st-critical: var(--p0);
   --st-failed: var(--p1);
   --st-warning: var(--p1);
@@ -54,16 +40,6 @@
   --st-healthy: #8b9aa8;
   --st-notrun: #a9b5c0;
   --st-nodata: #c6d0d9;
-  --heat-1: #cdd7df;
-  --heat-2: #b9c6d1;
-  --heat-3: #e0c48e;
-  --heat-4: #d99a7d;
-  --heat-5: #cb5a56;
-
-  --glass-solid: var(--panel);
-  --glass: var(--panel);
-  --glass-line: var(--line-2);
-  --glass-filter: none;
   --shadow: 0 12px 32px rgba(23, 33, 46, 0.18);
 
   --t-1: 12px;
@@ -78,7 +54,7 @@
 
 /* 黛蓝: the sky at half past two, still a colour, not black */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-ui="wall"], [data-theme="light"]) {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #1b2433;
     --bg-sunk: #141b27;
@@ -92,33 +68,21 @@
     --line-2: rgba(233, 238, 244, 0.18);
     --line-strong: rgba(233, 238, 244, 0.4);
     --tint: rgba(233, 238, 244, 0.05);
-    --hatch: rgba(233, 238, 244, 0.08);
-    --hatch-surface: #3a4760;
-    --hatch-ink: #96a4b7;
-    --invert-bg: #e9eef4;
-    --invert-ink: #1b2433;
     --p0: #ff6a75;
     --p1: #dd4048;
     --p2: #bb8c1a;
     --p3: #7486a0;
-    --p0-t: #ff8a93;
     --p1-t: #ff8a86;
     --p2-t: #e0b34a;
     --p3-t: #b6c1cf;
     --p0-on: #1b0a0d;
-    --badge-ink: #141b27;
     --st-healthy: #5d6f88;
     --st-notrun: #4c5b73;
     --st-nodata: #37445b;
-    --heat-1: #33405a;
-    --heat-2: #44526c;
-    --heat-3: #74603a;
-    --heat-4: #94503f;
-    --heat-5: #c0444a;
     --shadow: 0 14px 36px rgba(6, 10, 18, 0.55);
   }
 }
-:root[data-theme="dark"]:not([data-ui="wall"]) {
+:root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #1b2433;
   --bg-sunk: #141b27;
@@ -132,50 +96,18 @@
   --line-2: rgba(233, 238, 244, 0.18);
   --line-strong: rgba(233, 238, 244, 0.4);
   --tint: rgba(233, 238, 244, 0.05);
-  --hatch: rgba(233, 238, 244, 0.08);
-  --hatch-surface: #3a4760;
-  --hatch-ink: #96a4b7;
-  --invert-bg: #e9eef4;
-  --invert-ink: #1b2433;
   --p0: #ff6a75;
   --p1: #dd4048;
   --p2: #bb8c1a;
   --p3: #7486a0;
-  --p0-t: #ff8a93;
   --p1-t: #ff8a86;
   --p2-t: #e0b34a;
   --p3-t: #b6c1cf;
   --p0-on: #1b0a0d;
-  --badge-ink: #141b27;
   --st-healthy: #5d6f88;
   --st-notrun: #4c5b73;
   --st-nodata: #37445b;
-  --heat-1: #33405a;
-  --heat-2: #44526c;
-  --heat-3: #74603a;
-  --heat-4: #94503f;
-  --heat-5: #c0444a;
   --shadow: 0 14px 36px rgba(6, 10, 18, 0.55);
-}
-
-/* Page furniture of the older pages: no telemetry capitals, plain figures. */
-:root:not([data-ui="wall"]) .label {
-  font-family: var(--font-sans);
-  font-size: var(--t-1);
-  letter-spacing: 0;
-  text-transform: none;
-}
-:root:not([data-ui="wall"]) .num {
-  font-family: var(--font-sans);
-  letter-spacing: 0;
-}
-:root:not([data-ui="wall"]) ::selection {
-  background: var(--ink);
-  color: var(--panel);
-}
-:where(:root:not([data-ui="wall"])) :focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
 }
 
 /* ------------------------------------------------------------------ frame */
@@ -275,28 +207,6 @@
 .yx-step:disabled {
   color: var(--ink-4);
   cursor: default;
-}
-.yx-date .datesel-btn {
-  width: auto;
-  min-width: 0;
-  max-width: none;
-  height: 34px;
-  padding: 0 6px;
-  border: 0;
-  background: none;
-  border-radius: 3px;
-}
-.yx-date .datesel-btn:hover,
-.yx-date .datesel-btn[aria-expanded="true"] {
-  background: var(--tint);
-}
-.yx-date .dp-trigger-val {
-  font-size: 15px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.yx-date .dp-ico {
-  display: none;
 }
 .yx-tool {
   display: inline-flex;
@@ -509,6 +419,11 @@ button.yx-item:hover {
 .yx-quiet {
   font-size: var(--t-2);
   color: var(--ink-3);
+}
+.yx-boot {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
 }
 .yx-state {
   max-width: 46em;

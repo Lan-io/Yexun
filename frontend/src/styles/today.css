@@ -725,24 +725,38 @@
   margin-left: auto;
 }
 
-/* The run bar is shared with the older page: same parts, quieter clothes. */
-.yx-brief .ov-run {
+/* Administrators only: when the commentary last ran, and a button that runs it. */
+.yx-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
   margin-top: 26px;
-  padding: 14px 0 0;
-  border: 0;
+  padding-top: 14px;
   border-top: 1px solid var(--line);
+  font-size: var(--t-2);
+  color: var(--ink-2);
+}
+.yx-run b {
+  color: var(--ink);
+}
+.yx-run[data-tone="critical"] b {
+  color: var(--p1-t);
+}
+.yx-run .yx-btn {
+  margin-left: auto;
+}
+.yx-run .yx-btn:disabled {
   background: none;
+  border-color: var(--line-2);
+  color: var(--ink-3);
+  cursor: default;
 }
-.yx-brief .ov-run .label,
-.yx-brief .ov-run-dot {
+.yx-run p {
+  flex: 1 0 100%;
+}
+.yx-run p:empty {
   display: none;
-}
-.yx-brief .ov-run-st::before {
-  content: "AI 解读";
-}
-.yx-brief .ov-run-st,
-.yx-brief .ov-run-at {
-  font: var(--t-2) / 1.6 var(--font-sans);
 }
 
 /* ------------------------------------------------------------------ sizes */

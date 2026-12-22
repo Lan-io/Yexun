@@ -289,7 +289,7 @@
   color: var(--ink);
 }
 .yx-hunk li[data-op="+"] {
-  background: var(--add, color-mix(in srgb, var(--ink) 11%, transparent));
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
   font-weight: 500;
 }
 .yx-hunk li[data-op="-"] code {

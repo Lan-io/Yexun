@@ -2,7 +2,7 @@ import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, 
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { ApiError, api, useAutoRefresh, useGateMode, useResource } from "./api/client";
 import type { Dataset, DayRow, DaysPayload } from "./api/types";
-import { ErrorNote, Loader } from "./components/ui";
+import { Failed } from "./components/Load";
 import { accessOf, type Access, type Me } from "./lib/access";
 
 interface Deck {
@@ -126,14 +126,16 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   let content = children;
   if (!isWallRoute && !validParam && days.loading) {
     content = (
-      <div className="shell-boot">
-        <Loader text="读取巡检日期索引" />
+      <div className="yx-boot">
+        <p className="yx-quiet yx-wait" role="status">
+          正在读取巡检日期
+        </p>
       </div>
     );
   } else if (!isWallRoute && !validParam && days.error && !days.data) {
     content = (
-      <div className="shell-boot">
-        <ErrorNote error={days.error} onRetry={days.retry} />
+      <div className="yx-boot">
+        <Failed what="巡检日期" error={days.error} retry={days.retry} />
       </div>
     );
   }

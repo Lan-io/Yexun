@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect } from "react";
 import type { ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { PageGuard } from "./components/PageGuard";
-import { Loader } from "./components/ui";
+import { Waiting } from "./components/Load";
 import { ROUTER_BASENAME } from "./api/client";
 import { loadPage } from "./lib/lazyload";
 import { DeckProvider, useDeck } from "./state";
@@ -60,7 +60,7 @@ export default function App() {
             <Route
               path="/wall"
               element={
-                <Suspense fallback={<div style={{ position: "fixed", inset: 0, background: "var(--bg-sunk)" }} />}>
+                <Suspense fallback={<div style={{ position: "fixed", inset: 0, background: "#111927" }} />}>
                   <Wall />
                 </Suspense>
               }
@@ -68,7 +68,7 @@ export default function App() {
             <Route
               path="*"
               element={
-                <Suspense fallback={<Loader text="加载模块" />}>
+                <Suspense fallback={<Waiting what="页面" />}>
                   <Routes>
                     <Route path="/" element={<RedirectToDeck />} />
                     <Route path="/home" element={<RedirectToDeck />} />

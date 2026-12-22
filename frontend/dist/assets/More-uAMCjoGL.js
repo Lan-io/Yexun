@@ -1,1 +1,0 @@
-import{r as m,j as p}from"./index-oegLLSxn.js";function $(s,n,e,a=-1){const[x,c]=m.useState(n),t=s<=Math.max(x,a+1)+5?s:Math.max(x,a+1),o=s-t,r=Math.max(100,n);return[t,o>0&&p.jsx("button",{type:"button",className:"yx-more yx-more-row",onClick:()=>c(t+r),children:o<=r+5?`其余 ${o} ${e}`:`再看 ${r} ${e}，共 ${s} ${e}`})]}export{$ as u};

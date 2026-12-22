@@ -27,12 +27,12 @@ test("assist not in use on this data root shows nothing", () => {
 });
 
 test("AI text is never rendered as HTML", () => {
-  const raw = readFileSync(new URL("../src/components/AssistNote.tsx", import.meta.url), "utf8");
+  const raw = readFileSync(new URL("../src/components/today/BriefPanel.tsx", import.meta.url), "utf8");
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
-  assert.match(src, /splitLead\(b\.summary\)/);
-  assert.match(src, /\{lead\}/);
-  assert.match(src, /\{rest\}/);
+  assert.match(src, /splitLead\(b\?\.summary\)/);
+  assert.match(src, /text=\{lead\}/);
+  assert.match(src, /text=\{rest\}/);
 });
 
 test("LAN-224: the first sentence is the conclusion, nothing is lost or split on a number", async () => {
@@ -46,9 +46,9 @@ test("LAN-224: the first sentence is the conclusion, nothing is lost or split on
 });
 
 test("LAN-224: the commentary is open, only the commands are folded", () => {
-  const src = readFileSync(new URL("../src/components/AssistNote.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/components/today/BriefPanel.tsx", import.meta.url), "utf8");
   assert.equal(src.match(/<details/g).length, 1);
-  assert.match(src, /<details className="ov-ai-cmds">/);
+  assert.match(src, /<details>\s*<summary>排查命令/);
   assert.match(src, /平台不执行/);
 });
 
@@ -67,7 +67,7 @@ test("LAN-193: log triage panel states", async () => {
 });
 
 test("LAN-193: log panel never renders HTML", () => {
-  const raw = readFileSync(new URL("../src/components/AssistLogs.tsx", import.meta.url), "utf8");
+  const raw = readFileSync(new URL("../src/components/today/Records.tsx", import.meta.url), "utf8");
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
 });
@@ -121,8 +121,12 @@ test("LAN-199: fault guidance card states", async () => {
 });
 
 test("LAN-199: fault guidance card renders text only and runs nothing", () => {
-  const raw = readFileSync(new URL("../src/components/AssistFault.tsx", import.meta.url), "utf8");
-  const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const raw = readFileSync(new URL("../src/components/today/RiskPanel.tsx", import.meta.url), "utf8");
+  const whole = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(whole, /dangerouslySetInnerHTML|innerHTML/);
+  const at = whole.indexOf("function FaultGuide(");
+  const src = whole.slice(at, whole.indexOf("\n}\n", at));
+  assert.match(src, /view\.head/);
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown|fetch\(|onClick/i);
   assert.match(src, /平台不执行/);
 });
@@ -139,9 +143,9 @@ test("LAN-201: the brief's source line follows the commentary", async () => {
   assert.equal(briefSource(null), RULE_SOURCE);
 });
 
-test("LAN-201: the overview uses briefSource, not a fixed rule-engine line, under the brief", () => {
-  const src = readFileSync(new URL("../src/pages/Overview.tsx", import.meta.url), "utf8");
-  assert.match(src, /briefSource\(assist\.data\)/);
+test("LAN-201: the brief uses briefSource, not a fixed rule-engine line, under the brief", () => {
+  const src = readFileSync(new URL("../src/components/today/BriefPanel.tsx", import.meta.url), "utf8");
+  assert.match(src, /briefSource\(assist\)/);
   assert.doesNotMatch(src, /规则引擎 · 不调用模型/);
 });
 

@@ -1,0 +1,219 @@
+/* Date and month picker: a calendar under the date, a sheet from below on a phone. */
+
+.dp-root {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.dp-backdrop {
+  display: none;
+}
+.datesel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px;
+  border-radius: 3px;
+  color: var(--ink);
+}
+.datesel-btn:hover,
+.datesel-btn[aria-expanded="true"] {
+  background: var(--tint);
+}
+.dp-trigger-val {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dp-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  width: 316px;
+  transform: translateX(var(--dp-shift-x, 0px));
+}
+.dp-pop[data-flip-y="1"] {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.dp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow);
+  font-size: var(--t-2);
+}
+.dp-hd,
+.dp-title {
+  display: flex;
+  align-items: center;
+}
+.dp-title {
+  flex: 1;
+  justify-content: center;
+}
+.dp-nav {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  font-size: var(--t-4);
+  color: var(--ink-2);
+}
+.dp-title-btn {
+  height: 32px;
+  padding: 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.dp-title-btn:hover,
+.dp-nav:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--ink);
+}
+.dp-nav:disabled {
+  color: var(--ink-4);
+  cursor: default;
+}
+.dp-title-range {
+  font-weight: 600;
+}
+.dp-dow-row,
+.dp-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.dp-dow {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.dp-cell-wrap {
+  display: flex;
+}
+.dp-cell-empty,
+.dp-cell {
+  min-height: 38px;
+}
+.dp-cell {
+  position: relative;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.dp-cell:hover:not([aria-disabled="true"]),
+.dp-subcell:hover:not([aria-disabled="true"]) {
+  background: var(--tint);
+}
+.dp-cell[data-latest="1"] {
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.dp-cell[aria-disabled="true"],
+.dp-subcell[aria-disabled="true"] {
+  color: var(--ink-4);
+  cursor: default;
+}
+.dp-cell[data-selected="1"],
+.dp-subcell[data-selected="1"] {
+  background: var(--ink);
+  color: var(--panel);
+  font-weight: 600;
+}
+.dp-marks {
+  position: absolute;
+  inset: auto 0 5px;
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+}
+.dp-dot-today {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dp-mark-noreport {
+  width: 8px;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.6;
+}
+.dp-subgrid {
+  display: grid;
+  gap: 4px;
+}
+.dp-subrow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.dp-subcell {
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+.dp-latest-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  height: 38px;
+  padding: 0 8px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.dp-latest-btn:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--ink);
+}
+.dp-latest-btn:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+@media (max-width: 900px) {
+  .dp-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+    background: rgba(10, 16, 26, 0.45);
+  }
+  .dp-pop {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    transform: none;
+  }
+  .dp-panel {
+    border-width: 1px 0 0;
+    padding: 14px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .dp-cell,
+  .dp-cell-empty,
+  .dp-subcell,
+  .dp-latest-btn,
+  .dp-nav,
+  .dp-title-btn {
+    min-height: 44px;
+  }
+  .dp-nav {
+    width: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .dp-panel {
+    border: 1px solid CanvasText;
+  }
+  .dp-cell[data-selected="1"],
+  .dp-subcell[data-selected="1"] {
+    outline: 2px solid Highlight;
+  }
+}
