@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-### Cockpit v2: every page redrawn around one night (2026-12-23, ticket number pending)
+### LAN-238: Cockpit v2, every page redrawn around one night (2026-12-23)
 
 - **Changed**: 总览 and 风险台账 are one page, 今日: one line per problem grouped by new / continuing / over two weeks / not collected / held / resolved / P3, one stroke per night for 30 nights, details in the side panel. The other pages are 设备, 历史, 配置 and 采集; 挂起清单, 账号与审计 and 关于夜巡 move to the menu; 问答 opens as a side panel on any page. Old addresses redirect.
 - **Added**: page headers drawn from the night's data (one storey per device, moon phase = healthy share; checked with 22 and 240 devices). Light and dark themes follow the system and can be fixed in the menu.
