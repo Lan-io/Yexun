@@ -9,7 +9,10 @@
 }
 .yx-left {
   min-width: 0;
-  padding: 26px 0 40px var(--gutter);
+  padding: 0 0 40px var(--gutter);
+}
+.yx-left > .yx-sky {
+  margin-left: calc(-1 * var(--gutter));
 }
 .yx-side {
   position: sticky;
@@ -30,38 +33,10 @@
   }
 }
 
-/* ---------------------------------------------------------------- verdict */
-
-.yx-verdict {
-  padding-right: var(--gutter);
-}
-.yx-verdict h1 {
-  font-size: var(--t-6);
-  line-height: 1.3;
-  font-weight: 600;
-  text-wrap: balance;
-}
-.yx-verdict h1 em {
-  font-style: normal;
-  color: var(--p1-t);
-}
-.yx-verdict-facts {
+.yx-ground a {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 28px;
-  margin-top: 6px;
-  color: var(--ink-2);
-}
-.yx-verdict-facts a {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 14px;
-  color: var(--ink-3);
-}
-.yx-verdict-facts a:hover {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  gap: inherit;
+  white-space: nowrap;
 }
 .yx-state-in {
   padding: 24px 0;
@@ -87,7 +62,7 @@
 .yx-nights {
   --cols: 32px minmax(0, 1fr) 232px calc(var(--pitch) * 30) 56px;
   --night: -9;
-  margin-top: 22px;
+  margin-top: 14px;
 }
 .yx-axis,
 .yx-health,
@@ -214,12 +189,6 @@
 .yx-health-k {
   grid-column: 1 / 4;
   font-weight: 600;
-}
-.yx-health-k small {
-  margin-left: 10px;
-  font-size: var(--t-2);
-  font-weight: 400;
-  color: var(--ink-3);
 }
 .yx-health-bars {
   height: 100%;
@@ -800,10 +769,6 @@
   .yx-health-k {
     grid-column: 1 / 3;
   }
-  .yx-health-k small {
-    display: block;
-    margin: 0;
-  }
   .yx-row > button,
   .yx-row[data-kind="new"] > button,
   .yx-row[data-kind="undated"] > button {
@@ -848,7 +813,7 @@
     --pitch: 10px;
   }
   .yx-left {
-    padding: 18px 0 8px var(--gutter);
+    padding: 0 0 8px var(--gutter);
   }
   .yx-side {
     position: static;
@@ -910,8 +875,8 @@
   .yx-left {
     padding-right: var(--gutter);
   }
-  .yx-verdict {
-    padding-right: 0;
+  .yx-left > .yx-sky {
+    margin-right: calc(-1 * var(--gutter));
   }
   .yx-nights {
     margin-top: 10px;
@@ -959,9 +924,6 @@
   .yx-health-k {
     grid-column: 1;
     grid-row: 1;
-  }
-  .yx-health-k small {
-    display: none;
   }
   .yx-health .yx-age {
     grid-column: 2;

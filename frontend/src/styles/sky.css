@@ -1,0 +1,234 @@
+/* 夜空. Always night, in both palettes: the strip is a picture, not a surface. */
+
+.yx-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.yx-sky {
+  --ink: #e9eef4;
+  --ink-2: #b6c1cf;
+  --ink-3: #93a2b6;
+  --moonlight: #f2f1ec;
+  --earth: #0e1420;
+  --sky-p0: #ff6a75;
+  --sky-p1: #ef4e55;
+  --sky-p2: #d9a226;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 44px;
+  height: 180px;
+  padding: 0 var(--gutter);
+  color: var(--ink);
+  background: linear-gradient(#111927, #1d2a40 146px, var(--earth) 146px);
+}
+.yx-sky-moon {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 146px;
+}
+.yx-moon {
+  flex: none;
+}
+.yx-moon-dark {
+  fill: #212d43;
+}
+.yx-moon-lit {
+  fill: var(--moonlight, #f2f1ec);
+}
+.yx-moon-none {
+  fill: none;
+  stroke: #4a5a76;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 5;
+}
+.yx-sky-fig {
+  font-size: var(--t-6);
+  line-height: 1.2;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.yx-sky-fig small {
+  font-size: var(--t-4);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.yx-sky-state {
+  font-size: var(--t-4);
+  font-weight: 600;
+}
+.yx-sky-cap {
+  font-size: var(--t-2);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.yx-sky-scene {
+  position: relative;
+  min-width: 0;
+}
+.yx-sky-field {
+  position: relative;
+  height: 146px;
+  margin-right: 12px;
+}
+.yx-ground {
+  position: absolute;
+  inset: 146px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 4px 20px;
+  font-size: var(--t-1);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.yx-ground a:hover {
+  color: var(--ink);
+}
+
+.yx-sky-field > svg {
+  display: block;
+}
+.yx-wall {
+  fill: var(--earth);
+}
+.yx-window {
+  fill: #263349;
+}
+/* Lights are on where nothing is wrong. */
+.yx-window[data-on] {
+  fill: #5d6f8d;
+}
+[data-calm] > .yx-window[data-on] {
+  fill: #efe3bd;
+}
+.yx-house[data-dark] > .yx-wall {
+  fill: none;
+  stroke: #64748c;
+  stroke-dasharray: 2 3;
+}
+
+.yx-star {
+  --c: var(--ink-3);
+  position: absolute;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  display: grid;
+  place-items: center;
+}
+.yx-star i {
+  width: var(--d, 9px);
+  height: var(--d, 9px);
+  border-radius: 50%;
+  background: var(--c);
+}
+.yx-star[data-s="P0"] { --c: var(--sky-p0); --d: 14px; }
+.yx-star[data-s="P1"] { --c: var(--sky-p1); --d: 11px; }
+.yx-star[data-s="P2"] { --c: var(--sky-p2); --d: 8px; }
+.yx-star[data-kind="held"] { --c: #64748c; }
+.yx-star[data-dark] i {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--c);
+}
+.yx-star span {
+  position: absolute;
+  left: 23px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: var(--t-2);
+  line-height: 1.4;
+  color: var(--ink-2);
+  visibility: hidden;
+}
+.yx-star b {
+  font: 500 var(--t-2) / 1.4 var(--font-mono);
+  color: var(--ink);
+}
+.yx-star[data-side="left"] span {
+  left: auto;
+  right: 23px;
+}
+.yx-star[data-tag] span {
+  visibility: visible;
+}
+.yx-star:hover,
+.yx-star:focus-visible,
+.yx-star[aria-pressed="true"] {
+  z-index: 3;
+}
+.yx-star:hover span,
+.yx-star:focus-visible span,
+.yx-star[aria-pressed="true"] span {
+  visibility: visible;
+  padding: 1px 6px;
+  margin-inline: -6px;
+  background: #0b111b;
+}
+.yx-star[aria-pressed="true"]::before,
+.yx-star:hover::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border: 1px solid var(--c);
+  border-radius: 50%;
+}
+.yx-star:focus-visible {
+  outline-color: var(--ink);
+}
+
+/* The lamp from the logo walks the horizon once and stays at the end of the round. */
+.yx-patrol {
+  position: absolute;
+  left: 100%;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: #ff6a2b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .yx-patrol {
+    animation: yx-walk 1.5s cubic-bezier(0.3, 0, 0.5, 1) backwards;
+  }
+  .yx-window[data-on],
+  .yx-star {
+    animation: yx-lit 0.25s calc(var(--x) * 1.35s + 0.05s) backwards;
+  }
+  @keyframes yx-walk {
+    from {
+      left: 0;
+    }
+  }
+  @keyframes yx-lit {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+@media (max-width: 620px) {
+  .yx-sky {
+    grid-template: 84px 1fr / minmax(0, 1fr);
+    height: 262px;
+    background: linear-gradient(#111927, #1d2a40 230px, var(--earth) 230px);
+  }
+  .yx-sky-moon {
+    height: 84px;
+  }
+  .yx-sky-moon .yx-moon {
+    width: 60px;
+    height: 60px;
+  }
+  .yx-ground {
+    gap: 14px;
+  }
+}

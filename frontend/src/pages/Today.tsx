@@ -4,8 +4,10 @@ import { api, refreshAll, useResource } from "../api/client";
 import type { AssistPayload, FleetPayload, PipelinePayload, TimelinePayload } from "../api/types";
 import { SuspendDialog } from "../components/HoldDialog";
 import { Shell, isEditableTarget } from "../components/Shell";
+import { Sky } from "../components/Sky";
 import { BriefPanel } from "../components/today/BriefPanel";
 import { NightList } from "../components/today/NightList";
+import { PatrolSky } from "../components/today/PatrolSky";
 import { Records } from "../components/today/Records";
 import { RiskPanel } from "../components/today/RiskPanel";
 import { nightlyChain } from "../lib/chain";
@@ -149,6 +151,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
   const total = fleet.day.counts.inventory_total ?? fleet.devices.length;
   const live = [...changes.groups.new, ...changes.groups.undated, ...changes.groups.recent, ...changes.groups.long];
   const hasData = fleet.day.data_present || fleet.day.reports_present;
+  const share = typeof a?.healthy_devices === "number" && a.inspected_count ? a.healthy_devices / a.inspected_count : null;
   const v = verdict({
     when: date === today ? "昨夜" : `${date.slice(5)} 夜里`,
     hasData,
@@ -213,14 +216,24 @@ function Body({ fleet }: { fleet: FleetPayload }) {
   return (
     <div className="yx-today">
       <div className="yx-left">
-        <header className="yx-verdict">
-          <h1>
-            {v.lead}
-            {v.act && <em>{v.act}</em>}
-            {v.tail}
-          </h1>
-          {hasData && <Facts fleet={fleet} timeline={timeline.data} />}
-        </header>
+        <Sky
+          title={`${v.lead}${v.act}${v.tail}`}
+          share={share}
+          state={a ? undefined : hasData ? (reportDue ? "简报没有生成" : "简报还没生成") : "没有巡检数据"}
+          figure={
+            <>
+              {a?.healthy_devices ?? "—"}
+              <small>/{a?.inspected_count ?? total}</small>
+            </>
+          }
+          caption={a ? <Rate fleet={fleet} timeline={timeline.data} /> : hasData ? `采集了 ${collectedCount(fleet.devices)}/${total} 台` : undefined}
+        >
+          {a && (
+            <PatrolSky devices={fleet.devices} groups={all} selected={item?.id ?? null} onSelect={(id) => select(id === item?.id ? null : id)}>
+              <Chain fleet={fleet} />
+            </PatrolSky>
+          )}
+        </Sky>
         <Alerts holds={fleet.holds?.errors ?? []} expired={changes.items.filter((i) => i.hold?.state === "expired").length} />
         {a ? (
           <>
@@ -293,30 +306,37 @@ function Sheet({ children, onClose }: { children: React.ReactNode; onClose: () =
   );
 }
 
-/** Health rate, the move since the night before, and when each step ran. */
-function Facts({ fleet, timeline }: { fleet: FleetPayload; timeline: TimelinePayload | null }) {
-  const { date, dayRow, link } = useDeck();
-  const a = fleet.analysis;
-  const rate = a?.healthy_rate ?? null;
+/** The healthy rate as the report gives it, and the move since the night before. */
+function Rate({ fleet, timeline }: { fleet: FleetPayload; timeline: TimelinePayload | null }) {
+  const { date } = useDeck();
+  const rate = fleet.analysis?.healthy_rate ?? null;
+  if (rate === null) return <>没有算出健康设备率</>;
   const prev = [...(timeline?.series ?? [])].reverse().find((s) => s.date < date && typeof s.healthy_rate === "number");
-  const delta = rate !== null && typeof prev?.healthy_rate === "number" ? rate - prev.healthy_rate : null;
-  const move = delta === null ? "" : delta === 0 ? `，和 ${prev?.date.slice(5)} 一样` : `，比 ${prev?.date.slice(5)} ${delta > 0 ? "高" : "低"} ${Math.abs(delta)} 点`;
-  const chain = nightlyChain(fleet, dayRow).map((s) => {
-    const name = s.name.replace("拂晓", "");
-    if (!s.done) return `${name}没有`;
-    return s.actual ? `${name} ${s.actual}` : `${name}${s.note ? `（${s.note}）` : "已生成"}`;
-  });
+  const delta = typeof prev?.healthy_rate === "number" ? rate - prev.healthy_rate : 0;
   return (
-    <div className="yx-verdict-facts">
-      <p>
-        {rate === null ? "没有简报，不算健康设备率" : `健康设备率 ${rate}%${move}`}
-      </p>
-      <Link to={link("/deck/ops")}>
-        {chain.map((step) => (
-          <span key={step}>{step}</span>
-        ))}
-      </Link>
-    </div>
+    <>
+      健康设备率 {rate}%
+      {delta !== 0 && (
+        <>
+          <br />
+          比 {prev?.date.slice(5)} {delta > 0 ? "高" : "低"} {Math.abs(delta)} 点
+        </>
+      )}
+    </>
+  );
+}
+
+/** When each step of the night ran, under the horizon. */
+function Chain({ fleet }: { fleet: FleetPayload }) {
+  const { dayRow, link } = useDeck();
+  return (
+    <Link to={link("/deck/ops")}>
+      {nightlyChain(fleet, dayRow).map((s) => (
+        <span key={s.key}>
+          {s.name.replace(/拂晓|巡检/, "")} {s.done ? (s.actual ?? s.note ?? "已生成") : "没有"}
+        </span>
+      ))}
+    </Link>
   );
 }
 

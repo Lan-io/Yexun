@@ -13,6 +13,7 @@ import "./styles/backups.css";
 import "./styles/ask.css";
 import "./styles/accounts.css";
 import "./styles/theme.css";
+import "./styles/sky.css";
 import "./styles/today.css";
 
 applyTheme(readTheme());

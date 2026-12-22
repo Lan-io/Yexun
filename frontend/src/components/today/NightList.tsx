@@ -193,8 +193,7 @@ export function NightList({
       </div>
       <div className="yx-health">
         <span className="yx-health-k">
-          健康设备
-          <small>{under ? (under.healthy === null ? "那一夜没有简报" : `${under.date.slice(5)} 有 ${under.healthy}/${under.inspected} 台`) : "每夜没有 P0 到 P2 问题的台数，点一夜切过去"}</small>
+          每夜健康设备
         </span>
         <div className="yx-health-bars" role="group" aria-label="近 30 夜健康设备，左右键移动，回车切到那一夜" onKeyDown={onKey}>
           {nights.map((n, i) => (
@@ -212,7 +211,7 @@ export function NightList({
             </button>
           ))}
         </div>
-        <span className="yx-age">{rate}</span>
+        <span className="yx-age">{under ? (under.healthy === null ? "没有" : `${under.healthy}/${under.inspected}`) : rate}</span>
       </div>
       {groups.map((g) => {
         const open = !g.folded || opened.has(g.kind);
