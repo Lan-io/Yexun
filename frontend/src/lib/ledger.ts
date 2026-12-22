@@ -57,6 +57,13 @@ export function ledger(changes: DayChanges, analysis: Pick<AnalysisView, "risks"
   return groups.filter((x) => x.rows.length > 0);
 }
 
+/** Devices whose open problems were all put aside, not just one of them. */
+export function heldDevices(groups: LedgerGroup[]): Set<string> {
+  const ids = (test: (g: LedgerGroup) => boolean) => groups.filter(test).flatMap((g) => g.rows.map((r) => r.row.device_id));
+  const live = new Set(ids((g) => !["resolved", "unconfirmed", "hint", "held"].includes(g.kind)));
+  return new Set(ids((g) => g.kind === "held").filter((id) => !live.has(id)));
+}
+
 export interface LedgerFilter {
   sev: string;
   code: string;

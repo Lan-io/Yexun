@@ -7,7 +7,7 @@
   --ink-2: #b6c1cf;
   --ink-3: #93a2b6;
   --line: rgba(190, 206, 230, 0.16);
-  --moonlight: #f2f1ec;
+  --horizon: 146px;
   --earth: #0e1420;
   --lit: #c3bb9f;
   --unlit: #263349;
@@ -30,7 +30,7 @@
   font-size: 24px;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
-  background: linear-gradient(#111927, #1d2a40);
+  background: linear-gradient(#0f1725, #1a263b 55%, #22314a);
 }
 :where(.wall-stage) :where(h1, h2, p, ul, ol, dl, dd) {
   margin: 0;
@@ -133,7 +133,26 @@
 
 /* 今夜 */
 .wall-stage[data-scene="overview"] {
-  background: linear-gradient(#111927, #1d2a40 860px, var(--earth) 860px);
+  background:
+    linear-gradient(#0f1725, #1a263b 55%, #2c3d5a) 0 0 / 100% 860px no-repeat,
+    linear-gradient(#131b2a, var(--earth) 36px) 0 860px / 100% 220px no-repeat;
+}
+.wall-now {
+  isolation: isolate;
+}
+.wall-now::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -172px -60px auto;
+  height: 860px;
+  background: radial-gradient(circle at 178px 290px, rgb(172 194 232 / calc(var(--shine) * 20%)), transparent 820px);
+}
+.wall-now > .yx-hills {
+  left: -60px;
+  top: 498px;
+  width: 1920px;
+  height: 190px;
 }
 .wall-now-top {
   display: flex;

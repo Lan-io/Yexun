@@ -63,9 +63,9 @@
 /* ------------------------------------------------------------- the nights */
 
 .yx-nights {
-  --cols: 32px minmax(0, 1fr) 232px calc(var(--pitch) * 30) 56px;
+  --cols: 32px minmax(0, 1fr) 232px calc(var(--pitch) * 30) 42px;
   --night: -9;
-  margin-top: 14px;
+  margin: 14px var(--gutter) 0 0;
 }
 .yx-axis,
 .yx-health,
@@ -75,22 +75,9 @@
   align-items: center;
   column-gap: 14px;
   width: 100%;
-  padding-left: 12px;
   text-align: left;
 }
-.yx-axis,
-.yx-health,
-.yx-group h2,
-.yx-row {
-  margin-left: -12px;
-}
-/* As wide as the rows, so one night is one straight line from the dates to the last row. */
-.yx-axis,
-.yx-health {
-  width: calc(100% + 12px);
-}
 .yx-age {
-  padding-right: 14px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
@@ -139,6 +126,10 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+/* The first date hangs over the left end of its column. */
+.yx-axis > .yx-filter {
+  padding-right: 24px;
 }
 .yx-filter > div {
   display: flex;
@@ -241,7 +232,6 @@
   margin-top: 14px;
 }
 .yx-group h2 {
-  padding-left: 12px;
   font-size: var(--t-2);
   line-height: 26px;
   font-weight: 600;
@@ -289,11 +279,14 @@
 .yx-row > button:focus-visible {
   outline-offset: -2px;
 }
+/* Text and rules keep to the column; the colour of a row reaches a little past it. */
 .yx-row > button:hover {
   background-color: var(--tint);
+  box-shadow: -12px 0 var(--tint), 12px 0 var(--tint);
 }
 .yx-row > button[aria-current] {
   background-color: var(--panel);
+  box-shadow: -12px 0 var(--panel), 12px 0 var(--panel);
 }
 .yx-what {
   min-width: 0;
@@ -379,8 +372,7 @@
   align-items: center;
   padding: 5px 0;
 }
-.yx-trace,
-.yx-axis-days {
+.yx-trace {
   background:
     linear-gradient(var(--tint), var(--tint)) right / var(--pitch) 100% no-repeat,
     linear-gradient(var(--line), var(--line)) calc(var(--night) * var(--pitch)) 0 / var(--pitch) 100% no-repeat;
@@ -916,17 +908,11 @@
     margin-right: calc(-1 * var(--gutter));
   }
   .yx-nights {
-    margin-top: 10px;
+    margin: 10px 0 0;
   }
   .yx-alerts,
   .yx-records {
     margin-right: 0;
-  }
-  .yx-axis,
-  .yx-health,
-  .yx-group h2,
-  .yx-row {
-    margin-left: 0;
   }
   .yx-axis {
     display: block;
@@ -936,6 +922,9 @@
   }
   .yx-axis > .yx-age {
     display: none;
+  }
+  .yx-axis > .yx-filter {
+    padding-right: 0;
   }
   .yx-filter {
     margin-bottom: 6px;
@@ -971,9 +960,6 @@
     grid-column: 1 / 3;
     grid-row: 2;
     height: 44px;
-  }
-  .yx-group h2 {
-    padding-left: 0;
   }
   .yx-row > button,
   .yx-row[data-kind="new"] > button,

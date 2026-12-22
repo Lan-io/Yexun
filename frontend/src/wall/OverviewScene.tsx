@@ -1,5 +1,7 @@
 import { useMemo } from "react";
+import type { CSSProperties } from "react";
 import type { FleetPayload } from "../api/types";
+import { Hills } from "../components/Hills";
 import { Moon } from "../components/Moon";
 import { Town } from "../components/Town";
 import type { LedgerGroup } from "../lib/ledger";
@@ -15,6 +17,7 @@ export function OverviewScene({ fleet, groups }: { fleet: FleetPayload; groups: 
   const town = useMemo(() => bySite(fleet.devices, list), [fleet.devices, list]);
   if (!a) return null;
   const inspected = a.inspected_count ?? 0;
+  const share = inspected ? (a.healthy_devices ?? 0) / inspected : null;
   const vendors = vendorCounts(fleet.devices, inspected);
   const of = (test: (s: (typeof list)[number]) => boolean) => list.filter(test).length;
   const counts: [string, string, number][] = [
@@ -23,9 +26,10 @@ export function OverviewScene({ fleet, groups }: { fleet: FleetPayload; groups: 
     ["held", "已挂起", of((s) => s.state === "held")],
   ];
   return (
-    <div className="wall-now">
+    <div className="wall-now" style={{ "--shine": share ?? 0 } as CSSProperties}>
+      <Hills />
       <div className="wall-now-top">
-        <Moon share={inspected ? (a.healthy_devices ?? 0) / inspected : null} size={236} />
+        <Moon share={share} size={236} />
         <div>
           <p className="wall-huge">
             {a.healthy_devices ?? "—"}

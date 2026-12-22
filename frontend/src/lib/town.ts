@@ -118,7 +118,6 @@ export interface Plan {
 
 /** Roof lines of a street: no two neighbours are equally tall. */
 const ROOFS = [1, 0.68, 0.88, 0.58, 0.8, 0.96, 0.64];
-const MAX = 20;
 const MIN = 3;
 
 function towers(n: number, rows: number): number[] {
@@ -147,7 +146,7 @@ export function planTown(counts: number[], labels: number[], width: number, heig
     gap * (counts.length - 1) + cut(h).reduce((sum, t, i) => sum + Math.max(named ? labels[i] : 0, wide(t.length, h, w)), 0);
   // Names give way before the towers do.
   const room = need(MIN, narrow(MIN), true) <= width;
-  let h = MAX;
+  let h = Math.max(MIN, Math.round(height * 0.16));
   while (h > MIN && need(h, narrow(h), room) > width) h -= 1;
   let w = h * 5;
   while (w > 1 && need(h, w, room) > width) w -= 1;

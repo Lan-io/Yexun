@@ -289,6 +289,24 @@
   margin-left: -0.5px;
   background: #5b6c88;
 }
+/* Its light on the air around it. */
+.yx-lantern::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  bottom: 20px;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: radial-gradient(var(--glow, #efe3bd), transparent 66%);
+  opacity: 0.2;
+  transform: translate(-50%, 50%);
+  pointer-events: none;
+}
+.yx-lantern[data-due] {
+  --glow: var(--sky-p1);
+}
 .yx-lantern svg {
   position: absolute;
   bottom: 0;
@@ -304,6 +322,11 @@
   font: 600 12px / 1 var(--font-num, inherit);
   text-anchor: middle;
   fill: #141c2c;
+}
+.yx-lantern ellipse + ellipse {
+  fill: #fff;
+  opacity: 0.32;
+  stroke: none !important;
 }
 .yx-lantern-rib {
   fill: none;
@@ -366,14 +389,10 @@
 .yx-holds,
 .yx-people {
   margin-top: 12px;
-  width: calc(100% + 12px - var(--gutter));
 }
 :is(.yx-holds, .yx-people) tbody tr {
   height: 48px;
   cursor: pointer;
-}
-:is(.yx-holds, .yx-people) tbody tr:not([data-on]):hover > * {
-  background: var(--tint);
 }
 :is(.yx-holds, .yx-people) tbody small {
   display: block;
@@ -440,7 +459,7 @@
   display: flex;
   align-items: flex-end;
   gap: clamp(8px, 2vw, 28px);
-  height: 180px;
+  height: calc(var(--horizon) + 34px);
   overflow: hidden;
 }
 .yx-rooms > button {
@@ -455,11 +474,12 @@
   grid-auto-rows: 13px;
   gap: 6px;
   padding: 9px 9px 7px;
-  background: var(--earth);
+  background: var(--house);
+  box-shadow: inset 1px 1px 0 var(--rim);
 }
 .yx-rooms[data-far] {
   gap: 4px;
-  height: 146px;
+  height: var(--horizon);
 }
 [data-far] .yx-room {
   grid-template-columns: repeat(2, 4px);
@@ -481,6 +501,7 @@
 }
 .yx-rooms > [data-off] .yx-room {
   background: none;
+  box-shadow: none;
   outline: 1px dashed #64748c;
   outline-offset: -1px;
 }
@@ -539,10 +560,14 @@
 .yx-pick select {
   height: 34px;
   max-width: 190px;
-  padding: 0 8px;
+  padding: 0 26px 0 10px;
   border: 1px solid var(--line-strong);
   border-radius: 3px;
-  background: var(--panel);
+  appearance: none;
+  background:
+    linear-gradient(45deg, transparent 44%, var(--ink-2) 44% 60%, transparent 60%) right 14px center / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 44%, var(--ink-2) 44% 60%, transparent 60%) right 9px center / 5px 5px no-repeat,
+    var(--panel);
   color: var(--ink);
   font: inherit;
   font-size: var(--t-2);
@@ -571,7 +596,53 @@
   white-space: normal;
 }
 
+@media (max-width: 1180px) {
+  .yx-audit td:last-child {
+    min-width: 140px;
+  }
+}
 @media (max-width: 620px) {
+  /* What happened and when, then who and where, then the details. */
+  .yx-audit,
+  .yx-audit tbody {
+    display: block;
+  }
+  .yx-audit thead {
+    display: none;
+  }
+  .yx-audit tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .yx-audit tbody td {
+    height: auto;
+    padding: 0;
+    border: 0;
+    color: var(--ink-2);
+  }
+  .yx-audit tbody td:empty {
+    display: none;
+  }
+  .yx-audit tbody td:nth-child(2) {
+    order: -2;
+    flex: 1 1 calc(100% - 180px);
+    font-size: var(--t-3);
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .yx-audit tbody td[data-bad] {
+    color: var(--p1-t);
+  }
+  .yx-audit td:first-child {
+    order: -1;
+  }
+  .yx-audit td:last-child {
+    width: 100%;
+    min-width: 0;
+  }
   .yx-people,
   .yx-people tbody {
     display: block;
@@ -597,7 +668,18 @@
   .yx-audit-sec {
     margin-right: 0;
   }
-  .yx-pick {
+  .yx-audit-sec .yx-span {
     flex-wrap: wrap;
+    gap: 8px;
+  }
+  .yx-audit-sec .yx-pick {
+    width: 100%;
+  }
+  .yx-pick select {
+    flex: 1;
+    min-width: 0;
+  }
+  .yx-rooms {
+    gap: 10px;
   }
 }

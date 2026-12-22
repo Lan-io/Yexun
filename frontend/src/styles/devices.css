@@ -42,8 +42,7 @@
 /* ------------------------------------------------------------------ table */
 
 .yx-table {
-  width: calc(100% + 12px);
-  margin-left: -12px;
+  width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   text-align: left;
@@ -56,9 +55,11 @@
   vertical-align: middle;
   white-space: nowrap;
 }
-.yx-table th:first-child,
-.yx-table td:first-child {
-  padding-left: 12px;
+.yx-left > .yx-table {
+  width: calc(100% - var(--gutter));
+}
+.yx-table :is(th, td):last-child {
+  padding-right: 0;
 }
 .yx-table thead th {
   height: 34px;
@@ -96,6 +97,8 @@
 .yx-table tbody tr[data-on] > * {
   background: var(--panel);
 }
+.yx-table tbody tr[data-on] > :first-child { box-shadow: -12px 0 var(--panel); }
+.yx-table tbody tr[data-on] > :last-child { box-shadow: 12px 0 var(--panel); }
 .yx-table tbody small {
   font-size: var(--t-1);
   color: var(--ink-3);
@@ -107,12 +110,9 @@
   height: 48px;
   cursor: pointer;
 }
-.yx-fleet tbody tr:hover > * {
-  background-color: var(--tint);
-}
-.yx-fleet tbody tr[data-on]:hover > * {
-  background: var(--panel);
-}
+.yx-table tbody tr[data-pick]:not([data-on]):hover > * { background-color: var(--tint); }
+.yx-table tbody tr[data-pick]:not([data-on]):hover > :first-child { box-shadow: -12px 0 var(--tint); }
+.yx-table tbody tr[data-pick]:not([data-on]):hover > :last-child { box-shadow: 12px 0 var(--tint); }
 .yx-fleet th:nth-child(1) { width: 66px; }
 .yx-fleet th:nth-child(3),
 .yx-fleet th:nth-child(4),
@@ -145,8 +145,9 @@
   display: grid;
   grid-template-columns: repeat(30, var(--stroke, 6px));
   align-items: center;
+  justify-content: end;
   height: 24px;
-  background: linear-gradient(var(--tint), var(--tint)) calc(29 * var(--stroke, 6px)) 0 / var(--stroke, 6px) 100% no-repeat;
+  background: linear-gradient(var(--tint), var(--tint)) right / var(--stroke, 6px) 100% no-repeat;
 }
 .yx-strokes i {
   grid-row: 1;
@@ -261,7 +262,8 @@
     margin-right: 0;
     gap: 0 14px;
   }
-  .yx-filter-row > div {
+  .yx-filter-row > div,
+  .yx-filter-row > div + div {
     margin-left: -8px;
     overflow-x: auto;
     scrollbar-width: none;
@@ -272,13 +274,8 @@
   .yx-block b {
     display: none;
   }
-  .yx-table {
+  .yx-left > .yx-table {
     width: 100%;
-    margin: 0;
-  }
-  .yx-table th:first-child,
-  .yx-table td:first-child {
-    padding-left: 0;
   }
   .yx-fleet th:nth-child(1) { width: 52px; }
   .yx-fleet th:nth-child(4) { padding-right: 0; }

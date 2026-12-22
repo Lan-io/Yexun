@@ -31,6 +31,7 @@ import hmac
 import html
 import ipaddress
 import json
+import math
 import os
 import secrets
 import sys
@@ -336,7 +337,32 @@ _YEXUN_MARK_SVG = (
     '<svg class="mk" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'
     f'<path d="{_CRESCENT_PATH}" fill="currentColor"/><circle cx="49.17" cy="18.25" r="4.6" fill="#ff6a2b"/></svg>'
 )
-_MOON_SVG = f'<svg class="moon" viewBox="6 6 50 50" focusable="false"><path d="{_CRESCENT_PATH}"/></svg>'
+# Seas soften the plate to a moon; they are cut to the crescent.
+_MOON_SVG = (
+    '<svg class="moon" viewBox="6 6 50 50" focusable="false"><defs>'
+    '<radialGradient id="sea"><stop offset=".35" stop-color="#7d8493" stop-opacity=".3"/>'
+    '<stop offset="1" stop-color="#7d8493" stop-opacity="0"/></radialGradient>'
+    f'<clipPath id="cr"><path d="{_CRESCENT_PATH}"/></clipPath></defs>'
+    f'<path d="{_CRESCENT_PATH}"/><g clip-path="url(#cr)" fill="url(#sea)">'
+    '<ellipse cx="17" cy="27" rx="7" ry="9"/><ellipse cx="21" cy="42" rx="8" ry="6"/>'
+    '<ellipse cx="33" cy="50" rx="7" ry="4"/><ellipse cx="24" cy="15" rx="5" ry="4"/></g></svg>'
+)
+
+
+def _ridge(height: int, seed: float) -> str:
+    """A line of hills, 1200 wide with the ground at 0. Synced with ``ridge`` in frontend/src/lib/sky.ts."""
+    waves = ((0.5, 1.6), (0.28, 3.7), (0.15, 8.3), (0.07, 19.1))
+    points = []
+    for i in range(121):
+        up = sum(a * (0.5 + 0.5 * math.sin(math.pi * f * i / 120 + seed * (k + 1.3))) for k, (a, f) in enumerate(waves))
+        points.append(f"{i * 10} {-height * (0.25 + 0.75 * up):.1f}")
+    return f"M0 0L{'L'.join(points)}L1200 0Z"
+
+
+_HILLS_SVG = (
+    '<svg class="hills" viewBox="0 -60 1200 60" preserveAspectRatio="none" focusable="false">'
+    f'<path d="{_ridge(58, 2.1)}"/><path class="near" d="{_ridge(34, 5.4)}"/></svg>'
+)
 
 
 def _town_svg() -> str:
@@ -347,23 +373,29 @@ def _town_svg() -> str:
         (10, 4), (6, 5), (9, 3), (4, 6), (0, 0), (8, 5), (11, 3), (5, 5), (7, 4),
     )
     ground, x, seed = 190, 0, 7
-    walls, panes = [], ["", "", "", ""]
+    walls, rims, panes = [], [], {}
     for storeys, count in lots:
         if not storeys:
             x += 34
             continue
         width = count * 11 + 5
-        walls.append(f"M{x} {ground}v-{storeys * 14 + 5}h{width}V{ground}z")
+        roof = ground - storeys * 14 - 5
+        walls.append(f"M{x} {ground}V{roof}h{width}V{ground}z")
+        # The moon stands on the right of this page.
+        rims.append(f"M{x} {roof}h{width}V{ground}h-1V{roof + 1}h-{width - 1}z")
         for k in range(storeys * count):
             seed = (seed * 73 + 41) % 1009
             # Layer 0 is never lit; the others go out one after the other towards the morning.
             layer = (0, 1, 0, 2, 1, 3, 0, 1)[seed % 8]
-            panes[layer] += f"M{x + 5 + k % count * 11} {ground - 12 - k // count * 14}h6v8h-6z"
+            name = f"w{layer} glow{seed // 8 % 4}" if layer else "w0"
+            panes[name] = panes.get(name, "") + f"M{x + 5 + k % count * 11} {ground - 12 - k // count * 14}h6v8h-6z"
         x += width + 5
-    layers = "".join(f'<path class="w{i}" d="{d}"/>' for i, d in enumerate(panes))
+    layers = "".join(f'<path class="{name}" d="{d}"/>' for name, d in sorted(panes.items()))
     return (
         f'<svg viewBox="0 0 {x} {ground}" preserveAspectRatio="xMidYMax slice" focusable="false">'
-        f'<path class="wall" d="{"".join(walls)}"/>{layers}</svg>'
+        f'<defs><linearGradient id="wa" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="{ground}">'
+        '<stop stop-color="#172135"/><stop offset="1" stop-color="#0c121d"/></linearGradient></defs>'
+        f'<path fill="url(#wa)" d="{"".join(walls)}"/><path class="rim" d="{"".join(rims)}"/>{layers}</svg>'
     )
 
 
@@ -445,10 +477,11 @@ _PAGE_CSS = """
 :root{--ink:#e9eef4;--ink-2:#c3ccd8;--line:#7487a3;--field:#0e1420;--earth:#0e1420;--bad:#ff9298;
 --sans:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;
 --mono:ui-monospace,"Cascadia Mono","Consolas","SFMono-Regular",Menlo,monospace;
---sky:linear-gradient(#111927,#1d2a40);--unlit:#263349;--moon:#f2f1ec;--late:1;--early:1;--at:8vw;--lamp:1}
+--sky:linear-gradient(#0f1725,#1a263b 55%,#2c3d5a);--far:#243450;--near:#1b2840;--unlit:#263349;--moon:#f2f1ec;--late:1;--early:1;--at:8vw;--lamp:1}
 .ph-patrol{--late:0;--at:46vw}
-.ph-dawn{--sky:linear-gradient(#22304a,#5a6580);--unlit:#1f2a3d;--moon:#c9cfda;--late:0;--early:0;--at:92vw}
-.ph-day{--sky:linear-gradient(#2f4259,#56697f);--unlit:#1f2b3e;--moon:#9fb0c3;--late:0;--early:0;--at:92vw;--lamp:0}
+.ph-dawn,.ph-day{--ink-2:#dde4ec;--bad:#ffc9cc}
+.ph-dawn{--sky:linear-gradient(#22304a,#37445f 60%,#7b7f92);--far:#5c6680;--near:#3b4661;--unlit:#1f2a3d;--moon:#c9cfda;--late:0;--early:0;--at:92vw}
+.ph-day{--sky:linear-gradient(#2b3d54,#40536a 60%,#6f8196);--far:#5a6d84;--near:#42546b;--unlit:#1f2b3e;--moon:#9fb0c3;--late:0;--early:0;--at:92vw;--lamp:0}
 .is-locked{--lamp:0}
 *{box-sizing:border-box}
 html{background:var(--earth)}
@@ -479,11 +512,15 @@ font:600 15px/1 var(--sans);cursor:pointer}
 .is-locked .msg{margin-top:0;font-size:16px;color:var(--ink)}
 .hint{margin:14px 0 0;color:var(--ink-2)}
 .town{position:relative;z-index:1;flex:none;height:190px;pointer-events:none}
-.town svg{display:block;width:100%;height:100%}
+.town svg{position:relative;display:block;width:100%;height:100%}
+.town .hills{position:absolute;bottom:0;height:min(100%,150px);fill:var(--far)}
+.hills .near{fill:var(--near)}
 .town::after{content:"";position:absolute;left:var(--at);bottom:-4px;width:9px;height:9px;border-radius:50%;background:#ff6a2b;opacity:var(--lamp)}
-.wall{fill:var(--earth)}
+.rim{fill:#7f92b3;opacity:.5}
 .w0,.w1,.w2,.w3{fill:var(--unlit)}
 .w1,.w2,.w3{fill:#c3bb9f}
+.glow1{fill:#dfd3a8}
+.glow2{fill:#a29c86}
 .w1{opacity:var(--late)}
 .w2{opacity:var(--early)}
 .ph-day .w3{fill:var(--unlit)}
@@ -540,7 +577,7 @@ def page_shell(*, phase: str, classes: list[str], title: str, note: str = "", co
         '<h1 class="t1"><span class="sr-only">夜巡，</span>网络巡检驾驶舱</h1>\n</header>\n'
         f'<h2 class="mode">{title}{f"<small>{note}</small>" if note else ""}</h2>\n'
         + content
-        + f'\n</main>\n<div class="town" aria-hidden="true">{_TOWN_SVG}</div>\n<footer class="foot">© 夜巡</footer>\n</body>\n</html>\n'
+        + f'\n</main>\n<div class="town" aria-hidden="true">{_HILLS_SVG}{_TOWN_SVG}</div>\n<footer class="foot">© 夜巡</footer>\n</body>\n</html>\n'
     )
     return page.encode("utf-8")
 

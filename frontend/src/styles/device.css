@@ -362,17 +362,10 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.yx-plain {
-  width: 100%;
-  margin: 0;
-}
 .yx-plain thead th {
   position: sticky;
   top: 0;
   background: var(--bg);
-}
-.yx-plain :is(th, td):first-child {
-  padding-left: 0;
 }
 .yx-plain tbody :is(th, td) {
   height: 30px;
@@ -388,9 +381,11 @@
   display: block;
   white-space: normal;
 }
-.yx-mono {
+.yx-plain td.yx-mono {
+  padding-block: 5px;
   color: var(--ink-3);
-  white-space: pre;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .yx-judged {
   display: grid;

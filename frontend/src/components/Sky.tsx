@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { Hills } from "./Hills";
 import { Moon } from "./Moon";
 
 /**
@@ -25,7 +26,13 @@ export function Sky({
   className?: string;
 }) {
   return (
-    <header className={`yx-sky ${className}`} data-flat={share === undefined && !figure && !state ? "" : undefined}>
+    <header
+      className={`yx-sky ${className}`}
+      data-flat={share === undefined && !figure && !state ? "" : undefined}
+      // The more of the moon is lit, the brighter the air around it.
+      style={share == null ? undefined : ({ "--shine": share } as CSSProperties)}
+    >
+      <Hills />
       <h1 className="yx-sr">{title}</h1>
       {(share !== undefined || figure || state) && (
         <div className="yx-sky-moon">

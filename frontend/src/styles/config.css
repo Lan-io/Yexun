@@ -10,7 +10,8 @@
   grid-auto-rows: calc(var(--cell) - 2px);
   gap: 2px 3px;
   padding: 4px 4px 3px;
-  background: var(--earth);
+  background: var(--house);
+  box-shadow: inset 1px 1px 0 var(--rim);
 }
 .yx-tower > i {
   background: #263349;
@@ -30,6 +31,11 @@
   padding: 0;
   height: 1px;
   background: #3a4a66;
+  box-shadow: none;
+}
+/* The label of the month starts at the edge of the column, like the lines under it. */
+.yx-month .datesel-btn {
+  margin-left: -6px;
 }
 .yx-month > p {
   margin-right: auto;
@@ -341,9 +347,6 @@
   .yx-month {
     flex-wrap: wrap;
     gap: 4px 0;
-  }
-  .yx-month > p {
-    padding-left: 0;
   }
   .yx-lrow {
     grid-template-columns: minmax(0, 1fr) auto;

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
-import type { TimelinePayload, TimelinePoint } from "../api/types";
+import type { FleetPayload, TimelinePayload, TimelinePoint } from "../api/types";
 import { NightMatrix } from "../components/history/NightMatrix";
 import { Load } from "../components/Load";
 import { Moon } from "../components/Moon";
@@ -10,8 +10,10 @@ import { SPANS, Seg } from "../components/Seg";
 import { Shell } from "../components/Shell";
 import { Sky } from "../components/Sky";
 import { Trend } from "../components/Trend";
+import { dayChanges } from "../lib/changes";
 import { duration, num, weekday } from "../lib/format";
 import { historyRows, historySums, windowEnd } from "../lib/history";
+import { heldDevices, ledger } from "../lib/ledger";
 import { nightAxis } from "../lib/nights";
 import { useDeck, useJudged } from "../state";
 
@@ -75,6 +77,9 @@ function Body({ data, end, span, setSpan }: { data: TimelinePayload; end: string
     return axis.map((d) => by.get(d));
   }, [data, axis]);
   const rows = useMemo(() => historyRows(axis, data.matrix.devices, judged), [axis, data, judged]);
+  // Put aside on 设备 is put aside here: the same devices are grey on both pages.
+  const fleet = useResource<FleetPayload>(api.fleet(date)).data;
+  const held = useMemo(() => heldDevices(fleet ? ledger(dayChanges(fleet.analysis, fleet.devices, fleet.holds?.items), fleet.analysis) : []), [fleet]);
   const sums = useMemo(() => historySums(points), [points]);
   const open = (d: string) => {
     const p = points[axis.indexOf(d)];
@@ -114,7 +119,7 @@ function Body({ data, end, span, setSpan }: { data: TimelinePayload; end: string
           <Seg label="看多少夜" options={SPANS} value={span} onChange={setSpan} />
         </div>
         {!any && <p className="yx-none">这 {span} 夜没有数据。</p>}
-        {any && <NightMatrix axis={axis} points={points} rows={rows} current={date} onNight={open} to={(id) => link(`/deck/device/${id}`)} />}
+        {any && <NightMatrix axis={axis} points={points} rows={rows} held={held} current={date} onNight={open} to={(id) => link(`/deck/device/${id}`)} />}
         <div className="yx-trends yx-trends-late" hidden={!any}>
           {CURVES.map((c) => (
             <Trend

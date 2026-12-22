@@ -13,35 +13,53 @@
   --ink: #e9eef4;
   --ink-2: #b6c1cf;
   --ink-3: #93a2b6;
-  --moonlight: #f2f1ec;
+  --horizon: 146px;
   --earth: #0e1420;
   --sky-p0: #ff6a75;
   --sky-p1: #ef4e55;
   --sky-p2: #d9a226;
+  --rim: rgb(127 146 179 / 50%);
+  --house: linear-gradient(#172135, #0c121d);
   position: relative;
+  isolation: isolate;
   overflow-x: clip;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 44px;
-  height: 180px;
+  height: calc(var(--horizon) + 34px);
   padding: 0 var(--gutter);
   color: var(--ink);
-  background: linear-gradient(#111927, #1d2a40 146px, var(--earth) 146px);
+  background:
+    radial-gradient(circle at 78px calc(var(--horizon) / 2), rgb(172 194 232 / calc(var(--shine, 0) * 20%)), transparent 340px) 0 0 / 100% var(--horizon) no-repeat,
+    linear-gradient(#0f1725, #1a263b 55%, #2c3d5a) 0 0 / 100% var(--horizon) no-repeat,
+    linear-gradient(#131b2a, var(--earth) 14px) 0 var(--horizon) / 100% 34px no-repeat,
+    var(--earth);
+}
+/* Hills far off, paler the further away they are. */
+.yx-hills {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: calc(var(--horizon) - 60px);
+  width: 100%;
+  height: 60px;
+  fill: #243450;
+  pointer-events: none;
+}
+.yx-hills path + path {
+  fill: #1b2840;
 }
 .yx-sky-moon {
   display: flex;
   align-items: center;
   gap: 18px;
-  height: 146px;
+  height: var(--horizon);
 }
 .yx-moon {
   flex: none;
 }
 .yx-moon-dark {
-  fill: #212d43;
-}
-.yx-moon-lit {
-  fill: var(--moonlight, #f2f1ec);
+  fill: #26334b;
 }
 .yx-moon-none {
   fill: none;
@@ -78,12 +96,12 @@
 }
 .yx-sky-field {
   position: relative;
-  height: 146px;
+  height: var(--horizon);
   margin-right: 12px;
 }
 .yx-ground {
   position: absolute;
-  inset: 146px 0 0;
+  inset: var(--horizon) 0 0;
   display: flex;
   align-items: center;
   gap: 4px 20px;
@@ -97,9 +115,6 @@
 
 .yx-sky-field > svg {
   display: block;
-}
-.yx-wall {
-  fill: var(--earth);
 }
 .yx-window {
   fill: #263349;
@@ -137,17 +152,40 @@
 .yx-town[data-over] {
   cursor: pointer;
 }
-.yx-storey {
-  fill: #64748c;
+.yx-storey[data-k="over"] {
+  fill: #31415e;
 }
-.yx-storey[data-k="wall"] {
-  fill: var(--earth);
+/* The moon stands on the left, so that side of a house and its roof catch the light. */
+.yx-storey[data-k="rim"],
+.yx-rim {
+  fill: var(--rim, rgb(127 146 179 / 50%));
+}
+.yx-storey[data-k="slab"] {
+  fill: #fff;
+  opacity: 0.045;
 }
 .yx-storey[data-k="unlit"] {
   fill: #263349;
 }
 .yx-storey[data-k^="calm"] {
   fill: #c3bb9f;
+}
+.yx-storey[data-k^="calm 1"] {
+  fill: #dfd3a8;
+}
+.yx-storey[data-k^="calm 3"] {
+  fill: #cdb98a;
+}
+.yx-storey[data-k^="calm 5"] {
+  fill: #a29c86;
+}
+.yx-storey[data-k="blind"] {
+  fill: #0c121d;
+  opacity: 0.3;
+}
+.yx-storey[data-k="bar"] {
+  fill: #0c121d;
+  opacity: 0.34;
 }
 .yx-storey[data-k^="held"] {
   fill: #54647f;
@@ -174,6 +212,15 @@
 }
 .yx-storey[data-k$=" off"] {
   opacity: 0.22;
+}
+.yx-mirror {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  opacity: 0.4;
+  filter: blur(1.5px);
+  -webkit-mask: linear-gradient(#000, transparent);
+  mask: linear-gradient(#000, transparent);
 }
 .yx-storey-on {
   fill: none;
@@ -235,11 +282,25 @@
   }
 }
 
+/* A large screen has a larger sky, and the town grows with it. */
+@media (min-width: 1800px) {
+  .yx-sky {
+    --horizon: 190px;
+  }
+}
 @media (max-width: 620px) {
   .yx-sky:not([data-flat]) {
-    grid-template: 84px 1fr / minmax(0, 1fr);
-    height: 262px;
-    background: linear-gradient(#111927, #1d2a40 230px, var(--earth) 230px);
+    --top: 84px;
+    grid-template: var(--top) 1fr / minmax(0, 1fr);
+    height: calc(var(--top) + var(--horizon) + 34px);
+    background:
+      radial-gradient(circle at 48px 42px, rgb(172 194 232 / calc(var(--shine, 0) * 20%)), transparent 240px) 0 0 / 100% 230px no-repeat,
+      linear-gradient(#0f1725, #1a263b 55%, #2c3d5a) 0 0 / 100% 230px no-repeat,
+      linear-gradient(#131b2a, var(--earth) 14px) 0 230px / 100% 34px no-repeat,
+      var(--earth);
+  }
+  .yx-sky:not([data-flat]) > .yx-hills {
+    top: 170px;
   }
   .yx-sky-moon {
     height: 84px;

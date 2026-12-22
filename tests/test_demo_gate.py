@@ -448,6 +448,33 @@ def _at(hour: int, minute: int = 0) -> datetime:
     return datetime(2026, 12, 4, hour, minute, tzinfo=GATE_TZ)
 
 
+def _contrast(one: str, two: str) -> float:
+    def light(color: str) -> float:
+        parts = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    low, high = sorted((light(one), light(two)))
+    return (high + 0.05) / (low + 0.05)
+
+
+class TestSignInContrast(unittest.TestCase):
+    """LAN-238: small print and errors stay readable on every sky of the sign-in pages."""
+
+    def test_text_passes_aa_down_to_the_middle_of_the_sky(self) -> None:
+        css = render_page(Policy(), now=datetime(2026, 12, 4, 12, 0, tzinfo=GATE_TZ)).decode("utf-8")
+        for phase in (":root", ".ph-dawn", ".ph-day"):
+            found: dict[str, str] = {}
+            for selectors, body in re.findall(r"^([^\n{}]+)\{(--[^}]*)\}", css, re.M):
+                if ":root" in selectors or phase in selectors.split(","):
+                    found.update(re.findall(r"--([\w-]+):([^;}]+)", body))
+            # The forms end around the middle stop; below it the sky gets lighter.
+            middle = re.findall(r"#[0-9a-f]{6}", found["sky"])[1]
+            for name in ("ink", "ink-2", "bad"):
+                with self.subTest(phase=phase, text=name):
+                    self.assertGreaterEqual(_contrast(found[name], middle), 5)
+
+
 class TestGatePageLan171(_GatePageCase):
     """LAN-171: rebuilt login page — time phases, motion rules, size, no runtime info."""
 

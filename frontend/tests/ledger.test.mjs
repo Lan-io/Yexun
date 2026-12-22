@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collectedCount, filterLedger, isFiltering, ledger, ledgerId, splitHost } from "../src/lib/ledger.ts";
+import { collectedCount, filterLedger, heldDevices, isFiltering, ledger, ledgerId, splitHost } from "../src/lib/ledger.ts";
 
 const row = (device_id, code, severity, more = {}) => ({ device_id, hostname: `SITE-A-${device_id}`, code, severity, problem: code, ...more });
 const item = (kind, r, days = null) => ({ key: `${r.device_id}-${r.code}`, kind, row: r, days, addedPorts: 0, hold: null });
@@ -63,4 +63,15 @@ test("both parts of a hostname are kept", () => {
   assert.deepEqual(splitHost("SITE-A-Access-S5720-12"), { lead: "SITE-A-Access-", tail: "S5720-12" });
   assert.deepEqual(splitHost("core"), { lead: "", tail: "core" });
   assert.deepEqual(splitHost("10-20-30"), { lead: "", tail: "10-20-30" });
+});
+
+test("a device counts as held only when all its open problems are", () => {
+  assert.deepEqual([...heldDevices(groups)], ["dev-14"]);
+  const power = row("dev-14", "power_fault", "P1");
+  const more = ledger({ ...changes, groups: { ...changes.groups, new: [item("new", power, 1)] } }, { risks: [fan, power] });
+  assert.deepEqual([...heldDevices(more)], []);
+  // Recovered rows and hints on the same device leave it held.
+  const hint = row("dev-14", "ntp_unsync", "P3");
+  const quiet = ledger({ ...changes, resolved: [row("dev-14", "optical_low", "P2")] }, { risks: [fan, hint] });
+  assert.deepEqual([...heldDevices(quiet)], ["dev-14"]);
 });

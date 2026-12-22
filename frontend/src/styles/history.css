@@ -8,8 +8,14 @@
   margin-right: 0;
 }
 .yx-sky .yx-strip30-n button {
-  height: 146px;
+  height: var(--horizon);
   padding: 0;
+}
+.yx-sky .yx-strip30-n button:is(:hover, [aria-current]) {
+  background: linear-gradient(transparent, rgb(255 255 255 / 11%));
+}
+.yx-mrow[data-held] .yx-mcells i:is([data-k="P0"], [data-k="P1"], [data-k="P2"]) {
+  background: var(--ink-4);
 }
 .yx-sky .yx-strip30-d {
   line-height: 34px;
@@ -25,6 +31,10 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+/* Too small for seas. */
+.yx-moons .yx-moon-sea {
+  display: none;
 }
 .yx-moons .yx-moon-dark {
   fill: #3a4a66;

@@ -34,11 +34,7 @@
   color: var(--ink-3);
 }
 .yx-passes {
-  width: calc(100% - var(--gutter));
   margin: 16px 0 0;
-}
-.yx-passes :is(th, td):first-child {
-  padding-left: 0;
 }
 .yx-passes tbody :is(th, td) {
   height: 38px;
@@ -47,7 +43,6 @@
   font-weight: 600;
 }
 .yx-ops {
-  width: calc(100% + 12px - var(--gutter));
   table-layout: fixed;
 }
 .yx-ops thead th:first-child {
@@ -118,32 +113,41 @@
   }
 }
 @media (max-width: 620px) {
-  .yx-ops tbody td:nth-of-type(4) {
-    padding-left: 12px !important;
-  }
   .yx-stages {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px 20px;
     margin-right: 0;
   }
-  .yx-passes,
-  .yx-ops {
-    width: 100%;
-  }
   .yx-passes :is(th, td):nth-child(n + 7),
   .yx-passes :is(th, td):nth-child(2) {
     display: none;
   }
-  .yx-ops thead {
-    display: none;
-  }
   .yx-ops,
-  .yx-ops tbody {
+  .yx-ops :is(thead, tbody) {
     display: block;
   }
-  .yx-ops tbody tr {
+  .yx-ops tr {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(2, 0.8fr 0.9fr 1.3fr);
+  }
+  .yx-ops thead {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .yx-ops thead tr:first-child th:first-child {
+    display: none;
+  }
+  .yx-ops thead tr:first-child th + th {
+    grid-column: span 3;
+  }
+  .yx-ops thead tr th {
+    width: auto !important;
+    height: auto !important;
+    padding: 0 6px 0 0 !important;
+    border: 0;
+    text-align: left;
+  }
+  .yx-ops tbody tr {
     padding: 8px 0;
     border-bottom: 1px solid var(--line);
   }

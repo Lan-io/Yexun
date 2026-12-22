@@ -136,7 +136,7 @@ function Manage({ own }: { own: string }) {
             {accounts.map((a) => {
               const state = accountState(a);
               return (
-                <tr key={a.username} data-on={a.username === picked || undefined} onClick={() => setPicked(a.username)}>
+                <tr key={a.username} data-pick="" data-on={a.username === picked || undefined} onClick={() => setPicked(a.username)}>
                   <th scope="row">
                     <button type="button" aria-pressed={a.username === picked} aria-label={`设置 ${a.display_name}`}>
                       <b>{a.display_name}</b>
@@ -174,7 +174,7 @@ function Manage({ own }: { own: string }) {
 /** One house per account: a window is lit for every place it is signed in, the top floor is red while it is locked. */
 function Rooms({ accounts, picked, onPick }: { accounts: AccountRow[]; picked: string | null; onPick: (name: string) => void }) {
   const [ref, width] = useWidth();
-  const far = width / accounts.length < 84;
+  const far = width / accounts.length < 56;
   // From far away a house is 20 px wide; when even that is too much, those with something to see go first.
   const fit = far ? Math.max(1, Math.floor(width / 20)) : accounts.length;
   const seen = accounts.length > fit ? [...accounts].sort((a, b) => Number(b.locked_until !== null) - Number(a.locked_until !== null) || b.sessions - a.sessions).slice(0, fit) : accounts;
@@ -509,9 +509,7 @@ function Audit({ accounts, version, onRecent }: { accounts: AccountRow[]; versio
                   <td data-bad={AUDIT_ALERT.has(row.kind) || undefined}>{AUDIT_LABEL[row.kind] ?? row.kind}</td>
                   <td>{personText(row.actor)}</td>
                   <td>{personText(row.target)}</td>
-                  <td>
-                    <code>{row.ip}</code>
-                  </td>
+                  <td>{row.ip && <code>{row.ip}</code>}</td>
                   <td>{auditDetail(row)}</td>
                 </tr>
               ))}

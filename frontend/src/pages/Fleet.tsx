@@ -14,7 +14,7 @@ import { dayChanges } from "../lib/changes";
 import { MARKS, deviceNights, filterDevices, markOf, sortDevices, type SortKey } from "../lib/devices";
 import { interfaceErrorSum } from "../lib/fleet";
 import { num } from "../lib/format";
-import { ledger, splitHost } from "../lib/ledger";
+import { heldDevices, ledger, splitHost } from "../lib/ledger";
 import { axisTicks, nightAxis } from "../lib/nights";
 import { asStatus, codeLabel, roleLabel } from "../lib/status";
 import { districts, roleRank, storeyNote, storeys } from "../lib/town";
@@ -123,12 +123,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
   const cells = useMemo(() => new Map<string, MatrixCell[]>((timeline?.matrix.devices ?? []).map((d) => [d.device_id, d.cells])), [timeline]);
   const vendors = useMemo(() => [...new Set(devices.map((d) => d.vendor).filter((v): v is string => Boolean(v)))].sort(), [devices]);
   const count = (m: string) => devices.filter((d) => markOf(d, a !== null) === m).length;
-  // Held means every open problem of the device was put aside, not just one of them.
-  const held = useMemo(() => {
-    const live = groups.filter((g) => !["resolved", "unconfirmed", "hint", "held"].includes(g.kind)).flatMap((g) => g.rows.map((r) => r.row.device_id));
-    const aside = groups.filter((g) => g.kind === "held").flatMap((g) => g.rows.map((r) => r.row.device_id));
-    return new Set(aside.filter((id) => !live.includes(id)));
-  }, [groups]);
+  const held = useMemo(() => heldDevices(groups), [groups]);
   const shown = useMemo(() => new Set(rows.map((d) => d.device_id)), [rows]);
   const town = useMemo(() => districts(devices, storeys(devices, groups, a !== null), (d) => d.role ?? "", roleLabel, roleRank), [devices, groups, a]);
   const [n, more] = useMore(rows.length, 60, "台", rows.findIndex((d) => d.device_id === pickedId));
@@ -240,7 +235,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
               const what = a ? d.risk_codes.map(codeLabel) : [];
               const notes = doubts(d);
               return (
-                <tr key={d.device_id} data-held={held.has(d.device_id) || undefined} data-on={d.device_id === pickedId || undefined} onClick={() => select(d.device_id === pickedId ? null : d.device_id)}>
+                <tr key={d.device_id} data-pick="" data-held={held.has(d.device_id) || undefined} data-on={d.device_id === pickedId || undefined} onClick={() => select(d.device_id === pickedId ? null : d.device_id)}>
                   <td>
                     <span className="yx-sev" data-s={m}>
                       {m}

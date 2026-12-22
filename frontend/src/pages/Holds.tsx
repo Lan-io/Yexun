@@ -201,7 +201,7 @@ function List() {
               {rows.map((r) => {
                 const { lead, tail } = splitHost(hostOf(r));
                 return (
-                  <tr key={keyOf(r)} data-on={keyOf(r) === picked || undefined} data-ended={r.state === "ended" || undefined} onClick={() => pick(keyOf(r))}>
+                  <tr key={keyOf(r)} data-pick="" data-on={keyOf(r) === picked || undefined} data-ended={r.state === "ended" || undefined} onClick={() => pick(keyOf(r))}>
                     <th scope="row">
                       <button type="button" aria-pressed={keyOf(r) === picked} aria-label={`${codeLabel(r.code)}，${hostOf(r)}，复核日期 ${r.until}`}>
                         {r.until}
@@ -270,6 +270,7 @@ function Hung({ rows, today, picked, onPick }: { rows: HoldRow[]; today: string;
               <svg viewBox="0 0 26 36" width="26" height="36">
                 <path className="yx-lantern-cap" d="M8 3h10v3H8zM8 25h10v3H8zM13 28v7" />
                 <ellipse cx="13" cy="15.5" rx="12" ry="10" />
+                <ellipse cx="11" cy="14" rx="5.5" ry="6" />
                 {held.length > 1 ? (
                   <text x="13" y="20">
                     {held.length}

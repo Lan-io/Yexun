@@ -93,8 +93,15 @@ function Hours({ step, onStep }: { step: number; onStep: (i: number) => void }) 
         return (
           <button key={p.name} type="button" aria-pressed={i === step} aria-label={`${p.name}，${p.at}，${floors} 个部件`} onClick={() => onStep(i)}>
             <svg width="57" height={floors * FLOOR + 5} aria-hidden="true">
-              <rect width="57" height="100%" />
-              <path d={panes} />
+              <defs>
+                <linearGradient id={`hour${i}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="#172135" />
+                  <stop offset="1" stopColor="#0c121d" />
+                </linearGradient>
+              </defs>
+              <rect width="57" height="100%" fill={`url(#hour${i})`} />
+              <path className="yx-rim" d={`M0 0h57v1H1v${floors * FLOOR + 4}H0z`} />
+              <path className="yx-panes" d={panes} />
             </svg>
             <span>
               {p.name} <small>{p.at}</small>

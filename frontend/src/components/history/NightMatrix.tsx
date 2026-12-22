@@ -13,6 +13,7 @@ export function NightMatrix({
   axis,
   points,
   rows,
+  held,
   current,
   onNight,
   to,
@@ -20,6 +21,7 @@ export function NightMatrix({
   axis: string[];
   points: (TimelinePoint | undefined)[];
   rows: HistoryRow[];
+  held: ReadonlySet<string>;
   current: string;
   onNight: (date: string) => void;
   to: (id: string) => string;
@@ -61,7 +63,7 @@ export function NightMatrix({
         {rows.slice(0, show).map((r) => {
           const { lead, tail } = splitHost(r.host);
           return (
-            <li key={r.id} className="yx-mrow">
+            <li key={r.id} className="yx-mrow" data-held={held.has(r.id) || undefined} title={held.has(r.id) ? "问题都已挂起" : undefined}>
               <Link className="yx-host" to={to(r.id)}>
                 <span>{lead}</span>
                 <b>{tail}</b>
