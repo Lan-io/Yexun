@@ -117,70 +117,20 @@
   stroke-dasharray: 2 3;
 }
 
-.yx-star {
-  --c: var(--ink-3);
-  position: absolute;
-  z-index: 1;
-  width: 24px;
-  height: 24px;
-  margin: -12px 0 0 -12px;
-  display: grid;
-  place-items: center;
+/* A problem lights whole floors of its own house in the wrong colour. */
+.yx-house[data-s] { --c: #64748c; }
+.yx-house[data-s="P0"] { --c: var(--sky-p0); }
+.yx-house[data-s="P1"] { --c: var(--sky-p1); }
+.yx-house[data-s="P2"] { --c: var(--sky-p2); }
+.yx-house[data-held] { --c: #64748c; }
+.yx-floor {
+  fill: var(--c);
 }
-.yx-star i {
-  width: var(--d, 9px);
-  height: var(--d, 9px);
-  border-radius: 50%;
-  background: var(--c);
+.yx-house[data-old] > .yx-floor {
+  opacity: 0.62;
 }
-.yx-star[data-s="P0"] { --c: var(--sky-p0); --d: 14px; }
-.yx-star[data-s="P1"] { --c: var(--sky-p1); --d: 11px; }
-.yx-star[data-s="P2"] { --c: var(--sky-p2); --d: 8px; }
-.yx-star[data-kind="held"] { --c: #64748c; }
-.yx-star[data-dark] i {
-  background: none;
-  box-shadow: inset 0 0 0 2px var(--c);
-}
-.yx-star span {
-  position: absolute;
-  left: 23px;
-  top: 50%;
-  transform: translateY(-50%);
-  white-space: nowrap;
-  font-size: var(--t-2);
-  line-height: 1.4;
-  color: var(--ink-2);
-  visibility: hidden;
-}
-.yx-star b {
-  font: 500 var(--t-2) / 1.4 var(--font-mono);
-  color: var(--ink);
-}
-.yx-star[data-side="left"] span {
-  left: auto;
-  right: 23px;
-}
-.yx-star[data-tag] span {
-  visibility: visible;
-}
-.yx-star:hover,
-.yx-star[data-on] {
-  z-index: 3;
-}
-.yx-star:hover span,
-.yx-star[data-on] span {
-  visibility: visible;
-  padding: 1px 6px;
-  margin-inline: -6px;
-  background: #0b111b;
-}
-.yx-star[data-on]::before,
-.yx-star:hover::before {
-  content: "";
-  position: absolute;
-  inset: 1px;
-  border: 1px solid var(--c);
-  border-radius: 50%;
+.yx-house[data-dark][data-s] > .yx-wall {
+  stroke: var(--c);
 }
 
 /* The lamp from the logo walks the horizon once and stays at the end of the round. */
@@ -199,7 +149,7 @@
     animation: yx-walk 1.5s cubic-bezier(0.3, 0, 0.5, 1) backwards;
   }
   .yx-window[data-on],
-  .yx-star {
+  .yx-floor {
     animation: yx-lit 0.25s calc(var(--x) * 1.35s + 0.05s) backwards;
   }
   @keyframes yx-walk {

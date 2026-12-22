@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { moonPath, placeLabels, street, sunk } from "../src/lib/sky.ts";
+import { moonPath, placeLabels, street } from "../src/lib/sky.ts";
 
 /** Lit area from the path: half the disc plus or minus the half ellipse at the terminator. */
 function litShare(path, r) {
@@ -55,10 +55,6 @@ test("a device that was not collected is marked, never calm", () => {
   assert.deepEqual([h.dark, h.calm], [true, false]);
   assert.equal(street([dev("a", "02:30:00", "02:30:30", { status: "parse_warning" })], [])[0].calm, false);
   assert.equal(street([dev("a", "02:30:00", "02:30:30")], [])[0].calm, true);
-});
-
-test("older problems hang lower", () => {
-  assert.ok(sunk(2) < sunk(5) && sunk(5) < sunk(23) && sunk(400) === 1);
 });
 
 test("name tags never overlap and stay inside", () => {

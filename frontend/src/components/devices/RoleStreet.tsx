@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import type { CSSProperties } from "react";
 import type { DeviceCard } from "../../api/types";
 import { splitHost, type LedgerGroup } from "../../lib/ledger";
 import { street } from "../../lib/sky";
@@ -42,7 +41,7 @@ export function RoleStreet({
     for (const house of street(devices, groups)) {
       const d = cards.get(house.deviceId);
       const key = d?.role ?? "";
-      const tall = 22 + Math.round(52 * Math.sqrt((d?.interfaces?.total ?? 0) / most));
+      const tall = 28 + Math.round(82 * Math.sqrt((d?.interfaces?.total ?? 0) / most));
       by.set(key, [...(by.get(key) ?? []), { id: house.deviceId, tall, house }]);
     }
     return [...by.entries()]
@@ -76,6 +75,7 @@ export function RoleStreet({
                     lit={house.lit}
                     calm={judged && house.calm}
                     dark={house.dark}
+                    trouble={house.item && { severity: house.item.row.severity, held: house.item.kind === "held", old: house.nights > 1 }}
                     at={left / width}
                   />
                 </g>
@@ -93,14 +93,9 @@ export function RoleStreet({
                 data-on={selected === id || undefined}
                 data-off={shown.has(id) ? undefined : ""}
                 data-side={left > width * 0.66 ? "left" : "right"}
-                style={{ left, width: step, height: tall + 30, "--x": left / width } as CSSProperties}
+                style={{ left, width: step, height: tall }}
                 onClick={() => onSelect(id)}
               >
-                {house.item && (
-                  <span className="yx-star" data-s={(house.item.row.severity ?? "").toUpperCase()} data-kind={house.item.kind} data-dark={house.dark || undefined}>
-                    <i />
-                  </span>
-                )}
                 <span className="yx-lot-tag">
                   <b>{splitHost(house.host).tail}</b> {house.item ? codeLabel(house.item.row.code) : house.dark ? "没采到" : ""}
                 </span>

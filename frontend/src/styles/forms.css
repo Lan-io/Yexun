@@ -1,0 +1,584 @@
+/* Forms, the 问答 drawer, 挂起清单 and 账号与审计. */
+
+.yx-form {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  margin-top: 20px;
+}
+.yx-field {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+}
+.yx-field > span:first-child {
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-field > small {
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-field > :is(input, textarea, select),
+.yx-ask-box textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+.yx-field > :is(input, select) {
+  max-width: 280px;
+}
+.yx-field > textarea,
+.yx-ask-box textarea {
+  line-height: 1.55;
+  resize: vertical;
+}
+.yx-field > :disabled {
+  color: var(--ink-3);
+  border-color: var(--line-2);
+}
+.yx-field > .yx-seg {
+  justify-self: start;
+  margin: 0;
+}
+.yx-btn[data-main] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--panel);
+}
+.yx-btn[data-armed] {
+  background: var(--p1);
+  border-color: var(--p1);
+  color: #fff;
+}
+.yx-btn:disabled {
+  background: none;
+  border-color: var(--line-2);
+  color: var(--ink-3);
+  cursor: default;
+}
+.yx-problem {
+  font-size: var(--t-2);
+  color: var(--p1-t);
+}
+.yx-problem:empty {
+  display: none;
+}
+.yx-done {
+  margin-top: 14px;
+  padding: 8px 14px;
+  font-size: var(--t-2);
+  background: var(--panel-2);
+}
+
+.yx-dialog {
+  width: min(460px, calc(100vw - 24px));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.yx-dialog::backdrop {
+  background: color-mix(in srgb, var(--bg-sunk) 70%, transparent);
+}
+.yx-dialog .yx-form {
+  margin: 0;
+  padding: 24px 28px;
+}
+.yx-dialog h2 {
+  font-size: var(--t-5);
+  font-weight: 600;
+}
+.yx-dialog header p {
+  font: 500 var(--t-2) / 1.6 var(--font-mono);
+}
+.yx-dialog footer {
+  display: flex;
+  gap: 8px;
+  justify-self: end;
+}
+
+/* ------------------------------------------------------------------- 问答 */
+
+.yx-ask-side {
+  position: fixed;
+  z-index: 40;
+  top: var(--top-h);
+  right: 0;
+  bottom: 0;
+  width: max(380px, var(--side));
+  background: var(--panel);
+  border-left: 1px solid var(--line-2);
+  box-shadow: var(--shadow);
+}
+.yx-ask {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.yx-ask > * {
+  padding-inline: 28px;
+}
+.yx-ask > header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-block: 22px 14px;
+}
+.yx-ask h2 {
+  font-size: var(--t-5);
+  font-weight: 600;
+}
+.yx-ask > header > span {
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-x {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 -10px 0 auto;
+  border-radius: 3px;
+  color: var(--ink-2);
+}
+.yx-x:hover {
+  background: var(--tint);
+  color: var(--ink);
+}
+.yx-ask .yx-form {
+  margin-top: 8px;
+}
+.yx-turns {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.yx-ask-start ul {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-ask-start li {
+  border-top: 1px solid var(--line);
+}
+.yx-ask-start li button {
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+}
+.yx-ask-start li button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.yx-turn {
+  padding-bottom: 28px;
+}
+.yx-turn h3 {
+  margin-bottom: 8px;
+  font-size: var(--t-4);
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.yx-turn .yx-ai-k {
+  margin-bottom: 4px;
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-turn-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.yx-turn .yx-cmds {
+  margin-top: 10px;
+}
+.yx-turn footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-top: 10px;
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+/* Waiting: the lamp from the logo walks its round. */
+.yx-round {
+  position: relative;
+  padding-top: 12px;
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-round::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0 auto;
+  height: 1px;
+  background: var(--line-2);
+}
+.yx-round i {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff6a2b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .yx-round i {
+    animation: yx-round 3.2s ease-in-out infinite alternate;
+  }
+  @keyframes yx-round {
+    to {
+      left: calc(100% - 7px);
+    }
+  }
+}
+.yx-ask-box {
+  padding-block: 14px 18px;
+  border-top: 1px solid var(--line);
+}
+.yx-ask-box .yx-problem {
+  margin-bottom: 8px;
+}
+.yx-ask-box > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.yx-ask-box small {
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-sheet > .yx-ask {
+  height: 100dvh;
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .yx-ask > * {
+    padding-inline: var(--gutter);
+  }
+}
+
+/* --------------------------------------------------------------- lanterns */
+
+.yx-lantern {
+  position: absolute;
+  top: 0;
+  width: 26px;
+  margin-left: -13px;
+  transform-origin: 50% 0;
+}
+.yx-lantern::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 33px 50%;
+  width: 1px;
+  margin-left: -0.5px;
+  background: #5b6c88;
+}
+.yx-lantern svg {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+}
+.yx-lantern ellipse {
+  fill: #efe3bd;
+}
+.yx-lantern[data-due] ellipse {
+  fill: var(--sky-p1);
+}
+.yx-lantern-rib {
+  fill: none;
+  stroke: rgb(20 28 44 / 0.28);
+}
+.yx-lantern-cap {
+  fill: #7386a1;
+  stroke: #7386a1;
+  stroke-width: 1;
+}
+.yx-lantern[data-on] ellipse,
+.yx-lantern:hover ellipse {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.yx-lantern span {
+  position: absolute;
+  z-index: 3;
+  bottom: 10px;
+  left: 32px;
+  padding: 1px 7px;
+  background: #0b111b;
+  font-size: var(--t-2);
+  color: var(--ink-2);
+  white-space: nowrap;
+  visibility: hidden;
+}
+.yx-lantern b {
+  font: 500 var(--t-2) / 1.5 var(--font-mono);
+  color: var(--ink);
+}
+.yx-lantern[data-side="left"] span {
+  left: auto;
+  right: 32px;
+}
+.yx-lantern:hover,
+.yx-lantern[data-on] {
+  z-index: 3;
+}
+.yx-lantern:hover span,
+.yx-lantern[data-on] span {
+  visibility: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .yx-lantern {
+    animation: yx-sway 2.4s ease-out;
+  }
+  @keyframes yx-sway {
+    0% { transform: rotate(5deg); }
+    30% { transform: rotate(-3.5deg); }
+    60% { transform: rotate(2deg); }
+    80% { transform: rotate(-0.8deg); }
+  }
+}
+.yx-months span {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.yx-holds,
+.yx-people {
+  margin-top: 12px;
+  width: calc(100% + 12px - var(--gutter));
+}
+:is(.yx-holds, .yx-people) tbody tr {
+  height: 48px;
+  cursor: pointer;
+}
+:is(.yx-holds, .yx-people) tbody tr:not([data-on]):hover > * {
+  background: var(--tint);
+}
+:is(.yx-holds, .yx-people) tbody small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yx-holds tbody th {
+  font-variant-numeric: tabular-nums;
+}
+.yx-holds td:nth-child(3) {
+  max-width: 260px;
+}
+.yx-holds [data-due],
+.yx-people [data-bad] {
+  color: var(--p1-t) !important;
+}
+.yx-holds tr[data-ended] > * {
+  color: var(--ink-3);
+}
+.yx-brief > p {
+  margin-top: 12px;
+}
+.yx-risk section > .yx-btn {
+  margin-top: 10px;
+}
+
+@media (max-width: 620px) {
+  .yx-holds,
+  .yx-people {
+    width: 100%;
+    margin-left: 0;
+  }
+  .yx-holds thead,
+  .yx-people thead {
+    display: none;
+  }
+  .yx-holds,
+  .yx-holds tbody {
+    display: block;
+  }
+  .yx-holds tbody tr {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    height: auto;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .yx-holds tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .yx-holds tbody th {
+    grid-row: 1 / 3;
+  }
+  .yx-holds tbody td:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------- accounts */
+
+.yx-rooms {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(8px, 2vw, 28px);
+  height: 180px;
+}
+.yx-rooms > button {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+}
+.yx-room {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 13px);
+  grid-auto-rows: 13px;
+  gap: 6px;
+  padding: 9px 9px 7px;
+  background: var(--earth);
+}
+.yx-room > i {
+  background: #263349;
+}
+.yx-room > i[data-lit] {
+  background: #efe3bd;
+}
+.yx-room > i[data-locked] {
+  background: var(--sky-p1);
+}
+.yx-rooms > [data-off] .yx-room {
+  background: none;
+  outline: 1px dashed #64748c;
+  outline-offset: -1px;
+}
+.yx-rooms > [data-off] .yx-room > i {
+  background: none;
+}
+.yx-room-name {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 34px;
+  overflow: hidden;
+  font-size: var(--t-1);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.yx-rooms > button:hover .yx-room-name,
+.yx-rooms > [data-on] .yx-room-name {
+  color: var(--ink);
+}
+.yx-rooms > [data-on] .yx-room {
+  box-shadow: 0 3px 0 var(--ink);
+}
+.yx-num {
+  font-variant-numeric: tabular-nums;
+}
+.yx-people tbody b {
+  font-weight: 600;
+}
+.yx-audit [data-bad] {
+  color: var(--p1-t);
+}
+.yx-audit code {
+  font: var(--t-2) var(--font-mono);
+}
+.yx-audit tbody :is(th, td) {
+  height: 34px;
+  font-size: var(--t-2);
+}
+.yx-audit td:last-child {
+  width: 40%;
+  min-width: 220px;
+  white-space: normal;
+}
+.yx-audit-sec {
+  margin-top: 36px;
+  margin-right: var(--gutter);
+}
+.yx-audit-sec .yx-span {
+  margin-right: 0;
+}
+.yx-pick {
+  display: flex;
+  gap: 8px;
+}
+.yx-pick select {
+  height: 34px;
+  max-width: 190px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-2);
+}
+.yx-fine .yx-on {
+  margin-left: 14px;
+}
+.yx-form-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.yx-hits {
+  margin-top: 14px;
+}
+.yx-hits li {
+  padding: 7px 0;
+}
+.yx-hits b {
+  font: 600 var(--t-3) / 1.5 var(--font-sans);
+}
+.yx-hits span {
+  white-space: normal;
+}
+
+@media (max-width: 620px) {
+  .yx-people,
+  .yx-people tbody {
+    display: block;
+  }
+  .yx-people tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    height: auto;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .yx-people tbody :is(th, td) {
+    padding: 0 0 0 12px;
+    border: 0;
+  }
+  .yx-people tbody th {
+    padding: 0;
+  }
+  .yx-people tbody td:nth-of-type(n + 3) {
+    display: none;
+  }
+  .yx-audit-sec {
+    margin-right: 0;
+  }
+  .yx-pick {
+    flex-wrap: wrap;
+  }
+}

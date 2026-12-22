@@ -71,7 +71,7 @@ export const AUDIT_ALERT = new Set(["login_fail", "login_locked", "address_pause
 const PROBLEM: Record<string, string> = {
   network: "连不上登录服务，请稍后再试。",
   forbidden: "只有管理员能做这件事。",
-  own_account: "不能对自己的账号这样做，请让另一位管理员操作；改自己的密码用左下角的「改密码」。",
+  own_account: "不能对自己的账号这样做，请让另一位管理员操作；改自己的密码用右上角菜单里的「改密码」。",
   last_admin: "至少要保留一个启用的、有本地密码的管理员。",
   exists: "这个用户名已经有了。",
   unknown_account: "这个账号已经不存在，请刷新。",
@@ -152,7 +152,7 @@ export function auditDetail(row: AuditRow): string {
   if (before && after && before !== after) parts.push(`${before} → ${after}`);
   else if (after) parts.push(after);
   else if (before) parts.push(before);
-  return parts.join(" · ");
+  return parts.join("，");
 }
 
 /** Reason, review date and note from one side of a hold audit. Other objects add nothing. */

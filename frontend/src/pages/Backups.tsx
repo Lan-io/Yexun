@@ -94,11 +94,6 @@ function Body({ data }: { data: BackupsPayload }) {
               // The same window is the same device in every tower; it is lit on the night it changed.
               mark: (
                 <span className="yx-tower" style={{ "--cols": cols, "--cell": `${cell}px` } as CSSProperties} data-ahead={n.ahead || undefined} data-empty={n.empty || undefined}>
-                  {n.missing.length > 0 && (
-                    <span className="yx-star" data-s="P1" data-dark>
-                      <i />
-                    </span>
-                  )}
                   {!n.ahead && !n.empty && data.devices.map((d) => <i key={d.device_id} data-k={d.days.find((c) => c.date === n.date)?.status} />)}
                 </span>
               ),

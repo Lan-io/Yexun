@@ -2,20 +2,20 @@ import { useMemo } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { DeviceCard } from "../../api/types";
 import { splitHost, type LedgerGroup } from "../../lib/ledger";
-import { placeLabels, street, sunk } from "../../lib/sky";
+import { placeLabels, street } from "../../lib/sky";
 import { codeLabel } from "../../lib/status";
 import { useWidth } from "../../lib/useWidth";
 import { Building } from "../Building";
 
-/** Height of the scene above the street, of the tallest house, and between two rows of name tags. */
+/** Height of the scene above the street, of a row of name flags, and the most a house may have. */
 const SKY = 146;
-const ROOF = 52;
 const LANE = 23;
-const TOP = 22;
+const TOP = 8;
+const ROOF = 96;
 
 const textWidth = (s: string) => [...s].reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 13 : 7.8), 0);
 
-/** Every device of the night in patrol order. A problem hangs over its house: the newer, the higher. */
+/** Every device of the night in patrol order. A problem lights floors of its own house; a new one also flies a name. */
 export function PatrolSky({
   devices,
   groups,
@@ -38,10 +38,10 @@ export function PatrolSky({
     const placed = placeLabels(spots, width, 3);
     return {
       tags: new Map(named.map((h, i) => [h.deviceId, placed[i]])),
-      used: Math.max(1, ...placed.map((p) => (p ? p.lane + 1 : 3))),
+      used: Math.max(0, ...placed.map((p) => (p ? p.lane + 1 : 0))),
     };
   }, [houses, width]);
-  const low = TOP + used * LANE;
+  const roof = Math.min(ROOF, SKY - TOP - used * LANE - 10);
 
   return (
     <>
@@ -53,33 +53,42 @@ export function PatrolSky({
               const x = Math.round(h.from * width) + 1;
               const w = Math.max(4, Math.round(h.to * width) - x - 1);
               return (
-                <Building key={h.deviceId} x={x} w={w} tall={Math.round(h.height * ROOF)} ground={SKY} lit={h.lit} calm={h.calm} dark={h.dark} title={h.host} at={h.from} />
+                <Building
+                  key={h.deviceId}
+                  x={x}
+                  w={w}
+                  tall={Math.round(h.height * roof)}
+                  ground={SKY}
+                  lit={h.lit}
+                  calm={h.calm}
+                  dark={h.dark}
+                  trouble={h.item && { severity: h.item.row.severity, held: h.item.kind === "held", old: h.nights > 1 }}
+                  title={h.host}
+                  at={h.from}
+                />
               );
             })}
         </svg>
         {houses.map((h) => {
           if (!h.item) return null;
-          const { row, kind, id } = h.item;
+          const { row, id } = h.item;
           const tag = tags.get(h.deviceId);
-          const x = (h.from + h.to) / 2;
-          const y = h.nights <= 1 ? TOP + (tag?.lane ?? used - 1) * LANE : low + sunk(h.nights) * (SKY - ROOF - 12 - low);
+          const tall = Math.round(h.height * roof);
+          // From the roof up to the flag's own row.
+          const pole = tag ? SKY - tall - TOP - tag.lane * LANE : 0;
           return (
             <button
               key={h.deviceId}
               type="button"
-              className="yx-star"
-              style={{ left: `${x * 100}%`, top: `${y}px`, "--x": h.from } as CSSProperties}
-              data-s={(row.severity ?? "").toUpperCase()}
-              data-kind={kind}
-              data-dark={h.dark || undefined}
-              data-side={tag?.side ?? (x > 0.7 ? "left" : "right")}
-              data-tag={tag ? "" : undefined}
+              className="yx-lot"
+              style={{ left: `${h.from * 100}%`, width: `${(h.to - h.from) * 100}%`, height: tall, "--x": h.from, "--pole": `${pole}px` } as CSSProperties}
+              data-flag={tag ? "" : undefined}
+              data-side={tag?.side ?? (h.from > 0.7 ? "left" : "right")}
               tabIndex={-1}
               data-on={selected?.startsWith(`${h.deviceId}::`) || undefined}
               onClick={() => onSelect(id)}
             >
-              <i />
-              <span>
+              <span className="yx-lot-tag">
                 <b>{splitHost(h.host).tail}</b> {codeLabel(row.code)}
               </span>
             </button>

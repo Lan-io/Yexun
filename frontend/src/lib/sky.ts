@@ -88,16 +88,13 @@ export function street(devices: DeviceCard[], groups: LedgerGroup[]): House[] {
     .sort((x, y) => x.from - y.from);
 }
 
-/** 0 = just past new, 1 = a month or more. Steps get shorter as a problem ages. */
-export const sunk = (nights: number): number => Math.min(1, Math.max(0, Math.log(Math.max(2, nights) / 2) / Math.log(15)));
-
 export interface Label {
   /** Row of text, 0 = highest. */
   lane: number;
   side: "left" | "right";
 }
 
-/** Puts name tags beside points so that no two overlap: right of the point if it fits, else a row lower. */
+/** Puts name flags beside their poles so that no two overlap: right of the pole if it fits, else a row lower. */
 export function placeLabels(points: { x: number; w: number }[], width: number, lanes: number): (Label | null)[] {
   const used: [number, number][][] = Array.from({ length: lanes }, () => []);
   const free = (lane: number, a: number, b: number) => a >= 0 && b <= width && used[lane].every(([s, e]) => b < s || a > e);

@@ -9,10 +9,6 @@
   position: absolute;
   bottom: 0;
 }
-.yx-lot .yx-star {
-  left: 50%;
-  top: 12px;
-}
 .yx-lot-tag {
   position: absolute;
   z-index: 3;
@@ -38,6 +34,30 @@
 .yx-lot[data-on] .yx-lot-tag {
   visibility: visible;
 }
+.yx-lot:hover,
+.yx-lot[data-on] {
+  z-index: 3;
+}
+/* A new problem flies its name from the roof. */
+.yx-lot[data-flag]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 1px;
+  height: var(--pole);
+  background: #7386a1;
+}
+.yx-lot[data-flag] .yx-lot-tag {
+  top: calc(-1 * var(--pole));
+  visibility: visible;
+  background: none;
+}
+.yx-lot[data-flag]:hover .yx-lot-tag b,
+.yx-lot[data-flag][data-on] .yx-lot-tag b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .yx-lot[data-on]::after {
   content: "";
   position: absolute;
@@ -46,9 +66,6 @@
   bottom: -3px;
   height: 3px;
   background: var(--ink);
-}
-.yx-lot[data-off] .yx-star {
-  opacity: 0.35;
 }
 .yx-block {
   position: absolute;

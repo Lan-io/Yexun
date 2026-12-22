@@ -17,27 +17,23 @@
 .yx-facade .yx-window {
   animation: none;
 }
+.yx-call {
+  fill: none;
+  stroke: var(--c);
+}
 .yx-facade-why {
   position: absolute;
-  top: 28px;
   right: 0;
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: 6px;
 }
 .yx-facade-why li {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  height: 24px;
   align-items: center;
   font-size: var(--t-2);
   color: var(--ink-2);
-}
-.yx-facade-why .yx-star {
-  position: static;
-  margin: 0;
-  animation: none;
 }
 .yx-facade-why a {
   overflow: hidden;
@@ -52,9 +48,6 @@
 .yx-facade-why a:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-.yx-facade-more {
-  padding-left: 24px;
 }
 
 .yx-span {

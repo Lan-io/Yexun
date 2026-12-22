@@ -1,11 +1,11 @@
-import { Suspense, lazy, useLayoutEffect } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect } from "react";
 import type { ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { PageGuard } from "./components/PageGuard";
 import { Loader } from "./components/ui";
 import { ROUTER_BASENAME } from "./api/client";
 import { loadPage } from "./lib/lazyload";
-import { DeckProvider } from "./state";
+import { DeckProvider, useDeck } from "./state";
 
 const Today = lazy(loadPage(() => import("./pages/Today")));
 const Fleet = lazy(loadPage(() => import("./pages/Fleet")));
@@ -14,7 +14,6 @@ const Operations = lazy(loadPage(() => import("./pages/Operations")));
 const Device = lazy(loadPage(() => import("./pages/Device")));
 const Architecture = lazy(loadPage(() => import("./pages/Architecture")));
 const Backups = lazy(loadPage(() => import("./pages/Backups")));
-const Ask = lazy(loadPage(() => import("./pages/Ask")));
 const Accounts = lazy(loadPage(() => import("./pages/Accounts")));
 const Holds = lazy(loadPage(() => import("./pages/Holds")));
 const Wall = lazy(loadPage(() => import("./wall/Wall")));
@@ -24,11 +23,19 @@ function RedirectToDeck() {
   return <Navigate to={{ pathname: "/deck", search: location.search }} replace />;
 }
 
+/** The old address of 问答: today with the drawer open. */
+function OpenAsk() {
+  const { setAskOpen } = useDeck();
+  useEffect(() => setAskOpen(true), [setAskOpen]);
+  return <RedirectToDeck />;
+}
+
 function NotFound() {
   return (
-    <div className="loader">
-      <span className="label">404 · ROUTE NOT FOUND</span>
-      <Link to="/deck" className="btn">
+    <div className="yx-state">
+      <h1>没有这一页</h1>
+      <p>地址可能写错了，或者这一页已经并到别处。</p>
+      <Link to="/deck" className="yx-btn">
         回到今日
       </Link>
     </div>
@@ -79,7 +86,7 @@ export default function App() {
                     <Route path="/deck/device/:id" element={<Device />} />
                     <Route path="/deck/backups" element={<Backups />} />
                     <Route path="/deck/arch" element={<Architecture />} />
-                    <Route path="/deck/ask" element={<Ask />} />
+                    <Route path="/deck/ask" element={<OpenAsk />} />
                     <Route path="/deck/accounts" element={<Accounts />} />
                     <Route path="/deck/holds" element={<Holds />} />
                     <Route path="*" element={<NotFound />} />

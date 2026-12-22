@@ -34,7 +34,7 @@ export function RoundSky({
               const w = Math.max(3, v.to - v.from - 1.5);
               const tall = (v.total || 3) * floor + 4;
               return (
-                <g key={`${r.pass}-${v.id}`} className="yx-house" data-calm={v.failed ? undefined : ""} data-dark={v.failed || undefined} opacity={selected && selected !== v.id ? 0.4 : 1}>
+                <g key={`${r.pass}-${v.id}`} className="yx-house" data-calm={v.failed ? undefined : ""} data-dark={v.failed || undefined} data-s={v.failed ? "P1" : undefined} opacity={selected && selected !== v.id ? 0.4 : 1}>
                   <rect className="yx-wall" x={v.from} y={SKY - tall} width={w} height={tall} />
                   {w > 5 &&
                     Array.from({ length: v.total }, (_, i) => (
@@ -55,14 +55,9 @@ export function RoundSky({
                 className="yx-lot"
                 data-on={selected === v.id || undefined}
                 data-side={v.from > width * 0.66 ? "left" : "right"}
-                style={{ left: v.from, width: Math.max(3, v.to - v.from), height: (v.total || 3) * floor + 26 }}
+                style={{ left: v.from, width: Math.max(3, v.to - v.from), height: (v.total || 3) * floor + 4 }}
                 onClick={() => onSelect(v.id)}
               >
-                {v.failed && (
-                  <span className="yx-star" data-s="P1" data-dark>
-                    <i />
-                  </span>
-                )}
                 <span className="yx-lot-tag">
                   <b>{splitHost(v.host).tail}</b> {r.pass === "basic" ? "基础" : "标准"} {v.ok}/{v.total}
                 </span>

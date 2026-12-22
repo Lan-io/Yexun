@@ -1,14 +1,17 @@
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { api } from "../api/client";
 import { weekday } from "../lib/format";
 import { THEMES, readTheme, saveTheme, type Theme } from "../lib/theme";
+import { loadPage } from "../lib/lazyload";
 import { useDeck } from "../state";
 import { DatePicker } from "./DatePicker";
 import { Finder, type Place } from "./Finder";
 import { Menu } from "./Menu";
 import { YexunMark } from "./YexunMark";
 import { YexunWordmark } from "./YexunWordmark";
+
+const Ask = lazy(loadPage(() => import("./Ask")));
 
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -109,7 +112,7 @@ function DatasetNote({ strip }: { strip?: boolean }) {
 
 export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { label: string; to?: string }[] }) {
   const deck = useDeck();
-  const { link, date, setDate, setPaletteOpen, paletteOpen, dayRow, gated, access } = deck;
+  const { link, date, setDate, setPaletteOpen, paletteOpen, askOpen, setAskOpen, dayRow, gated, access } = deck;
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const [picker, setPicker] = useState(false);
@@ -211,9 +214,9 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
           </svg>
           <span>查找</span>
         </button>
-        <Link className="yx-tool yx-wide" to={link(ASK.path)}>
+        <button type="button" className="yx-tool yx-wide" aria-expanded={askOpen} onClick={() => setAskOpen(!askOpen)}>
           问答
-        </Link>
+        </button>
         {downloads && (
           <Menu label="导出" className="yx-wide">
             {() => downloads}
@@ -230,9 +233,16 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
           {(close) => (
             <div onClick={(e) => (e.target as Element).closest("a") && close()}>
               <div className="yx-narrow">
-                <Link className="yx-item" to={link(ASK.path)}>
+                <button
+                  type="button"
+                  className="yx-item"
+                  onClick={() => {
+                    close();
+                    setAskOpen(true);
+                  }}
+                >
                   问答
-                </Link>
+                </button>
                 {downloads}
               </div>
               {access.admin && (
@@ -271,6 +281,11 @@ export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { lab
         {children}
       </main>
       <Finder places={places} />
+      {askOpen && (
+        <Suspense fallback={null}>
+          <Ask onClose={() => setAskOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

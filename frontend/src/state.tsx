@@ -20,6 +20,9 @@ interface Deck {
   link: (path: string, date?: string) => string;
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
+  /** The 问答 drawer stays open from page to page. */
+  askOpen: boolean;
+  setAskOpen: (open: boolean) => void;
   gated: boolean;
   /** LAN-217: who is signed in and what the page may offer. The server enforces it. */
   access: Access;
@@ -71,6 +74,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
 
   const rawParam = params.get("date");
   const validParam = rawParam && /^\d{4}-\d{2}-\d{2}$/.test(rawParam) ? rawParam : null;
@@ -110,10 +114,12 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       link,
       paletteOpen,
       setPaletteOpen,
+      askOpen,
+      setAskOpen,
       gated,
       access,
     }),
-    [date, latest, days.data, days.loading, days.error, days.retry, hasValidDateParam, dateReady, setDate, link, paletteOpen, gated, access],
+    [date, latest, days.data, days.loading, days.error, days.retry, hasValidDateParam, dateReady, setDate, link, paletteOpen, askOpen, gated, access],
   );
 
   const isWallRoute = location.pathname === "/wall" || location.pathname === "/wall/";

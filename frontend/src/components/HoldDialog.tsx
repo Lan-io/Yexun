@@ -1,6 +1,5 @@
-/** LAN-230: solid dialog for suspending a risk, or changing its review date and note. */
+/** LAN-230: suspend a risk (dialog on 今日), or change its review date and note (panel on 挂起清单). */
 import { useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import { QaError, authCall } from "../api/client";
 import {
   HOLD_REASONS,
@@ -13,51 +12,81 @@ import {
   type HoldRow,
   type HoldTarget,
 } from "../lib/holds";
-import { Seg } from "./ui";
+import { Field } from "./Form";
+import { Seg } from "./Seg";
 
 const REASONS = HOLD_REASONS.map((key) => ({ key, label: key }));
 
-function problemOf(error: unknown): string {
+export function holdProblem(error: unknown): string {
   if (!(error instanceof QaError)) return explained("network");
   return explained(error.failure.code, error.failure.message, error.failure.errors);
 }
 
-function Dialog({
-  open,
-  title,
-  subtitle,
-  canSave,
-  busy,
-  error,
-  saveLabel,
-  onClose,
-  onSave,
-  children,
+function When({
+  until,
+  note,
+  since,
+  disabled,
+  onUntil,
+  onNote,
 }: {
-  open: boolean;
-  title: string;
-  subtitle: string;
-  canSave: boolean;
-  busy: boolean;
-  error: string;
-  saveLabel: string;
-  onClose: () => void;
-  onSave: () => void;
-  children: ReactNode;
+  until: string;
+  note: string;
+  since?: string;
+  disabled?: boolean;
+  onUntil: (v: string) => void;
+  onNote: (v: string) => void;
 }) {
+  const bounds = reviewBounds(localToday(), since);
+  return (
+    <>
+      <Field label="复核日期" hint="晚于今天，最长一年">
+        <input type="date" value={until} min={bounds.min} max={bounds.max} disabled={disabled} onChange={(e) => onUntil(e.target.value)} />
+      </Field>
+      <Field label="备注">
+        <textarea value={note} maxLength={200} rows={3} disabled={disabled} onChange={(e) => onNote(e.target.value)} />
+      </Field>
+    </>
+  );
+}
+
+export function SuspendDialog({ target, onClose, onSaved }: { target: HoldTarget | null; onClose: () => void; onSaved: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [reason, setReason] = useState<HoldReason | "">("");
+  const [until, setUntil] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const key = target ? `${target.device_id} ${target.code}` : "";
   useEffect(() => {
-    const dlg = ref.current;
-    if (!dlg) return;
-    if (open) {
-      if (!dlg.open) dlg.showModal();
-    } else if (dlg.open) dlg.close();
-  }, [open]);
+    setReason("");
+    setUntil("");
+    setNote("");
+    setBusy(false);
+    setError("");
+    if (key && !ref.current?.open) ref.current?.showModal();
+    else if (!key && ref.current?.open) ref.current.close();
+  }, [key]);
+
+  const today = localToday();
+  const ready = target !== null && !suspendProblem({ reason, until, note }, today) && !busy;
+  const save = async () => {
+    if (!target || !ready) return;
+    setBusy(true);
+    setError("");
+    try {
+      await authCall("hold-suspend", { device_id: target.device_id, code: target.code, reason, note, since: today, until });
+      onSaved();
+    } catch (caught) {
+      setError(holdProblem(caught));
+      setBusy(false);
+    }
+  };
   return (
     <dialog
       ref={ref}
-      className="hold-dlg"
+      className="yx-dialog"
       aria-labelledby={titleId}
       onClose={onClose}
       onCancel={(e) => {
@@ -69,169 +98,77 @@ function Dialog({
       }}
     >
       <form
-        className="hold-form"
+        className="yx-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (canSave && !busy) onSave();
+          void save();
         }}
       >
-        <h2 id={titleId}>{title}</h2>
-        <p className="hold-sub">{subtitle}</p>
-        {children}
+        <header>
+          <h2 id={titleId}>挂起“{target?.label}”</h2>
+          <p>{target?.hostname}</p>
+        </header>
+        <Field label="原因" group>
+          <Seg<HoldReason | ""> label="原因" options={REASONS} value={reason} onChange={setReason} />
+        </Field>
+        <When until={until} note={note} onUntil={setUntil} onNote={setNote} />
+        <p className="yx-quiet">挂起只改变“今日”怎么显示。到复核日仍未恢复，会重新变得醒目。</p>
         {error && (
-          <p className="acc-problem" role="alert">
+          <p className="yx-problem" role="alert">
             {error}
           </p>
         )}
-        <div className="hold-acts">
-          <button type="button" className="btn" onClick={onClose}>
+        <footer>
+          <button type="button" className="yx-btn" onClick={onClose}>
             取消
           </button>
-          <button type="submit" className="btn ink" disabled={!canSave || busy}>
-            {busy ? "保存中" : saveLabel}
+          <button type="submit" className="yx-btn" data-main disabled={!ready}>
+            {busy ? "正在保存" : "挂起"}
           </button>
-        </div>
+        </footer>
       </form>
     </dialog>
   );
 }
 
-export function SuspendDialog({
-  target,
-  onClose,
-  onSaved,
-}: {
-  target: HoldTarget | null;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [reason, setReason] = useState<HoldReason | "">("");
-  const [until, setUntil] = useState("");
-  const [note, setNote] = useState("");
+/** Reason and registration day stay as they are; only the review date and the note change. Remount per row. */
+export function EditHold({ row, locked, onSaved }: { row: HoldRow; locked: boolean; onSaved: () => void }) {
+  const [until, setUntil] = useState(row.until);
+  const [note, setNote] = useState(row.note);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const key = target ? `${target.device_id} ${target.code}` : "";
-
-  useEffect(() => {
-    setReason("");
-    setUntil("");
-    setNote("");
-    setBusy(false);
-    setError("");
-  }, [key]);
-
-  const today = localToday();
-  const bounds = reviewBounds(today);
-  const problem = target ? suspendProblem({ reason, until, note }, today) : "请选择原因。";
+  const dirty = until !== row.until || note !== row.note;
+  const problem = dirty ? editProblem(row.since, until, note, localToday()) : "";
   const save = async () => {
-    if (!target || problem) return;
-    setBusy(true);
-    setError("");
-    try {
-      await authCall("hold-suspend", {
-        device_id: target.device_id,
-        code: target.code,
-        reason,
-        note,
-        since: today,
-        until,
-      });
-      onSaved();
-    } catch (caught) {
-      setError(problemOf(caught));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog
-      open={target !== null}
-      title="挂起这条风险"
-      subtitle={target ? `${target.hostname} · ${target.label}` : ""}
-      canSave={!problem}
-      busy={busy}
-      error={error}
-      saveLabel="挂起"
-      onClose={onClose}
-      onSave={() => void save()}
-    >
-      <div className="hold-field">
-        <span className="acc-k">原因</span>
-        <Seg<HoldReason | ""> options={REASONS} value={reason} onChange={setReason} />
-      </div>
-      <label className="hold-field">
-        <span className="acc-k">复核日期</span>
-        <input className="field" type="date" value={until} min={bounds.min} max={bounds.max} onChange={(e) => setUntil(e.target.value)} />
-      </label>
-      <label className="hold-field">
-        <span className="acc-k">备注</span>
-        <textarea className="field" value={note} maxLength={200} rows={3} onChange={(e) => setNote(e.target.value)} />
-      </label>
-      <p className="acc-hint">只改变“今日”怎么显示。到复核日仍未恢复，会重新变得醒目。登记日为今天（{today}），复核日最长一年。</p>
-    </Dialog>
-  );
-}
-
-export function EditHoldDialog({
-  row,
-  onClose,
-  onSaved,
-}: {
-  row: HoldRow | null;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [until, setUntil] = useState("");
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const key = row ? `${row.device_id} ${row.code} ${row.until} ${row.note}` : "";
-
-  useEffect(() => {
-    setUntil(row?.until ?? "");
-    setNote(row?.note ?? "");
-    setBusy(false);
-    setError("");
-  }, [key, row?.until, row?.note]);
-
-  const today = localToday();
-  const bounds = reviewBounds(today, row?.since);
-  const problem = row ? editProblem(row.since, until, note, today) : "复核日期要选一天。";
-  const dirty = row ? until !== row.until || note !== row.note : false;
-  const save = async () => {
-    if (!row || problem || !dirty) return;
+    if (!dirty || problem || busy) return;
     setBusy(true);
     setError("");
     try {
       await authCall("hold-update", { device_id: row.device_id, code: row.code, note, until });
       onSaved();
     } catch (caught) {
-      setError(problemOf(caught));
+      setError(holdProblem(caught));
+    } finally {
       setBusy(false);
     }
   };
-
   return (
-    <Dialog
-      open={row !== null}
-      title="修改挂起"
-      subtitle={row ? `${row.hostname || row.device_id} · ${row.reason}` : ""}
-      canSave={!problem && dirty}
-      busy={busy}
-      error={error}
-      saveLabel="保存"
-      onClose={onClose}
-      onSave={() => void save()}
+    <form
+      className="yx-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
     >
-      <label className="hold-field">
-        <span className="acc-k">复核日期</span>
-        <input className="field" type="date" value={until} min={bounds.min} max={bounds.max} onChange={(e) => setUntil(e.target.value)} />
-      </label>
-      <label className="hold-field">
-        <span className="acc-k">备注</span>
-        <textarea className="field" value={note} maxLength={200} rows={3} onChange={(e) => setNote(e.target.value)} />
-      </label>
-      <p className="acc-hint">{row ? `原因和登记日不变（${row.reason}，${row.since}，${row.by}）。复核日须晚于今天，最长一年。` : ""}</p>
-    </Dialog>
+      <When until={until} note={note} since={row.since} disabled={locked} onUntil={setUntil} onNote={setNote} />
+      {(error || problem) && (
+        <p className="yx-problem" role="alert">
+          {error || problem}
+        </p>
+      )}
+      <button type="submit" className="yx-btn" data-main disabled={locked || busy || !dirty || Boolean(problem)}>
+        {busy ? "正在保存" : "保存"}
+      </button>
+    </form>
   );
 }
