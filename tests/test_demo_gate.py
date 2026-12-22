@@ -322,7 +322,6 @@ class TestGateModesAndTemplates(_GatePageCase):
         for page in (demo_html, prod_html):
             self.assertIn("<title>夜巡 · 网络巡检驾驶舱</title>", page)
             self.assertIn("网络巡检驾驶舱", page)
-            self.assertIn("NIGHTWATCH", page)
             self.assertIn("多次输错将锁定当前网络地址，需联系管理员解锁。", page)
             self.assertIn(_YEXUN_WORDMARK_PATH, page)
             self.assertNotIn("AION · 访问验证", page)
@@ -494,14 +493,14 @@ class TestGatePageLan171(_GatePageCase):
                     self.assertNotIn("<link rel=\"stylesheet\"", page)
                     self.assertIn("<title>夜巡 · 网络巡检驾驶舱</title>", page)
                     self.assertIn(_YEXUN_WORDMARK_PATH, page)
-                    self.assertIn("NIGHTWATCH", page)
+                    self.assertNotIn("NIGHTWATCH", page)
                     self.assertIn("多次输错将锁定当前网络地址，需联系管理员解锁。", page)
                     self.assertIn('<footer class="foot">© 夜巡</footer>', page)
                     self.assertIn("@media (prefers-reduced-motion:reduce)", page)
                     if status == "locked":
                         self.assertNotIn("<form", page)
                     else:
-                        self.assertIn('<form class="strip" method="post" action="/_gate/login"', page)
+                        self.assertIn('<form class="card" method="post" action="/_gate/login"', page)
                         self.assertIn('name="code"', page)
 
     def test_error_states_keep_their_messages_and_skip_the_entrance(self) -> None:
@@ -514,15 +513,25 @@ class TestGatePageLan171(_GatePageCase):
         for status, message in expected.items():
             page = render_page(Policy(), status, remaining=2, mode="prod").decode("utf-8")
             self.assertIn(f'<div class="msg" role="alert">{message}</div>', page)
-            self.assertIn(f'<body class="is-prod is-{status}">', page)
+            bad = "" if status == "locked" else " is-bad"
+            self.assertIn(f'<body class="is-prod is-{status}{bad}">', page)
         self.assertIn('<body class="is-demo anim">', render_page(Policy(), mode="demo").decode("utf-8"))
 
     def test_keyframes_only_animate_transform_and_opacity(self) -> None:
         page = render_page(Policy(), mode="prod").decode("utf-8")
         blocks = re.findall(r"@keyframes\s+[\w-]+\{((?:[^{}]*\{[^{}]*\})*)\}", page)
-        self.assertGreaterEqual(len(blocks), 8)
+        self.assertGreaterEqual(len(blocks), 2)
         props = {prop.strip() for block in blocks for prop in re.findall(r"([\w-]+)\s*:", block)}
         self.assertLessEqual(props, {"transform", "opacity"})
+
+    def test_the_town_is_a_fixed_drawing(self) -> None:
+        """v2: lit windows look like the cockpit's; before the sign-in they must not say anything."""
+        towns = set()
+        for status in self.STATUSES:
+            for hour in (1, 3, 5, 12):
+                page = render_page(Policy(), status, remaining=2, mode="prod", now=_at(hour)).decode("utf-8")
+                towns.add(page[page.index('<div class="town"'):page.index("<footer")])
+        self.assertEqual(len(towns), 1)
 
     def test_page_shows_no_runtime_information(self) -> None:
         for status in self.STATUSES:
