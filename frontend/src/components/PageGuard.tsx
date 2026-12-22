@@ -24,7 +24,7 @@ export class PageGuard extends Component<{ at: string; home: string; children: R
             重新加载
           </button>
           <a className="btn" href={this.props.home}>
-            返回总览
+            回到今日
           </a>
         </div>
       </div>

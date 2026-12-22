@@ -167,7 +167,7 @@ export function SuspendDialog({
         <span className="acc-k">备注</span>
         <textarea className="field" value={note} maxLength={200} rows={3} onChange={(e) => setNote(e.target.value)} />
       </label>
-      <p className="acc-hint">只改变总览怎么显示。到复核日仍未恢复，会重新变得醒目。登记日为今天（{today}），复核日最长一年。</p>
+      <p className="acc-hint">只改变“今日”怎么显示。到复核日仍未恢复，会重新变得醒目。登记日为今天（{today}），复核日最长一年。</p>
     </Dialog>
   );
 }

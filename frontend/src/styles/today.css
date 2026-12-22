@@ -1,0 +1,1032 @@
+/* 今日: the list of the night on the left, one reading panel on the right. */
+
+.yx-today {
+  --side: 400px;
+  --pitch: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side);
+  min-height: calc(100vh - var(--top-h));
+}
+.yx-left {
+  min-width: 0;
+  padding: 26px 0 40px var(--gutter);
+}
+.yx-side {
+  position: sticky;
+  top: var(--top-h);
+  height: calc(100vh - var(--top-h));
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--panel);
+  scrollbar-gutter: stable;
+}
+.yx-wait {
+  opacity: 0;
+  animation: yx-late 0.2s 0.4s forwards;
+}
+@keyframes yx-late {
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------------------------------------------------------------- verdict */
+
+.yx-verdict {
+  padding-right: var(--gutter);
+}
+.yx-verdict h1 {
+  font-size: var(--t-6);
+  line-height: 1.3;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.yx-verdict h1 em {
+  font-style: normal;
+  color: var(--p1-t);
+}
+.yx-verdict-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 28px;
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+.yx-verdict-facts a {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  color: var(--ink-3);
+}
+.yx-verdict-facts a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.yx-state-in {
+  padding: 24px 0;
+}
+.yx-alerts {
+  display: grid;
+  gap: 6px;
+  margin: 16px var(--gutter) 0 0;
+  padding: 12px 16px;
+  background: color-mix(in srgb, var(--p1) 10%, var(--bg));
+  color: var(--ink);
+}
+.yx-alerts ul {
+  margin: 4px 0;
+  padding-left: 1.2em;
+}
+.yx-alerts code {
+  font: var(--t-2) var(--font-mono);
+}
+
+/* ------------------------------------------------------------- the nights */
+
+.yx-nights {
+  --cols: 32px minmax(0, 1fr) 232px calc(var(--pitch) * 30) 56px;
+  --night: -9;
+  margin-top: 22px;
+}
+.yx-axis,
+.yx-health,
+.yx-row > button {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  column-gap: 14px;
+  width: 100%;
+  padding-left: 12px;
+  text-align: left;
+}
+.yx-axis,
+.yx-health,
+.yx-group h2,
+.yx-row {
+  margin-left: -12px;
+}
+/* As wide as the rows, so one night is one straight line from the dates to the last row. */
+.yx-axis,
+.yx-health {
+  width: calc(100% + 12px);
+}
+.yx-age {
+  padding-right: 14px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.yx-axis {
+  height: 36px;
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-axis .yx-age {
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.yx-axis-days,
+.yx-trace,
+.yx-health-bars {
+  grid-column: 4;
+  display: grid;
+  grid-template-columns: repeat(30, var(--pitch));
+}
+.yx-axis-days {
+  align-self: stretch;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.yx-axis-days span {
+  grid-row: 1;
+  justify-self: end;
+  white-space: nowrap;
+}
+.yx-axis-days span[data-on] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.yx-axis-now {
+  z-index: 1;
+  padding: 0 4px;
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.yx-filter {
+  grid-column: 1 / 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.yx-filter > div {
+  display: flex;
+  gap: 2px;
+  margin-left: -8px;
+}
+.yx-filter button {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 3px;
+  line-height: 28px;
+  font-size: var(--t-2);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.yx-filter button:hover {
+  background: var(--tint);
+}
+.yx-filter button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.yx-filter input {
+  flex: 0 1 220px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line-2);
+  background: none;
+  font-size: var(--t-2);
+}
+.yx-filter input::placeholder {
+  color: var(--ink-3);
+}
+.yx-filter input:focus {
+  outline: none;
+  border-bottom-color: var(--ink);
+}
+
+/* How many devices were fine, night by night. Neutral on purpose. */
+.yx-health {
+  height: 60px;
+  border-bottom: 1px solid var(--line-2);
+}
+.yx-health-k {
+  grid-column: 1 / 4;
+  font-weight: 600;
+}
+.yx-health-k small {
+  margin-left: 10px;
+  font-size: var(--t-2);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.yx-health-bars {
+  height: 100%;
+}
+.yx-health-bars button {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  padding: 8px 1px 0 0;
+}
+.yx-health-bars button::before {
+  content: "";
+  position: absolute;
+  inset: 8px 1px 0 0;
+  background: var(--tint);
+}
+.yx-health-bars i {
+  position: relative;
+  width: 100%;
+  background: var(--ink-4);
+}
+.yx-health-bars i[data-gap] {
+  height: 1px;
+  background: var(--line-strong);
+}
+.yx-health-bars button:hover i {
+  background: var(--ink-2);
+}
+.yx-health-bars button[aria-current] i {
+  background: var(--ink);
+}
+.yx-health-bars button[aria-disabled] {
+  cursor: default;
+}
+.yx-health .yx-age {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------------- rows */
+
+.yx-group {
+  margin-top: 14px;
+}
+.yx-group h2 {
+  padding-left: 12px;
+  font-size: var(--t-2);
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.yx-group h2 b {
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.yx-group h2 small {
+  margin-left: 10px;
+  font-size: var(--t-1);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.yx-group h2 button {
+  font-weight: 600;
+}
+.yx-group h2 button:hover {
+  color: var(--ink);
+}
+.yx-group h2 svg {
+  margin-left: 8px;
+  transition: transform 0.15s;
+}
+.yx-group h2 button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.yx-group[data-kind="held"] + .yx-group,
+.yx-group[data-kind="resolved"] + .yx-group {
+  margin-top: 2px;
+}
+.yx-group ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-row > button {
+  height: 36px;
+  border-bottom: 1px solid var(--line);
+}
+.yx-row > button {
+  scroll-margin: calc(var(--top-h) + 40px) 0 40px;
+}
+.yx-row > button:focus-visible {
+  outline-offset: -2px;
+}
+.yx-row > button:hover {
+  background-color: var(--tint);
+}
+.yx-row > button[aria-current] {
+  background-color: var(--panel);
+}
+.yx-what {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yx-what b {
+  margin-right: 10px;
+  font-weight: 600;
+}
+.yx-what > span {
+  color: var(--ink-2);
+}
+.yx-what em {
+  margin-left: 10px;
+  font-style: normal;
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-what em[data-hot] {
+  color: var(--p1-t);
+}
+.yx-host {
+  display: flex;
+  min-width: 0;
+  font: var(--t-2) / 1.5 var(--font-mono);
+}
+.yx-host span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+.yx-host b {
+  flex: none;
+  font-weight: 500;
+}
+
+/* New problems are read first, so they are set larger, not louder. */
+.yx-row[data-kind="new"] > button,
+.yx-row[data-kind="undated"] > button {
+  height: 46px;
+}
+.yx-row[data-kind="new"] .yx-what,
+.yx-row[data-kind="undated"] .yx-what {
+  font-size: 16px;
+}
+.yx-row[data-kind="new"] .yx-sev {
+  font-size: 15px;
+}
+.yx-row[data-kind="new"] .yx-age {
+  font-weight: 600;
+  color: var(--ink);
+}
+/* Put aside or gone: nothing to act on, so no colour. */
+.yx-row[data-kind="held"] > button > .yx-sev,
+.yx-row[data-kind="resolved"] > button > .yx-sev,
+.yx-row[data-kind="unconfirmed"] > button > .yx-sev {
+  padding: 0;
+  background: none;
+  color: var(--ink-3);
+}
+.yx-row[data-kind="held"] .yx-what b,
+.yx-row[data-kind="resolved"] .yx-what b,
+.yx-row[data-kind="hint"] .yx-what b {
+  font-weight: 400;
+}
+
+/* 夜痕. Height and colour both say the severity; only the selected night is at full strength. */
+.yx-row[data-s="P0"] { --mark: var(--p0); --tall: 100%; }
+.yx-row[data-s="P1"] { --mark: var(--p1); --tall: 78%; }
+.yx-row[data-s="P2"] { --mark: var(--p2); --tall: 54%; }
+.yx-row[data-s="P3"] { --mark: var(--p3); --tall: 28%; }
+.yx-row[data-kind="held"],
+.yx-row[data-kind="resolved"],
+.yx-row[data-kind="unconfirmed"] { --mark: var(--ink-4); }
+
+.yx-trace {
+  position: relative;
+  height: 100%;
+  align-items: center;
+  padding: 5px 0;
+}
+.yx-trace,
+.yx-axis-days {
+  background:
+    linear-gradient(var(--tint), var(--tint)) right / var(--pitch) 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) calc(var(--night) * var(--pitch)) 0 / var(--pitch) 100% no-repeat;
+}
+.yx-trace i {
+  grid-row: 1;
+  justify-self: center;
+  width: min(7px, var(--pitch) - 4px);
+  height: var(--tall, 54%);
+  background: var(--mark);
+}
+.yx-trace i[data-k="run"] {
+  opacity: 0.42;
+}
+.yx-trace i[data-k="last"] {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--mark);
+}
+.yx-trace i[data-k="other"],
+.yx-legend i[data-k="other"] {
+  width: 3px;
+  height: 3px;
+  background: var(--ink-4);
+}
+.yx-trace i[data-k="gap"],
+.yx-legend i[data-k="gap"] {
+  width: 5px;
+  height: 1px;
+  background: var(--ink-3);
+}
+.yx-trace[data-over]::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-left: 1.5px solid var(--ink-3);
+  border-bottom: 1.5px solid var(--ink-3);
+  transform: translateY(-50%) rotate(45deg);
+}
+.yx-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 22px;
+  margin-top: 22px;
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-legend i {
+  display: inline-block;
+  width: 6px;
+  height: 14px;
+  margin-right: 5px;
+  background: var(--ink-3);
+  vertical-align: -2px;
+}
+.yx-legend i[data-k="run"] {
+  opacity: 0.42;
+}
+.yx-legend i[data-k="other"],
+.yx-legend i[data-k="gap"] {
+  vertical-align: 3px;
+}
+.yx-none {
+  padding: 24px 0;
+  color: var(--ink-3);
+}
+
+/* ---------------------------------------------------------------- records */
+
+.yx-records {
+  margin: 30px var(--gutter) 0 0;
+}
+.yx-records h2 {
+  font-size: var(--t-2);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.yx-records summary,
+.yx-ai summary {
+  padding: 7px 0;
+  cursor: pointer;
+}
+.yx-records summary {
+  border-bottom: 1px solid var(--line);
+}
+.yx-records summary b {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.yx-records ul {
+  margin: 0;
+  padding: 8px 0 16px 18px;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+.yx-raw {
+  margin: 4px 0;
+  padding: 8px 12px;
+  background: var(--bg-sunk);
+  font: var(--t-1) / 1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.yx-dev {
+  font: 500 var(--t-2) / 1.6 var(--font-mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.yx-dev:hover {
+  text-decoration-color: currentColor;
+}
+
+/* --------------------------------------------------------- reading panel */
+
+.yx-brief,
+.yx-risk {
+  padding: 26px 28px 40px;
+}
+.yx-brief h2,
+.yx-risk h2 {
+  font-size: var(--t-5);
+  line-height: 1.35;
+  font-weight: 600;
+}
+.yx-brief section,
+.yx-risk section {
+  margin-top: 22px;
+}
+.yx-side h3,
+.yx-sheet h3 {
+  margin-bottom: 3px;
+  font-size: var(--t-2);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.yx-nobr {
+  white-space: nowrap;
+}
+.yx-lead {
+  font-size: var(--t-4);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.yx-risk .yx-nobr {
+  white-space: nowrap;
+}
+.yx-lead {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.yx-risk .yx-lead + .yx-quiet {
+  margin-top: 4px;
+}
+.yx-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: -6px 0 12px -4px;
+  padding: 2px 6px 2px 4px;
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-back:hover {
+  color: var(--ink);
+}
+.yx-risk h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.yx-risk h2 .yx-sev {
+  font-size: var(--t-4);
+}
+.yx-risk-host {
+  display: grid;
+  margin-top: 4px;
+}
+.yx-risk-host a {
+  font: 500 var(--t-3) / 1.6 var(--font-mono);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 4px;
+}
+.yx-risk-host a:hover {
+  text-decoration-color: currentColor;
+}
+.yx-risk-host > span {
+  font: var(--t-2) / 1.6 var(--font-mono);
+  color: var(--ink-2);
+}
+.yx-risk-host small {
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-hold {
+  margin-top: 16px;
+  padding: 10px 14px;
+  background: var(--panel-2);
+  font-size: var(--t-2);
+  color: var(--ink-2);
+}
+.yx-hold b {
+  color: var(--ink);
+}
+.yx-ports {
+  font: var(--t-2) / 1.6 var(--font-mono);
+}
+
+/* Model text is set apart by a rule down its side and says what it is. */
+.yx-ai {
+  padding-left: 14px;
+  border-left: 2px solid var(--line-2);
+}
+.yx-ai p + p {
+  margin-top: 8px;
+}
+.yx-ai p.yx-ai-k,
+.yx-records .yx-ai-k {
+  margin: 0 0 4px;
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-ai h4 {
+  margin: 12px 0 2px;
+  font-size: var(--t-3);
+  font-weight: 600;
+}
+.yx-ai ul,
+.yx-ai ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.yx-ai li + li {
+  margin-top: 4px;
+}
+.yx-ai .yx-focus,
+.yx-ai .yx-cmds {
+  padding: 0;
+  list-style: none;
+}
+.yx-focus {
+  margin-top: 14px !important;
+}
+.yx-focus li + li {
+  margin-top: 10px;
+}
+.yx-focus span {
+  display: block;
+  color: var(--ink-2);
+}
+.yx-cmds li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.yx-cmds li > span {
+  grid-column: 1 / -1;
+  font: var(--t-1) / 1.6 var(--font-mono);
+  color: var(--ink-3);
+}
+.yx-cmds code {
+  font: var(--t-2) / 1.6 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.yx-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 4px 0 0;
+}
+.yx-facts dt,
+.yx-also dt {
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-facts dd,
+.yx-also dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.yx-also {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.yx-also dd {
+  display: grid;
+  justify-items: start;
+}
+.yx-move {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  color: var(--ink-2);
+}
+.yx-move .yx-dev {
+  color: var(--ink);
+}
+.yx-more {
+  display: inline-block;
+  margin-top: 10px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 4px;
+}
+.yx-more:hover {
+  text-decoration-color: currentColor;
+}
+.yx-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-links button {
+  display: flex;
+  gap: 8px;
+  padding: 3px 0;
+}
+.yx-links button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.yx-risk footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 26px;
+}
+.yx-risk footer .yx-quiet {
+  margin-left: auto;
+}
+
+/* The run bar is shared with the older page: same parts, quieter clothes. */
+.yx-brief .ov-run {
+  margin-top: 26px;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+}
+.yx-brief .ov-run .label,
+.yx-brief .ov-run-dot {
+  display: none;
+}
+.yx-brief .ov-run-st::before {
+  content: "AI 解读";
+}
+.yx-brief .ov-run-st,
+.yx-brief .ov-run-at {
+  font: var(--t-2) / 1.6 var(--font-sans);
+}
+
+/* ------------------------------------------------------------------ sizes */
+
+@media (min-width: 1560px) {
+  .yx-today {
+    --side: 460px;
+    --pitch: 14px;
+  }
+  .yx-nights {
+    --cols: 32px minmax(0, 1fr) 260px calc(var(--pitch) * 30) 60px;
+  }
+}
+@media (min-width: 1800px) {
+  .yx-today {
+    --side: 520px;
+    --pitch: 16px;
+    --gutter: 48px;
+  }
+}
+@media (max-width: 1320px) {
+  .yx-today {
+    --side: 360px;
+  }
+  .yx-nights {
+    --cols: 32px minmax(0, 1fr) calc(var(--pitch) * 30) 52px;
+  }
+  .yx-axis-days,
+  .yx-trace,
+  .yx-health-bars {
+    grid-column: 3;
+  }
+  .yx-filter,
+  .yx-health-k {
+    grid-column: 1 / 3;
+  }
+  .yx-health-k small {
+    display: block;
+    margin: 0;
+  }
+  .yx-row > button,
+  .yx-row[data-kind="new"] > button,
+  .yx-row[data-kind="undated"] > button {
+    height: 54px;
+    grid-template-rows: auto auto;
+    align-content: center;
+    row-gap: 0;
+  }
+  .yx-row .yx-sev {
+    grid-row: 1;
+  }
+  .yx-row .yx-host {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: var(--t-1);
+  }
+  .yx-row .yx-trace {
+    grid-row: 1 / 3;
+    height: 52px;
+    padding: 12px 0;
+  }
+  .yx-row .yx-age {
+    grid-column: 4;
+    grid-row: 1 / 3;
+  }
+}
+@media (max-width: 1100px) {
+  .yx-today {
+    --side: 320px;
+    --pitch: 8px;
+  }
+  .yx-brief,
+  .yx-risk {
+    padding-inline: 20px;
+  }
+}
+
+/* One column: the list, then the brief. A picked risk opens over the page. */
+@media (max-width: 900px) {
+  .yx-today {
+    display: block;
+    --pitch: 10px;
+  }
+  .yx-left {
+    padding: 18px 0 8px var(--gutter);
+  }
+  .yx-side {
+    position: static;
+    height: auto;
+    margin-top: 24px;
+  }
+  .yx-brief,
+  .yx-risk {
+    padding: 22px var(--gutter) 32px;
+  }
+  .yx-filter button,
+  .yx-filter input {
+    height: 44px;
+    line-height: 44px;
+  }
+  .yx-filter input {
+    font-size: 16px;
+  }
+  .yx-axis {
+    height: 52px;
+  }
+  .yx-group h2 {
+    line-height: 36px;
+  }
+  .yx-group h2 button {
+    min-height: 44px;
+  }
+  .yx-sheet {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: var(--panel);
+    color: var(--ink);
+    font-size: var(--t-3);
+    line-height: 1.6;
+  }
+  .yx-back {
+    min-height: 44px;
+    margin-block: -14px 0;
+  }
+  .yx-btn {
+    height: 44px;
+  }
+  .yx-copy {
+    min-height: 32px;
+  }
+}
+
+/* A phone: the nights run the full width under each line. */
+@media (max-width: 620px) {
+  .yx-today {
+    --pitch: calc((100vw - 32px) / 30);
+  }
+  .yx-left {
+    padding-right: var(--gutter);
+  }
+  .yx-verdict {
+    padding-right: 0;
+  }
+  .yx-nights {
+    margin-top: 10px;
+  }
+  .yx-alerts,
+  .yx-records {
+    margin-right: 0;
+  }
+  .yx-axis,
+  .yx-health,
+  .yx-group h2,
+  .yx-row {
+    margin-left: 0;
+  }
+  .yx-axis {
+    display: block;
+    width: 100%;
+    height: auto;
+    padding: 0;
+  }
+  .yx-axis > .yx-age {
+    display: none;
+  }
+  .yx-filter {
+    margin-bottom: 6px;
+  }
+  .yx-filter > div {
+    flex: none;
+  }
+  .yx-filter button {
+    font-size: var(--t-3);
+  }
+  .yx-axis-days {
+    height: 24px;
+  }
+  .yx-axis-days span:first-child {
+    justify-self: start;
+  }
+  .yx-health {
+    grid-template-columns: 1fr auto;
+    width: 100%;
+    height: auto;
+    padding: 0;
+  }
+  .yx-health-k {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .yx-health-k small {
+    display: none;
+  }
+  .yx-health .yx-age {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0;
+  }
+  .yx-health-bars {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    height: 44px;
+  }
+  .yx-group h2 {
+    padding-left: 0;
+  }
+  .yx-row > button,
+  .yx-row[data-kind="new"] > button,
+  .yx-row[data-kind="undated"] > button {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-rows: none;
+    height: auto;
+    min-height: 60px;
+    padding: 8px 0;
+    column-gap: 6px;
+  }
+  .yx-row .yx-what {
+    white-space: normal;
+    font-size: 16px;
+  }
+  .yx-row .yx-host {
+    grid-column: 2 / 4;
+    font-size: var(--t-2);
+  }
+  .yx-row .yx-age {
+    grid-column: 3;
+    grid-row: 1;
+    padding: 0;
+  }
+  .yx-row .yx-trace {
+    grid-column: 1 / 4;
+    grid-row: 3;
+    height: 28px;
+    margin: 4px 0 -8px;
+    padding: 5px 0;
+  }
+  /* One night needs no drawing: the word at the end of the line says it. */
+  .yx-row[data-kind="new"] .yx-trace,
+  .yx-row[data-kind="undated"] .yx-trace {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yx-group h2 svg {
+    transition: none;
+  }
+  .yx-wait {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .yx-trace i,
+  .yx-health-bars i,
+  .yx-legend i {
+    forced-color-adjust: none;
+  }
+}

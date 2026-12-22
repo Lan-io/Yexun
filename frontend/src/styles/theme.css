@@ -1,0 +1,653 @@
+/* 夜巡 v2. Two palettes over the names the pages already use, then the shell.
+   One rule holds everywhere: colour means a problem. The frame, the selection and the
+   links are ink; the only orange is the patrol light in the logo. */
+
+:root:not([data-ui="wall"]) {
+  color-scheme: light;
+  --font-sans: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Hiragino Sans GB", system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-num: var(--font-sans);
+
+  /* 月白: pale moonlight, not paper white */
+  --bg: #e6ecf1;
+  --bg-sunk: #dae2e9;
+  --panel: #f7f9fb;
+  --panel-2: #edf2f6;
+  --rail-bg: var(--bg);
+  --ink: #17212e;
+  --ink-2: #435160;
+  --ink-3: #5b6978;
+  --ink-4: #96a4b2;
+  --line: rgba(23, 33, 46, 0.1);
+  --line-2: rgba(23, 33, 46, 0.2);
+  --line-strong: rgba(23, 33, 46, 0.42);
+  --tint: rgba(23, 33, 46, 0.055);
+  --grid: transparent;
+  --hatch: rgba(23, 33, 46, 0.08);
+  --hatch-surface: #cbd5de;
+  --hatch-ink: #5b6978;
+  --invert-bg: #17212e;
+  --invert-ink: #f7f9fb;
+
+  /* Severity. -t is the same meaning as text. */
+  --p0: #8c0a1f;
+  --p1: #c2182b;
+  --p2: #b57a00;
+  --p3: #7d8d9d;
+  --p0-t: #8c0a1f;
+  --p1-t: #b01526;
+  --p2-t: #855900;
+  --p3-t: #435160;
+  --p0-on: #ffffff;
+
+  --signal: var(--ink);
+  --signal-ink: var(--panel);
+  --signal-soft: var(--tint);
+  --dawn: var(--ink-2);
+  --badge-ink: #ffffff;
+  --st-critical: var(--p0);
+  --st-failed: var(--p1);
+  --st-warning: var(--p1);
+  --st-medium: var(--p2);
+  --st-parse: var(--ink-3);
+  --st-info: var(--p3);
+  --st-healthy: #8b9aa8;
+  --st-notrun: #a9b5c0;
+  --st-nodata: #c6d0d9;
+  --heat-1: #cdd7df;
+  --heat-2: #b9c6d1;
+  --heat-3: #e0c48e;
+  --heat-4: #d99a7d;
+  --heat-5: #cb5a56;
+
+  --glass-solid: var(--panel);
+  --glass: var(--panel);
+  --glass-line: var(--line-2);
+  --glass-filter: none;
+  --shadow: 0 12px 32px rgba(23, 33, 46, 0.18);
+
+  --t-1: 12px;
+  --t-2: 13px;
+  --t-3: 14px;
+  --t-4: 17px;
+  --t-5: 21px;
+  --t-6: 30px;
+  --top-h: 56px;
+  --gutter: 32px;
+}
+
+/* 黛蓝: the sky at half past two, still a colour, not black */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-ui="wall"], [data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1b2433;
+    --bg-sunk: #141b27;
+    --panel: #253044;
+    --panel-2: #2e3a50;
+    --ink: #e9eef4;
+    --ink-2: #b6c1cf;
+    --ink-3: #96a4b7;
+    --ink-4: #617189;
+    --line: rgba(233, 238, 244, 0.09);
+    --line-2: rgba(233, 238, 244, 0.18);
+    --line-strong: rgba(233, 238, 244, 0.4);
+    --tint: rgba(233, 238, 244, 0.05);
+    --hatch: rgba(233, 238, 244, 0.08);
+    --hatch-surface: #3a4760;
+    --hatch-ink: #96a4b7;
+    --invert-bg: #e9eef4;
+    --invert-ink: #1b2433;
+    --p0: #ff6a75;
+    --p1: #dd4048;
+    --p2: #bb8c1a;
+    --p3: #7486a0;
+    --p0-t: #ff8a93;
+    --p1-t: #ff8a86;
+    --p2-t: #e0b34a;
+    --p3-t: #b6c1cf;
+    --p0-on: #1b0a0d;
+    --badge-ink: #141b27;
+    --st-healthy: #5d6f88;
+    --st-notrun: #4c5b73;
+    --st-nodata: #37445b;
+    --heat-1: #33405a;
+    --heat-2: #44526c;
+    --heat-3: #74603a;
+    --heat-4: #94503f;
+    --heat-5: #c0444a;
+    --shadow: 0 14px 36px rgba(6, 10, 18, 0.55);
+  }
+}
+:root[data-theme="dark"]:not([data-ui="wall"]) {
+  color-scheme: dark;
+  --bg: #1b2433;
+  --bg-sunk: #141b27;
+  --panel: #253044;
+  --panel-2: #2e3a50;
+  --ink: #e9eef4;
+  --ink-2: #b6c1cf;
+  --ink-3: #96a4b7;
+  --ink-4: #617189;
+  --line: rgba(233, 238, 244, 0.09);
+  --line-2: rgba(233, 238, 244, 0.18);
+  --line-strong: rgba(233, 238, 244, 0.4);
+  --tint: rgba(233, 238, 244, 0.05);
+  --hatch: rgba(233, 238, 244, 0.08);
+  --hatch-surface: #3a4760;
+  --hatch-ink: #96a4b7;
+  --invert-bg: #e9eef4;
+  --invert-ink: #1b2433;
+  --p0: #ff6a75;
+  --p1: #dd4048;
+  --p2: #bb8c1a;
+  --p3: #7486a0;
+  --p0-t: #ff8a93;
+  --p1-t: #ff8a86;
+  --p2-t: #e0b34a;
+  --p3-t: #b6c1cf;
+  --p0-on: #1b0a0d;
+  --badge-ink: #141b27;
+  --st-healthy: #5d6f88;
+  --st-notrun: #4c5b73;
+  --st-nodata: #37445b;
+  --heat-1: #33405a;
+  --heat-2: #44526c;
+  --heat-3: #74603a;
+  --heat-4: #94503f;
+  --heat-5: #c0444a;
+  --shadow: 0 14px 36px rgba(6, 10, 18, 0.55);
+}
+
+/* Page furniture of the older pages: no telemetry capitals, plain figures. */
+:root:not([data-ui="wall"]) .label {
+  font-family: var(--font-sans);
+  font-size: var(--t-1);
+  letter-spacing: 0;
+  text-transform: none;
+}
+:root:not([data-ui="wall"]) .num {
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+}
+:root:not([data-ui="wall"]) ::selection {
+  background: var(--ink);
+  color: var(--panel);
+}
+:where(:root:not([data-ui="wall"])) :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ frame */
+
+.yx {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--t-3);
+  line-height: 1.6;
+}
+.yx-skip {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 90;
+  padding: 8px 14px;
+  background: var(--ink);
+  color: var(--panel);
+}
+.yx-skip:focus {
+  top: 8px;
+}
+.yx-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--top-h);
+  padding: 0 20px 0 var(--gutter);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line-2);
+}
+.yx-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: 28px;
+  color: var(--ink);
+}
+.yx-mark path {
+  fill: var(--ink);
+}
+.yx-tabs {
+  display: flex;
+  gap: 2px;
+}
+.yx-tabs a {
+  padding: 5px 14px;
+  border-radius: 3px;
+  font-size: 15px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.yx-tabs a:hover {
+  background: var(--tint);
+  color: var(--ink);
+}
+.yx-tabs a[aria-current] {
+  background: var(--ink);
+  color: var(--panel);
+  font-weight: 600;
+}
+.yx-dataset {
+  margin-left: 16px;
+  padding: 1px 8px;
+  border: 1px dashed var(--line-strong);
+  font-size: var(--t-1);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+/* Same words, but under the bar where the bar has no room for them. */
+.yx-strip,
+.yx-who-short {
+  display: none;
+}
+.yx-date {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  margin-right: 8px;
+}
+.yx-step {
+  width: 30px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  border-radius: 3px;
+}
+.yx-step:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--ink);
+}
+.yx-step:disabled {
+  color: var(--ink-4);
+  cursor: default;
+}
+.yx-date .datesel-btn {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  height: 34px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  border-radius: 3px;
+}
+.yx-date .datesel-btn:hover,
+.yx-date .datesel-btn[aria-expanded="true"] {
+  background: var(--tint);
+}
+.yx-date .dp-trigger-val {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.yx-date .dp-ico {
+  display: none;
+}
+.yx-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 3px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.yx-tool:hover,
+.yx-tool[aria-expanded="true"] {
+  background: var(--tint);
+  color: var(--ink);
+}
+.yx-tool svg {
+  flex: none;
+}
+.yx-who {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yx-main {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+}
+.yx-narrow {
+  display: none;
+}
+
+/* ------------------------------------------------------- menus and dialogs */
+
+.yx-menu {
+  position: relative;
+}
+.yx-menu-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 208px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+}
+.yx-menu-sec + .yx-menu-sec {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.yx-menu-k {
+  display: block;
+  padding: 2px 10px 4px;
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 3px;
+  text-align: left;
+  color: var(--ink);
+}
+.yx-item small {
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-item[aria-disabled] {
+  color: var(--ink-3);
+}
+a.yx-item:hover,
+button.yx-item:hover {
+  background: var(--tint);
+}
+.yx-seg {
+  display: flex;
+  margin: 0 6px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.yx-seg button {
+  flex: 1;
+  padding: 4px 10px;
+  font-size: var(--t-2);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.yx-seg button:hover {
+  background: var(--tint);
+}
+.yx-seg button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.yx-find {
+  width: min(640px, calc(100vw - 24px));
+  max-height: none;
+  margin: 12vh auto auto;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.yx-find::backdrop,
+.yx-sheet::backdrop {
+  background: color-mix(in srgb, var(--bg-sunk) 70%, transparent);
+}
+.yx-find input {
+  width: 100%;
+  padding: 16px 20px;
+  border: 0;
+  border-bottom: 1px solid var(--line-2);
+  background: none;
+  font-size: var(--t-4);
+  outline: none;
+}
+.yx-find input::placeholder {
+  color: var(--ink-3);
+}
+.yx-find ul {
+  margin: 0;
+  padding: 6px;
+  max-height: min(52vh, 480px);
+  overflow: auto;
+  list-style: none;
+}
+.yx-find li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 3.5em;
+  align-items: baseline;
+  gap: 16px;
+  padding: 7px 14px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.yx-find li b {
+  font: 500 var(--t-2) / 1.5 var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yx-find li span {
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-find li em {
+  font-style: normal;
+  font-size: var(--t-1);
+  text-align: right;
+}
+.yx-find li em[data-s="P0"],
+.yx-find li em[data-s="P1"] {
+  color: var(--p1-t);
+}
+.yx-find li em[data-s="P2"] {
+  color: var(--p2-t);
+}
+.yx-find li[aria-selected="true"] {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.yx-find-none {
+  padding: 14px 20px 18px;
+  color: var(--ink-3);
+}
+
+.yx-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  color: var(--ink);
+}
+.yx-btn:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--panel);
+}
+.yx-copy {
+  padding: 0 4px;
+  font: var(--t-1) / 1.5 var(--font-sans);
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.yx-copy:hover {
+  color: var(--ink);
+}
+.yx-copy[data-state="ok"] {
+  color: var(--ink);
+  text-decoration: none;
+}
+.yx-quiet {
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-state {
+  max-width: 46em;
+  padding: 40px var(--gutter);
+}
+.yx-state h1 {
+  font-size: var(--t-5);
+}
+.yx-state p {
+  margin: 8px 0 18px;
+  color: var(--ink-2);
+}
+.yx-state > div {
+  display: flex;
+  gap: 8px;
+}
+
+/* Severity tag: P0 is the only filled one. */
+.yx-sev {
+  font-size: var(--t-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-s="P0"] > .yx-sev,
+[data-s="P0"] > button > .yx-sev,
+.yx-sev[data-s="P0"] {
+  justify-self: start;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: var(--p0);
+  color: var(--p0-on);
+}
+[data-s="P1"] > button > .yx-sev,
+.yx-sev[data-s="P1"] {
+  color: var(--p1-t);
+}
+[data-s="P2"] > button > .yx-sev,
+.yx-sev[data-s="P2"] {
+  color: var(--p2-t);
+}
+[data-s="P3"] > button > .yx-sev,
+.yx-sev[data-s="P3"] {
+  color: var(--p3-t);
+}
+
+@media (max-width: 1180px) {
+  .yx-top .yx-dataset {
+    display: none;
+  }
+  .yx-strip {
+    display: block;
+    margin: 0;
+    padding: 3px var(--gutter);
+    border: 0;
+    background: var(--bg-sunk);
+  }
+  .yx-brand {
+    margin-right: 14px;
+  }
+  .yx-tabs a {
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 900px) {
+  :root:not([data-ui="wall"]) {
+    --gutter: 16px;
+    --top-h: 52px;
+    --t-6: 24px;
+  }
+  .yx {
+    padding-bottom: calc(56px + env(safe-area-inset-bottom));
+  }
+  .yx-top {
+    padding: 0 6px 0 var(--gutter);
+  }
+  .yx-brand {
+    margin-right: 0;
+  }
+  .yx-brand svg:last-child,
+  .yx-wide,
+  .yx-tool-find span,
+  .yx-tool .yx-who {
+    display: none;
+  }
+  .yx-who-short {
+    display: inline;
+  }
+  .yx-narrow {
+    display: block;
+    margin-bottom: 6px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .yx-tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    gap: 0;
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+    background: var(--bg);
+    border-top: 1px solid var(--line-2);
+  }
+  .yx-tabs a {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    min-height: 46px;
+    padding: 0;
+  }
+  .yx-date {
+    margin: 0 auto;
+  }
+  .yx-step {
+    width: 40px;
+    height: 44px;
+  }
+  .yx-tool,
+  .yx-date .datesel-btn {
+    height: 44px;
+  }
+  .yx-item {
+    padding-block: 11px;
+  }
+  .yx-find {
+    margin-top: 12px;
+  }
+  .yx-find li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 10px;
+  }
+  .yx-find li span {
+    grid-row: 2;
+  }
+}
+
+@media (forced-colors: active) {
+  .yx-tabs a[aria-current],
+  .yx-seg button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}

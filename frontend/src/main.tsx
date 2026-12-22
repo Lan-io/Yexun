@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { applyGlass, readGlass } from "./lib/glass";
+import { applyTheme, readTheme } from "./lib/theme";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/components.css";
@@ -12,8 +12,10 @@ import "./styles/arch.css";
 import "./styles/backups.css";
 import "./styles/ask.css";
 import "./styles/accounts.css";
+import "./styles/theme.css";
+import "./styles/today.css";
 
-applyGlass(readGlass());
+applyTheme(readTheme());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

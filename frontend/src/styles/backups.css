@@ -4,10 +4,10 @@
   --bk-dev-w: 236px;
   --bk-col-min: 24px;
   --bk-sq: 18px;
-  --bk-band-0: rgba(242, 241, 236, 0.13);
-  --bk-band-0-line: rgba(242, 241, 236, 0.2);
-  --bk-band-1: rgba(242, 241, 236, 0.24);
-  --bk-band-1-line: rgba(242, 241, 236, 0.32);
+  --bk-band-0: color-mix(in srgb, var(--ink) 13%, transparent);
+  --bk-band-0-line: color-mix(in srgb, var(--ink) 20%, transparent);
+  --bk-band-1: color-mix(in srgb, var(--ink) 24%, transparent);
+  --bk-band-1-line: color-mix(in srgb, var(--ink) 32%, transparent);
 }
 
 .bk-controls {
@@ -172,7 +172,7 @@
 
 .bk-day.colhov,
 .bk-td.colhov {
-  background: rgba(242, 241, 236, 0.045);
+  background: color-mix(in srgb, var(--ink) 4.5%, transparent);
 }
 
 /* Version band: 2px link between neighbouring unchanged days, same tone as the squares. */
@@ -251,11 +251,11 @@
 }
 
 .bk-sq.s-first {
-  border-color: rgba(242, 241, 236, 0.44);
+  border-color: color-mix(in srgb, var(--ink) 44%, transparent);
 }
 
 .bk-sq.s-missing {
-  border: 1px dashed rgba(255, 69, 58, 0.72);
+  border: 1px dashed color-mix(in srgb, var(--st-failed) 72%, transparent);
   overflow: hidden;
 }
 

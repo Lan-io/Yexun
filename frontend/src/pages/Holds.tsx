@@ -24,7 +24,7 @@ export default function Holds() {
         <PageHead
           code="09 / HOLDS"
           title="挂起清单"
-          sub="挂起只改变总览怎么显示。到复核日仍未恢复，会重新变得醒目。"
+          sub="挂起只改变“今日”怎么显示。到复核日仍未恢复，会重新变得醒目。"
         />
         {access.admin && access.me ? (
           <List />
@@ -73,7 +73,7 @@ function List() {
     try {
       await authCall("hold-restore", { device_id: row.device_id, code: row.code });
       setArmed("");
-      setNote("已提前恢复，总览会重新显示这条风险。");
+      setNote("已提前恢复，“今日”会重新显示这条风险。");
       await load();
     } catch (error) {
       setNote(problemOf(error));
@@ -129,7 +129,7 @@ function List() {
       )}
       {note && <p className="acc-done">{note}</p>}
       {rows.length === 0 ? (
-        <Empty title="还没有挂起的风险" hint={locked ? "文件有问题，先在采集机上修好再改。" : "在总览的风险卡片上挂起。"} />
+        <Empty title="还没有挂起的风险" hint={locked ? "文件有问题，先在采集机上修好再改。" : "在“今日”的风险卡片上挂起。"} />
       ) : (
         <section className="panel">
           <div className="tbl-wrap">

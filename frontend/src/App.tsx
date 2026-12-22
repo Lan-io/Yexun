@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useLayoutEffect } from "react";
 import type { ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { PageGuard } from "./components/PageGuard";
@@ -7,9 +7,8 @@ import { ROUTER_BASENAME } from "./api/client";
 import { loadPage } from "./lib/lazyload";
 import { DeckProvider } from "./state";
 
-const Overview = lazy(loadPage(() => import("./pages/Overview")));
+const Today = lazy(loadPage(() => import("./pages/Today")));
 const Fleet = lazy(loadPage(() => import("./pages/Fleet")));
-const Risks = lazy(loadPage(() => import("./pages/Risks")));
 const Timeline = lazy(loadPage(() => import("./pages/Timeline")));
 const Operations = lazy(loadPage(() => import("./pages/Operations")));
 const Device = lazy(loadPage(() => import("./pages/Device")));
@@ -30,15 +29,22 @@ function NotFound() {
     <div className="loader">
       <span className="label">404 · ROUTE NOT FOUND</span>
       <Link to="/deck" className="btn">
-        返回总览
+        回到今日
       </Link>
     </div>
   );
 }
 
 function Guarded({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  // The wall keeps its own dark palette until it is redone; every other page follows the theme.
+  const wall = pathname === "/wall" || pathname === "/wall/";
+  useLayoutEffect(() => {
+    if (wall) document.documentElement.dataset.ui = "wall";
+    else delete document.documentElement.dataset.ui;
+  }, [wall]);
   return (
-    <PageGuard at={useLocation().pathname} home={`${ROUTER_BASENAME ?? ""}/deck`.replace("//", "/")}>
+    <PageGuard at={pathname} home={`${ROUTER_BASENAME ?? ""}/deck`.replace("//", "/")}>
       {children}
     </PageGuard>
   );
@@ -65,9 +71,9 @@ export default function App() {
                   <Routes>
                     <Route path="/" element={<RedirectToDeck />} />
                     <Route path="/home" element={<RedirectToDeck />} />
-                    <Route path="/deck" element={<Overview />} />
+                    <Route path="/deck" element={<Today />} />
                     <Route path="/deck/fleet" element={<Fleet />} />
-                    <Route path="/deck/risks" element={<Risks />} />
+                    <Route path="/deck/risks" element={<RedirectToDeck />} />
                     <Route path="/deck/timeline" element={<Timeline />} />
                     <Route path="/deck/ops" element={<Operations />} />
                     <Route path="/deck/device/:id" element={<Device />} />

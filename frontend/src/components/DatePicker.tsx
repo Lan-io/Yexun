@@ -459,7 +459,6 @@ export function DatePicker({
         aria-label={ariaLabel ?? (mode === "day" ? `巡检日期 ${triggerText}` : `选择月份 ${triggerText}`)}
         onClick={() => setOpen(!isOpen)}
       >
-        <span className="label">{mode === "day" ? "DATE" : "MONTH"}</span>
         <span className="dp-trigger-val num ellipsis">{triggerText}</span>
         <CalendarIcon />
       </button>
