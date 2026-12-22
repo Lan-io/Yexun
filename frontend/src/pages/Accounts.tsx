@@ -1,8 +1,11 @@
 // LAN-217: accounts and audit, administrators only. The sign-in service checks every request.
-import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { QaError, authCall } from "../api/client";
+import { Back, Confirm, Field } from "../components/Form";
+import { Seg } from "../components/Seg";
+import { Sheet, useNarrow } from "../components/Sheet";
 import { Shell } from "../components/Shell";
-import { Empty, Loader, PageHead, Panel, SecHead, Seg } from "../components/ui";
+import { Sky } from "../components/Sky";
 import type { Role, Source } from "../lib/access";
 import {
   AUDIT_ALERT,
@@ -22,6 +25,7 @@ import {
   type AuditRow,
   type Draft,
 } from "../lib/accounts";
+import { useWidth } from "../lib/useWidth";
 import { useDeck } from "../state";
 
 const NEW = "";
@@ -39,28 +43,26 @@ export default function Accounts() {
   const { access } = useDeck();
   return (
     <Shell crumbs={[{ label: "账号与审计" }]}>
-      <div className="page acc-page">
-        <PageHead code="08 / ACCOUNTS" title="账号与审计" sub="谁能进驾驶舱、能做什么，以及谁在什么时候做过什么。" />
-        {access.admin && access.me ? (
-          <Manage own={access.me.username} />
-        ) : access.accounts && !access.me ? (
-          <Loader text="读取账号" />
-        ) : (
-          <div className="note">
-            <b>看不到这一页</b>
-            <span>{access.accounts ? "只有管理员能管理账号和查看审计。" : "这里没有启用个人账号。"}</span>
-          </div>
-        )}
-      </div>
+      {access.admin && access.me ? (
+        <Manage own={access.me.username} />
+      ) : (
+        <div className="yx-state">
+          <h1>{access.accounts && !access.me ? "正在读取账号" : "这一页只给管理员看"}</h1>
+          {!access.accounts && <p>这里没有启用个人账号。</p>}
+        </div>
+      )}
     </Shell>
   );
 }
 
 function Manage({ own }: { own: string }) {
+  const narrow = useNarrow();
   const [data, setData] = useState<AccountsPayload | null>(null);
   const [failed, setFailed] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  // The newest rows, whatever the filter of the table says.
+  const [recent, setRecent] = useState<AuditRow[] | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -75,63 +77,147 @@ function Manage({ own }: { own: string }) {
     void load();
   }, [load]);
 
-  if (!data) return failed ? <div className="note" data-s="critical"><b>读取失败</b><span>{failed}</span></div> : <Loader text="读取账号" />;
-  const account = data.accounts.find((a) => a.username === picked);
-  return (
-    <>
-      <SecHead idx="01" title="账号" en="ACCOUNTS">
-        <button type="button" className="btn" onClick={() => setPicked(NEW)}>
-          新建账号
-        </button>
-      </SecHead>
-      {failed && <p className="acc-problem" role="alert">{failed}</p>}
-      <div className="acc-split" data-open={picked !== null || undefined}>
-        <section className="panel">
-          <div className="tbl-wrap">
-            <table className="tbl acc-tbl">
-              <thead>
-                <tr>
-                  <th>账号</th>
-                  <th>状态</th>
-                  <th>角色</th>
-                  <th>登录方式</th>
-                  <th>问答</th>
-                  <th>双因素</th>
-                  <th>上次登录</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.accounts.map((a) => {
-                  const state = accountState(a);
-                  return (
-                    <tr key={a.username} className="click" data-selected={a.username === picked || undefined} onClick={() => setPicked(a.username)}>
-                      <td>
-                        <button type="button" className="acc-name" aria-label={`设置 ${a.display_name}`}>
-                          <b>{a.display_name}</b>
-                          <span className="sub mono">{a.username}{a.username === own ? " · 我" : ""}</span>
-                        </button>
-                      </td>
-                      <td><span className="pill" data-s={state.s}>{state.text}</span></td>
-                      <td>{ROLE_LABEL[a.role]}</td>
-                      <td>{SOURCE_LABEL[a.source]}</td>
-                      <td>{a.can_ask ? "开" : <span className="muted">关</span>}</td>
-                      <td>{a.totp_on ? "已开" : <span className="muted">未开</span>}</td>
-                      <td className="mono">{when(a.last_login_at)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-        {picked === NEW && <Create key="new" radius={data.radius} onDone={load} onClose={() => setPicked(null)} />}
-        {account && (
-          <Edit key={account.username} account={account} radius={data.radius} own={account.username === own} onDone={load} onClose={() => setPicked(null)} />
+  if (!data) {
+    return (
+      <div className="yx-state" role={failed ? "alert" : "status"}>
+        <h1>{failed ? "账号没有读到" : "正在读取账号"}</h1>
+        {failed && (
+          <>
+            <p>{failed}</p>
+            <button type="button" className="yx-btn" onClick={() => void load()}>
+              重试
+            </button>
+          </>
         )}
       </div>
-      <SecHead idx="02" title="审计" en="AUDIT" />
-      <Audit accounts={data.accounts} version={version} />
-    </>
+    );
+  }
+  const { accounts, radius } = data;
+  const account = accounts.find((a) => a.username === picked);
+  const close = () => setPicked(null);
+  const side =
+    picked === NEW ? (
+      <Create key="new" radius={radius} onDone={load} onClose={close} />
+    ) : account ? (
+      <Edit key={account.username} account={account} radius={radius} own={account.username === own} onDone={load} onClose={close} />
+    ) : null;
+  const alerts = <Alerts rows={recent} />;
+
+  return (
+    <div className="yx-today">
+      <div className="yx-left">
+        <Sky title={`账号与审计，${accounts.length} 个账号，${accounts.filter((a) => a.sessions > 0).length} 个已登录`}>
+          <Rooms accounts={accounts} picked={picked} onPick={setPicked} />
+        </Sky>
+        {failed && (
+          <p className="yx-problem yx-gap" role="alert">
+            {failed}
+          </p>
+        )}
+        <div className="yx-span">
+          <h2>账号</h2>
+          <button type="button" className="yx-btn" onClick={() => setPicked(NEW)}>
+            新建账号
+          </button>
+        </div>
+        <table className="yx-table yx-people">
+          <thead>
+            <tr>
+              <th scope="col">姓名</th>
+              <th scope="col">状态</th>
+              <th scope="col">角色</th>
+              <th scope="col">登录方式</th>
+              <th scope="col">问答</th>
+              <th scope="col">双因素</th>
+              <th scope="col">上次登录</th>
+            </tr>
+          </thead>
+          <tbody>
+            {accounts.map((a) => {
+              const state = accountState(a);
+              return (
+                <tr key={a.username} data-pick="" data-on={a.username === picked || undefined} onClick={() => setPicked(a.username)}>
+                  <th scope="row">
+                    <button type="button" aria-pressed={a.username === picked} aria-label={`设置 ${a.display_name}`}>
+                      <b>{a.display_name}</b>
+                    </button>
+                    <small>
+                      {a.username}
+                      {a.username === own && "，我"}
+                    </small>
+                  </th>
+                  <td data-bad={state.s === "critical" || undefined}>{state.text}</td>
+                  <td>{ROLE_LABEL[a.role]}</td>
+                  <td>{SOURCE_LABEL[a.source]}</td>
+                  <td>{a.can_ask ? "开" : <span className="yx-quiet">关</span>}</td>
+                  <td>{a.totp_on ? "已开" : <span className="yx-quiet">未开</span>}</td>
+                  <td className="yx-num">{a.last_login_at === null ? <span className="yx-quiet">从未</span> : when(a.last_login_at).slice(0, 16)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <Audit accounts={accounts} version={version} onRecent={setRecent} />
+      </div>
+      <aside className="yx-side" aria-label={side && !narrow ? "账号设置" : "最近的异常"}>
+        {narrow ? alerts : (side ?? alerts)}
+      </aside>
+      {narrow && side && (
+        <Sheet label="账号设置" onClose={close}>
+          {side}
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+/** One house per account: a window is lit for every place it is signed in, the top floor is red while it is locked. */
+function Rooms({ accounts, picked, onPick }: { accounts: AccountRow[]; picked: string | null; onPick: (name: string) => void }) {
+  const [ref, width] = useWidth();
+  const far = width / accounts.length < 56;
+  // From far away a house is 20 px wide; when even that is too much, those with something to see go first.
+  const fit = far ? Math.max(1, Math.floor(width / 20)) : accounts.length;
+  const seen = accounts.length > fit ? [...accounts].sort((a, b) => Number(b.locked_until !== null) - Number(a.locked_until !== null) || b.sessions - a.sessions).slice(0, fit) : accounts;
+  return (
+    <div className="yx-rooms" ref={ref} data-far={far || undefined} aria-hidden="true">
+      {seen.map((a) => {
+        const rooms = a.role === "admin" ? 8 : 6;
+        return (
+          <button key={a.username} type="button" tabIndex={-1} title={far ? a.display_name : undefined} data-off={!a.enabled || undefined} data-on={a.username === picked || undefined} onClick={() => onPick(a.username)}>
+            <span className="yx-room">
+              {Array.from({ length: rooms }, (_, i) => (
+                <i key={i} data-lit={i < a.sessions || undefined} data-locked={(a.locked_until !== null && i < 2) || undefined} />
+              ))}
+            </span>
+            <span className="yx-room-name">{a.display_name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Alerts({ rows }: { rows: AuditRow[] | null }) {
+  const hits = rows?.filter((r) => AUDIT_ALERT.has(r.kind));
+  return (
+    <article className="yx-brief">
+      <h2>最近的异常</h2>
+      {hits && hits.length === 0 && <p className="yx-quiet">最近 {rows?.length} 条记录里没有登录失败、锁定或被拒的下载。</p>}
+      {hits && hits.length > 0 && (
+        <ul className="yx-changes yx-hits">
+          {hits.map((r) => (
+            <li key={r.id}>
+              <b>
+                {AUDIT_LABEL[r.kind] ?? r.kind}，{personText(r.kind === "export_denied" ? r.actor : r.target || r.actor) || "未知"}
+              </b>
+              <span>
+                {when(r.at).slice(5, 16)} {r.ip} {auditDetail(r)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
   );
 }
 
@@ -155,35 +241,12 @@ function useChange(onDone: () => Promise<void>) {
       setBusy(false);
     }
   };
-  const note = (
-    <p className={said?.bad ? "acc-problem" : "acc-done"} role="status">
-      {said?.text}
+  const note = said && (
+    <p className={said.bad ? "yx-problem" : "yx-done"} role="status">
+      {said.text}
     </p>
   );
   return { busy, run, note };
-}
-
-function Side({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.scrollIntoView({ block: "nearest" });
-  }, []);
-  return (
-    <div ref={box} className="acc-side">
-      <Panel title={title} meta={<button type="button" className="btn" onClick={onClose}>关闭</button>}>
-        {children}
-      </Panel>
-    </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="acc-row" role="group" aria-label={label}>
-      <span className="acc-k">{label}</span>
-      {children}
-    </div>
-  );
 }
 
 /** RADIUS is offered once it is set up, or when the account already uses it. */
@@ -204,38 +267,43 @@ function Create({ radius, onDone, onClose }: { radius: AccountsPayload["radius"]
     if (await run("create", body, `已新建 ${form.username}。`)) setForm(blank);
   };
   return (
-    <Side title="新建账号" onClose={onClose}>
+    <article className="yx-risk" aria-label="新建账号">
+      <Back onClick={onClose}>关闭</Back>
+      <h2>新建账号</h2>
       <form
-        className="acc-form"
+        className="yx-form"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <label className="acc-row">
-          <span className="acc-k">用户名</span>
-          <input className="field" value={form.username} maxLength={32} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => set({ username: e.target.value.trim() })} />
-        </label>
-        <label className="acc-row">
-          <span className="acc-k">姓名</span>
-          <input className="field" value={form.display_name} maxLength={32} autoComplete="off" onChange={(e) => set({ display_name: e.target.value })} />
-        </label>
-        <Row label="角色"><Seg options={ROLES} value={form.role} onChange={(role) => set({ role })} /></Row>
-        <Row label="登录方式"><Seg options={sources(radius, form.source)} value={form.source} onChange={(source) => set({ source })} /></Row>
-        <Row label="问答"><Seg options={ON_OFF} value={form.can_ask ? "on" : "off"} onChange={(v) => set({ can_ask: v === "on" })} /></Row>
-        <label className="acc-row">
-          <span className="acc-k">{local ? "初始密码" : "备用密码"}</span>
-          <input className="field" type="password" value={form.password} maxLength={128} autoComplete="new-password" onChange={(e) => set({ password: e.target.value })} />
-        </label>
-        <p className="acc-hint">
-          {local ? "至少 12 个字符。本人第一次登录时必须改掉。" : "可以不填。只在 AAA 没有应答时使用，至少 12 个字符。"}
-        </p>
-        <button type="submit" className="btn ink" disabled={busy || !form.username || (local && !form.password)}>
+        <Field label="用户名">
+          <input value={form.username} maxLength={32} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => set({ username: e.target.value.trim() })} />
+        </Field>
+        <Field label="姓名">
+          <input value={form.display_name} maxLength={32} autoComplete="off" onChange={(e) => set({ display_name: e.target.value })} />
+        </Field>
+        <Field label="角色" group>
+          <Seg label="角色" options={ROLES} value={form.role} onChange={(role) => set({ role })} />
+        </Field>
+        <Field label="登录方式" group>
+          <Seg label="登录方式" options={sources(radius, form.source)} value={form.source} onChange={(source) => set({ source })} />
+        </Field>
+        <Field label="问答" group>
+          <Seg label="问答" options={ON_OFF} value={form.can_ask ? "on" : "off"} onChange={(v) => set({ can_ask: v === "on" })} />
+        </Field>
+        <Field
+          label={local ? "初始密码" : "备用密码"}
+          hint={local ? "至少 12 个字符。本人第一次登录时必须改掉。" : "可以不填。只在 AAA 没有应答时使用，至少 12 个字符。"}
+        >
+          <input type="password" value={form.password} maxLength={128} autoComplete="new-password" onChange={(e) => set({ password: e.target.value })} />
+        </Field>
+        <button type="submit" className="yx-btn" data-main disabled={busy || !form.username || (local && !form.password)}>
           新建
         </button>
         {note}
       </form>
-    </Side>
+    </article>
   );
 }
 
@@ -260,108 +328,103 @@ function Edit({
   const dirty = Object.keys(changes).length > 0;
   const set = (part: Partial<Draft>) => setEdits((e) => ({ ...e, ...part }));
   const { username } = account;
-
+  const local = account.source === "local";
   const save = async () => {
     if (await run("update", { username, ...changes }, "已保存。")) setEdits({});
   };
   const reset = async () => {
-    const done = account.source === "local" ? "密码已重置，本人下次登录必须改掉。" : "备用密码已设置。";
+    const done = local ? "密码已重置，本人下次登录必须改掉。" : "备用密码已设置。";
     if (await run("reset-password", { username, password }, done)) setPassword("");
   };
   return (
-    <Side title={account.display_name} onClose={onClose}>
-      <div className="acc-form">
-        <label className="acc-row">
-          <span className="acc-k">姓名</span>
-          <input className="field" value={draft.display_name} maxLength={32} autoComplete="off" onChange={(e) => set({ display_name: e.target.value })} />
-        </label>
+    <article className="yx-risk" aria-label={account.display_name}>
+      <Back onClick={onClose}>关闭</Back>
+      <h2>{account.display_name}</h2>
+      <p className="yx-quiet">{username}</p>
+      <form
+        className="yx-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (dirty) void save();
+        }}
+      >
+        <Field label="姓名">
+          <input value={draft.display_name} maxLength={32} autoComplete="off" onChange={(e) => set({ display_name: e.target.value })} />
+        </Field>
         {!own && (
           <>
-            <Row label="角色"><Seg options={ROLES} value={draft.role} onChange={(role) => set({ role })} /></Row>
-            <Row label="登录方式"><Seg options={sources(radius, account.source)} value={draft.source} onChange={(source) => set({ source })} /></Row>
+            <Field label="角色" group>
+              <Seg label="角色" options={ROLES} value={draft.role} onChange={(role) => set({ role })} />
+            </Field>
+            <Field label="登录方式" group>
+              <Seg label="登录方式" options={sources(radius, account.source)} value={draft.source} onChange={(source) => set({ source })} />
+            </Field>
           </>
         )}
-        <Row label="问答"><Seg options={ON_OFF} value={draft.can_ask ? "on" : "off"} onChange={(v) => set({ can_ask: v === "on" })} /></Row>
+        <Field label="问答" group>
+          <Seg label="问答" options={ON_OFF} value={draft.can_ask ? "on" : "off"} onChange={(v) => set({ can_ask: v === "on" })} />
+        </Field>
         {!own && (
-          <Row label="账号">
-            <Seg options={[{ key: "on", label: "启用" }, { key: "off", label: "停用" }]} value={draft.enabled ? "on" : "off"} onChange={(v) => set({ enabled: v === "on" })} />
-          </Row>
+          <Field label="账号" group>
+            <Seg
+              label="账号"
+              options={[
+                { key: "on", label: "启用" },
+                { key: "off", label: "停用" },
+              ]}
+              value={draft.enabled ? "on" : "off"}
+              onChange={(v) => set({ enabled: v === "on" })}
+            />
+          </Field>
         )}
-        <p className="acc-hint">
-          {own ? "自己的角色、登录方式和停用由另一位管理员改；密码和双因素用左下角的入口。" : "改角色、登录方式或停用后，此人会立即退出登录。"}
+        <p className="yx-quiet">
+          {own ? "自己的角色、登录方式和停用由另一位管理员改；密码和双因素在右上角菜单里。" : "改角色、登录方式或停用后，此人会立即退出登录。"}
         </p>
-        <button type="button" className="btn ink" disabled={busy || !dirty} onClick={() => void save()}>
+        <button type="submit" className="yx-btn" data-main disabled={busy || !dirty}>
           保存
         </button>
-        {!own && (
-          <>
-            <form
-              className="acc-pass"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void reset();
-              }}
-            >
-              <label className="acc-row">
-                <span className="acc-k">{account.source === "local" ? "重置密码" : "备用密码"}</span>
-                <input className="field" type="password" value={password} maxLength={128} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)} />
-              </label>
-              <button type="submit" className="btn" disabled={busy || !password}>
-                {account.source === "local" ? "重置" : "设置"}
+      </form>
+      {note}
+      {!own && (
+        <>
+          <form
+            className="yx-form yx-form-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void reset();
+            }}
+          >
+            <Field label={local ? "重置密码" : "备用密码"}>
+              <input type="password" value={password} maxLength={128} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+            <button type="submit" className="yx-btn" disabled={busy || !password}>
+              {local ? "重置" : "设置"}
+            </button>
+          </form>
+          <footer>
+            {account.locked_until !== null && (
+              <button type="button" className="yx-btn" disabled={busy} onClick={() => void run("unlock", { username }, "已解锁。")}>
+                解锁
               </button>
-            </form>
-            <div className="acc-acts">
-              {account.locked_until !== null && (
-                <button type="button" className="btn" disabled={busy} onClick={() => void run("unlock", { username }, "已解锁。")}>
-                  解锁
-                </button>
-              )}
-              {account.sessions > 0 && (
-                <Confirm label="踢下线" ask="确认踢下线" busy={busy} onYes={() => void run("kick", { username }, "已踢下线。")} />
-              )}
-              {account.totp_on && (
-                <Confirm label="重置双因素" ask="确认重置双因素" busy={busy} onYes={() => void run("reset-totp", { username }, "双因素已去掉，可以重新绑定。")} />
-              )}
-              <Confirm
-                label="删除账号"
-                ask="确认删除，不能恢复"
-                busy={busy}
-                onYes={() => void run("delete", { username }, "已删除。").then((ok) => ok && onClose())}
-              />
-            </div>
-          </>
-        )}
-        {note}
-      </div>
-    </Side>
+            )}
+            {account.sessions > 0 && <Confirm label="踢下线" ask="确认踢下线" disabled={busy} onYes={() => void run("kick", { username }, "已踢下线。")} />}
+            {account.totp_on && (
+              <Confirm label="重置双因素" ask="确认重置双因素" disabled={busy} onYes={() => void run("reset-totp", { username }, "双因素已去掉，可以重新绑定。")} />
+            )}
+            <Confirm
+              label="删除账号"
+              ask="确认删除，不能恢复"
+              disabled={busy}
+              onYes={() => void run("delete", { username }, "已删除。").then((ok) => ok && onClose())}
+            />
+          </footer>
+        </>
+      )}
+    </article>
   );
 }
 
-/** Two clicks: the first one only changes the words, and they change back after a while. */
-function Confirm({ label, ask, busy, onYes }: { label: string; ask: string; busy: boolean; onYes: () => void }) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const t = window.setTimeout(() => setArmed(false), 5000);
-    return () => window.clearTimeout(t);
-  }, [armed]);
-  return (
-    <button
-      type="button"
-      className={`btn${armed ? " acc-armed" : ""}`}
-      disabled={busy}
-      onBlur={() => setArmed(false)}
-      onClick={() => {
-        if (armed) onYes();
-        setArmed(!armed);
-      }}
-    >
-      {armed ? ask : label}
-    </button>
-  );
-}
-
-function Audit({ accounts, version }: { accounts: AccountRow[]; version: number }) {
+function Audit({ accounts, version, onRecent }: { accounts: AccountRow[]; version: number; onRecent: (rows: AuditRow[]) => void }) {
   const [user, setUser] = useState("");
   const [kind, setKind] = useState("");
   const [rows, setRows] = useState<AuditRow[] | null>(null);
@@ -376,86 +439,92 @@ function Audit({ accounts, version }: { accounts: AccountRow[]; version: number 
         const page = await authCall<AuditPayload>(auditQuery(user, kind, before));
         if (turn !== asked.current) return;
         setRows((old) => (before === undefined ? page.rows : [...(old ?? []), ...page.rows]));
+        if (!user && !kind && before === undefined) onRecent(page.rows);
         setMore(page.more);
         setFailed("");
       } catch (error) {
         if (turn === asked.current) setFailed(problemOf(error));
       }
     },
-    [user, kind],
+    [user, kind, onRecent],
   );
   useEffect(() => {
     void load();
   }, [load, version]);
 
   return (
-    <section className="panel">
-      <div className="acc-filter">
-        <label>
-          <span className="acc-k">人员</span>
-          <select className="field" value={user} onChange={(e) => setUser(e.target.value)}>
-            <option value="">全部</option>
+    <section className="yx-audit-sec">
+      <div className="yx-span">
+        <h2>审计</h2>
+        <div className="yx-pick">
+          <select aria-label="人员" value={user} onChange={(e) => setUser(e.target.value)}>
+            <option value="">所有人</option>
             {accounts.map((a) => (
-              <option key={a.username} value={a.username}>{a.display_name}（{a.username}）</option>
+              <option key={a.username} value={a.username}>
+                {a.display_name}（{a.username}）
+              </option>
             ))}
             <option value="(unknown)">不存在的用户名</option>
             <option value="(command line)">本机命令行</option>
           </select>
-        </label>
-        <label>
-          <span className="acc-k">事件</span>
-          <select className="field" value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">全部</option>
+          <select aria-label="事件" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">所有事件</option>
             {Object.entries(AUDIT_LABEL).map(([key, label]) => (
-              <option key={key} value={key}>{label}</option>
+              <option key={key} value={key}>
+                {label}
+              </option>
             ))}
           </select>
-        </label>
-        <button type="button" className="btn" onClick={() => void load()}>
-          刷新
-        </button>
+          <button type="button" className="yx-btn" onClick={() => void load()}>
+            刷新
+          </button>
+        </div>
       </div>
-      {failed && <p className="acc-problem" role="alert">{failed}</p>}
+      {failed && (
+        <p className="yx-problem" role="alert">
+          {failed}
+        </p>
+      )}
       {rows === null ? (
-        !failed && <Loader text="读取审计" />
+        !failed && <p className="yx-quiet yx-wait">正在读取审计</p>
       ) : rows.length === 0 ? (
-        <Empty title="没有符合条件的记录" />
+        <p className="yx-none">没有符合条件的记录。</p>
       ) : (
-        <div className="tbl-wrap">
-          <table className="tbl compact acc-audit">
+        <div className="yx-scroll">
+          <table className="yx-table yx-audit">
             <thead>
               <tr>
-                <th>时间</th>
-                <th>事件</th>
-                <th>操作人</th>
-                <th>对象</th>
-                <th>地址</th>
-                <th>说明</th>
+                <th scope="col">时间</th>
+                <th scope="col">事件</th>
+                <th scope="col">操作人</th>
+                <th scope="col">对象</th>
+                <th scope="col">地址</th>
+                <th scope="col">说明</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id}>
-                  <td className="mono">{when(row.at)}</td>
-                  <td className={AUDIT_ALERT.has(row.kind) ? "acc-alert" : undefined}>{AUDIT_LABEL[row.kind] ?? row.kind}</td>
-                  <td>{personText(row.actor) || "—"}</td>
-                  <td className="acc-target">{personText(row.target) || "—"}</td>
-                  <td className="mono">{row.ip || "—"}</td>
-                  <td>{auditDetail(row) || "—"}</td>
+                  <td className="yx-num">{when(row.at)}</td>
+                  <td data-bad={AUDIT_ALERT.has(row.kind) || undefined}>{AUDIT_LABEL[row.kind] ?? row.kind}</td>
+                  <td>{personText(row.actor)}</td>
+                  <td>{personText(row.target)}</td>
+                  <td>{row.ip && <code>{row.ip}</code>}</td>
+                  <td>{auditDetail(row)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <div className="acc-foot">
-        <span className="muted">保留最近 180 天。</span>
+      <p className="yx-fine">
+        审计保留最近 180 天。
         {more && rows && (
-          <button type="button" className="btn" onClick={() => void load(rows[rows.length - 1].id)}>
+          <button type="button" className="yx-on" onClick={() => void load(rows[rows.length - 1].id)}>
             更早的记录
           </button>
         )}
-      </div>
+      </p>
     </section>
   );
 }

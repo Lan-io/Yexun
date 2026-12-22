@@ -1,0 +1,297 @@
+/* 设备: the street by role, the list, one device's panel. Shared table and stroke styles live here too. */
+
+.yx-pad {
+  padding: 24px var(--gutter);
+}
+
+.yx-block {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: absolute;
+  top: 0;
+  height: 100%;
+  padding: 0 2px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.yx-block b {
+  font-weight: 400;
+}
+.yx-block:hover,
+.yx-block[aria-pressed="true"] {
+  color: var(--ink);
+}
+.yx-block[aria-pressed="true"] {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.yx-filter-row {
+  flex-wrap: wrap;
+  margin: 18px var(--gutter) 6px 0;
+}
+.yx-filter-row > div + div {
+  margin-left: 6px;
+}
+.yx-filter-row input {
+  flex-basis: 240px;
+}
+
+/* ------------------------------------------------------------------ table */
+
+.yx-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+.yx-table th,
+.yx-table td {
+  padding: 0 14px 0 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.yx-left > .yx-table {
+  width: calc(100% - var(--gutter));
+}
+.yx-table :is(th, td):last-child {
+  padding-right: 0;
+}
+.yx-table thead th {
+  height: 34px;
+  font-size: var(--t-1);
+  color: var(--ink-3);
+  border-bottom-color: var(--line-2);
+}
+.yx-table thead button {
+  height: 34px;
+  color: inherit;
+}
+.yx-table thead button:hover {
+  color: var(--ink);
+}
+.yx-table thead th[aria-sort] {
+  font-weight: 600;
+  color: var(--ink);
+}
+.yx-table thead th[aria-sort] button::after {
+  content: "";
+  display: inline-block;
+  margin-left: 5px;
+  vertical-align: 2px;
+  border: 3.5px solid transparent;
+  border-bottom-color: currentColor;
+  border-top-width: 0;
+}
+.yx-table thead th[aria-sort="descending"] button::after {
+  transform: rotate(180deg);
+}
+.yx-n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.yx-table tbody tr[data-on] > * {
+  background: var(--panel);
+}
+.yx-table tbody tr[data-on] > :first-child { box-shadow: -12px 0 var(--panel); }
+.yx-table tbody tr[data-on] > :last-child { box-shadow: 12px 0 var(--panel); }
+.yx-table tbody small {
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-fleet {
+  table-layout: fixed;
+}
+.yx-fleet tbody tr {
+  height: 48px;
+  cursor: pointer;
+}
+.yx-table tbody tr[data-pick]:not([data-on]):hover > * { background-color: var(--tint); }
+.yx-table tbody tr[data-pick]:not([data-on]):hover > :first-child { box-shadow: -12px 0 var(--tint); }
+.yx-table tbody tr[data-pick]:not([data-on]):hover > :last-child { box-shadow: 12px 0 var(--tint); }
+.yx-fleet th:nth-child(1) { width: 66px; }
+.yx-fleet th:nth-child(3),
+.yx-fleet th:nth-child(4),
+.yx-fleet th:nth-child(5) { width: 58px; }
+.yx-fleet th:nth-child(6) { width: 76px; }
+.yx-fleet th:nth-child(7) { width: 88px; }
+.yx-fleet th:nth-child(8) { width: 66px; }
+.yx-fleet th:nth-child(9) { width: calc(30 * var(--stroke) + 38px); }
+.yx-fleet :is(th, td):nth-child(9) { padding-left: 24px; }
+.yx-fleet {
+  --stroke: 6px;
+}
+.yx-fleet tbody th {
+  overflow: hidden;
+  line-height: 1.45;
+}
+.yx-fleet tbody th .yx-host {
+  max-width: 100%;
+}
+.yx-fleet tbody th small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yx-w {
+  display: none;
+}
+
+.yx-strokes {
+  display: grid;
+  grid-template-columns: repeat(30, var(--stroke, 6px));
+  align-items: center;
+  justify-content: end;
+  height: 24px;
+  background: linear-gradient(var(--tint), var(--tint)) right / var(--stroke, 6px) 100% no-repeat;
+}
+.yx-strokes i {
+  grid-row: 1;
+  justify-self: center;
+  width: calc(var(--stroke, 6px) - 2px);
+  opacity: 0.45;
+}
+.yx-strokes i[data-now] {
+  opacity: 1;
+}
+.yx-strokes i[data-k="P0"] { height: 100%; background: var(--p0); }
+.yx-strokes i[data-k="P1"] { height: 78%; background: var(--p1); }
+.yx-strokes i[data-k="P2"] { height: 54%; background: var(--p2); }
+.yx-strokes i[data-k="P3"] { height: 24%; background: var(--p3); }
+.yx-strokes i[data-k="odd"] { height: 54%; box-shadow: inset 0 0 0 1px var(--ink-3); }
+.yx-strokes i[data-k="gap"] { height: 1px; background: var(--ink-3); opacity: 1; }
+.yx-strokes-h .yx-strokes {
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+.yx-strokes-h .yx-strokes > span {
+  grid-row: 1;
+  justify-self: end;
+}
+.yx-strokes-h .yx-strokes > span:first-child {
+  justify-self: start;
+}
+/* Put aside: still true, no longer asking for attention. */
+[data-held] .yx-sev {
+  color: var(--ink-3);
+}
+[data-held] .yx-strokes i {
+  background: var(--ink-4);
+}
+
+/* ------------------------------------------------------------------ panel */
+
+.yx-risk .yx-dev-t {
+  display: block;
+  font: 500 var(--t-4) / 1.45 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.yx-links a {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+.yx-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.yx-links small {
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-facts-more {
+  margin-top: 14px;
+}
+.yx-top3 {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-top3 li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+  font-variant-numeric: tabular-nums;
+}
+.yx-top3 button {
+  font-weight: 400;
+}
+
+@media (min-width: 1560px) {
+  .yx-fleet {
+    --stroke: 8px;
+  }
+  .yx-w {
+    display: table-cell;
+  }
+}
+@media (min-width: 1800px) {
+  .yx-fleet {
+    --stroke: 10px;
+  }
+}
+@media (max-width: 1320px) {
+  .yx-fleet th:nth-child(8),
+  .yx-fleet td:nth-child(8) {
+    display: none;
+  }
+}
+@media (max-width: 1180px) {
+  .yx-fleet th:nth-child(5),
+  .yx-fleet td:nth-child(5) {
+    display: none;
+  }
+  .yx-fleet {
+    --stroke: 4px;
+  }
+}
+@media (max-width: 900px) {
+  .yx-fleet tbody tr {
+    height: 60px;
+  }
+}
+@media (max-width: 620px) {
+  .yx-filter-row {
+    margin-right: 0;
+    gap: 0 14px;
+  }
+  .yx-filter-row > div,
+  .yx-filter-row > div + div {
+    margin-left: -8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .yx-filter-row input {
+    flex: 1 1 100%;
+  }
+  .yx-block b {
+    display: none;
+  }
+  .yx-left > .yx-table {
+    width: 100%;
+  }
+  .yx-fleet th:nth-child(1) { width: 52px; }
+  .yx-fleet th:nth-child(4) { padding-right: 0; }
+  .yx-fleet th:nth-child(6),
+  .yx-fleet td:nth-child(6),
+  .yx-fleet th:nth-child(9),
+  .yx-fleet td:nth-child(9) {
+    display: none;
+  }
+  .yx-fleet tbody th small {
+    white-space: normal;
+  }
+}
+
+@media (forced-colors: active) {
+  .yx-strokes i {
+    forced-color-adjust: none;
+  }
+}

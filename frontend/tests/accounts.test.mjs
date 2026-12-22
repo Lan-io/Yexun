@@ -52,7 +52,7 @@ test("audit words", () => {
   assert.equal(auditDetail(row({ factor: "password" })), "密码错误或账号不可用");
   assert.equal(auditDetail(row({ factor: "password", radius: "down timeout" })), "AAA 没有应答");
   assert.equal(auditDetail(row({ seconds: 900 })), "15 分钟");
-  assert.equal(auditDetail(row({ enabled: 0, can_ask: 1 })), "问答：开 · 停用");
+  assert.equal(auditDetail(row({ enabled: 0, can_ask: 1 })), "问答：开，停用");
   assert.equal(auditDetail(row({ something: "new" })), "");
   assert.equal(personText("(unknown)"), "不存在的用户名");
   assert.equal(auditQuery("a b", "", 7), "audit?user=a+b&before=7");

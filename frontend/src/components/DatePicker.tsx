@@ -41,13 +41,10 @@ type PickerView = "day" | "month" | "year";
 const WEEKDAYS_MON_FIRST = ["一", "二", "三", "四", "五", "六", "日"];
 const MONTHS_ZH = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
 
-function CalendarIcon() {
+function Down() {
   return (
-    <svg className="dp-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-      <rect x="2" y="3" width="12" height="11" fill="none" stroke="currentColor" strokeWidth="1.3" />
-      <line x1="2" y1="6.5" x2="14" y2="6.5" stroke="currentColor" strokeWidth="1.2" />
-      <line x1="5.5" y1="1.5" x2="5.5" y2="4" stroke="currentColor" strokeWidth="1.3" />
-      <line x1="10.5" y1="1.5" x2="10.5" y2="4" stroke="currentColor" strokeWidth="1.3" />
+    <svg className="dp-down" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true">
+      <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -233,7 +230,7 @@ export function DatePicker({
   const triggerText = useMemo(() => {
     if (mode === "month") return value || "—";
     const wk = weekdayShortZh(value);
-    const suffix = !loading && selectedState === "no_data" ? " · 无数据" : "";
+    const suffix = !loading && selectedState === "no_data" ? "，无数据" : "";
     return `${value}${wk ? ` ${wk}` : ""}${suffix}`;
   }, [mode, value, loading, selectedState]);
 
@@ -459,9 +456,8 @@ export function DatePicker({
         aria-label={ariaLabel ?? (mode === "day" ? `巡检日期 ${triggerText}` : `选择月份 ${triggerText}`)}
         onClick={() => setOpen(!isOpen)}
       >
-        <span className="label">{mode === "day" ? "DATE" : "MONTH"}</span>
         <span className="dp-trigger-val num ellipsis">{triggerText}</span>
-        <CalendarIcon />
+        {mode === "month" && <Down />}
       </button>
 
       {isOpen && (
@@ -482,7 +478,7 @@ export function DatePicker({
               <div className="dp-hd">
                 <button
                   type="button"
-                  className="btn icon dp-nav"
+                  className="dp-nav"
                   aria-label={view === "day" ? "上一月" : view === "month" ? "上一年" : "上一组年份"}
                   disabled={prevDisabled}
                   onClick={() => {
@@ -511,7 +507,7 @@ export function DatePicker({
                           requestFocus();
                         }}
                       >
-                        <span className="num">{viewYear}</span> 年
+                        <span>{viewYear}</span> 年
                       </button>
                       {view === "day" && (
                         <button
@@ -524,7 +520,7 @@ export function DatePicker({
                             requestFocus();
                           }}
                         >
-                          <span className="num">{viewMonth}</span> 月
+                          <span>{viewMonth}</span> 月
                         </button>
                       )}
                     </>
@@ -532,7 +528,7 @@ export function DatePicker({
                 </div>
                 <button
                   type="button"
-                  className="btn icon dp-nav"
+                  className="dp-nav"
                   aria-label={view === "day" ? "下一月" : view === "month" ? "下一年" : "下一组年份"}
                   disabled={nextDisabled}
                   onClick={() => {
@@ -679,7 +675,7 @@ export function DatePicker({
                     onClick={() => latest && selectDay(latest)}
                   >
                     <span>最新巡检日</span>
-                    <span className="num">{latest ?? "—"}</span>
+                    <span>{latest ?? "—"}</span>
                   </button>
                 ) : (
                   <button
@@ -689,7 +685,7 @@ export function DatePicker({
                     onClick={() => latestYm && selectMonth(latestYm)}
                   >
                     <span>最新月份</span>
-                    <span className="num">{latestYm ?? "—"}</span>
+                    <span>{latestYm ?? "—"}</span>
                   </button>
                 )}
               </div>

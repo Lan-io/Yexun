@@ -2,8 +2,12 @@ import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "reac
 import { useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
 import type { FleetPayload, TimelinePayload } from "../api/types";
+import { Moon } from "../components/Moon";
 import { YexunMark } from "../components/YexunMark";
 import { YexunWordmark } from "../components/YexunWordmark";
+import { dayChanges } from "../lib/changes";
+import { weekday } from "../lib/format";
+import { ledger } from "../lib/ledger";
 import { useDeck } from "../state";
 import { DeliveryScene } from "./DeliveryScene";
 import { FleetScene } from "./FleetScene";
@@ -30,6 +34,9 @@ function computePlacement(): StagePlacement {
   const top = Math.floor((vh - 1080 * scale) / 2);
   return { scale, left, top };
 }
+
+/** Free height for a scene; the locked stage has no footer. */
+const BODY = { open: 780, locked: 848 };
 
 export default function Wall() {
   const {
@@ -176,6 +183,11 @@ export default function Wall() {
     [fleet.data?.devices],
   );
 
+  const groups = useMemo(() => {
+    const f = fleet.data;
+    return f?.analysis ? ledger(dayChanges(f.analysis, f.devices, f.holds?.items), f.analysis) : [];
+  }, [fleet.data]);
+
   const latestAnalysisDay = useMemo(
     () => days.find((d) => d.has_analysis)?.date ?? null,
     [days],
@@ -188,38 +200,35 @@ export default function Wall() {
 
   const generatedHM = formatHM(fleet.data?.analysis?.generated_at);
 
+  const height = locked ? BODY.locked : BODY.open;
   let body = null;
   if (activeError) {
     body = (
-      <div className="wall-state">
-        <div className="wall-state-error">
-          <span>数据读取失败：{activeError.message}</span>
-          <span>
-            按 <kbd className="wall-kbd">R</kbd> 重试
-          </span>
-        </div>
+      <div className="wall-state" role="alert">
+        <p>数据没有读到</p>
+        <span>{activeError.message}</span>
+        <span>
+          按 <kbd>R</kbd> 再读一次
+        </span>
       </div>
     );
   } else if (!isLoading && fleet.data) {
     if (!fleet.data.analysis) {
       body = (
         <div className="wall-state">
-          <div className="wall-state-title">该日还没有拂晓简报</div>
-          {latestAnalysisDay ? (
-            <div className="wall-state-sub">
-              最近有拂晓简报的日期：<span className="wall-data">{latestAnalysisDay}</span>
-            </div>
-          ) : null}
+          <Moon share={null} size={236} />
+          <p>这一夜没有简报</p>
+          {latestAnalysisDay && <span>最近一份是 {latestAnalysisDay}</span>}
         </div>
       );
     } else if (sceneId === "overview") {
-      body = <OverviewScene fleet={fleet.data} dayRow={dayRow} shortNames={shortNames} />;
+      body = <OverviewScene fleet={fleet.data} groups={groups} />;
     } else if (sceneId === "fleet") {
-      body = <FleetScene fleet={fleet.data} shortNames={shortNames} locked={locked} />;
+      body = <FleetScene fleet={fleet.data} groups={groups} shortNames={shortNames} height={height} />;
     } else if (sceneId === "risks") {
-      body = <RisksScene fleet={fleet.data} shortNames={shortNames} />;
+      body = <RisksScene groups={groups} height={height} />;
     } else if (sceneId === "trend" && timeline.data) {
-      body = <TrendScene timeline={timeline.data} fleet={fleet.data} date={date} />;
+      body = <TrendScene timeline={timeline.data} date={date} />;
     } else if (sceneId === "delivery") {
       body = <DeliveryScene fleet={fleet.data} dayRow={dayRow} />;
     }
@@ -228,7 +237,9 @@ export default function Wall() {
   return (
     <div className="wall-viewport" onClick={onViewportClick}>
       <div
-        className={`wall-stage${locked ? " is-locked" : ""}`}
+        className="wall-stage"
+        data-scene={sceneId}
+        data-locked={locked || undefined}
         style={{
           left: `${placement.left}px`,
           top: `${placement.top}px`,
@@ -239,56 +250,40 @@ export default function Wall() {
           <header className="wall-top">
             <YexunMark size={44} />
             <YexunWordmark height={30} />
-            <span className="wall-top-sep" aria-hidden="true" />
-            <span className="wall-top-scene">{activeScene.name}</span>
-            <div className="wall-top-meta">
-              {dataset.mode === "demo" ? (
-                <span className="wall-demo-badge">{dataset.kind === "sample" ? "示例数据 · 测试样例" : "演示数据 · 已脱敏"}</span>
-              ) : null}
-              <span>
-                巡检日<strong className="wall-data">{hasValidDateParam || dateReady ? date : "—"}</strong>
-              </span>
-              <span>
-                拂晓简报<strong className="wall-data">{generatedHM}</strong>
-              </span>
-            </div>
+            <h1>{activeScene.name}</h1>
+            <p>
+              {dataset.mode === "demo" && <span className="wall-demo">{dataset.kind === "sample" ? "示例数据，不是现场" : "演示数据，已脱敏"}</span>}
+              {(hasValidDateParam || dateReady) && (
+                <b>
+                  {date} {weekday(date)}
+                </b>
+              )}
+              {generatedHM !== "—" && <span>简报 {generatedHM} 生成</span>}
+            </p>
           </header>
 
           <main className="wall-main">{body}</main>
 
-          {!locked ? (
+          {!locked && (
             <footer className="wall-foot">
               {WALL_SCENES.map((s, idx) => (
                 <button
                   key={s.id}
                   type="button"
-                  className={`wall-seg${s.id === sceneId ? " is-on" : ""}`}
+                  aria-current={s.id === sceneId || undefined}
                   onClick={(ev) => {
                     ev.stopPropagation();
                     goTo(idx);
                   }}
                 >
-                  <span className="wall-seg-bar" aria-hidden="true" />
-                  <span>{s.name}</span>
+                  {s.name}
                 </button>
               ))}
-              <span className="wall-hint">
-                <span>
-                  <kbd className="wall-kbd">←</kbd>
-                  <kbd className="wall-kbd">→</kbd> 翻页
-                </span>
-                <span>
-                  <kbd className="wall-kbd">1</kbd>–<kbd className="wall-kbd">5</kbd> 跳屏
-                </span>
-                <span>
-                  <kbd className="wall-kbd">F</kbd> 全屏
-                </span>
-                <span>
-                  <kbd className="wall-kbd">H</kbd> 说明
-                </span>
+              <span>
+                <kbd>H</kbd> 操作说明
               </span>
             </footer>
-          ) : null}
+          )}
         </div>
 
         {helpOpen ? (
@@ -296,23 +291,20 @@ export default function Wall() {
             <h2>展示模式怎么用</h2>
             <ul>
               <li>
-                <kbd className="wall-kbd">→</kbd> <kbd className="wall-kbd">PgDn</kbd>{" "}
-                <kbd className="wall-kbd">空格</kbd> 下一屏，<kbd className="wall-kbd">←</kbd>{" "}
-                <kbd className="wall-kbd">PgUp</kbd> 上一屏。翻页笔可直接用，也可点击画面左右两侧翻页。
+                <kbd>→</kbd> <kbd>PgDn</kbd>{" "}
+                <kbd>空格</kbd> 下一屏，<kbd>←</kbd>{" "}
+                <kbd>PgUp</kbd> 上一屏。翻页笔可直接用，也可点击画面左右两侧翻页。
               </li>
               <li>
-                <kbd className="wall-kbd">1</kbd>–<kbd className="wall-kbd">5</kbd> 直接跳到某一屏，
-                <kbd className="wall-kbd">F</kbd> 切换全屏，<kbd className="wall-kbd">H</kbd> /{" "}
-                <kbd className="wall-kbd">Esc</kbd> 关闭说明。
+                <kbd>1</kbd>–<kbd>5</kbd> 直接跳到某一屏，
+                <kbd>F</kbd> 切换全屏，<kbd>H</kbd> /{" "}
+                <kbd>Esc</kbd> 关闭说明。
               </li>
               <li>
-                画面按 1920×1080 等比缩放并预留四周 60px 安全区，无滚动条、不裁切。
+                多块屏一起放：每块屏开一个窗口，地址里加参数锁定一屏，例如{" "}
+                <code>/wall?scene=fleet&amp;lock=1</code>。锁定后没有页脚，也不翻页。
               </li>
-              <li>
-                多屏投放：每块屏开一个窗口，加参数锁定一屏，例如{" "}
-                <code>/wall?scene=fleet&amp;lock=1</code>。锁定后隐藏页脚且不响应翻页。
-              </li>
-              <li>不自动轮播，讲到哪一屏由讲的人决定。</li>
+              <li>不会自己翻页。</li>
             </ul>
           </div>
         ) : null}

@@ -1,0 +1,508 @@
+/* 单台设备: the house, its nights, then a record read section by section. */
+
+.yx-sky-dev {
+  column-gap: 40px;
+}
+.yx-sky-dev .yx-sky-fig {
+  font: 500 var(--t-5) / 1.35 var(--font-mono);
+}
+.yx-sky-dev .yx-sky-fig small {
+  display: block;
+  font: var(--t-2) / 1.5 var(--font-mono);
+}
+.yx-window[data-off] {
+  fill: none;
+  stroke: #33415a;
+}
+.yx-facade .yx-window {
+  animation: none;
+}
+.yx-call {
+  fill: none;
+  stroke: var(--c);
+}
+.yx-facade-why {
+  position: absolute;
+  right: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-facade-why li {
+  display: grid;
+  height: 24px;
+  align-items: center;
+  font-size: var(--t-2);
+  color: var(--ink-2);
+}
+.yx-facade-why a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yx-facade-why b {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.yx-facade-why a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.yx-span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 20px var(--gutter) 8px 0;
+}
+.yx-span h2 {
+  font-size: var(--t-3);
+  font-weight: 600;
+}
+.yx-span .yx-seg {
+  margin: 0;
+}
+.yx-span .yx-seg button {
+  min-width: 40px;
+}
+
+/* --------------------------------------------------------- row of nights */
+
+.yx-strip30 {
+  margin-right: var(--gutter);
+}
+.yx-strip30-n,
+.yx-strip30-d {
+  display: grid;
+}
+.yx-strip30-n button {
+  position: relative;
+  display: grid;
+  align-items: center;
+  height: 34px;
+  padding: 0 1px;
+}
+.yx-strip30-n button:hover,
+.yx-strip30-n button[aria-current] {
+  background: var(--tint);
+}
+.yx-strip30-n button[aria-disabled] {
+  cursor: default;
+}
+.yx-strip30-d {
+  font-size: var(--t-1);
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.yx-strip30-d span {
+  grid-row: 1;
+  justify-self: center;
+  width: 0;
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+}
+.yx-strip30-d span:last-child {
+  justify-content: flex-end;
+  justify-self: end;
+}
+.yx-strip30-d [data-on] {
+  font-weight: 600;
+  color: var(--ink);
+}
+.yx-strip-dev i {
+  justify-self: center;
+  width: min(100%, 12px);
+  opacity: 0.5;
+}
+.yx-strip-dev [aria-current] i {
+  opacity: 1;
+}
+.yx-strip-dev i[data-k="P0"] { height: 26px; background: var(--p0); }
+.yx-strip-dev i[data-k="P1"] { height: 21px; background: var(--p1); }
+.yx-strip-dev i[data-k="P2"] { height: 14px; background: var(--p2); }
+.yx-strip-dev i[data-k="P3"] { height: 7px; background: var(--p3); }
+.yx-strip-dev i[data-k="odd"] { height: 14px; box-shadow: inset 0 0 0 1px var(--ink-3); }
+.yx-strip-dev i[data-k="gap"] { height: 1px; background: var(--ink-3); }
+.yx-strip-dev i[data-k="ok"] { width: 3px; height: 3px; background: var(--ink-4); }
+
+/* ----------------------------------------------------------------- curves */
+
+.yx-trends {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px 28px;
+  margin: 18px var(--gutter) 0 0;
+}
+.yx-trend {
+  margin: 0;
+}
+.yx-trend figcaption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--t-2);
+  color: var(--ink-2);
+}
+.yx-trend figcaption b {
+  font-size: var(--t-3);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.yx-trend-plot {
+  position: relative;
+  height: 56px;
+  margin-top: 4px;
+  border-bottom: 1px solid var(--line-2);
+  cursor: pointer;
+}
+.yx-trend-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.yx-trend-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.yx-trend-limit {
+  stroke: var(--p2);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  vector-effect: non-scaling-stroke;
+}
+.yx-trend-at {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+}
+.yx-trend-at[data-on] {
+  border-left: 1px solid var(--line-strong);
+}
+.yx-trend-at > i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.yx-trend small {
+  font-size: var(--t-1);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+/* --------------------------------------------------------------- sections */
+
+.yx-sec {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  column-gap: 24px;
+  margin: 34px var(--gutter) 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-2);
+  scroll-margin-top: var(--top-h);
+}
+.yx-sec-h h2 {
+  font-size: var(--t-3);
+  font-weight: 600;
+}
+.yx-sec-h p {
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-sec-b {
+  min-width: 0;
+}
+.yx-sec-b h3 {
+  margin: 20px 0 6px;
+  font-size: var(--t-2);
+  font-weight: 600;
+}
+.yx-sec-b h3:first-child {
+  margin-top: 0;
+}
+.yx-sec-b h3 small {
+  margin-left: 6px;
+  font-size: var(--t-2);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.yx-prob + .yx-prob {
+  margin-top: 26px;
+}
+.yx-prob h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin: 0 0 4px;
+  font-size: var(--t-4);
+}
+.yx-prob h3 .yx-sev {
+  font-size: 15px;
+}
+.yx-prob p {
+  overflow-wrap: anywhere;
+}
+.yx-prob dl {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  gap: 4px 8px;
+  margin: 8px 0;
+}
+.yx-prob dt {
+  color: var(--ink-3);
+}
+.yx-prob dd {
+  margin: 0;
+}
+.yx-pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 12px 24px;
+  margin: 0 0 10px;
+}
+.yx-pairs dt {
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+.yx-pairs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.yx-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 0 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-parts li {
+  display: grid;
+  grid-template-columns: 5.5em auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+.yx-parts span,
+.yx-parts small,
+.yx-temps span,
+.yx-temps small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-parts b {
+  font-weight: 400;
+}
+.yx-parts li[data-s] b {
+  font-weight: 600;
+  color: var(--p1-t);
+}
+.yx-parts li[data-s="P2"] b {
+  color: var(--p2-t);
+}
+.yx-temps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 0 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-temps li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 2.6em 5.6em;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+}
+.yx-temps li > i {
+  height: 6px;
+  background: var(--tint);
+}
+.yx-temps li > i > i {
+  display: block;
+  height: 100%;
+  background: var(--ink-4);
+}
+.yx-temps b {
+  text-align: right;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.yx-temps li[data-bad] b {
+  font-weight: 600;
+  color: var(--p1-t);
+}
+.yx-temps li[data-bad] > i > i {
+  background: var(--p1);
+}
+.yx-filter-in {
+  justify-content: space-between;
+  margin: 10px 0 4px;
+}
+.yx-scroll {
+  max-height: 380px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.yx-plain thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+.yx-plain tbody :is(th, td) {
+  height: 30px;
+}
+.yx-plain tbody th,
+.yx-mono {
+  font: var(--t-2) / 1.5 var(--font-mono);
+}
+.yx-plain tbody th {
+  padding-right: 24px;
+}
+.yx-plain tbody th small {
+  display: block;
+  white-space: normal;
+}
+.yx-plain td.yx-mono {
+  padding-block: 5px;
+  color: var(--ink-3);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.yx-judged {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-judged li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+}
+.yx-judged b {
+  display: block;
+  font-weight: 400;
+}
+.yx-judged code,
+.yx-logs li {
+  font: var(--t-1) / 1.6 var(--font-mono);
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+.yx-logs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-logs li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.yx-serials {
+  font: var(--t-2) / 1.8 var(--font-mono);
+}
+.yx-records-in {
+  margin: 0;
+}
+.yx-records-in summary small {
+  margin-left: 8px;
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+
+/* ------------------------------------------------------------------ panel */
+
+.yx-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -10px 0 10px;
+  font-size: var(--t-2);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.yx-pager .yx-back {
+  margin: 0 0 0 -4px;
+}
+.yx-pager span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.yx-toc {
+  columns: 2;
+  column-gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-toc a {
+  display: block;
+  padding: 3px 0;
+}
+.yx-toc a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 1320px) {
+  .yx-sec {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+  .yx-sec-h {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .yx-sec-h h2 {
+    font-size: var(--t-4);
+  }
+}
+@media (max-width: 1180px) {
+  .yx-trends {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .yx-sky-dev .yx-sky-fig {
+    font-size: var(--t-4);
+  }
+  .yx-span,
+  .yx-strip30,
+  .yx-trends,
+  .yx-sec {
+    margin-right: 0;
+  }
+  .yx-trends {
+    gap: 18px 20px;
+  }
+  .yx-temps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .yx-temps li {
+    grid-template-columns: minmax(0, 1fr) 64px 2.6em 5.6em;
+  }
+  .yx-facade-why a {
+    white-space: normal;
+  }
+}

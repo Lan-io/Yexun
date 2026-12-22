@@ -23,7 +23,7 @@ aiom 的系统准备记录（加固前配置备份、安装包、安装日志、
 | --- | --- | --- |
 | `Administrator` | 运维登录（SSH 密钥 / RDP 6688） | 管理员 |
 | `aiomsvc` | 日批与日批后模型任务 | 非管理员；只能被任务计划调起（拒绝本地、RDP、网络登录）；只对运行时目录可写；`raw/` 只有它与管理员可读，`backups/` 另给 `aionweb` 只读 |
-| `aionweb` | 驾驶舱 Web（nginx、登录、门禁、只读 API） | 非管理员；同上拒绝登录；对程序根、`data/`、`reports/` 只读；`backups/` 只读（LAN-170，供驾驶舱经 nginx 鉴权原样下载单个 `.cfg`）；`logs/` 只读（LAN-110，供总览「今晚流水线」读日批日志）；`config/holds/` 可写（LAN-230，挂起清单，不给整个 `config/` 写权限）；读不到 `raw/` 与 `aiomsvc` 的 `~/.ssh` |
+| `aionweb` | 驾驶舱 Web（nginx、登录、门禁、只读 API） | 非管理员；同上拒绝登录；对程序根、`data/`、`reports/` 只读；`backups/` 只读（LAN-170，供驾驶舱经 nginx 鉴权原样下载单个 `.cfg`）；`logs/` 只读（LAN-110，供今日页和采集页读日批日志）；`config/holds/` 可写（LAN-230，挂起清单，不给整个 `config/` 写权限）；读不到 `raw/` 与 `aiomsvc` 的 `~/.ssh` |
 | `aionqa` | 问答与嵌入服务（`AION-qa-*`） | 非管理员；同上拒绝登录；读取程序根、`C:\aion-qa`（嵌入服务与模型）、摘要与模型令牌；只写 `assist/qa/`（记录与模型锁）与 `C:\ProgramData\aion-qa\` |
 
 任务登录方式为 **Password（不论用户是否登录都运行）**，不是 Interactive：服务器无人登录，补丁重启后 Interactive 任务就不跑了。  
@@ -102,7 +102,7 @@ Start-ScheduledTask -TaskName AION-web-gate
   C:\ai-om-platform\.venv\Scripts\python.exe C:\ai-om-platform\scripts\demo_gate.py --config C:\ProgramData\aion-qa\gate.json --state C:\ProgramData\aion-qa\state.json set-code
   ```
 
-- 个人账号模式不用问答口令；由管理员在「08 账号与审计」按账号开通，见下文「个人账号登录」。
+- 个人账号模式不用问答口令；由管理员在「账号与审计」按账号开通，见下文「个人账号登录」。
 - 停用：把 `assist.qa.enabled` 改回 `false` 并重启 `AION-qa-service`，或停掉该任务（页面显示不可用，其余页面不受影响）。
 
 ### 个人账号登录（LAN-218，2026-12-18 启用）
@@ -123,7 +123,7 @@ Start-ScheduledTask -TaskName AION-web-gate
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy\aiom\switch_login.ps1 -Mode accounts
    ```
 
-4. 负责人登录，在「08 账号与审计」里建其他账号、按需开通问答；用一个只读账号确认看得到页面、下载返回 403。
+4. 负责人登录，在「账号与审计」里建其他账号、按需开通问答；用一个只读账号确认看得到页面、下载返回 403。
 
 退回门禁码（约几秒，所有人要重新登录；账号和审计保留）：
 
@@ -156,7 +156,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
 5. 核对：
    - `AI-OM-assist` 只有一个每天 13:00 的触发器，没有重复，时限 2 小时，启停状态与部署前一致；`AI-OM-nightly` 仍是 02:30，四个阶段任务不变。
    - `assist_run_acl.ps1` 的输出写着授予 `aionweb`；用备份时的方法再取 `AI-OM-assist` 的描述符，多了一条 `aionweb` 的「读取 + 执行」：任务计划程序把写入的 `(A;;GRGX;;;<aionweb 的 SID>)` 存成等价的 `(A;;0x1200a9;;;<aionweb 的 SID>)`，两种写法都算授权成功；其余任务的描述符与备份相同。
-   - 负责人用管理员账号登录总览，看到「AI 解读运行」一栏：模型机不在线时点「立即执行」得「模型机不在线」；在线时变「运行中」，结束后显示结果；用只读账号确认没有这一栏、直接调接口得 403；审计页出现「手动运行 AI 解读」。`aionweb` 不能登录，所以不要试图以它直接跑 `schtasks`，用上面的页面核对。
+   - 负责人用管理员账号登录，在今日页右侧看到「AI 解读」一栏：模型机不在线时点「立即执行」得「模型机不在线」；在线时变「运行中」，结束后显示结果；用只读账号确认没有这一栏、直接调接口得 403；审计页出现「手动运行 AI 解读」。`aionweb` 不能登录，所以不要试图以它直接跑 `schtasks`，用上面的页面核对。
    - `assist\` 下出现 `run.lock`、`run-state.json`，`aiomsvc` 可写、`aionweb` 只读（`assist\` 原有的授权已够，没有新增）。
 
 回退（顺序执行，各步独立）：

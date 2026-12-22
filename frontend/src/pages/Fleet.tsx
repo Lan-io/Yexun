@@ -1,660 +1,289 @@
-import { ReactNode, useCallback, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
-import type { DeviceCard, FleetPayload, MatrixCell, TimelinePayload } from "../api/types";
-import { DeviceDrawer } from "../components/DeviceDrawer";
-import { PortStrip } from "../components/Fleetviz";
-import { Shell } from "../components/Shell";
-import { Empty, ErrorNote, Loader, Meter, PageHead, Seg, Sev, StatusPill, loadTone } from "../components/ui";
-import { TEMP_TONE_VAR, interfaceErrorSum, tempTone } from "../lib/fleet";
-import { devNo, num, pct, signed } from "../lib/format";
-import { STATUS_LABEL, STATUS_ORDER, asStatus, codeLabel, roleLabel, severityRank, statusRank } from "../lib/status";
-import { useDeck } from "../state";
-
-type View = "table" | "tiles";
-type SortDir = 1 | -1;
-
-interface FleetCol {
-  key: string;
-  label: ReactNode;
-  width?: string;
-  num?: boolean;
-  sort?: (d: DeviceCard) => number | string | null | undefined;
-  render: (d: DeviceCard, cells14: MatrixCell[]) => ReactNode;
-}
+import type { FleetPayload, MatrixCell, TimelinePayload } from "../api/types";
+import { DevicePanel, FleetPanel, doubts } from "../components/devices/DevicePanels";
+import { NightStrokes } from "../components/devices/NightStrokes";
+import { Load } from "../components/Load";
+import { Sheet, useNarrow } from "../components/Sheet";
+import { Shell, isEditableTarget } from "../components/Shell";
+import { useMore } from "../components/More";
+import { Sky } from "../components/Sky";
+import { Town } from "../components/Town";
+import { dayChanges } from "../lib/changes";
+import { MARKS, deviceNights, filterDevices, markOf, sortDevices, type SortKey } from "../lib/devices";
+import { interfaceErrorSum } from "../lib/fleet";
+import { num } from "../lib/format";
+import { heldDevices, ledger, splitHost } from "../lib/ledger";
+import { axisTicks, nightAxis } from "../lib/nights";
+import { asStatus, codeLabel, roleLabel } from "../lib/status";
+import { districts, roleRank, storeyNote, storeys } from "../lib/town";
+import { useDeck, useJudged } from "../state";
 
 export default function Fleet() {
-  const { date, link } = useDeck();
+  const { date } = useDeck();
   const fleet = useResource<FleetPayload>(api.fleet(date));
-  const timeline = useResource<TimelinePayload>(api.timeline(date, 30));
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [sort, setSort] = useState<{ key: string; dir: SortDir }>({ key: "status", dir: 1 });
-
-  const q = searchParams.get("q") ?? "";
-  const vendor = searchParams.get("vendor") ?? "all";
-  const role = searchParams.get("role") ?? "all";
-  const status = searchParams.get("status") ?? "all";
-  const abn = searchParams.get("abn") === "1";
-  const inspectId = searchParams.get("inspect");
-  const viewParam = searchParams.get("view");
-  const view: View =
-    viewParam === "tiles" || viewParam === "table"
-      ? viewParam
-      : (() => {
-          try {
-            return window.matchMedia("(max-width: 900px)").matches ? "tiles" : "table";
-          } catch {
-            return "table";
-          }
-        })();
-
-  const setFilterParam = useCallback(
-    (key: string, value: string, fallback = "") => {
-      const next = new URLSearchParams(searchParams);
-      if (!value || value === fallback) next.delete(key);
-      else next.set(key, value);
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams],
-  );
-
-  const openInspect = useCallback(
-    (id: string) => {
-      const next = new URLSearchParams(searchParams);
-      next.set("inspect", id);
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams],
-  );
-
-  const closeInspect = useCallback(() => {
-    if (!searchParams.has("inspect")) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete("inspect");
-    setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams]);
-
-  const resetFilters = useCallback(() => {
-    const next = new URLSearchParams(searchParams);
-    for (const k of ["q", "vendor", "role", "status", "abn"]) next.delete(k);
-    setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams]);
-
-  const matrixByDevice = useMemo(() => {
-    const m = new Map<string, MatrixCell[]>();
-    for (const dev of timeline.data?.matrix?.devices ?? []) {
-      m.set(dev.device_id, dev.cells.slice(-14));
-    }
-    return m;
-  }, [timeline.data]);
-
-  const devices = fleet.data?.devices ?? [];
-  const vendors = useMemo(() => [...new Set(devices.map((d) => d.vendor ?? "—"))].sort(), [devices]);
-  const roles = useMemo(() => [...new Set(devices.map((d) => d.role ?? "—"))].sort(), [devices]);
-
-  const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return devices.filter((d) => {
-      if (vendor !== "all" && d.vendor !== vendor) return false;
-      if (role !== "all" && d.role !== role) return false;
-      if (status !== "all" && asStatus(d.status) !== status) return false;
-      if (abn && asStatus(d.status) === "healthy") return false;
-      if (!needle) return true;
-      return [d.device_id, d.hostname, d.management_ip, d.model, d.model_full, d.software_version, ...d.risk_codes]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(needle);
-    });
-  }, [devices, q, vendor, role, status, abn]);
-
-  const columns: FleetCol[] = useMemo(
-    () => [
-      {
-        key: "no",
-        label: "#",
-        width: "42px",
-        sort: (d) => d.device_id,
-        render: (d) => <span className="mono muted">{devNo(d.device_id)}</span>,
-      },
-      {
-        key: "host",
-        label: "设备 / IP",
-        sort: (d) => d.hostname ?? d.device_id,
-        render: (d) => {
-          const stackMembers = d.stack?.members ?? 0;
-          const stackTag = stackMembers > 1 ? `${(d.stack?.type ?? "STK").toUpperCase()}×${stackMembers}` : null;
-          return (
-            <div className="fleet-host-cell">
-              <div className="fleet-host-row">
-                <button
-                  type="button"
-                  className="fleet-host-btn rowhead ellipsis"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openInspect(d.device_id);
-                  }}
-                  title={d.hostname ?? d.device_id}
-                >
-                  {d.hostname ?? d.device_id}
-                </button>
-                {stackTag && (
-                  <span className="ov-stk" title={`堆叠成员 ${stackMembers}`}>
-                    {stackTag}
-                  </span>
-                )}
-                <Link
-                  to={link(`/deck/device/${d.device_id}`)}
-                  className="fleet-dossier-link"
-                  onClick={(e) => e.stopPropagation()}
-                  title="打开完整设备档案"
-                >
-                  档案
-                </Link>
-              </div>
-              <div className="sub mono ellipsis">
-                {d.management_ip ?? "—"} · {d.vendor ?? "—"} {d.model ?? ""} · {roleLabel(d.role)}
-              </div>
-            </div>
-          );
-        },
-      },
-      {
-        key: "status",
-        label: "状态",
-        width: "96px",
-        sort: (d) => statusRank(d.status),
-        render: (d) => (
-          <div className="fleet-st-cell">
-            <StatusPill status={d.status} short />
-            {(d.alarms?.outcome === "unevaluated" || d.clock_unreliable === true) && (
-              <div className="fleet-st-flags">
-                {d.alarms?.outcome === "unevaluated" && (
-                  <span
-                    tabIndex={0}
-                    role="note"
-                    className="fleet-ne-tag"
-                    title="活跃告警未评估，不得当作正常"
-                  >
-                    N/E
-                  </span>
-                )}
-                {d.clock_unreliable === true && (
-                  <span
-                    tabIndex={0}
-                    role="note"
-                    className="ov-clk-tag"
-                    title="时钟不可靠（NTP 未对齐，不采信设备时间）"
-                    data-tip="时钟不可靠（NTP 未对齐，不采信设备时间）"
-                  >
-                    时钟!
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        ),
-      },
-      {
-        key: "risk",
-        label: "风险 / 分",
-        width: "144px",
-        sort: (d) => severityRank(d.risk_level) * 100 - d.risk_count,
-        render: (d) => (
-          <div className="fleet-risk-cell">
-            {d.risk_count > 0 ? (
-              <div className="fleet-risk-top" title={d.risk_codes.map(codeLabel).join("、")}>
-                <Sev level={d.risk_level} />
-                <span className="ellipsis">
-                  ×{d.risk_count} {codeLabel(d.risk_codes[0])}
-                </span>
-              </div>
-            ) : (
-              <span className="muted mono">—</span>
-            )}
-            <span className={`sub num ${typeof d.device_score === "number" && d.device_score < 100 ? "warn" : ""}`}>
-              {typeof d.device_score === "number" ? `${d.device_score} 分` : "—"}
-            </span>
-          </div>
-        ),
-      },
-      {
-        key: "cpu",
-        label: "CPU / Δ",
-        width: "98px",
-        num: true,
-        sort: (d) => d.cpu,
-        render: (d) => (
-          <div className="fleet-meter-cell">
-            <span className="num" style={{ color: (d.cpu ?? 0) >= 80 ? loadTone(d.cpu) : undefined }}>
-              {pct(d.cpu)}
-            </span>
-            <Meter value={d.cpu} tone={loadTone(d.cpu)} marks={[80, 90]} />
-            <span className="sub num">{signed(d.cpu_delta, 1)}</span>
-          </div>
-        ),
-      },
-      {
-        key: "mem",
-        label: "MEM / Δ",
-        width: "98px",
-        num: true,
-        sort: (d) => d.memory,
-        render: (d) => (
-          <div className="fleet-meter-cell">
-            <span className="num" style={{ color: (d.memory ?? 0) >= 80 ? loadTone(d.memory) : undefined }}>
-              {pct(d.memory, 1)}
-            </span>
-            <Meter value={d.memory} tone={loadTone(d.memory)} marks={[80, 90]} />
-            <span className="sub num">{signed(d.memory_delta, 1)}</span>
-          </div>
-        ),
-      },
-      {
-        key: "temp",
-        label: "热裕度",
-        width: "104px",
-        num: true,
-        sort: (d) =>
-          typeof d.temperature?.headroom_ratio === "number"
-            ? d.temperature.headroom_ratio
-            : typeof d.temperature?.max_c === "number"
-              ? d.temperature.max_c / 1000
-              : null,
-        render: (d) => {
-          const t = d.temperature;
-          if (t?.max_c === null || t?.max_c === undefined) return <span className="muted">—</span>;
-          const tTone = tempTone(t);
-          const tColor = tTone ? TEMP_TONE_VAR[tTone] : undefined;
-          const ratioPct = typeof t.headroom_ratio === "number" ? Math.round(t.headroom_ratio * 100) : null;
-          const hotTip = t.hottest
-            ? `${t.hottest.sensor ?? "热敏点"} ${t.hottest.current_c ?? "—"}°/${t.hottest.upper_c ?? "—"}°`
-            : undefined;
-          return (
-            <div className="fleet-meter-cell" title={hotTip}>
-              <span className="num" style={{ color: tColor }}>
-                {num(t.max_c)}°
-                {ratioPct !== null ? ` · ${ratioPct}%` : " / —"}
-              </span>
-              {ratioPct !== null ? (
-                <Meter value={ratioPct} tone={tColor ?? "var(--ink)"} marks={[75, 85]} />
-              ) : (
-                <span className="sub mono">上限未标</span>
-              )}
-            </div>
-          );
-        },
-      },
-      {
-        key: "link",
-        label: "链路 / 误码",
-        width: "176px",
-        sort: (d) => interfaceErrorSum(d.interfaces),
-        render: (d) => {
-          const errSum = interfaceErrorSum(d.interfaces);
-          return (
-            <div className="fleet-link-cell">
-              <div className="fleet-link-top mono">
-                <span className="num">
-                  {d.interfaces?.up ?? "—"}/{d.interfaces?.total ?? "—"}
-                </span>
-                {errSum === null ? (
-                  <span className="muted" title="未上报端口误码字段">
-                    ERR —
-                  </span>
-                ) : errSum === 0 ? (
-                  <span className="muted">ERR 0</span>
-                ) : (
-                  <span className="ov-err" title="物理端口原始误码合计（不定 P 级、不扣分）">
-                    ERR {num(errSum)}
-                  </span>
-                )}
-              </div>
-              <PortStrip card={d} slots={24} />
-            </div>
-          );
-        },
-      },
-      {
-        key: "hw",
-        label: "硬件 / NTP / 14d",
-        width: "164px",
-        sort: (d) => (d.alarms?.outcome === "unevaluated" ? -1 : d.alarms?.active_count),
-        render: (d, cells14) => {
-          const psuSup = d.power?.supplying;
-          const psuPre = d.power?.present;
-          const ntpChar = d.ntp_synchronized === true ? "✓" : d.ntp_synchronized === false ? "✕" : "—";
-          const cfgChar = d.backup.status === "changed" ? "Δ" : d.backup.collected ? "✓" : "—";
-          return (
-            <div className="fleet-hw-cell">
-              <div className="fleet-hw mono ellipsis">
-                <span title={`供电 ${psuSup ?? "—"}/在位 ${psuPre ?? "—"}/槽位 ${d.power?.count ?? "—"}`}>
-                  供{psuSup ?? "—"}/{psuPre ?? "—"}
-                </span>
-                <span>
-                  风{d.fans?.present ?? "—"}/{d.fans?.count ?? "—"}
-                </span>
-                <span className={d.ntp_synchronized === false ? "warn" : undefined}>N{ntpChar}</span>
-                <span className={d.backup.status === "changed" ? "signal" : undefined}>C{cfgChar}</span>
-              </div>
-              <div className="fleet-14d" aria-label="14 日状态趋势">
-                {cells14.length > 0 ? (
-                  cells14.map((c) => {
-                    const st = asStatus(c.status);
-                    return (
-                      <i
-                        key={c.date}
-                        className="fleet-14d-cell"
-                        data-s={st}
-                        title={`${c.date} · ${STATUS_LABEL[st]} · ${
-                          typeof c.device_score === "number" ? `设备分 ${c.device_score}` : "分数未评估"
-                        }`}
-                      />
-                    );
-                  })
-                ) : (
-                  <span className="muted mono" style={{ fontSize: 10 }}>
-                    —
-                  </span>
-                )}
-              </div>
-            </div>
-          );
-        },
-      },
-    ],
-    [link, openInspect],
-  );
-
-  const sortedRows = useMemo(() => {
-    const col = columns.find((c) => c.key === sort.key);
-    if (!col?.sort) return rows;
-    const get = col.sort;
-    return [...rows].sort((a, b) => {
-      const va = get(a);
-      const vb = get(b);
-      if (va === vb) return a.device_id.localeCompare(b.device_id);
-      if (va === null || va === undefined) return 1;
-      if (vb === null || vb === undefined) return -1;
-      return (va < vb ? -1 : 1) * sort.dir;
-    });
-  }, [rows, columns, sort]);
-
-  const orderedIds = useMemo(() => sortedRows.map((d) => d.device_id), [sortedRows]);
-  const hasFilters = Boolean(q || vendor !== "all" || role !== "all" || status !== "all" || abn);
-
   return (
-    <Shell crumbs={[{ label: "设备群" }]}>
-      {fleet.error ? (
-        <ErrorNote error={fleet.error} onRetry={fleet.retry} />
-      ) : !fleet.data ? (
-        <Loader />
-      ) : (
-        <div className="page">
-          <PageHead
-            code={`01 / FLEET · ${date}`}
-            title="设备群"
-            sub={<span className="mono">{`${sortedRows.length} / ${devices.length} DEVICES · CLICK ROW → INSPECT`}</span>}
-          >
-            <Seg<View>
-              options={[
-                { key: "table", label: "表格" },
-                { key: "tiles", label: "卡片" },
-              ]}
-              value={view}
-              onChange={(v) => setFilterParam("view", v)}
-            />
-          </PageHead>
-
-          <div className="filters">
-            <input
-              className="field fleet-search"
-              placeholder="搜索主机名 / IP / 型号 / 版本 / 风险代码"
-              value={q}
-              onChange={(e) => setFilterParam("q", e.target.value)}
-            />
-            <select
-              className="field"
-              value={vendor}
-              onChange={(e) => setFilterParam("vendor", e.target.value, "all")}
-              aria-label="厂商"
-            >
-              <option value="all">全部厂商</option>
-              {vendors.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-            <select
-              className="field"
-              value={role}
-              onChange={(e) => setFilterParam("role", e.target.value, "all")}
-              aria-label="角色"
-            >
-              <option value="all">全部角色</option>
-              {roles.map((r) => (
-                <option key={r} value={r}>
-                  {roleLabel(r)}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className={`btn fleet-abn${abn ? " ink" : ""}`}
-              aria-pressed={abn}
-              onClick={() => setFilterParam("abn", abn ? "" : "1")}
-            >
-              仅看异常
-            </button>
-            <div className="status-filter">
-              <button type="button" className={status === "all" ? "on" : ""} onClick={() => setFilterParam("status", "all", "all")}>
-                全部 <b className="num">{devices.length}</b>
-              </button>
-              {STATUS_ORDER.filter((s) => devices.some((d) => asStatus(d.status) === s)).map((s) => (
-                <button
-                  type="button"
-                  key={s}
-                  className={status === s ? "on" : ""}
-                  data-s={s}
-                  onClick={() => setFilterParam("status", status === s ? "all" : s, "all")}
-                >
-                  <i className="sq" />
-                  {STATUS_LABEL[s]} <b className="num">{devices.filter((d) => asStatus(d.status) === s).length}</b>
-                </button>
-              ))}
-            </div>
-            {hasFilters && (
-              <button type="button" className="btn" onClick={resetFilters}>
-                清除筛选
-              </button>
-            )}
-          </div>
-
-          {view === "table" ? (
-            <section className="panel">
-              <div className="tbl-wrap">
-                <table className="tbl fleet-tbl">
-                  <colgroup>
-                    {columns.map((c) => (
-                      <col key={c.key} style={c.width ? { width: c.width } : undefined} />
-                    ))}
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      {columns.map((c) => (
-                        <th
-                          key={c.key}
-                          className={`${c.sort ? "sortable" : ""} ${c.num ? "num" : ""}`}
-                          onClick={() => {
-                            if (!c.sort) return;
-                            setSort((prev) =>
-                              prev.key === c.key ? { key: c.key, dir: prev.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.num ? -1 : 1 },
-                            );
-                          }}
-                        >
-                          {c.label}
-                          {sort.key === c.key && <span className="arrow">{sort.dir === 1 ? "↑" : "↓"}</span>}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedRows.map((d) => (
-                      <tr
-                        key={d.device_id}
-                        className="click"
-                        data-selected={d.device_id === inspectId || undefined}
-                        onClick={() => openInspect(d.device_id)}
-                      >
-                        {columns.map((c) => (
-                          <td key={c.key} className={c.num ? "num" : ""}>
-                            {c.render(d, matrixByDevice.get(d.device_id) ?? [])}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {sortedRows.length === 0 && <Empty title="没有匹配的设备" />}
-            </section>
-          ) : sortedRows.length === 0 ? (
-            <Empty title="没有匹配的设备" />
-          ) : (
-            <div className="fleet-cards">
-              {sortedRows.map((d) => (
-                <FleetMobileCard
-                  key={d.device_id}
-                  card={d}
-                  cells14={matrixByDevice.get(d.device_id) ?? []}
-                  selected={d.device_id === inspectId}
-                  onInspect={openInspect}
-                  link={link}
-                />
-              ))}
-            </div>
-          )}
-
-          <DeviceDrawer
-            deviceId={inspectId}
-            orderedIds={orderedIds}
-            cards={devices}
-            onSelect={openInspect}
-            onClose={closeInspect}
-          />
-        </div>
-      )}
+    <Shell crumbs={[{ label: "设备" }]}>
+      <Load res={fleet} what="设备">
+        {(data) => <Body fleet={data} />}
+      </Load>
     </Shell>
   );
 }
 
-function FleetMobileCard({
-  card,
-  cells14,
-  selected,
-  onInspect,
-  link,
-}: {
-  card: DeviceCard;
-  cells14: MatrixCell[];
-  selected: boolean;
-  onInspect: (id: string) => void;
-  link: (p: string) => string;
-}) {
-  const s = asStatus(card.status);
-  const errSum = interfaceErrorSum(card.interfaces);
-  const stackMembers = card.stack?.members ?? 0;
-  const stackTag = stackMembers > 1 ? `${(card.stack?.type ?? "STK").toUpperCase()}×${stackMembers}` : null;
-  const t = card.temperature;
-  const tTone = tempTone(t);
-  const tColor = tTone ? TEMP_TONE_VAR[tTone] : undefined;
+const HEAD: { key: SortKey; label: string; num?: boolean; wide?: boolean }[] = [
+  { key: "mark", label: "级别" },
+  { key: "host", label: "设备" },
+  { key: "cpu", label: "CPU", num: true },
+  { key: "memory", label: "内存", num: true },
+  { key: "temp", label: "温度", num: true },
+  { key: "ports", label: "端口 up", num: true },
+  { key: "errors", label: "错误包", num: true, wide: true },
+  { key: "score", label: "设备分", num: true },
+];
 
+function Reading({ value, unit }: { value: number | null | undefined; unit: string }) {
+  if (typeof value !== "number") return <td className="yx-n">—</td>;
+  // The report calls 80 high; the page only sets it in bold, the level stays the report's.
+  return <td className="yx-n">{unit === "%" && value >= 80 ? <b>{num(value)}%</b> : `${num(value)}${unit}`}</td>;
+}
+
+function Body({ fleet }: { fleet: FleetPayload }) {
+  const { date, link } = useDeck();
+  const [params, setParams] = useSearchParams();
+  const timeline = useResource<TimelinePayload>(api.timeline(date, 30)).data;
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "mark", dir: 1 });
+  const narrow = useNarrow();
+  const { devices, analysis: a } = fleet;
+  const judged = useJudged();
+
+  const patch = useCallback(
+    (key: string, value: string | null) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set(key, value);
+          else next.delete(key);
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+
+  const groups = useMemo(() => ledger(dayChanges(a, devices, fleet.holds?.items), a), [a, devices, fleet.holds]);
+  const f = {
+    q: params.get("q") ?? "",
+    mark: params.get("mark") ?? "",
+    role: params.get("role") ?? "",
+    vendor: params.get("vendor") ?? "",
+  };
+  // Links of the first version: ``status`` names a status, ``abn`` hides the healthy ones.
+  const oldStatus = params.get("status");
+  const abnormal = params.get("abn") === "1";
+  const { q, mark, role, vendor } = f;
+  const rows = useMemo(() => {
+    const kept = filterDevices(devices, { q, mark, role, vendor }, a !== null).filter(
+      (d) => (!oldStatus || asStatus(d.status) === oldStatus) && (!abnormal || asStatus(d.status) !== "healthy"),
+    );
+    return sortDevices(kept, sort.key, sort.dir, a !== null);
+  }, [devices, a, q, mark, role, vendor, oldStatus, abnormal, sort]);
+  const filtering = Boolean(q || mark || role || vendor || oldStatus || abnormal);
+  const clear = () =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const k of ["q", "mark", "role", "vendor", "status", "abn"]) next.delete(k);
+        return next;
+      },
+      { replace: true },
+    );
+
+  const picked = devices.find((d) => d.device_id === params.get("inspect")) ?? null;
+  const pickedId = picked?.device_id ?? null;
+  const select = useCallback((id: string | null) => patch("inspect", id), [patch]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector(".dp-pop, [data-menu], dialog[open]:not(.yx-sheet)")) return;
+      if (e.key === "Escape" && pickedId) return select(null);
+      const step = e.key === "j" ? 1 : e.key === "k" ? -1 : 0;
+      if (!step || !rows.length) return;
+      const at = rows.findIndex((d) => d.device_id === pickedId);
+      const next = rows[at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + step))].device_id;
+      select(next);
+      document.querySelector<HTMLElement>(`[data-dev="${CSS.escape(next)}"]`)?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [rows, pickedId, select]);
+
+  const axis = useMemo(() => nightAxis(date), [date]);
+  const cells = useMemo(() => new Map<string, MatrixCell[]>((timeline?.matrix.devices ?? []).map((d) => [d.device_id, d.cells])), [timeline]);
+  const vendors = useMemo(() => [...new Set(devices.map((d) => d.vendor).filter((v): v is string => Boolean(v)))].sort(), [devices]);
+  const count = (m: string) => devices.filter((d) => markOf(d, a !== null) === m).length;
+  const held = useMemo(() => heldDevices(groups), [groups]);
+  const shown = useMemo(() => new Set(rows.map((d) => d.device_id)), [rows]);
+  const town = useMemo(() => districts(devices, storeys(devices, groups, a !== null), (d) => d.role ?? "", roleLabel, roleRank), [devices, groups, a]);
+  const [n, more] = useMore(rows.length, 60, "台", rows.findIndex((d) => d.device_id === pickedId));
+
+  const detail = picked && (
+    <DevicePanel
+      key={picked.device_id}
+      card={picked}
+      risks={groups.filter((g) => g.kind !== "resolved" && g.kind !== "unconfirmed").flatMap((g) => g.rows).filter((r) => r.row.device_id === picked.device_id)}
+      link={link}
+      onClose={() => select(null)}
+    />
+  );
+  const overall = <FleetPanel devices={devices} onSelect={select} />;
+
+  if (!devices.length) {
+    return (
+      <>
+        <Sky title={`设备，${date}`} state="这一夜没有设备记录" />
+        <p className="yx-none yx-pad">换一天看看，或到“采集”查这一夜有没有运行。</p>
+      </>
+    );
+  }
   return (
-    <article className="ov-card fleet-card" data-s={s} data-selected={selected || undefined}>
-      <div className="ov-card-hd">
-        <span className="ov-no">{devNo(card.device_id)}</span>
-        <StatusPill status={card.status} short />
-        <span className="ov-hd-meta">
-          {stackTag && <span className="ov-stk">{stackTag}</span>}
-          {card.risk_level && <Sev level={card.risk_level} />}
-        </span>
+    <div className="yx-today">
+      <div className="yx-left">
+        <Sky title={`设备，${devices.length} 台`}>
+          <Town
+            districts={town}
+            shown={shown}
+            note={storeyNote}
+            pressed={role}
+            selected={pickedId}
+            onDistrict={(r) => patch("role", r)}
+            onPick={(id) => select(id === pickedId ? null : id)}
+          />
+        </Sky>
+        <div className="yx-filter yx-filter-row">
+          <div role="group" aria-label="按级别筛选">
+            {MARKS.filter((m) => count(m) > 0).map((m) => (
+              <button key={m} type="button" aria-pressed={mark === m} onClick={() => patch("mark", mark === m ? null : m)}>
+                <span className="yx-sev" data-s={m}>
+                  {m}
+                </span>
+                {count(m)}
+              </button>
+            ))}
+          </div>
+          {vendors.length > 1 && (
+            <div role="group" aria-label="按厂商筛选">
+              {vendors.map((v) => (
+                <button key={v} type="button" aria-pressed={vendor === v} onClick={() => patch("vendor", vendor === v ? null : v)}>
+                  {v}
+                </button>
+              ))}
+            </div>
+          )}
+          <input
+            type="search"
+            aria-label="筛选主机名、地址、型号或版本"
+            placeholder="筛选主机名、地址、型号、版本"
+            value={q}
+            onChange={(e) => patch("q", e.target.value)}
+          />
+          {filtering && (
+            <button type="button" onClick={clear}>
+              清除，剩 {rows.length} 台
+            </button>
+          )}
+        </div>
+        <table className="yx-table yx-fleet">
+          <thead>
+            <tr>
+              {HEAD.map((h) => (
+                <th
+                  key={h.key}
+                  scope="col"
+                  className={`${h.num ? "yx-n" : ""}${h.wide ? " yx-w" : ""}`}
+                  aria-sort={sort.key === h.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSort((s) => (s.key === h.key ? { key: h.key, dir: s.dir === 1 ? -1 : 1 } : { key: h.key, dir: h.num && h.key !== "score" ? -1 : 1 }))}
+                  >
+                    {h.label}
+                  </button>
+                </th>
+              ))}
+              <th scope="col" className="yx-strokes-h">
+                <span className="yx-strokes" aria-hidden="true">
+                  {axisTicks(axis)
+                    .filter((_, i, all) => i === 0 || i === all.length - 1)
+                    .map((t) => (
+                      <span key={t.i} style={{ gridColumnStart: t.i + 1 }}>
+                        {t.label}
+                      </span>
+                    ))}
+                </span>
+                <span className="yx-sr">近 30 夜</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, n).map((d) => {
+              const m = markOf(d, a !== null);
+              const { lead, tail } = splitHost(d.hostname ?? d.device_id);
+              const ports = d.interfaces;
+              const errors = interfaceErrorSum(ports);
+              const what = a ? d.risk_codes.map(codeLabel) : [];
+              const notes = doubts(d);
+              return (
+                <tr key={d.device_id} data-pick="" data-held={held.has(d.device_id) || undefined} data-on={d.device_id === pickedId || undefined} onClick={() => select(d.device_id === pickedId ? null : d.device_id)}>
+                  <td>
+                    <span className="yx-sev" data-s={m}>
+                      {m}
+                    </span>
+                  </td>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      data-dev={d.device_id}
+                      className="yx-host"
+                      aria-current={d.device_id === pickedId || undefined}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        select(d.device_id === pickedId ? null : d.device_id);
+                      }}
+                    >
+                      <span>{lead}</span>
+                      <b>{tail}</b>
+                    </button>
+                    <small>
+                      {[...what, held.has(d.device_id) ? "已挂起" : "", ...notes].filter(Boolean).join("，") || [d.vendor, d.model].filter(Boolean).join(" ")}
+                    </small>
+                  </th>
+                  <Reading value={d.cpu} unit="%" />
+                  <Reading value={d.memory} unit="%" />
+                  <Reading value={d.temperature?.max_c} unit="°" />
+                  <td className="yx-n">{ports?.total ? `${ports.up ?? "—"}/${ports.total}` : "—"}</td>
+                  <td className="yx-n yx-w">{errors === null ? "—" : num(errors)}</td>
+                  <td className="yx-n">{d.device_score ?? "—"}</td>
+                  <td>
+                    <NightStrokes nights={deviceNights(axis, cells.get(d.device_id), judged)} span={axis.length} label={d.hostname ?? d.device_id} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {more}
+        {rows.length === 0 && <p className="yx-none">没有符合条件的设备。</p>}
       </div>
-      <div className="ov-name">
-        <div className="ov-name-row">
-          <button
-            type="button"
-            className="ov-card-link ov-card-trigger ellipsis"
-            onClick={() => onInspect(card.device_id)}
-            title={card.hostname ?? card.device_id}
-          >
-            {card.hostname ?? card.device_id}
-          </button>
-          <Link to={link(`/deck/device/${card.device_id}`)} className="ov-dossier-link" title="打开完整设备档案">
-            档案
-          </Link>
-        </div>
-        <span className="ellipsis">
-          {card.management_ip ?? "—"} · {card.vendor ?? "—"} {card.model ?? ""} · {roleLabel(card.role)}
-        </span>
-      </div>
-      <div className="ov-metrics">
-        <div>
-          <span className="label">CPU</span>
-          <b className="num" style={{ color: (card.cpu ?? 0) >= 80 ? loadTone(card.cpu) : undefined }}>
-            {pct(card.cpu)}
-          </b>
-        </div>
-        <div>
-          <span className="label">MEM</span>
-          <b className="num" style={{ color: (card.memory ?? 0) >= 80 ? loadTone(card.memory) : undefined }}>
-            {pct(card.memory)}
-          </b>
-        </div>
-        <div>
-          <span className="label">TMP</span>
-          <b className="num" style={{ color: tColor }}>
-            {t?.max_c !== null && t?.max_c !== undefined ? `${num(t.max_c)}°` : "—"}
-          </b>
-        </div>
-        <div>
-          <span className="label">分</span>
-          <b className="num">{typeof card.device_score === "number" ? card.device_score : "—"}</b>
-        </div>
-      </div>
-      {cells14.length > 0 && (
-        <div className="fleet-14d" aria-label="14 日状态趋势">
-          {cells14.map((c) => (
-            <i key={c.date} className="fleet-14d-cell" data-s={asStatus(c.status)} title={`${c.date} · ${STATUS_LABEL[asStatus(c.status)]}`} />
-          ))}
-        </div>
+      <aside className="yx-side" aria-label={picked && !narrow ? "设备读数" : "最高读数"}>
+        {narrow ? overall : (detail ?? overall)}
+      </aside>
+      {narrow && detail && (
+        <Sheet label="设备读数" onClose={() => select(null)}>
+          {detail}
+        </Sheet>
       )}
-      <div className="ov-ft">
-        <span className="ov-ft-if">
-          <span>IF {card.interfaces ? `${card.interfaces.up ?? "—"}/${card.interfaces.total ?? "—"}` : "—"}</span>
-          {errSum === null ? (
-            <span className="muted">ERR —</span>
-          ) : errSum === 0 ? (
-            <span className="muted">ERR 0</span>
-          ) : (
-            <span className="ov-err">ERR {num(errSum)}</span>
-          )}
-        </span>
-        <span className="mono">供 {card.power?.supplying ?? "—"}/{card.power?.present ?? "—"}</span>
-        <span>
-          {card.alarms?.outcome === "unevaluated" && (
-            <span className="fleet-ne-tag" tabIndex={0} role="note">
-              N/E
-            </span>
-          )}
-          {card.clock_unreliable === true && (
-            <span className="ov-clk-tag" tabIndex={0} role="note" data-tip="时钟不可靠">
-              时钟!
-            </span>
-          )}
-          {card.alarms?.outcome !== "unevaluated" && !card.clock_unreliable && (card.ntp_synchronized === false ? "NTP ✕" : "NTP ✓")}
-        </span>
-      </div>
-    </article>
+    </div>
   );
 }

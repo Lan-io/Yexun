@@ -16,15 +16,15 @@ export class PageGuard extends Component<{ at: string; home: string; children: R
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="loader page-failed" role="alert">
+      <div className="yx-state" role="alert">
         <h1>页面没有打开</h1>
         <p>可能刚升级过，或网络断开。重新加载一般就好；一直这样请联系管理员。</p>
         <div>
-          <button type="button" className="btn ink" onClick={() => window.location.reload()}>
+          <button type="button" className="yx-btn" data-main onClick={() => window.location.reload()}>
             重新加载
           </button>
-          <a className="btn" href={this.props.home}>
-            返回总览
+          <a className="yx-btn" href={this.props.home}>
+            回到今日
           </a>
         </div>
       </div>

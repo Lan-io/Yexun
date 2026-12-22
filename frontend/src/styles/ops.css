@@ -1,0 +1,169 @@
+/* 采集: the two passes on a clock, what each device answered, what is on disk. */
+
+.yx-bad {
+  color: var(--p1-t);
+}
+.yx-tonight {
+  margin-right: var(--gutter);
+}
+.yx-stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 24px;
+  margin: 18px var(--gutter) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-stages li {
+  display: grid;
+  padding-top: 8px;
+  border-top: 2px solid var(--line-2);
+}
+.yx-stages li[data-tone="ok"] {
+  border-top-color: var(--ink);
+}
+.yx-stages li[data-tone="bad"] {
+  border-top-color: var(--p1);
+}
+.yx-stages li[data-tone="bad"] b {
+  color: var(--p1-t);
+}
+.yx-stages span,
+.yx-stages small {
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-passes {
+  margin: 16px 0 0;
+}
+.yx-passes tbody :is(th, td) {
+  height: 38px;
+}
+.yx-passes tbody th {
+  font-weight: 600;
+}
+.yx-ops {
+  table-layout: fixed;
+}
+.yx-ops thead th:first-child {
+  width: 34%;
+}
+.yx-ops thead tr:first-child th + th {
+  height: 24px;
+  padding-left: 40px;
+  border-bottom: 0;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.yx-ops thead tr + tr th {
+  height: 24px;
+  width: 11%;
+  padding-left: 0;
+}
+.yx-ops td[colspan] {
+  padding-left: 40px;
+}
+.yx-ops tbody tr {
+  scroll-margin: calc(var(--top-h) + 12px) 0 60px;
+}
+.yx-ops tbody :is(th, td) {
+  height: 32px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yx-ops .yx-host:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.yx-archive {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-archive li {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr auto auto;
+  gap: 14px;
+  align-items: baseline;
+  padding: 4px 8px;
+  margin: 0 -8px;
+}
+.yx-archive li[data-on] {
+  background: var(--panel-2);
+}
+.yx-archive li > * {
+  font-size: var(--t-2);
+}
+.yx-archive button {
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.yx-archive button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.yx-archive button[aria-current] {
+  font-weight: 600;
+}
+
+@media (max-width: 1180px) {
+  .yx-ops thead tr:first-child th + th,
+  .yx-ops td[colspan] {
+    padding-left: 14px;
+  }
+}
+@media (max-width: 620px) {
+  .yx-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 20px;
+    margin-right: 0;
+  }
+  .yx-passes :is(th, td):nth-child(n + 7),
+  .yx-passes :is(th, td):nth-child(2) {
+    display: none;
+  }
+  .yx-ops,
+  .yx-ops :is(thead, tbody) {
+    display: block;
+  }
+  .yx-ops tr {
+    display: grid;
+    grid-template-columns: repeat(2, 0.8fr 0.9fr 1.3fr);
+  }
+  .yx-ops thead {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .yx-ops thead tr:first-child th:first-child {
+    display: none;
+  }
+  .yx-ops thead tr:first-child th + th {
+    grid-column: span 3;
+  }
+  .yx-ops thead tr th {
+    width: auto !important;
+    height: auto !important;
+    padding: 0 6px 0 0 !important;
+    border: 0;
+    text-align: left;
+  }
+  .yx-ops tbody tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .yx-ops tbody th {
+    grid-column: 1 / -1;
+  }
+  .yx-ops tbody :is(th, td) {
+    height: auto;
+    padding: 0 6px 0 0;
+    border: 0;
+    font-size: var(--t-2);
+    text-align: left;
+    white-space: normal;
+  }
+  .yx-ops td[colspan] {
+    padding-left: 0;
+    grid-column: span 3;
+  }
+}

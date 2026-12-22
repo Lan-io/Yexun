@@ -34,10 +34,10 @@ export function kb(value: number | null | undefined): string {
 
 export function duration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return DASH;
-  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 60) return `${seconds} 秒`;
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
-  return s ? `${m}m ${String(s).padStart(2, "0")}s` : `${m}m`;
+  return s ? `${m} 分 ${s} 秒` : `${m} 分`;
 }
 
 export function uptimeShort(minutes: number | null | undefined): string {
@@ -84,9 +84,4 @@ export function alarmText(alarms: { active_count?: number | null; outcome?: stri
   if (!alarms) return DASH;
   if (alarms.outcome === "unevaluated") return "N/E";
   return alarms.active_count === null || alarms.active_count === undefined ? DASH : String(alarms.active_count);
-}
-
-export function devNo(id: string): string {
-  const m = /(\d+)$/.exec(id);
-  return m ? pad(Number(m[1])) : id;
 }

@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-238: Cockpit v2, every page redrawn around one night (2026-12-23)
+
+- **Changed**: 总览 and 风险台账 are one page, 今日: one line per problem grouped by new / continuing / over two weeks / not collected / held / resolved / P3, one stroke per night for 30 nights, details in the side panel. The other pages are 设备, 历史, 配置 and 采集; 挂起清单, 账号与审计 and 关于夜巡 move to the menu; 问答 opens as a side panel on any page. Old addresses redirect.
+- **Added**: page headers drawn from the night's data (one storey per device, moon phase = healthy share; checked with 22 and 240 devices). Light and dark themes follow the system and can be fixed in the menu.
+- **Changed**: wall `/wall` redrawn with the same keys and `lock=1`; 需要处理 groups by kind of problem. Sign-in, second-factor and gate pages redrawn without script; the gate wording that `publish_demo.py` checks is unchanged.
+- **Fixed**: a collected night without a report showed devices as 正常; it now shows 未判定. Empty data shows a note instead of empty charts. No table scrolls sideways at any width. Sign-in text passes AA on the dawn and day sky.
+- **Removed**: the old pages and styles, and the bundled Noto Serif subsets (`build_yexun_fonts.py` now builds Yexun Mono only).
+- **Docs**: `DESIGN.md`, `PRODUCT.md`, `docs/cockpit-guide.md` (also a Q&A source, old page names kept as aliases), `docs/designs/`, page names in the ops documents, README pictures; seven Q&A example questions with the new page names.
+- **Boundary**: no change to the API, risk levels, scores, permissions, nightly batch or dependencies. Not deployed. The aiom 503 page (nginx config) keeps the old look.
+- **Verified**: full pytest (1504 passed, 37 skipped on macOS), pyright, Markdown lint, frontend tests (144), `npm run build`; screenshots in light and dark, with 22 and 240 devices, a night without a report, empty data and API errors. Not checked: Windows with 微软雅黑, a screen reader, saving against a live sign-in service.
+
 ### LAN-237: assist_run_acl.ps1 accepts the stored form of the grant (2026-12-21)
 
 - **Fixed**: on aiom Task Scheduler stored the written `(A;;GRGX;;;<aionweb SID>)` as `(A;;0x1200a9;;;<aionweb SID>)` (the same read + execute rights). The check after writing compared the literal text, so `assist_run_acl.ps1` threw although the entry was stored, `register_aiom_tasks.ps1` exited 1, and every rerun rewrote the descriptor. Both forms now count as the grant: one `aionweb` entry in either form is "unchanged" on a rerun, and the check after writing accepts either.

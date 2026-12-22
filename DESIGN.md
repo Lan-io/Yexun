@@ -1,174 +1,103 @@
-# Design System: 夜巡 Network Operations Cockpit (Calibrated Obsidian)
+# Design System: 夜巡 cockpit v2
 
-> [!NOTE]
-> This document defines the ratified **Calibrated Obsidian** design system for `LAN-162` (`夜巡`, revised 2026-12-02) under `Operate` mode (`Noto Serif SC` subset + `IBM Plex Mono` + system CJK sans, dark-only WCAG AA palette, `56px` / `216px` telemetry rail, and no model call in the nightly or the read-only API (daytime commentary and Q&A use local models only) Phase 6 honesty). Brand rules: `docs/designs/yexun-brand.md`. Presentation mode: `docs/designs/yexun-wall.md`. Structured tokens are synced in `.impeccable/design.json`.
+This file is the source for how the cockpit looks and why. The values live in
+`frontend/src/styles/theme.css`; `frontend/tests/palette.test.mjs` guards their contrast.
+Brand rules: `docs/designs/yexun-brand.md`. Presentation mode: `docs/designs/yexun-wall.md`.
+Sign-in and gate pages: `docs/designs/yexun-login.md`. It replaces the dark-only "Calibrated
+Obsidian" system of LAN-162; the reasons for that one are in git history.
 
-## Ratified Token Snapshot (YAML)
+## Idea
 
-```yaml
-name: 夜巡 Network Operations Cockpit (Calibrated Obsidian)
-description: Precision offline network operations cockpit; Operate mode; ratified in TASK-B0.
-colors:
-  obsidian-sunk: "#040507"
-  obsidian-bg: "#08090c"
-  obsidian-rail: "#0c0e13"
-  obsidian-panel: "#101217"
-  obsidian-panel-2: "#161920"
-  ink-primary: "#f2f1ec"
-  ink-secondary: "#c5c3ba"
-  ink-muted: "#92918a"
-  ink-decorative: "#4b4f59"
-  border-hairline: "#21252d"
-  border-mid: "#313744"
-  border-strong: "#4b5366"
-  signal-orange: "#ff6a2b"
-  dawn: "#f6c28b"
-  # LAN-171 gate page time phases (ratified 2026-12-04, direction A)
-  ambient-night: "#131a2c"
-  ambient-dawn: "#4a2616"
-  ambient-day: "#1a2430"
-  skyline-day: "#8a9bab"
-  status-critical: "#ff453a"
-  status-failed: "#e64d8c"
-  status-warning: "#ff6a2b"
-  status-medium: "#f0b429"
-  status-parse: "#a389f4"
-  status-info: "#5494f7"
-  status-healthy: "#2d8a61"
-  status-notrun: "#686d78"
-  status-nodata: "#313640"
-typography:
-  wordmark:
-    fontFamily: "Noto Serif SC, Songti SC, SimSun, serif"
-    note: "Shipped as SVG paths for 夜巡 / 拂晓简报; the font subset covers display titles only"
-    fontWeight: 900
-    letterSpacing: "0.14em"
-  display:
-    fontFamily: "Noto Serif SC, Songti SC, SimSun, serif"
-    fontSize: "clamp(1.75rem, 1.4rem + 1vw, 2.25rem)"
-    fontWeight: 600
-    lineHeight: 1.2
-    letterSpacing: "0.04em"
-  headline:
-    fontFamily: "Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Hiragino Sans GB, system-ui, sans-serif"
-    fontSize: "1.125rem"
-    fontWeight: 700
-    lineHeight: 1.3
-  title:
-    fontFamily: "Microsoft YaHei UI, Microsoft YaHei, PingFang SC, system-ui, sans-serif"
-    fontSize: "0.8125rem"
-    fontWeight: 600
-    lineHeight: 1.4
-  body:
-    fontFamily: "Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Hiragino Sans GB, system-ui, sans-serif"
-    fontSize: "0.8125rem"
-    fontWeight: 400
-    lineHeight: 1.55
-  label:
-    fontFamily: "IBM Plex Mono, Cascadia Mono, Consolas, monospace"
-    fontSize: "0.6875rem"
-    fontWeight: 400
-    lineHeight: 1.2
-    letterSpacing: "0.08em"
-  num:
-    fontFamily: "IBM Plex Mono, Cascadia Mono, Consolas, monospace"
-    fontSize: "1.75rem"
-    fontWeight: 500
-    lineHeight: 1.05
-    letterSpacing: "-0.02em"
-rounded:
-  none: "0px"
-  xs: "2px"
-spacing:
-  xs: "4px"
-  sm: "8px"
-  md: "14px"
-  lg: "18px"
-  xl: "22px"
-```
+The patrol walks a town at night. Every page opens on that town, drawn from the night's data, and
+the list below it is a duty log: one line per problem, one stroke per night.
 
-## Overview
+- **Colour means a problem.** The frame, the selection, links and healthy devices are ink and grey.
+  Red and amber appear only where the report found something. The only orange is the patrol light:
+  in the logo, and as the lamp in a header scene.
+- **The drawing is the data.** One storey is one device, one moon is the healthy share of one night,
+  one stroke is one night with a problem. What carries no data must not look like data: the hills
+  are the same every night, and a lit window may be brighter or have its blind down, but all windows
+  of a healthy storey are lit.
+- **No sentence on top.** A page starts with its drawing, not with a headline that sums it up. The
+  sentence exists as visually hidden `<h1>` text for screen readers.
+- **Unknown is not healthy.** Not collected is a dark storey, not judged is an unlit one, a missing
+  reading is `—`. A night without a report shows no severity and no 正常 anywhere (未判定 instead).
 
-### Creative North Star: "Calibrated Obsidian Telemetry Console"
+## Colour
 
-`夜巡` pairs a deep calibrated obsidian canvas (`#08090c`) and silent low-chroma healthy states (`#2d8a61`) with crisp `1px` tungsten borders (`#21252d`), WCAG AA verified ink hierarchy (`--ink-3: #92918a` >= `5.5:1`), a collapsible `56px` / `216px` telemetry rail, and the 夜巡 crescent-and-patrol-light mark. It operates strictly in **Operate mode**: offline, read-only (`GET`-only `127.0.0.1:8766`), zero external assets, and no model call in the nightly or the read-only API (daytime commentary and Q&A use local models only).
+Two themes, 月白 (light) and 黛蓝 (dark). The system setting decides; 更多 → 明暗 overrides it.
+Both dark blocks in `theme.css` must stay equal, and the test checks that.
 
-Key characteristics:
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--bg` | `#e6ecf1` | `#1b2433` | Page and top bar |
+| `--panel` / `--panel-2` | `#f7f9fb` / `#edf2f6` | `#253044` / `#2e3a50` | Side panel, menus / rows under the pointer |
+| `--ink` / `--ink-2` / `--ink-3` | `#17212e` / `#435160` / `#5b6978` | `#e9eef4` / `#b6c1cf` / `#96a4b7` | Text; all pass AA on the surfaces they are used on |
+| `--ink-4` | `#96a4b2` | `#617189` | Disabled and drawn marks, never text that has to be read |
+| `--line` / `--line-2` / `--line-strong` | ink at 10 / 20 / 42 % | light at 9 / 18 / 40 % | Rules, controls |
+| `--p0` | `#8c0a1f` | `#ff6a75` | P0. Its tag is the only filled one |
+| `--p1` / `--p1-t` | `#c2182b` / `#b01526` | `#dd4048` / `#ff8a86` | P1 as a mark / as text |
+| `--p2` / `--p2-t` | `#b57a00` / `#855900` | `#bb8c1a` / `#e0b34a` | P2 as a mark / as text |
+| `--p3` / `--p3-t` | `#7d8d9d` / `#435160` | `#7486a0` / `#b6c1cf` | P3, neutral on purpose: it does not lower the healthy rate |
 
-- **Pure Dark Control-Room Consolidation**: Single `:root` dark palette (`color-scheme: dark`) with Forced Colors Mode (`@media (forced-colors: active)`) fallbacks.
-- **Two-Font Offline Stack**: Strictly capped at **2 SIL OFL local families** (`Noto Serif SC` 600/900 subset for display titles + `IBM Plex Mono` 400/500 for numerics) plus system CJK sans for body text, eliminating `Geist`, `Geist Mono`, `AionDisplay`, `Oxanium`, `Atkinson Hyperlegible` and `B612 Mono`.
-- **Anti-Clip Slim Rail (`56px` / `216px`)**: Collapsible rail reclaims `176px` horizontal viewport on `1440×900` laptops (`1384px` main area) and expands via non-reflow overlay on hover/focus or pinned toggle (`216px`).
-- **Fluid Document Flow (Zero CSS `zoom`)**: Removes wide-screen CSS `zoom` and replaces nested scroll boxes with natural document flow supporting `Ctrl+F` and Windows DPI scaling.
+The header scene, `/wall` and the sign-in pages are night in both themes: sky `#0f1725`, `#1a263b`
+and `#2c3d5a` at the horizon, hills `#243450` and `#1b2840`, ground `#0e1420`, unlit windows
+`#263349`, lit windows around `#c3bb9f` and `#efe3bd`. The sign-in pages also have a dawn and a day sky.
 
-## Colors
+Held, resolved and unconfirmed rows are neutral, and so is anything old. Age is a number of
+nights, never a stronger colour.
 
-### Primary & Signal
+## Type
 
-- **Signal Orange / 巡灯** (`#ff6a2b`): The one accent. Means "look here": the patrol light in the mark, active navigation, the single focal element per screen, and `P1` warning states. Never decorative.
-- **Dawn / 晓光** (`#f6c28b`): Only for 拂晓简报 surfaces and the last `/wall` scene. Not used in the daily workbench.
+- Interface and body: the system's Chinese sans (`PingFang SC`, `Microsoft YaHei UI`). Nothing bundled.
+- `Yexun Mono` (a renamed IBM Plex Mono subset, bundled): hostnames, addresses, ports and commands only.
+- The wordmark is an SVG path. There is no serif font in the bundle.
+- Six sizes: 12, 13, 14, 17, 21 and 30 px. Numbers use `tabular-nums`.
+- Hostnames show their shared start in grey and their own end in bold, because the end tells devices apart.
 
-### Ambient Time Phases (LAN-171, gate page only)
+## Layout
 
-Large, low-opacity radial light behind the gate page content; never used for text, borders, or data. Text stays on near-black. Phases and usage: `docs/designs/yexun-login.md`.
+- A top bar with five places (今日, 设备, 历史, 配置, 采集), the date, 查找, 问答, 导出 and one menu.
+  Under 900 px the five places move to the bottom of the screen.
+- A page is a wide column and a side panel. The panel shows the night until something is picked,
+  then the picked item. On narrow screens it is a sheet.
+- `Sky` is the header scene, with `Town`, `NightStrip`, `Facade` or the moon in it. Clicking a storey,
+  a moon or a window does what clicking its row does.
+- `Town` scales by distance: a few devices are seen from close by, hundreds from far away. It was
+  checked with 22 and 240 devices. Names appear on hover or focus.
+- Scenes share one light: walls get darker towards the ground, one thin edge catches the moon, the sky
+  glows around it by the healthy share, and windows reflect on the wet ground. The horizon is at
+  146 px, 190 px from 1800 px width; buildings use the height they get.
+- Text, rules and figures of a page start and end on the same two lines. The tint of a hovered or
+  selected row reaches 12 px past them.
+- On phones a wide table becomes entries of two or three lines. No table scrolls sideways at any width.
+- Lists render their first 20 to 60 rows and grow on request (`useMore`).
+- Corners are 2–4 px. Panels are solid. Only menus, dialogs and sheets have a shadow. No glass, no
+  backdrop blur, no gradient outside the night scenes.
 
-- **Ambient Night** (`#131a2c`): cold indigo sky behind the mark (night and patrol phases).
-- **Ambient Dawn** (`#4a2616`): warm horizon glow in the dawn phase; paired with Dawn `#f6c28b` hairlines.
-- **Ambient Day** (`#1a2430`): cold, pale sky in the day phase.
-- **Skyline Day** (`#8a9bab`): day-phase horizon hairline, used at ≤ 20% opacity only.
+## Words
 
-### Neutral
+- Plain Chinese, short. No English captions, no numbered sections, no chains of `·`.
+- A label says what the thing is: 没采到, 分不出新旧, 没采到，不知道好了没有.
+- Say what is missing and what to do next, never only 无数据.
+- Model text is always headed 「AI 解读 · 仅供参考」, plain text, and separate from the report's text.
 
-- **Obsidian Sunk** (`#040507`): Recessed meter wells, rail chain dock, and status tracks.
-- **Obsidian Void** (`#08090c`): Primary viewport canvas background.
-- **Obsidian Rail** (`#0c0e13`): Slim navigation rail and command surface.
-- **Obsidian Panel** (`#101217`): Container cards and primary table surfaces.
-- **Obsidian Raised** (`#161920`): Sticky table headers, active hover states, and secondary inset surfaces.
-- **Ink Primary** (`#f2f1ec`): Warm off-white primary readings and headlines (`>16:1`).
-- **Ink Secondary** (`#c5c3ba`): Body text, secondary metadata, and hardware states (`~10.2:1`).
-- **Ink Muted** (`#92918a`): Monospace labels, table headers, and micro-units (`>5.5:1`, WCAG AA compliant).
-- **Hairline / Strong Borders** (`#21252d` / `#313744` / `#4b5366`): Crisp structural framing without ambient clutter.
+## Motion
 
-### Semantic Status Roles
+Motion runs once, when a page opens or something is picked: the lamp walks down the street and the
+windows light up as it passes. Only the lamp in 问答 keeps moving, while the model writes. `prefers-reduced-motion: reduce` stops all of it.
 
-- **Critical / P0** (`#ff453a`): Blocking faults and critical severity badges (`#08090c` dark ink on solid badge, `5.84:1`).
-- **Collection Failed** (`#e64d8c`): SSH or collection-stage failure distinct from device health faults (`#08090c` dark ink on solid badge, `5.50:1`).
-- **Warning / P1** (`#ff6a2b`): Hardware/environmental faults (`#08090c` dark ink on solid orange badge, `6.97:1`).
-- **Medium / P2** (`#f0b429`): Resource or link degradations (`#08090c` dark ink on solid amber badge, `10.68:1`).
-- **Parse Warning / Unevaluated** (`#a389f4`): Unsupported or failed parser outputs (never conflated with healthy; `#08090c` dark ink on solid badge, `7.06:1`).
-- **Info / P3** (`#5494f7`): Advisory notices such as `ntp_unsync` (`#08090c` dark ink on solid badge, `6.60:1`).
-- **Silent Healthy** (`#2d8a61`): Low-glare nominal state so faults immediately dominate visual salience (`#08090c` dark ink on solid badge, `4.66:1` — smallest AA margin, do not darken `#2d8a61`).
-- **Not Run / No Data / Neutral Fallback** (`#686d78` / `#313640` / `--ink-4` `#4b4f59`): Unexecuted devices, missing collection dates, or `.sev` without `data-s`; low-luminance neutral solid badges keep `#f2f1ec` light ink (`not_run` `4.59:1`, `no_data`/`none` `10.72:1`, `--ink-4` `7.25:1`).
+## Do
 
-## Typography
+- Bundle every font, mark and style into `frontend/dist/` with `assetsInlineLimit: 0`, under `default-src 'self'`.
+- Pair every colour with a word or a shape: `P0`–`P3`, a hollow mark, a gap. Keep forced colours working.
+- Give every drawing a text equivalent, and keep it usable with the arrow keys.
+- Test a new view with no data, with a night without a report, with 22 devices and with 240.
 
-- **Wordmark & Display (`--font-display`)**: Local SIL OFL `Noto Serif SC` (`600`, `900`), subset to about 3,500 common characters plus fixed UI strings. The 夜巡 / 拂晓简报 wordmarks ship as SVG paths.
-- **UI & Body (`--font-sans`)**: System CJK sans, `"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif`. Not bundled.
-- **Monospace & Telemetry Numerics (`--font-mono` / `--font-num`)**: Local SIL OFL `IBM Plex Mono` (`400`, `500`), Latin subset, paired with universal `font-variant-numeric: tabular-nums`.
+## Don't
 
-## Layout & Signature Elements
-
-- **Shell Architecture**: `56px` default slim rail (`--rail-w: 56px`, expands to `216px` overlay on hover/focus or pinned grid toggle), `48px` sticky top utility bar, `2px` solid divider strip (replacing decorative gradient `.ruler`), and mobile bottom tab dock (`<= 900px`).
-- **夜巡 `BrandMark`**: Crescent (C1 r22 cut by C2 r20) with a `#ff6a2b` patrol light (r4) on the C1 orbit; a thicker small variant below 40px and for `favicon.svg`. Geometry and SVG paths: `docs/designs/yexun-brand.md`. Replaces the Option B1 `AxionCore`.
-- **Glass (LAN-222, floating layers only)**: top bar, tooltip, device drawer and the hold-list detail use `--glass` (`#161920` at 78%), `--glass-filter` (14px blur) and `--glass-line`. Tooltip, drawer and hold detail have an 8px radius; content cards keep 2px and stay solid. Muted text on glass steps up to `--ink-2`. Opaque `#161920` when switched off, with reduced transparency, in forced colours, or without `backdrop-filter`.
-- **Risk cards (LAN-227, overview brief)**: one small solid card per risk row, grouped by change; the group title is the legend. `--panel-2`, 1px hairline, 4px radius, a 1px light top edge; hover lifts it slightly. Severity is a 7px dot plus its `P` text, never a filled block or an edge stripe. New cards add an 11% severity tint and a 48% severity border; rows of 14 days or more, held and resolved ones are transparent with a hollow dot or a tick. An administrator's 「挂起」 sits beside the card (hover, keyboard focus, or a touch screen) and is not nested inside it; the dialog is solid, with no blur (LAN-230).
-- **Presentation Stage (`/wall` only)**: Fixed 1920×1080 stage scaled with `transform: scale()` and letterboxed; 60px safe area; 24px minimum type; no ellipsis. Rules: `docs/designs/yexun-wall.md`.
-
-## Do's and Don'ts
-
-### Do
-
-- **Do** compile every font, SVG mark, and style locally into `frontend/dist/` with `assetsInlineLimit: 0` under `CSP: default-src 'self'`.
-- **Do** enforce `font-variant-numeric: tabular-nums` and `min-width: 0` / `ellipsis` on all device hostnames, IPs, scores, and deltas.
-- **Do** pair every semantic color with explicit `P0`–`P3` / status text and Forced Colors Mode (`@media (forced-colors: active)`) boundaries.
-- **Do** preserve `NO MODEL AT RUNTIME` accuracy in Phase 6 UI and keep `ErrorNote` actionable with an explicit Retry action.
-- **Do** spend severity colour on change (LAN-220): on the overview's list only new P0–P2 rows have a filled badge; continuing rows use an outline badge in `--ink-3`, and age is small text plus four neutral ticks. Age never turns red and is never drawn as a long bar.
-- **Do** use `--heat-1` to `--heat-5` only for the 30-day health calendar (LAN-221); the date on every cell and the legend carry the meaning, not the colour alone.
-
-### Don't
-
-- **Don't** put glass, gradients or ambient light on the deck background or on content cards; don't blur more than 16px, show more than three blurred layers at once, or animate a blur. The ambient colours above stay on the gate page.
-- **Don't** apply CSS `zoom`, `Geist`/`Geist Mono`, decorative CSS grid-line backgrounds on non-canvas containers, or left-edge stripe accents flagged by `impeccable detect`.
-- **Don't** fabricate `P0`–`P3` risk grades or score deductions on client-side telemetry (e.g., `error_in_sum`).
-- **Don't** lock desktop pages in global `100dvh; overflow: hidden` scroll traps that break `Ctrl+F` or Windows DPI scaling. The only exception is the `/wall` presentation stage.
-- **Don't** put `will-change: transform` on the `/wall` stage or its ancestors (it rasterizes at 1080 and blurs on 4K), and don't use bitmaps there.
-- **Don't** bring back the archived LAN-162 tactical draft elements (`?hud=1` / `W` mode, tactical icons, radar or dial decorations).
+- Don't grade risks or compute deductions in the browser. Severity, score and healthy rate come from the report.
+- Don't use a severity colour for a theme, a selection, a chart line or a decoration.
+- Don't draw something for its own sake: stars, radar, dials, icons beside every label.
+- Don't put a page into `100dvh` with hidden overflow. `/wall` is the only exception.
+- Don't use bitmaps or `will-change: transform` on the `/wall` stage; it blurs on 4K.

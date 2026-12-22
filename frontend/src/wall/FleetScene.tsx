@@ -1,231 +1,70 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
+import type { CSSProperties } from "react";
 import type { FleetPayload } from "../api/types";
-import { SEV_COLOR, STATUS_COLOR } from "../lib/fleet";
-import { buildFleetModel, type FleetDensity, type FleetModel } from "./model";
+import type { LedgerGroup } from "../lib/ledger";
+import { codeLabel, roleLabel } from "../lib/status";
+import { districts, roleRank, storeys, type Storey } from "../lib/town";
+import { CELL, cellGap, planCells } from "./model";
 
-export function FleetScene({
-  fleet,
-  shortNames,
-  locked,
-}: {
-  fleet: FleetPayload;
-  shortNames: Map<string, string>;
-  locked: boolean;
-}) {
-  const analysis = fleet.analysis;
-  const model = useMemo(
-    () => (analysis ? buildFleetModel(fleet, analysis, shortNames, locked) : null),
-    [fleet, analysis, shortNames, locked],
-  );
-  if (!model) return null;
+const WIDTH = 1500;
+const BETWEEN = 34;
+/** Height of a role's name and count. */
+const HEAD = 79;
+const kind = (s: Storey) => (s.state === "trouble" ? s.s : s.state);
+const LEGEND = [
+  ["calm", "正常"],
+  ["P2", "P2"],
+  ["P1", "P1"],
+  ["P0", "P0"],
+  ["held", "已挂起"],
+  ["dark", "没采到"],
+  ["unsure", "没有结论"],
+] as const;
 
-  const resetKey = `${fleet.date}::${locked ? 1 : 0}::${fleet.devices.length}::${analysis?.generated_at ?? ""}`;
-  return <FleetBoard key={resetKey} model={model} />;
-}
-
-function FleetBoard({ model }: { model: FleetModel }) {
-  const [density, setDensity] = useState<FleetDensity>(model.initialDensity);
-  const tiersRef = useRef<HTMLDivElement | null>(null);
-
-  const downgradeIfOverflow = useCallback(() => {
-    if (density === "summary") return;
-    const container = tiersRef.current;
-    if (!container) return;
-
-    let overflow =
-      container.scrollHeight > container.clientHeight ||
-      container.scrollWidth > container.clientWidth;
-
-    if (!overflow) {
-      const tiles = container.querySelectorAll<HTMLElement>(".wall-tile");
-      for (const tile of tiles) {
-        if (tile.scrollHeight > tile.clientHeight || tile.scrollWidth > tile.clientWidth) {
-          overflow = true;
-          break;
-        }
-      }
-    }
-
-    if (overflow) {
-      setDensity((prev) =>
-        prev === "cards" ? "compact" : prev === "compact" ? "summary" : prev,
-      );
-    }
-  }, [density]);
-
-  useLayoutEffect(() => {
-    downgradeIfOverflow();
-    let cancelled = false;
-    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
-    if (fonts?.ready) {
-      fonts.ready.then(() => {
-        if (!cancelled) downgradeIfOverflow();
-      });
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [downgradeIfOverflow]);
-
-  const maxAbnormal = 12;
-  const visibleAbnormal =
-    model.abnormalTiles.length > maxAbnormal
-      ? model.abnormalTiles.slice(0, maxAbnormal - 1)
-      : model.abnormalTiles;
-  const hiddenAbnormal = Math.max(0, model.abnormalTiles.length - visibleAbnormal.length);
-
+/** Every device by role. Few devices carry their name and problem; many become plain windows. */
+export function FleetScene({ fleet, groups, shortNames, height }: { fleet: FleetPayload; groups: LedgerGroup[]; shortNames: Map<string, string>; height: number }) {
+  const list = useMemo(() => storeys(fleet.devices, groups, fleet.analysis !== null), [fleet, groups]);
+  const roles = useMemo(() => districts(fleet.devices, list, (d) => d.role ?? "", roleLabel, roleRank), [fleet.devices, list]);
+  const hints = useMemo(() => new Map(fleet.devices.map((d) => [d.device_id, d.status === "info" ? d.risk_codes?.[0] : undefined])), [fleet.devices]);
+  const h = planCells(roles.map((r) => r.storeys.length), WIDTH, height - 72, BETWEEN, HEAD);
+  const named = h >= 60;
+  const told = h >= 92;
+  const seen = new Set(list.map(kind));
   return (
-    <div className="wall-fleet">
-      {density === "summary" ? (
-        <div className="wall-summary-wrap" ref={tiersRef}>
-          <div className="wall-summary-rows">
-            {model.tiers.map((tier) => (
-              <div key={tier.key} className="wall-summary-row">
-                <span className="wall-summary-tier">
-                  {tier.label}（<span className="wall-data">{tier.counts.total}</span>）
-                </span>
-                <span className="wall-summary-cell">
-                  <i className="wall-dot" style={{ background: STATUS_COLOR.healthy }} />
-                  正常 <strong className="wall-data">{tier.counts.healthy}</strong>
-                </span>
-                <span className="wall-summary-cell">
-                  <i className="wall-dot" style={{ background: SEV_COLOR.P3 }} />
-                  提示 <strong className="wall-data">{tier.counts.p3}</strong>
-                </span>
-                <span className="wall-summary-cell">
-                  <i className="wall-dot" style={{ background: SEV_COLOR.P2 }} />
-                  P2 <strong className="wall-data">{tier.counts.p2}</strong>
-                </span>
-                <span className="wall-summary-cell">
-                  <i className="wall-dot" style={{ background: SEV_COLOR.P1 }} />
-                  P1 <strong className="wall-data">{tier.counts.p1}</strong>
-                </span>
-                <span className="wall-summary-cell">
-                  <i className="wall-dot" style={{ background: SEV_COLOR.P0 }} />
-                  P0 <strong className="wall-data">{tier.counts.p0}</strong>
-                </span>
-                <span className="wall-summary-cell">
-                  <i className="wall-dot" style={{ background: STATUS_COLOR.collect_failed }} />
-                  失败 <strong className="wall-data">{tier.counts.collectFailed}</strong>
-                </span>
-                <span className="wall-summary-cell">
-                  <i className="wall-dot" style={{ background: STATUS_COLOR.parse_warning }} />
-                  待确认 <strong className="wall-data">{tier.counts.parseWarning}</strong>
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="wall-summary-abn">
-            <div className="wall-summary-abn-hd">
-              异常设备（{model.abnormalTiles.length} 台）
-            </div>
-            {model.abnormalTiles.length === 0 ? (
-              <div className="wall-state-sub" style={{ textAlign: "left" }}>
-                当前无异常设备
-              </div>
-            ) : (
-              <div className="wall-summary-abn-grid">
-                {visibleAbnormal.map((t) => (
-                  <div
-                    key={t.deviceId}
-                    className="wall-tile"
-                    style={t.bordered ? { borderColor: t.color, borderWidth: "2px" } : undefined}
-                  >
-                    <div className="wall-tile-hd">
-                      <span className="wall-tile-nm">{t.shortName}</span>
-                      <i className="wall-dot" style={{ background: t.color }} />
-                    </div>
-                    <span className="wall-tile-md">{t.vendorModel}</span>
-                    {t.reason ? (
-                      <span className="wall-tile-why" style={{ color: t.color }}>
-                        {t.reason}
-                      </span>
-                    ) : null}
-                  </div>
-                ))}
-                {hiddenAbnormal > 0 ? (
-                  <div className="wall-tile">
-                    <span className="wall-tile-nm">另有 {hiddenAbnormal} 台异常</span>
-                    <span className="wall-tile-md">见拂晓简报</span>
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="wall-fleet-tiers" ref={tiersRef}>
-          {model.tiers.map((tier) => {
-            const cols = density === "compact" ? 8 : tier.columns;
-            return (
-              <div key={tier.key} className="wall-tier">
-                <div className="wall-tier-name">
-                  <strong>{tier.label}</strong>
-                  <span className="wall-data">{tier.counts.total} 台</span>
-                </div>
-                <div className={`wall-tiles wall-tiles-cols-${cols}`}>
-                  {tier.tiles.map((t) => (
-                    <div
-                      key={t.deviceId}
-                      className={`wall-tile${density === "compact" ? " is-compact" : ""}`}
-                      style={t.bordered ? { borderColor: t.color, borderWidth: "2px" } : undefined}
-                    >
-                      <div className="wall-tile-hd">
-                        <span className="wall-tile-nm">{t.shortName}</span>
-                        <i className="wall-dot" style={{ background: t.color }} />
-                      </div>
-                      {density === "cards" ? (
-                        <>
-                          <span className="wall-tile-md">{t.vendorModel}</span>
-                          {t.reason ? (
-                            <span className="wall-tile-why" style={{ color: t.color }}>
-                              {t.reason}
-                            </span>
-                          ) : null}
-                        </>
-                      ) : t.isAbnormal && t.reason ? (
-                        <span className="wall-tile-why" style={{ color: t.color }}>
-                          {t.reason}
-                        </span>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="wall-legend">
-        <span className="wall-legend-item">
-          <i className="wall-dot" style={{ background: STATUS_COLOR.healthy }} />
-          正常
-        </span>
-        <span className="wall-legend-item">
-          <i className="wall-dot" style={{ background: SEV_COLOR.P3 }} />
-          P3 提示（仍算健康）
-        </span>
-        <span className="wall-legend-item">
-          <i className="wall-dot" style={{ background: SEV_COLOR.P2 }} />
-          P2
-        </span>
-        <span className="wall-legend-item">
-          <i className="wall-dot" style={{ background: SEV_COLOR.P1 }} />
-          P1
-        </span>
-        <span className="wall-legend-item">
-          <i className="wall-dot" style={{ background: SEV_COLOR.P0 }} />
-          P0
-        </span>
-        {model.extraLegend.map((item) => (
-          <span key={item.label} className="wall-legend-item">
-            <i className="wall-dot" style={{ background: item.color }} />
-            {item.label}
+    <div className="wall-fleet" style={{ "--h": `${h}px`, "--w": `${h * CELL}px`, "--g": `${cellGap(h)}px`, "--between": `${BETWEEN}px` } as CSSProperties}>
+      {roles.map((r) => {
+        const open = r.storeys.filter((s) => s.state === "trouble" || s.state === "dark").length;
+        return (
+          <section key={r.key}>
+            <h2>
+              {r.label}
+              <small>
+                {r.storeys.length} 台{open > 0 && `，${open} 台要处理`}
+              </small>
+            </h2>
+            <ul>
+              {r.storeys.map((s) => {
+                const hint = hints.get(s.id);
+                return (
+                  <li key={s.id} className="wall-cell" data-k={kind(s)} data-named={named || undefined}>
+                    {named && <b>{shortNames.get(s.id) ?? s.id}</b>}
+                    {told && <span>{s.item ? codeLabel(s.item.row.code) : s.state === "dark" ? "没采到" : hint ? codeLabel(hint) : ""}</span>}
+                    <i />
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+      <p className="wall-legend">
+        {LEGEND.filter(([k]) => seen.has(k)).map(([k, name]) => (
+          <span key={k} className="wall-cell" data-k={k}>
+            <i />
+            {name}
           </span>
         ))}
-      </div>
+      </p>
     </div>
   );
 }
