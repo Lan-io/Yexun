@@ -1,115 +1,59 @@
-import type { DayRow, FleetPayload } from "../api/types";
-import { buildOverviewModel } from "./model";
+import { useMemo } from "react";
+import type { FleetPayload } from "../api/types";
+import { Moon } from "../components/Moon";
+import { Town } from "../components/Town";
+import type { LedgerGroup } from "../lib/ledger";
+import { bySite, storeyNote, storeys } from "../lib/town";
+import { vendorCounts } from "./model";
 
-export function OverviewScene({
-  fleet,
-  dayRow,
-  shortNames,
-}: {
-  fleet: FleetPayload;
-  dayRow: DayRow | undefined;
-  shortNames: Map<string, string>;
-}) {
-  const analysis = fleet.analysis;
-  if (!analysis) return null;
+const LEVELS = ["P0", "P1", "P2"];
 
-  const model = buildOverviewModel(fleet, analysis, dayRow, shortNames);
-
+/** The night as one picture: how many are well, and where in the town the others stand. */
+export function OverviewScene({ fleet, groups }: { fleet: FleetPayload; groups: LedgerGroup[] }) {
+  const a = fleet.analysis;
+  const list = useMemo(() => storeys(fleet.devices, groups), [fleet.devices, groups]);
+  const town = useMemo(() => bySite(fleet.devices, list), [fleet.devices, list]);
+  if (!a) return null;
+  const inspected = a.inspected_count ?? 0;
+  const vendors = vendorCounts(fleet.devices, inspected);
+  const of = (test: (s: (typeof list)[number]) => boolean) => list.filter(test).length;
+  const counts: [string, string, number][] = [
+    ...LEVELS.map((p): [string, string, number] => [p, p, of((s) => s.state === "trouble" && s.s === p)]),
+    ["gap", "没采到", of((s) => s.state === "dark")],
+    ["held", "已挂起", of((s) => s.state === "held")],
+  ];
   return (
-    <div className="wall-overview">
-      <svg className="wall-watermark" viewBox="0 0 64 64" aria-hidden="true">
-        <path d="M26.65 10.66A22 22 0 1 0 51.66 41.88A20 20 0 1 1 26.65 10.66Z" fill="currentColor" />
-      </svg>
-
-      <div className="wall-kpis">
-        <div className="wall-kpi">
-          <span className="wall-kpi-label">今晚巡检</span>
-          <div className="wall-kpi-num-row">
-            <span className="wall-kpi-num">{model.inspectedCount}</span>
-          </div>
-          <div className="wall-kpi-sub">
-            {model.vendorBreakdown
-              ? model.vendorBreakdown.map((v) => (
-                  <span key={v.name} className="wall-kpi-sub-item">
-                    {v.name}
-                    <strong className="wall-data">{v.count}</strong>
-                  </span>
-                ))
-              : <span>共 {model.inspectedCount} 台</span>}
-          </div>
+    <div className="wall-now">
+      <div className="wall-now-top">
+        <Moon share={inspected ? (a.healthy_devices ?? 0) / inspected : null} size={236} />
+        <div>
+          <p className="wall-huge">
+            {a.healthy_devices ?? "—"}
+            <small>/{inspected}</small>
+          </p>
+          <p className="wall-cap">
+            健康设备率 {typeof a.healthy_rate === "number" ? `${a.healthy_rate}%` : "—"}
+            {vendors && <span>{vendors.map(([name, n]) => `${name} ${n} 台`).join("，")}</span>}
+          </p>
         </div>
-
-        <div className="wall-kpi">
-          <span className="wall-kpi-label">健康设备</span>
-          <div className="wall-kpi-num-row">
-            <span className="wall-kpi-num">{model.healthyDevices}</span>
-          </div>
-          <div className="wall-kpi-sub">
-            <span className="wall-kpi-sub-item">
-              <i className="wall-dot" style={{ background: "var(--st-healthy)" }} />
-              健康率
-              <strong className="wall-data">
-                {model.healthyRate === null ? "—" : `${model.healthyRate}%`}
-              </strong>
-            </span>
-          </div>
-        </div>
-
-        <div className="wall-kpi">
-          <span className="wall-kpi-label">需要处理</span>
-          <div className="wall-kpi-num-row">
-            <span className="wall-kpi-num" style={{ color: model.needsAttentionColor }}>
-              {model.needsAttentionCount}
-            </span>
-            {model.collectFailedCount > 0 ? (
-              <span className="wall-kpi-aside">
-                <i className="wall-dot" style={{ background: "var(--st-failed)" }} />
-                其中 <strong className="wall-data">{model.collectFailedCount}</strong> 台采集失败
-              </span>
-            ) : null}
-          </div>
-          <div className="wall-kpi-sub">
-            {model.severityCounts.length > 0 ? (
-              model.severityCounts.map((s) => (
-                <span key={s.level} className="wall-kpi-sub-item">
-                  <i className="wall-dot" style={{ background: s.color }} />
-                  {s.level}
-                  <strong className="wall-data">{s.count}</strong>
-                </span>
-              ))
-            ) : (
-              <span>无 P0–P2 风险</span>
-            )}
-          </div>
-        </div>
+        <dl className="wall-counts">
+          {counts
+            .filter(([, , n]) => n > 0)
+            .map(([key, name, n]) => (
+              <div key={key} data-k={key}>
+                <dt>{name}</dt>
+                <dd>
+                  {n}
+                  <small> 台</small>
+                </dd>
+              </div>
+            ))}
+        </dl>
       </div>
-
-      <p className="wall-verdict">
-        {model.verdictSegments.map((seg, idx) =>
-          seg.color ? (
-            <span key={idx} style={{ color: seg.color }}>
-              {seg.text}
-            </span>
-          ) : (
-            <span key={idx}>{seg.text}</span>
-          ),
-        )}
-      </p>
-
-      <div className="wall-chain">
-        {model.steps.map((step) => (
-          <div
-            key={step.key}
-            className={`wall-chain-step${step.done ? " is-done" : ""}${step.isLast ? " is-last" : ""}`}
-          >
-            <i className="wall-chain-pt" aria-hidden="true" />
-            <span className="wall-chain-time">
-              <span>{step.time}</span>
-              {step.planned ? <span className="wall-plan-tag">计划</span> : null}
-            </span>
-            <span className="wall-chain-desc">{step.label}</span>
-          </div>
-        ))}
+      <div className="wall-town">
+        <div className="yx-sky-scene">
+          <Town districts={town} selected={null} note={storeyNote} onPick={() => {}} />
+        </div>
       </div>
     </div>
   );

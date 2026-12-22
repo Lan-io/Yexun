@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useLayoutEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import type { ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { PageGuard } from "./components/PageGuard";
@@ -44,12 +44,6 @@ function NotFound() {
 
 function Guarded({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  // The wall keeps its own dark palette until it is redone; every other page follows the theme.
-  const wall = pathname === "/wall" || pathname === "/wall/";
-  useLayoutEffect(() => {
-    if (wall) document.documentElement.dataset.ui = "wall";
-    else delete document.documentElement.dataset.ui;
-  }, [wall]);
   return (
     <PageGuard at={pathname} home={`${ROUTER_BASENAME ?? ""}/deck`.replace("//", "/")}>
       {children}

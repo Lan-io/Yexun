@@ -1,5 +1,5 @@
 import type { DayRow, FleetPayload } from "../api/types";
-import { timeOf } from "./format";
+import { timeOf } from "./format.ts";
 
 /** One stage of the nightly chain. Sequential since LAN-196: only basic has a fixed start, the rest follow. */
 export interface ChainStage {
