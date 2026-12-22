@@ -15,7 +15,9 @@ the list below it is a duty log: one line per problem, one stroke per night.
   Red and amber appear only where the report found something. The only orange is the patrol light:
   in the logo, and as the lamp in a header scene.
 - **The drawing is the data.** One storey is one device, one moon is the healthy share of one night,
-  one stroke is one night with a problem. Nothing is drawn that the files do not say.
+  one stroke is one night with a problem. What carries no data must not look like data: the hills
+  are the same every night, and a lit window may be brighter or have its blind down, but all windows
+  of a healthy storey are lit.
 - **No sentence on top.** A page starts with its drawing, not with a headline that sums it up. The
   sentence exists as visually hidden `<h1>` text for screen readers.
 - **Unknown is not healthy.** Not collected is a dark storey, not judged is an unlit one, a missing
@@ -38,8 +40,9 @@ Both dark blocks in `theme.css` must stay equal, and the test checks that.
 | `--p2` / `--p2-t` | `#b57a00` / `#855900` | `#bb8c1a` / `#e0b34a` | P2 as a mark / as text |
 | `--p3` / `--p3-t` | `#7d8d9d` / `#435160` | `#7486a0` / `#b6c1cf` | P3, neutral on purpose: it does not lower the healthy rate |
 
-The header scene, `/wall` and the sign-in pages are night in both themes: sky `#111927` to
-`#1d2a40`, ground `#0e1420`, unlit windows `#263349`, lit windows `#c3bb9f` and `#efe3bd`.
+The header scene, `/wall` and the sign-in pages are night in both themes: sky `#0f1725`, `#1a263b`
+and `#2c3d5a` at the horizon, hills `#243450` and `#1b2840`, ground `#0e1420`, unlit windows
+`#263349`, lit windows around `#c3bb9f` and `#efe3bd`. The sign-in pages also have a dawn and a day sky.
 
 Held, resolved and unconfirmed rows are neutral, and so is anything old. Age is a number of
 nights, never a stronger colour.
@@ -62,9 +65,15 @@ nights, never a stronger colour.
   a moon or a window does what clicking its row does.
 - `Town` scales by distance: a few devices are seen from close by, hundreds from far away. It was
   checked with 22 and 240 devices. Names appear on hover or focus.
+- Scenes share one light: walls get darker towards the ground, one thin edge catches the moon, the sky
+  glows around it by the healthy share, and windows reflect on the wet ground. The horizon is at
+  146 px, 190 px from 1800 px width; buildings use the height they get.
+- Text, rules and figures of a page start and end on the same two lines. The tint of a hovered or
+  selected row reaches 12 px past them.
+- On phones a wide table becomes entries of two or three lines. No table scrolls sideways at any width.
 - Lists render their first 20 to 60 rows and grow on request (`useMore`).
 - Corners are 2–4 px. Panels are solid. Only menus, dialogs and sheets have a shadow. No glass, no
-  blur, no gradient outside the sky.
+  backdrop blur, no gradient outside the night scenes.
 
 ## Words
 
