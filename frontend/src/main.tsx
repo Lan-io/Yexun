@@ -15,6 +15,8 @@ import "./styles/accounts.css";
 import "./styles/theme.css";
 import "./styles/sky.css";
 import "./styles/today.css";
+import "./styles/devices.css";
+import "./styles/device.css";
 
 applyTheme(readTheme());
 

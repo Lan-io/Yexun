@@ -51,7 +51,10 @@ test("one device is one house with its worst open row; hints and recovered rows 
 });
 
 test("a device that was not collected is marked, never calm", () => {
-  assert.equal(street([dev("a", "02:30:00", "02:30:30", { status: "collect_failed" })], [])[0].dark, true);
+  const [h] = street([dev("a", "02:30:00", "02:30:30", { status: "collect_failed" })], []);
+  assert.deepEqual([h.dark, h.calm], [true, false]);
+  assert.equal(street([dev("a", "02:30:00", "02:30:30", { status: "parse_warning" })], [])[0].calm, false);
+  assert.equal(street([dev("a", "02:30:00", "02:30:30")], [])[0].calm, true);
 });
 
 test("older problems hang lower", () => {

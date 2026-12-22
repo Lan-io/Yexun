@@ -25,7 +25,7 @@ export function Sky({
   className?: string;
 }) {
   return (
-    <header className={`yx-sky ${className}`}>
+    <header className={`yx-sky ${className}`} data-flat={share === undefined && !figure && !state ? "" : undefined}>
       <h1 className="yx-sr">{title}</h1>
       {(share !== undefined || figure || state) && (
         <div className="yx-sky-moon">

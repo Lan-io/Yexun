@@ -31,7 +31,11 @@ export interface House {
   nights: number;
   /** Not collected: drawn as an outline, never as a quiet device. */
   dark: boolean;
+  /** The report looked and found nothing P0–P2. Unparsed output is not calm. */
+  calm: boolean;
 }
+
+const UNSEEN = new Set(["collect_failed", "not_run", "no_data"]);
 
 const seconds = (stamp: string | undefined): number | null => {
   const m = /(\d{2}):(\d{2}):(\d{2})/.exec(stamp ?? "");
@@ -67,6 +71,7 @@ export function street(devices: DeviceCard[], groups: LedgerGroup[]): House[] {
       const item = worst.get(d.device_id) ?? null;
       const [s, e] = span[i];
       const ports = d.interfaces;
+      const dark = !d.data_present || UNSEEN.has(d.status);
       return {
         deviceId: d.device_id,
         host: d.hostname ?? d.device_id,
@@ -76,7 +81,8 @@ export function street(devices: DeviceCard[], groups: LedgerGroup[]): House[] {
         lit: ports?.total && typeof ports.up === "number" ? ports.up / ports.total : null,
         item,
         nights: item?.kind === "new" || item?.kind === "undated" ? 1 : (item?.days ?? 30),
-        dark: !d.data_present || d.status === "collect_failed",
+        dark,
+        calm: !item && !dark && (d.status === "healthy" || d.status === "info"),
       };
     })
     .sort((x, y) => x.from - y.from);

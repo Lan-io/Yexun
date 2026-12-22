@@ -72,6 +72,9 @@
   position: relative;
   min-width: 0;
 }
+.yx-sky[data-flat] > .yx-sky-scene {
+  grid-column: 1 / -1;
+}
 .yx-sky-field {
   position: relative;
   height: 146px;
@@ -160,28 +163,23 @@
   visibility: visible;
 }
 .yx-star:hover,
-.yx-star:focus-visible,
-.yx-star[aria-pressed="true"] {
+.yx-star[data-on] {
   z-index: 3;
 }
 .yx-star:hover span,
-.yx-star:focus-visible span,
-.yx-star[aria-pressed="true"] span {
+.yx-star[data-on] span {
   visibility: visible;
   padding: 1px 6px;
   margin-inline: -6px;
   background: #0b111b;
 }
-.yx-star[aria-pressed="true"]::before,
+.yx-star[data-on]::before,
 .yx-star:hover::before {
   content: "";
   position: absolute;
   inset: 1px;
   border: 1px solid var(--c);
   border-radius: 50%;
-}
-.yx-star:focus-visible {
-  outline-color: var(--ink);
 }
 
 /* The lamp from the logo walks the horizon once and stays at the end of the round. */
@@ -216,7 +214,7 @@
 }
 
 @media (max-width: 620px) {
-  .yx-sky {
+  .yx-sky:not([data-flat]) {
     grid-template: 84px 1fr / minmax(0, 1fr);
     height: 262px;
     background: linear-gradient(#111927, #1d2a40 230px, var(--earth) 230px);

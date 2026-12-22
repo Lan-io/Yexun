@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, refreshAll, useResource } from "../api/client";
 import type { AssistPayload, FleetPayload, PipelinePayload, TimelinePayload } from "../api/types";
 import { SuspendDialog } from "../components/HoldDialog";
+import { Sheet, useNarrow } from "../components/Sheet";
 import { Shell, isEditableTarget } from "../components/Shell";
 import { Sky } from "../components/Sky";
 import { BriefPanel } from "../components/today/BriefPanel";
@@ -55,17 +56,6 @@ function Waiting() {
   );
 }
 
-function useNarrow(query: string): boolean {
-  const [hit, setHit] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const on = () => setHit(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, [query]);
-  return hit;
-}
-
 function Body({ fleet }: { fleet: FleetPayload }) {
   const { date, days, link, setDate, access } = useDeck();
   const navigate = useNavigate();
@@ -74,7 +64,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
   const assist = useResource<AssistPayload>(api.assist(date)).data;
   const [holding, setHolding] = useState<HoldTarget | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  const narrow = useNarrow("(max-width: 900px)");
+  const narrow = useNarrow();
 
   const a = fleet.analysis;
   const changes = useMemo(() => dayChanges(a, fleet.devices, fleet.holds?.items), [a, fleet.devices, fleet.holds]);
@@ -279,7 +269,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
       <aside className="yx-side" aria-label={item && !narrow ? "风险详情" : "当天简报"}>
         {narrow ? brief : (detail ?? brief)}
       </aside>
-      {narrow && detail && <Sheet onClose={() => select(null)}>{detail}</Sheet>}
+      {narrow && detail && <Sheet label="风险详情" onClose={() => select(null)}>{detail}</Sheet>}
       <SuspendDialog
         target={holding}
         onClose={() => setHolding(null)}
@@ -289,20 +279,6 @@ function Body({ fleet }: { fleet: FleetPayload }) {
         }}
       />
     </div>
-  );
-}
-
-/** On a phone the detail covers the page and Back or Escape closes it. */
-function Sheet({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal();
-    ref.current?.focus();
-  }, []);
-  return (
-    <dialog ref={ref} className="yx-sheet" tabIndex={-1} aria-label="风险详情" onClose={onClose}>
-      {children}
-    </dialog>
   );
 }
 
