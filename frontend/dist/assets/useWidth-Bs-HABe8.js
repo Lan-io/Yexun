@@ -1,1 +1,0 @@
-import{r as t}from"./index-gP3nD6oK.js";function i(){const r=t.useRef(null),[o,n]=t.useState(0);return t.useLayoutEffect(()=>{const e=r.current;if(!e)return;n(e.clientWidth);const s=new ResizeObserver(()=>n(e.clientWidth));return s.observe(e),()=>s.disconnect()},[]),[r,o]}export{i as u};

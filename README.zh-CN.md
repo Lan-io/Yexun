@@ -10,7 +10,7 @@
 
 [English](README.md) · 简体中文
 
-![夜巡驾驶舱总览](docs/images/cockpit-overview.png)
+![夜巡驾驶舱今日页](docs/images/cockpit-overview.png)
 
 ## 概述
 
@@ -45,10 +45,9 @@
   忽略时间戳与密文重新加密带来的差异。
 - **每日交付物。** `analysis.json`、可打印的 A4 HTML 日报「拂晓简报」，以及 Excel 设备登记表。
 - **只读驾驶舱。** React + TypeScript 单页应用，构建为静态文件，由 Python 标准库 HTTP 服务提供；
-  服务仅绑定 `127.0.0.1`，仅响应 `GET`。数据来自由文件存储重建的 SQLite 索引。视图包括总览、设备群、风险台账、
-  历史时间线、采集作业、配置备份（月历视图，仅管理员可下载）、系统架构、问答、单设备档案、账号与审计（仅管理员）、
-  挂起清单（仅管理员），
-  以及 1920×1080 汇报模式（`/wall`）。访问使用个人账号（角色、可选的 TOTP 双因素与默认关闭的 RADIUS 登录），
+  服务仅绑定 `127.0.0.1`，仅响应 `GET`。数据来自由文件存储重建的 SQLite 索引。页面有今日（一行一个问题，一格一夜）、
+  设备、历史、配置（一台一线，一格一夜，仅管理员可下载）、采集和单台设备，任何一页都能拉出问答；管理员另有挂起清单、
+  账号与审计；以及 1920×1080 汇报模式（`/wall`）。明暗两套主题，默认跟随系统。访问使用个人账号（角色、可选的 TOTP 双因素与默认关闭的 RADIUS 登录），
   门禁码保留用于公开演示与退回。字体与图表代码均随包分发，不从外网加载任何资源。
 - **脱敏演示数据。** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py) 替换主机名、站点、地址、
   MAC 地址、序列号与账号，随后扫描全部输出文件，发现残留标识即拒绝发布。
@@ -160,16 +159,16 @@ AION_DATA_ROOT=sample-data .venv/bin/python scripts/serve_cockpit_api.py
 
 示例包含 5 台设备（华为 3 台、迪普 2 台），覆盖最近 7 天。主机名与地址为示例值，配置备份为占位文本；每天回放的是同一份输出，
 所以趋势是平的。没有对应 fixture 的命令显示为采集失败，而不是正常。H3C 没有 basic fixtures，未纳入示例。驾驶舱会把这份数据
-标为 `SAMPLE`。
+标为「示例数据，不是现场」。
 
 ## 界面截图
 
 截取自 `scripts/build_sample_dataset.py` 用测试 fixtures 生成的示例数据根（见[无设备体验驾驶舱](#无设备体验驾驶舱)），
-新 clone 跑出来的就是这些界面。主机名与地址为示例值。
+新 clone 跑出来的就是这些界面。最上面那张用的是一份更大的虚构数据：22 台设备，其中几台有故障。主机名与地址都是示例值。
 
-| 风险台账 | 设备群 |
+| 设备 | 历史 |
 | --- | --- |
-| ![风险台账](docs/images/cockpit-risks.png) | ![设备群](docs/images/cockpit-fleet.png) |
+| ![设备](docs/images/cockpit-fleet.png) | ![历史](docs/images/cockpit-history.png) |
 
 | 单设备档案 | 汇报模式（`/wall`） |
 | --- | --- |
@@ -239,5 +238,5 @@ tests/           pytest 测试集；fixtures 来自真实设备回显
 
 ## 许可证
 
-本项目以 [MIT 许可证](LICENSE) 发布。`frontend/src/assets/fonts/` 中随附的字体（Noto Serif SC 子集，以及由
-IBM Plex Mono 子集更名而来的 Yexun Mono）采用 SIL Open Font License 1.1，许可文件位于同一目录。
+本项目以 [MIT 许可证](LICENSE) 发布。`frontend/src/assets/fonts/` 中随附的字体（由 IBM Plex Mono 子集更名而来的
+Yexun Mono）采用 SIL Open Font License 1.1，许可文件位于同一目录。

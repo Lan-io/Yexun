@@ -59,11 +59,11 @@ The system has been in nightly production use since September 2026.
   and an Excel asset register.
 - **Read-only cockpit.** A React + TypeScript single-page application, served as static files by a
   Python standard-library HTTP server that binds to `127.0.0.1` and answers `GET` only. It reads a
-  SQLite index rebuilt from the file store. Views: overview, device fleet, risk ledger, timeline,
-  collection jobs, configuration backups (calendar view, downloads for administrators only),
-  architecture, Q&A, per-device record, accounts and audit (administrators only), a hold list
-  (administrators only; `config/holds/risk-holds.yaml` on the machine) and a 1920×1080
-  presentation mode (`/wall`). Access uses personal accounts with roles, optional TOTP second
+  SQLite index rebuilt from the file store. Views: today (one line per problem, one stroke per
+  night), devices, history, configuration (one mark per device and night, downloads for
+  administrators only), collection jobs, a page per device, a Q&A panel on every page, accounts
+  and audit and a hold list (administrators only; `config/holds/risk-holds.yaml` on the machine)
+  and a 1920×1080 presentation mode (`/wall`). Light and dark themes follow the system. Access uses personal accounts with roles, optional TOTP second
   factor and RADIUS login (off by default); the access-code gate stays for the public demo and as
   rollback. Fonts and chart code are bundled, so the cockpit loads nothing from the internet.
 - **Sanitized demo data.** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py)
@@ -192,17 +192,18 @@ Use `AION_DATA_ROOT` rather than `--root`, which would also look for the fronten
 The sample covers five devices (three Huawei, two DPtech) over the last seven days. Hostnames and
 addresses are placeholders, configuration backups are placeholder text, and every day replays the
 same output, so trends are flat. Commands without a captured fixture are shown as failed, not as
-healthy. H3C has no basic fixtures and is not included. The cockpit marks the data as `SAMPLE`.
+healthy. H3C has no basic fixtures and is not included. The cockpit marks the data as 「示例数据，不是现场」 (sample data).
 
 ## Screenshots
 
 Captured from the sample data root that `scripts/build_sample_dataset.py` builds from the test fixtures
 (see [Try the cockpit without devices](#try-the-cockpit-without-devices)), so a fresh clone shows the same
-screens. Hostnames and addresses are placeholders.
+screens. The picture at the top shows a larger made-up data set: 22 devices, some with faults. Hostnames and
+addresses are placeholders everywhere.
 
-| Risk ledger | Device fleet |
+| Devices | History |
 | --- | --- |
-| ![Risk ledger](docs/images/cockpit-risks.png) | ![Device fleet](docs/images/cockpit-fleet.png) |
+| ![Devices](docs/images/cockpit-fleet.png) | ![History](docs/images/cockpit-history.png) |
 
 | Device record | Presentation mode (`/wall`) |
 | --- | --- |
@@ -289,5 +290,5 @@ Most project documents are written in Chinese.
 ## License
 
 Released under the [MIT License](LICENSE). The fonts bundled in `frontend/src/assets/fonts/`
-(Noto Serif SC subsets and Yexun Mono, a renamed IBM Plex Mono subset) are licensed under the SIL
-Open Font License 1.1; see the license files in that directory.
+(Yexun Mono, a renamed IBM Plex Mono subset) are licensed under the SIL Open Font License 1.1; see
+the license file in that directory.

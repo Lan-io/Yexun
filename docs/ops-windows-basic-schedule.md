@@ -132,7 +132,7 @@ collect 退出码：`0` 应采全部成功 / `1` 至少一台采集失败 / `2` 
 `skip=lock`，此时还不启动 Python。退出码 3 不是设备失败（1），也不是完成（0）。打不开锁是退出码 4。
 basic 有 3000 秒硬时限（LAN-186）：到时结束采集进程、写 `timeout=stage` 与 `exit=5`、放锁，退出码 5。
 细则见 `docs/ops-windows-recovery.md`「等锁与 basic 时限」。
-漏窗恢复协调器已决定不做（2026-12-18，LAN-201，理由见 `docs/ops-windows-recovery.md`）。驾驶舱总览「今晚流水线」显示当晚四段状态；
+漏窗恢复协调器已决定不做（2026-12-18，LAN-201，理由见 `docs/ops-windows-recovery.md`）。驾驶舱「采集」页显示当天四段状态，有一段没完成时「今日」页会提示；
 被跳过或失败时按 `docs/ops-windows-recovery.md`「手动恢复」处置。
 不改 02:30，也不另开第五个日批任务。本文件不是注册、改任务或回填的授权。
 

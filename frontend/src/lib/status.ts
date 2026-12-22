@@ -38,6 +38,9 @@ export const ROLE_LABEL: Record<string, string> = {
   access: "接入",
   border: "边界",
   management: "管理",
+  firewall: "防火墙",
+  adc: "负载均衡",
+  wlan: "无线",
 };
 
 export const TYPE_LABEL: Record<string, string> = {

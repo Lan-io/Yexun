@@ -133,10 +133,10 @@ test("LAN-199: fault guidance card renders text only and runs nothing", () => {
 
 test("LAN-201: the brief's source line follows the commentary", async () => {
   const { briefSource, RULE_SOURCE } = await import("../src/lib/assist.ts");
-  assert.equal(RULE_SOURCE, "规则引擎 · 不调用模型");
+  assert.equal(RULE_SOURCE, "由规则判定，没有调用模型");
   const done = payload({ state: "done", last_error: null, summary: "全网正常。", focus: [], commands: [], model: "本地模型" });
-  assert.equal(briefSource(done), "规则研判 + 本地模型解读");
-  assert.equal(briefSource(payload({ ...done.briefing, model: null })), "规则研判 + 本地模型解读");
+  assert.equal(briefSource(done), "由规则判定，本地模型解读");
+  assert.equal(briefSource(payload({ ...done.briefing, model: null })), "由规则判定，本地模型解读");
   assert.equal(briefSource(payload({ state: "queued", last_error: null })), RULE_SOURCE);
   assert.equal(briefSource(payload({ state: "done", last_error: null, summary: null })), RULE_SOURCE);
   assert.equal(briefSource(payload({ state: "none", last_error: null }, false)), RULE_SOURCE);
@@ -146,7 +146,7 @@ test("LAN-201: the brief's source line follows the commentary", async () => {
 test("LAN-201: the brief uses briefSource, not a fixed rule-engine line, under the brief", () => {
   const src = readFileSync(new URL("../src/components/today/BriefPanel.tsx", import.meta.url), "utf8");
   assert.match(src, /briefSource\(assist\)/);
-  assert.doesNotMatch(src, /规则引擎 · 不调用模型/);
+  assert.doesNotMatch(src, /没有调用模型/);
 });
 
 test("LAN-201: the architecture map shows the daytime assist band, not the recovery coordinator", async () => {
