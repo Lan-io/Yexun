@@ -72,10 +72,6 @@ p {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-.mono {
-  font-family: var(--font-mono);
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

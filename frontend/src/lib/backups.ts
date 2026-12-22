@@ -41,21 +41,10 @@ export function computeRowModel(cells: readonly Pick<BackupCell, "status">[]): C
   return out;
 }
 
-/** The day to roll back to from a change: the last day of the previous version. */
-export function rollbackDate(cell: Pick<BackupCell, "status" | "previous_date">): string | null {
-  return cell.status === "changed" ? cell.previous_date : null;
-}
-
 /** "12月3日" */
 export function monthDayZh(iso: string): string {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(iso);
   return m ? `${Number(m[1])}月${Number(m[2])}日` : iso;
-}
-
-/** "MM-DD" inside the shown year, full date otherwise; "—" when absent. */
-export function shortChangeDate(iso: string | null, month: string): string {
-  if (!iso) return "—";
-  return iso.slice(0, 4) === month.slice(0, 4) ? iso.slice(5) : iso;
 }
 
 export function formatBytes(n: number | null | undefined): string {
@@ -81,19 +70,6 @@ export function basisLabel(cell: Pick<BackupCell, "basis">): string {
   if (cell.basis === "analysis") return "当日分析判定";
   if (cell.basis === "bytes") return "无当日分析，按字节判断";
   return "—";
-}
-
-export function cellAriaLabel(
-  deviceId: string,
-  cell: Pick<BackupCell, "date" | "status" | "downloadable">,
-  demo: boolean,
-  today?: string,
-): string {
-  const parts = [deviceId, monthDayZh(cell.date), statusText(cell, today)];
-  if (cell.status === "changed") parts.push("查看差异");
-  else if (cell.downloadable) parts.push("下载");
-  else if (demo && cell.status !== "none" && cell.status !== "missing") parts.push("演示环境不提供下载");
-  return parts.join(" ");
 }
 
 export type GridKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End";
@@ -141,23 +117,6 @@ export function parseDiffParam(raw: string | null): DiffSelection | null {
 
 export function formatDiffParam(sel: DiffSelection): string {
   return `${sel.deviceId}@${sel.date}`;
-}
-
-/** A square opens the diff panel only on a change day. */
-export function opensDiff(cell: Pick<BackupCell, "status">): boolean {
-  return cell.status === "changed";
-}
-
-export function diffCountText(d: { added: number; removed: number }): string {
-  return `+${d.added} / −${d.removed} 行`;
-}
-
-/** Hunk header: stored-file line numbers of the first old / new line shown. */
-export function hunkLabel(h: { old_start: number | null; new_start: number | null }): string {
-  const parts: string[] = [];
-  if (h.old_start !== null) parts.push(`旧 第 ${h.old_start} 行`);
-  if (h.new_start !== null) parts.push(`新 第 ${h.new_start} 行`);
-  return parts.length ? `@@ ${parts.join(" · ")}` : "@@";
 }
 
 /** Why there is no diff to show for a selected day. */

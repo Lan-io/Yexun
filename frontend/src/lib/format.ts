@@ -85,8 +85,3 @@ export function alarmText(alarms: { active_count?: number | null; outcome?: stri
   if (alarms.outcome === "unevaluated") return "N/E";
   return alarms.active_count === null || alarms.active_count === undefined ? DASH : String(alarms.active_count);
 }
-
-export function devNo(id: string): string {
-  const m = /(\d+)$/.exec(id);
-  return m ? pad(Number(m[1])) : id;
-}

@@ -23,7 +23,6 @@ const ROWS = [60, 148, 236, 324];
 const CHANNEL = 402;
 export const AI_BAND = { y: 416, h: 172 };
 export const DEMO_BAND = { y: 602, h: 94 };
-export const GRID_BOTTOM = ROWS[3] + NODE_H;
 
 export type PhaseKey = "collect" | "report" | "registry" | "serve" | "assist" | "demo";
 
@@ -256,21 +255,6 @@ export function layoutMap(width: number): MapLayout {
     "e-api-cloud": via(R("api", -12), trunk + 14, R("cloud")),
   };
   return { w, nodeW, cols, boxes, paths };
-}
-
-/** Point at fraction t (0..1) along an orthogonal polyline. */
-export function pointAt(pts: Pt[], lens: number[], total: number, t: number): Pt {
-  let d = t * total;
-  for (let i = 0; i < lens.length; i++) {
-    if (d <= lens[i] || i === lens.length - 1) {
-      const k = lens[i] === 0 ? 0 : Math.min(1, d / lens[i]);
-      const [x1, y1] = pts[i];
-      const [x2, y2] = pts[i + 1];
-      return [x1 + (x2 - x1) * k, y1 + (y2 - y1) * k];
-    }
-    d -= lens[i];
-  }
-  return pts[pts.length - 1];
 }
 
 export function segLengths(pts: Pt[]): { lens: number[]; total: number } {

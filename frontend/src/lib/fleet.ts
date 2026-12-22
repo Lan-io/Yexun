@@ -88,26 +88,6 @@ export function interfaceErrorSum(iface: DeviceCard["interfaces"]): number | nul
   return (hasIn ? (iface.error_in_sum as number) : 0) + (hasOut ? (iface.error_out_sum as number) : 0);
 }
 
-/**
- * Temperature tone derived from abnormal sensor count and thermal headroom ratio.
- * Returns null when neither abnormal nor headroom thresholds are tripped.
- */
-export function tempTone(temp: DeviceCard["temperature"]): "critical" | "warning" | "medium" | null {
-  if (!temp) return null;
-  if ((temp.abnormal ?? 0) > 0) return "critical";
-  if (typeof temp.headroom_ratio === "number" && !Number.isNaN(temp.headroom_ratio)) {
-    if (temp.headroom_ratio >= 0.85) return "warning";
-    if (temp.headroom_ratio >= 0.75) return "medium";
-  }
-  return null;
-}
-
-export const TEMP_TONE_VAR: Record<"critical" | "warning" | "medium", string> = {
-  critical: "var(--st-critical)",
-  warning: "var(--st-warning)",
-  medium: "var(--st-medium)",
-};
-
 function tally(values: (string | undefined | null)[]): [string, number][] {
   const m = new Map<string, number>();
   values.forEach((v) => m.set(v ?? "—", (m.get(v ?? "—") ?? 0) + 1));
@@ -224,29 +204,3 @@ export function fleetTotals(fleet: FleetPayload): FleetTotals {
     avgMem: mems.length ? Math.round((sum(mems) / mems.length) * 10) / 10 : null,
   };
 }
-
-export const STATUS_COLOR: Record<string, string> = {
-  critical: "var(--st-critical)",
-  collect_failed: "var(--st-failed)",
-  warning: "var(--st-warning)",
-  parse_warning: "var(--st-parse)",
-  info: "var(--st-info)",
-  healthy: "var(--st-healthy)",
-  not_run: "var(--st-notrun)",
-  no_data: "var(--st-nodata)",
-};
-
-export const SEV_COLOR: Record<string, string> = {
-  P0: "var(--st-critical)",
-  P1: "var(--st-warning)",
-  P2: "var(--st-medium)",
-  P3: "var(--st-info)",
-};
-
-export const OUTCOME_COLOR: Record<string, string> = {
-  ok: "var(--st-healthy)",
-  fail: "var(--st-failed)",
-  alarm: "var(--st-warning)",
-  other: "var(--st-medium)",
-  parse_warning: "var(--st-parse)",
-};

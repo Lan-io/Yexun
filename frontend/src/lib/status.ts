@@ -13,44 +13,11 @@ export const STATUS_ORDER: DisplayStatus[] = [
   "no_data",
 ];
 
-export const STATUS_LABEL: Record<DisplayStatus, string> = {
-  critical: "严重 · P0",
-  collect_failed: "采集失败",
-  warning: "风险 · P1/P2",
-  parse_warning: "解析待确认",
-  info: "提示 · P3",
-  healthy: "正常",
-  not_run: "未运行",
-  no_data: "无数据",
-};
-
-export const STATUS_SHORT: Record<DisplayStatus, string> = {
-  critical: "严重",
-  collect_failed: "失败",
-  warning: "风险",
-  parse_warning: "待确认",
-  info: "提示",
-  healthy: "正常",
-  not_run: "未运行",
-  no_data: "无数据",
-};
-
 export function asStatus(value: string | null | undefined): DisplayStatus {
   return (STATUS_ORDER as string[]).includes(value ?? "") ? (value as DisplayStatus) : "no_data";
 }
 
-export function statusRank(value: string | null | undefined): number {
-  return STATUS_ORDER.indexOf(asStatus(value));
-}
-
 export const SEVERITY_ORDER = ["P0", "P1", "P2", "P3"] as const;
-
-export const SEVERITY_LABEL: Record<string, string> = {
-  P0: "P0 严重",
-  P1: "P1 高",
-  P2: "P2 中",
-  P3: "P3 提示",
-};
 
 export function severityRank(value: string | null | undefined): number {
   const i = (SEVERITY_ORDER as readonly string[]).indexOf(String(value ?? "").toUpperCase());
@@ -64,21 +31,6 @@ export const DAY_RISK_LABEL: Record<string, string> = {
   MEDIUM: "中",
   LOW: "低",
 };
-
-export function dayRiskTone(level: string | null | undefined): string {
-  switch (level) {
-    case "CRITICAL":
-      return "critical";
-    case "HIGH":
-      return "high";
-    case "MEDIUM":
-      return "medium";
-    case "LOW":
-      return "low";
-    default:
-      return "none";
-  }
-}
 
 export const ROLE_LABEL: Record<string, string> = {
   core: "核心",
