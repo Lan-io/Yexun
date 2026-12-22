@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Fixed**: a collected night without a report showed devices as 正常; it now shows 未判定. Empty data shows a note instead of empty charts. No table scrolls sideways at any width. Sign-in text passes AA on the dawn and day sky.
 - **Removed**: the old pages and styles, and the bundled Noto Serif subsets (`build_yexun_fonts.py` now builds Yexun Mono only).
 - **Docs**: `DESIGN.md`, `PRODUCT.md`, `docs/cockpit-guide.md` (also a Q&A source, old page names kept as aliases), `docs/designs/`, page names in the ops documents, README pictures; seven Q&A example questions with the new page names.
-- **Boundary**: no change to the API, risk levels, scores, permissions, nightly batch or dependencies. Not deployed. The aiom 503 page (nginx config) keeps the old look.
+- **Boundary**: no change to the API, risk levels, scores, permissions, nightly batch or dependencies. On aiom since 2026-12-23. The aiom 503 page (nginx config) keeps the old look.
 - **Verified**: full pytest (1504 passed, 37 skipped on macOS), pyright, Markdown lint, frontend tests (144), `npm run build`; screenshots in light and dark, with 22 and 240 devices, a night without a report, empty data and API errors. Not checked: Windows with 微软雅黑, a screen reader, saving against a live sign-in service.
 
 ### LAN-237: assist_run_acl.ps1 accepts the stored form of the grant (2026-12-21)
