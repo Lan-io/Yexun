@@ -6,7 +6,7 @@
   bottom: 0;
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: repeat(var(--cols), calc(var(--cell) - 2px));
+  grid-template-columns: repeat(2, calc(var(--cell) - 2px));
   grid-auto-rows: calc(var(--cell) - 2px);
   gap: 2px 3px;
   padding: 4px 4px 3px;
@@ -42,7 +42,8 @@
   color: var(--p1-t);
 }
 .yx-month .yx-filter-in {
-  margin: 0;
+  gap: 16px;
+  margin: 0 16px 0 0;
 }
 
 /* ---------------------------------------------------------- version lines */
@@ -328,7 +329,7 @@
 }
 @media (max-width: 620px) {
   .yx-tower {
-    grid-template-columns: repeat(var(--cols), 3px);
+    grid-template-columns: repeat(2, 3px);
     gap: 2px 1px;
     padding: 2px 1px;
   }
@@ -340,6 +341,9 @@
   .yx-month {
     flex-wrap: wrap;
     gap: 4px 0;
+  }
+  .yx-month > p {
+    padding-left: 0;
   }
   .yx-lrow {
     grid-template-columns: minmax(0, 1fr) auto;

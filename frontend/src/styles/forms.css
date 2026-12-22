@@ -300,6 +300,11 @@
 .yx-lantern[data-due] ellipse {
   fill: var(--sky-p1);
 }
+.yx-lantern text {
+  font: 600 12px / 1 var(--font-num, inherit);
+  text-anchor: middle;
+  fill: #141c2c;
+}
 .yx-lantern-rib {
   fill: none;
   stroke: rgb(20 28 44 / 0.28);
@@ -436,6 +441,7 @@
   align-items: flex-end;
   gap: clamp(8px, 2vw, 28px);
   height: 180px;
+  overflow: hidden;
 }
 .yx-rooms > button {
   display: grid;
@@ -450,6 +456,19 @@
   gap: 6px;
   padding: 9px 9px 7px;
   background: var(--earth);
+}
+.yx-rooms[data-far] {
+  gap: 4px;
+  height: 146px;
+}
+[data-far] .yx-room {
+  grid-template-columns: repeat(2, 4px);
+  grid-auto-rows: 5px;
+  gap: 2px;
+  padding: 3px 3px 2px;
+}
+[data-far] .yx-room-name {
+  display: none;
 }
 .yx-room > i {
   background: #263349;

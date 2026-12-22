@@ -1,0 +1,360 @@
+/* 关于夜巡: the hours of a day, the parts and the paths between them. */
+
+.yx-hours {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  height: 180px;
+}
+.yx-hours button {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  min-width: 0;
+  text-align: left;
+}
+.yx-hours svg {
+  display: block;
+  flex: none;
+  fill: #2c3a52;
+}
+.yx-hours svg rect {
+  fill: var(--earth);
+}
+.yx-hours [aria-pressed="true"] svg path {
+  fill: #efe3bd;
+}
+.yx-hours button:hover:not([aria-pressed="true"]) svg path {
+  fill: #5d6f8d;
+}
+.yx-hours span {
+  height: 34px;
+  line-height: 34px;
+  font-size: var(--t-2);
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+.yx-hours small {
+  margin-left: 4px;
+  font-size: inherit;
+}
+.yx-hours [aria-pressed="true"] span {
+  font-weight: 600;
+  color: var(--ink);
+}
+.yx-hours-lamp {
+  position: absolute;
+  left: calc(100% / var(--n) * var(--at) + 66px);
+  bottom: 30px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff6a2b;
+}
+
+.yx-about-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 32px;
+  padding: 18px var(--gutter) 6px;
+}
+.yx-about-top p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+}
+.yx-lines-legend {
+  font-size: var(--t-2);
+  color: var(--ink-2);
+}
+.yx-lines-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.yx-map-fit {
+  overflow: hidden;
+}
+.yx-map {
+  display: block;
+  width: 100%;
+}
+.yx-map-stage {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.yx-map-rule {
+  stroke: var(--line-2);
+}
+.yx-map-band {
+  fill: var(--tint);
+}
+.yx-map-note {
+  font-size: 13px;
+  fill: var(--ink-3);
+}
+.yx-edge {
+  fill: none;
+  stroke: var(--ink-4);
+  stroke-width: 1.2;
+}
+.yx-edge[data-kind="control"] {
+  stroke-dasharray: 6 4;
+}
+.yx-edge[data-kind="lookup"] {
+  stroke-dasharray: 1.5 4;
+}
+.yx-edge[data-kind="mirror"] {
+  stroke-dasharray: 10 3 1.5 3;
+}
+.yx-edge[data-on] {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+.yx-edge[data-on][data-main] {
+  stroke-width: 2.6;
+}
+.yx-edge[data-dim],
+.yx-edge-label[data-dim],
+.yx-part[data-dim] {
+  opacity: 0.35;
+}
+.yx-edge-label rect {
+  fill: var(--bg);
+}
+.yx-edge-label text {
+  font-size: 12.5px;
+  fill: var(--ink-3);
+}
+.yx-edge-label[data-on] text {
+  fill: var(--ink);
+}
+.yx-part {
+  cursor: pointer;
+  outline: none;
+}
+.yx-part > rect {
+  fill: var(--bg);
+  stroke: var(--line-2);
+}
+.yx-part:not([data-layer="main"]) > rect {
+  fill: var(--panel-2);
+}
+.yx-part[data-active] > rect {
+  fill: var(--panel);
+  stroke: var(--ink);
+}
+.yx-part-t {
+  font-size: 15px;
+  font-weight: 600;
+  fill: var(--ink-3);
+}
+.yx-part-s {
+  font-size: 12.5px;
+  fill: var(--ink-3);
+}
+.yx-part-f {
+  font: 500 12.5px var(--font-mono);
+  fill: var(--ink-2);
+}
+.yx-part[data-active] .yx-part-t {
+  fill: var(--ink);
+}
+.yx-part[data-active] .yx-part-s {
+  fill: var(--ink-2);
+}
+.yx-part:hover > rect,
+.yx-part:focus-visible > rect {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.yx-part[aria-pressed="true"] > rect {
+  fill: var(--ink);
+  stroke: var(--ink);
+}
+.yx-part[aria-pressed="true"] text:is(.yx-part-t, .yx-part-s, .yx-part-f) {
+  fill: var(--panel);
+}
+
+.yx-part-detail {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 2.2fr) minmax(0, 1.5fr);
+  gap: 32px;
+  min-height: 120px;
+  padding: 18px var(--gutter) 20px;
+  background: var(--panel);
+  border-top: 1px solid var(--line-2);
+}
+.yx-part-detail h2 {
+  margin: 0;
+  font-size: var(--t-4);
+}
+.yx-part-detail p {
+  margin: 0;
+  max-width: 62ch;
+}
+.yx-part-src,
+.yx-part-flow {
+  font-size: var(--t-2);
+  color: var(--ink-3);
+}
+.yx-part-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 24px;
+  margin: 6px 0 0;
+}
+.yx-part-flow div {
+  display: flex;
+  gap: 8px;
+}
+.yx-part-flow dt {
+  flex: none;
+}
+.yx-part-flow dd,
+.yx-part-facts dd {
+  margin: 0;
+  color: var(--ink);
+}
+.yx-part-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 20px;
+  align-content: start;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.yx-part-facts dt {
+  font-size: var(--t-1);
+  color: var(--ink-3);
+}
+
+.yx-stages-list {
+  columns: 2;
+  column-gap: 40px;
+  padding: 10px var(--gutter) 40px;
+}
+.yx-stages-list section {
+  break-inside: avoid;
+  padding-top: 18px;
+}
+.yx-stages-list h2 {
+  margin: 0;
+  padding-bottom: 6px;
+  font-size: var(--t-3);
+  border-bottom: 1px solid var(--line-2);
+}
+.yx-stages-list h2 small {
+  margin-left: 8px;
+  font-size: var(--t-2);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.yx-stages-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yx-stages-list li {
+  border-bottom: 1px solid var(--line);
+}
+.yx-stages-list li > button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  color: var(--ink-3);
+}
+.yx-stages-list li > button b {
+  flex: none;
+}
+.yx-stages-list li > button span {
+  min-width: 0;
+  font-size: var(--t-2);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.yx-stages-list li[data-active] > button {
+  color: var(--ink);
+}
+.yx-stages-list .yx-part-detail {
+  position: static;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: 0;
+}
+.yx-stages-list .yx-part-detail h2 {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .yx-hours small {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .yx-stages-list {
+    columns: 1;
+  }
+  .yx-hours svg {
+    width: 34px;
+    max-width: 86%;
+  }
+  /* Only the chosen name fits; it stays on the screen at both ends. */
+  .yx-hours button {
+    position: relative;
+    padding-bottom: 34px;
+  }
+  .yx-hours span {
+    position: absolute;
+    visibility: hidden;
+  }
+  .yx-hours [aria-pressed="true"] span {
+    bottom: 0;
+    left: 0;
+    visibility: visible;
+  }
+  .yx-hours button:nth-of-type(n + 5) span {
+    left: auto !important;
+    right: 12px;
+  }
+  .yx-hours small {
+    display: inline;
+  }
+  .yx-hours-lamp {
+    left: calc(100% / var(--n) * var(--at) + 38px);
+    width: 7px;
+    height: 7px;
+    bottom: 31px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .yx-hours-lamp {
+    transition: left 0.5s cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  .yx-edge[data-on]:not([data-kind="control"], [data-kind="lookup"], [data-kind="mirror"]) {
+    animation: yx-draw 0.7s ease-out;
+  }
+  @keyframes yx-draw {
+    from {
+      stroke-dasharray: 1200;
+      stroke-dashoffset: 1200;
+    }
+    to {
+      stroke-dasharray: 1200;
+      stroke-dashoffset: 0;
+    }
+  }
+}

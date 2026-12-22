@@ -1,17 +1,18 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api, useResource } from "../api/client";
 import type { DeviceCard, FleetPayload, PipelinePayload, RunSummary } from "../api/types";
 import { Load } from "../components/Load";
-import { RoundSky } from "../components/ops/RoundSky";
+import { useMore } from "../components/More";
 import { Shell } from "../components/Shell";
 import { Sky } from "../components/Sky";
+import { Town } from "../components/Town";
 import { nightlyChain } from "../lib/chain";
 import { bytes, duration, num, sum, timeOf, weekday } from "../lib/format";
 import { localToday } from "../lib/holds";
 import { splitHost } from "../lib/ledger";
 import { PIPELINE_STAGE_NAME, pipelineSummary, stageDue, stageLabel, stageReason, stageTone } from "../lib/pipeline";
-import { PASSES, PASS_NAME, type Pass } from "../lib/rounds";
+import { PASSES, PASS_NAME, rounds, type Pass } from "../lib/rounds";
 import { useDeck } from "../state";
 
 export default function Operations() {
@@ -46,11 +47,11 @@ function Body({ fleet }: { fleet: FleetPayload }) {
       ),
     [devices],
   );
-  const pick = (id: string) => {
-    const next = id === picked ? null : id;
-    setPicked(next);
-    if (next) document.getElementById(`op-${next}`)?.scrollIntoView({ block: "nearest" });
-  };
+  const districts = useMemo(() => rounds(devices), [devices]);
+  const [n, more] = useMore(rows.length, 60, "台", rows.findIndex((d) => d.device_id === picked));
+  useEffect(() => {
+    if (picked) document.getElementById(`op-${picked}`)?.scrollIntoView({ block: "nearest" });
+  }, [picked]);
   const ran = runs.basic || runs.standard;
 
   return (
@@ -58,13 +59,21 @@ function Body({ fleet }: { fleet: FleetPayload }) {
       <div className="yx-left">
         <Sky title={`采集，${date}`} state={ran ? undefined : "这一夜没有运行采集"}>
           {ran && (
-            <RoundSky devices={devices} runs={runs} selected={picked} onSelect={pick}>
-              {nightlyChain(fleet, dayRow).map((s) => (
+            <Town
+              districts={districts}
+              selected={picked}
+              note={({ id }, d) => {
+                const c = devices.find((x) => x.device_id === id)?.collect[d.key as Pass];
+                return c ? `${timeOf(c.started_at)} ${c.success === false ? "失败" : `${c.commands_ok}/${c.commands_total}`}` : "";
+              }}
+              onPick={(id) => setPicked(id === picked ? null : id)}
+            >
+              {nightlyChain(fleet, dayRow).slice(2).map((s) => (
                 <span key={s.key}>
                   {s.name.replace(/拂晓|巡检/, "")} {s.done ? (s.actual ?? s.note ?? "已生成") : "没有"}
                 </span>
               ))}
-            </RoundSky>
+            </Town>
           )}
         </Sky>
         {date === localToday() && <Tonight />}
@@ -95,7 +104,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((d) => {
+            {rows.slice(0, n).map((d) => {
               const { lead, tail } = splitHost(d.hostname ?? d.device_id);
               return (
                 <tr key={d.device_id} id={`op-${d.device_id}`} data-on={picked === d.device_id || undefined}>
@@ -113,6 +122,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
             })}
           </tbody>
         </table>
+        {more}
         <p className="yx-fine">
           命令没全部成功，多半是机型不支持那条候选命令。驾驶舱不登录设备，也不会补跑；漏跑按 docs/ops-windows-recovery.md「手动恢复」处置。
         </p>

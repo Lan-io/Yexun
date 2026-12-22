@@ -3,6 +3,7 @@ import { api, useResource } from "../../api/client";
 import type { BaselinePayload } from "../../api/types";
 import { baselineRows, baselineSummaryText, lineRef, ruleCounts } from "../../lib/baseline";
 import { AssistBaseline } from "../AssistConfig";
+import { useMore } from "../More";
 import { Seg } from "../Seg";
 
 /** Deterministic rules over the newest backup of each device. Display only: no P0–P3, no health rate. */
@@ -13,6 +14,7 @@ export function Baseline({ date }: { date: string }) {
   const [rule, setRule] = useState<string | null>(null);
   const counts = ruleCounts(data).filter((r) => r.count > 0);
   const rows = baselineRows(data, !every).filter(({ device }) => !rule || device.hits.some((h) => h.rule_id === rule));
+  const [n, more] = useMore(rows.length, 20, "台");
   return (
     <section className="yx-base" aria-labelledby="yx-base-t">
       <div className="yx-span">
@@ -54,7 +56,7 @@ export function Baseline({ date }: { date: string }) {
           )}
           <AssistBaseline date={date} />
           <div className="yx-records yx-records-in">
-            {rows.map(({ device: d, note }) => (
+            {rows.slice(0, n).map(({ device: d, note }) => (
               <details key={d.device_id}>
                 <summary>
                   <span className="yx-base-h">{d.hostname}</span>
@@ -74,6 +76,7 @@ export function Baseline({ date }: { date: string }) {
                 </ul>
               </details>
             ))}
+            {more}
             {rows.length === 0 && <p className="yx-none">没有设备命中规则。</p>}
             <details>
               <summary>

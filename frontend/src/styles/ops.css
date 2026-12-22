@@ -1,12 +1,5 @@
 /* 采集: the two passes on a clock, what each device answered, what is on disk. */
 
-.yx-pass {
-  position: absolute;
-  top: 8px;
-  font-size: var(--t-1);
-  color: var(--ink-3);
-  white-space: nowrap;
-}
 .yx-bad {
   color: var(--p1-t);
 }

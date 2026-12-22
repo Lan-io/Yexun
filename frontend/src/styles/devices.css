@@ -4,70 +4,10 @@
   padding: 24px var(--gutter);
 }
 
-/* A lot is the clickable column over a house in the picture. */
-.yx-lot {
-  position: absolute;
-  bottom: 0;
-}
-.yx-lot-tag {
-  position: absolute;
-  z-index: 3;
-  left: 50%;
-  top: -24px;
-  padding: 1px 7px;
-  background: #0b111b;
-  font-size: var(--t-2);
-  line-height: 1.5;
-  white-space: nowrap;
-  color: var(--ink-2);
-  visibility: hidden;
-}
-.yx-lot[data-side="left"] .yx-lot-tag {
-  left: auto;
-  right: 50%;
-}
-.yx-lot-tag b {
-  font: 500 var(--t-2) / 1.5 var(--font-mono);
-  color: var(--ink);
-}
-.yx-lot:hover .yx-lot-tag,
-.yx-lot[data-on] .yx-lot-tag {
-  visibility: visible;
-}
-.yx-lot:hover,
-.yx-lot[data-on] {
-  z-index: 3;
-}
-/* A new problem flies its name from the roof. */
-.yx-lot[data-flag]::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 100%;
-  width: 1px;
-  height: var(--pole);
-  background: #7386a1;
-}
-.yx-lot[data-flag] .yx-lot-tag {
-  top: calc(-1 * var(--pole));
-  visibility: visible;
-  background: none;
-}
-.yx-lot[data-flag]:hover .yx-lot-tag b,
-.yx-lot[data-flag][data-on] .yx-lot-tag b {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.yx-lot[data-on]::after {
-  content: "";
-  position: absolute;
-  left: 1px;
-  right: 1px;
-  bottom: -3px;
-  height: 3px;
-  background: var(--ink);
-}
 .yx-block {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   position: absolute;
   top: 0;
   height: 100%;

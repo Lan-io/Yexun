@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { TimelinePoint } from "../../api/types";
 import type { HistoryRow } from "../../lib/history";
 import { splitHost } from "../../lib/ledger";
+import { useMore } from "../More";
 
 const SEVS = ["P0", "P1", "P2", "P3"] as const;
 
@@ -25,6 +26,7 @@ export function NightMatrix({
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const n = axis.length;
+  const [show, more] = useMore(rows.length, 40, "台");
   const under = (e: MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     return Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) / r.width) * n)));
@@ -56,7 +58,7 @@ export function NightMatrix({
         <span className="yx-n">{hover === null ? "" : axis[hover].slice(5)}</span>
       </div>
       <ul>
-        {rows.map((r) => {
+        {rows.slice(0, show).map((r) => {
           const { lead, tail } = splitHost(r.host);
           return (
             <li key={r.id} className="yx-mrow">
@@ -76,6 +78,7 @@ export function NightMatrix({
           );
         })}
       </ul>
+      {more}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { useSearchParams } from "react-router";
 import { api, useResource } from "../api/client";
@@ -14,7 +14,7 @@ import { Sheet, useNarrow } from "../components/Sheet";
 import { Shell } from "../components/Shell";
 import { Sky } from "../components/Sky";
 import { formatDiffParam, parseDiffParam, parseMonthParam } from "../lib/backups";
-import { configNights } from "../lib/months";
+import { WINDOWS, configNights, towers } from "../lib/months";
 import { useDeck } from "../state";
 
 export default function Backups() {
@@ -58,7 +58,11 @@ function Body({ data }: { data: BackupsPayload }) {
   const night = dates.includes(params.get("night") ?? "") ? params.get("night") : null;
   const demo = data.dataset.mode === "demo";
   const nights = useMemo(() => configNights(dates, data.devices, today), [dates, data.devices, today]);
-  const devices = useMemo(() => (changedOnly ? data.devices.filter((d) => d.month_changes > 0) : data.devices), [data.devices, changedOnly]);
+  const [q, setQ] = useState("");
+  const devices = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return data.devices.filter((d) => (!changedOnly || d.month_changes > 0) && (!needle || `${d.hostname ?? ""} ${d.device_id}`.toLowerCase().includes(needle)));
+  }, [data.devices, changedOnly, q]);
   const device = sel ? (data.devices.find((d) => d.device_id === sel.deviceId) ?? null) : null;
   const open = (deviceId: string, date: string) => patch({ diff: formatDiffParam({ deviceId, date }) });
   const list = <MonthPanel nights={nights} picked={night} onPick={open} />;
@@ -75,8 +79,8 @@ function Body({ data }: { data: BackupsPayload }) {
     />
   );
   const s = data.summary;
-  const cols = data.devices.length > 26 ? 3 : 2;
-  const cell = Math.min(8, Math.floor(104 / Math.max(1, Math.ceil(data.devices.length / cols))));
+  const windows = useMemo(() => towers(nights, data.devices), [nights, data.devices]);
+  const cell = Math.floor(104 / (WINDOWS / 2));
 
   return (
     <div className="yx-today">
@@ -87,14 +91,13 @@ function Body({ data }: { data: BackupsPayload }) {
             label="每夜改过配置的设备"
             current={night ?? ""}
             onNight={(d) => patch({ night: d, diff: null })}
-            nights={nights.map((n) => ({
+            nights={nights.map((n, i) => ({
               date: n.date,
               off: n.ahead || n.empty,
               say: n.ahead ? "还没到" : n.empty ? "没有采集" : `${n.changed.length} 台改过配置${n.missing.length ? `，${n.missing.length} 台没有备份` : ""}`,
-              // The same window is the same device in every tower; it is lit on the night it changed.
               mark: (
-                <span className="yx-tower" style={{ "--cols": cols, "--cell": `${cell}px` } as CSSProperties} data-ahead={n.ahead || undefined} data-empty={n.empty || undefined}>
-                  {!n.ahead && !n.empty && data.devices.map((d) => <i key={d.device_id} data-k={d.days.find((c) => c.date === n.date)?.status} />)}
+                <span className="yx-tower" style={{ "--cell": `${cell}px` } as CSSProperties} data-ahead={n.ahead || undefined} data-empty={n.empty || undefined}>
+                  {!n.ahead && !n.empty && windows[i].map((k, w) => <i key={w} data-k={k} />)}
                 </span>
               ),
             }))}
@@ -115,6 +118,7 @@ function Body({ data }: { data: BackupsPayload }) {
             {s.missing_events > 0 && <b>缺 {s.missing_events} 份备份</b>}
           </p>
           <div className="yx-filter yx-filter-in">
+            <input type="search" aria-label="筛选主机名" placeholder="筛选主机名" value={q} onChange={(e) => setQ(e.target.value)} />
             {night && (
               <button type="button" onClick={() => patch({ night: null })}>
                 看全月改动
@@ -142,7 +146,7 @@ function Body({ data }: { data: BackupsPayload }) {
             to={(id) => deck.link(`/deck/device/${id}`)}
           />
         ) : (
-          <p className="yx-none">{changedOnly ? "这个月没有设备改过配置。" : "设备清单是空的。"}</p>
+          <p className="yx-none">{q.trim() ? "没有符合条件的设备。" : changedOnly ? "这个月没有设备改过配置。" : "设备清单是空的。"}</p>
         )}
         <p className="yx-legend yx-lines-key">
           <span>

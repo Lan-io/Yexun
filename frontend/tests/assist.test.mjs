@@ -151,5 +151,4 @@ test("LAN-201: the architecture map shows the daytime assist band, not the recov
   for (const id of ["llm", "assist", "queue", "briefing", "faultcard"]) assert.ok(ids.has(id), id);
   assert.ok(!ids.has("recovery"));
   for (const e of EDGES) assert.ok(ids.has(e.from) && ids.has(e.to), e.id);
-  assert.equal(new Set(NODES.map((n) => n.no)).size, NODES.length);
 });

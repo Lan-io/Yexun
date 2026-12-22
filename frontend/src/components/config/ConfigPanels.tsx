@@ -1,3 +1,4 @@
+import { useMore } from "../More";
 import { Link } from "react-router";
 import { api, useResource } from "../../api/client";
 import type { BackupCell, BackupDevice, BackupDiffPayload } from "../../api/types";
@@ -136,7 +137,12 @@ export function MonthPanel({
   picked: string | null;
   onPick: (deviceId: string, date: string) => void;
 }) {
-  const rows = [...nights].reverse().filter((n) => (picked ? n.date === picked : n.changed.length + n.missing.length > 0));
+  const every = [...nights].reverse().filter((n) => (picked ? n.date === picked : n.changed.length + n.missing.length > 0));
+  // The newest nights, until they fill a few screens; the rest on request.
+  let seen = 0;
+  const first = every.filter((n) => (seen += n.changed.length + n.missing.length) - n.changed.length - n.missing.length < 40).length;
+  const [shown, more] = useMore(every.length, Math.max(1, first), "夜");
+  const rows = every.slice(0, shown);
   return (
     <article className="yx-brief">
       <h2>{picked ? `${picked.slice(5)} 的改动` : "本月改动"}</h2>
@@ -162,6 +168,7 @@ export function MonthPanel({
           </ul>
         </section>
       ))}
+      {more}
     </article>
   );
 }

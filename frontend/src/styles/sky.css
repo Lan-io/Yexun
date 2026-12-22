@@ -133,6 +133,78 @@
   stroke: var(--c);
 }
 
+/* The town: a storey is a device. */
+.yx-town[data-over] {
+  cursor: pointer;
+}
+.yx-storey {
+  fill: #64748c;
+}
+.yx-storey[data-k="wall"] {
+  fill: var(--earth);
+}
+.yx-storey[data-k="unlit"] {
+  fill: #263349;
+}
+.yx-storey[data-k^="calm"] {
+  fill: #c3bb9f;
+}
+.yx-storey[data-k^="held"] {
+  fill: #54647f;
+}
+.yx-storey[data-k^="P0"] {
+  fill: var(--sky-p0);
+}
+.yx-storey[data-k^="P1"] {
+  fill: var(--sky-p1);
+}
+.yx-storey[data-k^="P2"] {
+  fill: var(--sky-p2);
+}
+.yx-storey[data-k*=" old"] {
+  opacity: 0.74;
+}
+.yx-storey[data-k^="gap"] {
+  fill: none;
+  stroke: #64748c;
+  stroke-dasharray: 2 2;
+}
+.yx-storey[data-k^="gap P"] {
+  stroke: var(--sky-p1);
+}
+.yx-storey[data-k$=" off"] {
+  opacity: 0.22;
+}
+.yx-storey-on {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.yx-storey-tag {
+  position: absolute;
+  z-index: 3;
+  transform: translateY(-50%);
+  padding: 1px 8px;
+  background: #0b111b;
+  font-size: var(--t-2);
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.yx-storey-tag[data-side="left"] {
+  transform: translate(-100%, -50%);
+}
+.yx-storey-tag b {
+  font: 500 var(--t-2) / 1.5 var(--font-mono);
+  color: var(--ink);
+}
+.yx-ground-end {
+  display: flex;
+  gap: 20px;
+  margin-left: auto;
+}
+
 /* The lamp from the logo walks the horizon once and stays at the end of the round. */
 .yx-patrol {
   position: absolute;
@@ -148,8 +220,7 @@
   .yx-patrol {
     animation: yx-walk 1.5s cubic-bezier(0.3, 0, 0.5, 1) backwards;
   }
-  .yx-window[data-on],
-  .yx-floor {
+  .yx-lights {
     animation: yx-lit 0.25s calc(var(--x) * 1.35s + 0.05s) backwards;
   }
   @keyframes yx-walk {

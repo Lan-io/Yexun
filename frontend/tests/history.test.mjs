@@ -25,16 +25,18 @@ test("nights without a report take no part in the sums", () => {
   assert.equal(historySums([]).average, null);
 });
 
-test("both passes share one time scale and never overlap", () => {
-  const device = { device_id: "a", collect: {
-    basic: { started_at: "2026-12-22 02:30:00", finished_at: "2026-12-22 02:30:50", commands_ok: 6, commands_total: 6, success: true },
-    standard: { started_at: "2026-12-22 03:00:50", finished_at: "2026-12-22 03:01:40", commands_ok: 0, commands_total: 9, success: false } } };
-  const run = (a, b) => ({ started_at: `2026-12-22 ${a}`, finished_at: `2026-12-22 ${b}` });
-  const [one, two] = rounds([device], { basic: run("02:30:00", "02:31:40"), standard: run("03:00:00", "03:01:40") }, 220, 20);
-  assert.deepEqual([one.from, one.to, two.from, two.to], [0, 100, 120, 220]);
-  assert.deepEqual([two.visits[0].from, two.visits[0].to, two.visits[0].failed], [170, 220, true]);
+test("each pass is a district, its storeys in the order the patrol came by", () => {
+  const visit = (at, ok, success = true) => ({ started_at: `2026-12-22 ${at}`, commands_ok: ok, commands_total: 8, success });
+  const devices = [
+    { device_id: "a", collect: { basic: visit("02:31:00", 8), standard: visit("03:00:00", 0, false) } },
+    { device_id: "b", collect: { basic: visit("02:30:00", 4) } },
+  ];
+  const [one, two] = rounds(devices);
+  assert.deepEqual(one.storeys.map((s) => [s.id, s.state, s.lit]), [["b", "calm", 0.5], ["a", "calm", 1]]);
+  assert.equal(one.tail, "02:30");
+  assert.deepEqual(two.storeys.map((s) => [s.id, s.state, s.s]), [["a", "dark", "P1"]]);
 });
 
 test("a pass that never ran is not drawn", () => {
-  assert.deepEqual(rounds([], { basic: null, standard: null }, 200, 20), []);
+  assert.deepEqual(rounds([{ device_id: "a", collect: {} }]), []);
 });

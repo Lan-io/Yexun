@@ -4,18 +4,20 @@ import { api, useResource } from "../api/client";
 import type { FleetPayload, MatrixCell, TimelinePayload } from "../api/types";
 import { DevicePanel, FleetPanel, doubts } from "../components/devices/DevicePanels";
 import { NightStrokes } from "../components/devices/NightStrokes";
-import { RoleStreet } from "../components/devices/RoleStreet";
 import { Load } from "../components/Load";
 import { Sheet, useNarrow } from "../components/Sheet";
 import { Shell, isEditableTarget } from "../components/Shell";
+import { useMore } from "../components/More";
 import { Sky } from "../components/Sky";
+import { Town } from "../components/Town";
 import { dayChanges } from "../lib/changes";
 import { MARKS, deviceNights, filterDevices, markOf, sortDevices, type SortKey } from "../lib/devices";
 import { interfaceErrorSum } from "../lib/fleet";
 import { num } from "../lib/format";
 import { ledger, splitHost } from "../lib/ledger";
 import { axisTicks, nightAxis } from "../lib/nights";
-import { asStatus, codeLabel } from "../lib/status";
+import { asStatus, codeLabel, roleLabel } from "../lib/status";
+import { districts, roleRank, storeyNote, storeys } from "../lib/town";
 import { useDeck } from "../state";
 
 export default function Fleet() {
@@ -127,6 +129,8 @@ function Body({ fleet }: { fleet: FleetPayload }) {
     return new Set(aside.filter((id) => !live.includes(id)));
   }, [groups]);
   const shown = useMemo(() => new Set(rows.map((d) => d.device_id)), [rows]);
+  const town = useMemo(() => districts(devices, storeys(devices, groups, a !== null), (d) => d.role ?? "", roleLabel, roleRank), [devices, groups, a]);
+  const [n, more] = useMore(rows.length, 60, "台", rows.findIndex((d) => d.device_id === pickedId));
 
   const detail = picked && (
     <DevicePanel
@@ -143,15 +147,14 @@ function Body({ fleet }: { fleet: FleetPayload }) {
     <div className="yx-today">
       <div className="yx-left">
         <Sky title={`设备，${devices.length} 台`}>
-          <RoleStreet
-            devices={devices}
-            groups={groups}
-            judged={a !== null}
+          <Town
+            districts={town}
             shown={shown}
-            role={role}
+            note={storeyNote}
+            pressed={role}
             selected={pickedId}
-            onRole={(r) => patch("role", r)}
-            onSelect={(id) => select(id === pickedId ? null : id)}
+            onDistrict={(r) => patch("role", r)}
+            onPick={(id) => select(id === pickedId ? null : id)}
           />
         </Sky>
         <div className="yx-filter yx-filter-row">
@@ -220,7 +223,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((d) => {
+            {rows.slice(0, n).map((d) => {
               const m = markOf(d);
               const { lead, tail } = splitHost(d.hostname ?? d.device_id);
               const ports = d.interfaces;
@@ -266,6 +269,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
             })}
           </tbody>
         </table>
+        {more}
         {rows.length === 0 && <p className="yx-none">没有符合条件的设备。</p>}
       </div>
       <aside className="yx-side" aria-label={picked && !narrow ? "设备读数" : "最高读数"}>

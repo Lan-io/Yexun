@@ -250,28 +250,41 @@ function Hung({ rows, today, picked, onPick }: { rows: HoldRow[]; today: string;
     <>
       <div className="yx-sky-field" ref={ref} aria-hidden="true">
         {width > 0 &&
-          list.map(({ row, x, level }) => (
+          list.map(({ rows: held, x, level }) => {
+            const at = held.findIndex((r) => keyOf(r) === picked);
+            const row = held[Math.max(0, at)];
+            // A lantern that stands for several holds goes through them click by click.
+            const next = held[(at + 1) % held.length];
+            return (
             <button
-              key={keyOf(row)}
+              key={keyOf(held[0])}
               type="button"
               tabIndex={-1}
               className="yx-lantern"
-              data-due={row.state === "expired" || undefined}
-              data-on={keyOf(row) === picked || undefined}
+              data-due={held.some((r) => r.state === "expired") || undefined}
+              data-on={at >= 0 || undefined}
               data-side={x > width * 0.6 ? "left" : undefined}
               style={{ left: x, height: 66 + level * 34, zIndex: 9 - level }}
-              onClick={() => onPick(keyOf(row))}
+              onClick={() => onPick(keyOf(next))}
             >
               <svg viewBox="0 0 26 36" width="26" height="36">
                 <path className="yx-lantern-cap" d="M8 3h10v3H8zM8 25h10v3H8zM13 28v7" />
                 <ellipse cx="13" cy="15.5" rx="12" ry="10" />
-                <path className="yx-lantern-rib" d="M13 5.5v20M10 6C5.5 11 5.5 20 10 25M16 6c4.5 5 4.5 14 0 19" />
+                {held.length > 1 ? (
+                  <text x="13" y="20">
+                    {held.length}
+                  </text>
+                ) : (
+                  <path className="yx-lantern-rib" d="M13 5.5v20M10 6C5.5 11 5.5 20 10 25M16 6c4.5 5 4.5 14 0 19" />
+                )}
               </svg>
               <span>
                 <b>{splitHost(hostOf(row)).tail}</b> {codeLabel(row.code)} {row.until.slice(5)}
+                {held.length > 1 && at < 0 && `，共 ${held.length} 条`}
               </span>
             </button>
-          ))}
+            );
+          })}
       </div>
       <div className="yx-ground yx-months" aria-hidden="true">
         <span style={{ left: 0 }}>今天</span>

@@ -8,7 +8,6 @@ import "./styles/components.css";
 import "./styles/pages.css";
 import "./styles/responsive.css";
 import "./styles/v3.css";
-import "./styles/arch.css";
 import "./styles/backups.css";
 import "./styles/ask.css";
 import "./styles/accounts.css";
@@ -21,6 +20,7 @@ import "./styles/history.css";
 import "./styles/config.css";
 import "./styles/ops.css";
 import "./styles/forms.css";
+import "./styles/about.css";
 
 applyTheme(readTheme());
 

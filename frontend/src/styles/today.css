@@ -176,12 +176,16 @@
   background: none;
   font-size: var(--t-2);
 }
+.yx-filter input::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
 .yx-filter input::placeholder {
   color: var(--ink-3);
 }
 .yx-filter input:focus {
   outline: none;
   border-bottom-color: var(--ink);
+  box-shadow: 0 1px 0 var(--ink);
 }
 
 /* How many devices were fine, night by night. Neutral on purpose. */
@@ -691,6 +695,9 @@
   text-decoration-color: var(--line-2);
   text-underline-offset: 4px;
 }
+.yx-more-row {
+  margin: 14px 0 6px;
+}
 .yx-more:hover {
   text-decoration-color: currentColor;
 }
@@ -810,6 +817,15 @@
   .yx-brief,
   .yx-risk {
     padding-inline: 20px;
+  }
+}
+
+@media (min-width: 901px) {
+  [data-long] > .yx-of {
+    display: block;
+    font-size: var(--t-1);
+    line-height: 1.2;
+    color: var(--ink-3);
   }
 }
 

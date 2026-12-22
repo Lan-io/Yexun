@@ -5,6 +5,7 @@ import type { BackupDevice } from "../../api/types";
 import { computeRowModel, formatDelta, monthDayZh, moveFocus, statusText, type GridKey } from "../../lib/backups";
 import { weekday } from "../../lib/format";
 import { splitHost } from "../../lib/ledger";
+import { useMore } from "../More";
 
 const KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
 
@@ -13,7 +14,7 @@ export function VersionLines({
   dates,
   today,
   current,
-  devices,
+  devices: all,
   selected,
   onSelect,
   to,
@@ -28,6 +29,8 @@ export function VersionLines({
   to: (id: string) => string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [n, more] = useMore(all.length, 40, "台", all.findIndex((d) => d.device_id === selected?.split("@")[0]));
+  const devices = useMemo(() => all.slice(0, n), [all, n]);
   const [focus, setFocus] = useState({ row: 0, col: Math.max(0, dates.indexOf(current)) });
   const models = useMemo(() => devices.map((d) => computeRowModel(d.days)), [devices]);
   const at = { row: Math.min(focus.row, devices.length - 1), col: Math.min(focus.col, dates.length - 1) };
@@ -43,6 +46,7 @@ export function VersionLines({
     ref.current?.querySelector<HTMLElement>(`[data-pos="${next.row}-${next.col}"]`)?.focus();
   };
   return (
+    <>
     <div className="yx-lines" ref={ref} role="grid" aria-label="每台设备每夜的配置，方向键移动，回车查看" style={{ "--n": dates.length } as CSSProperties} onKeyDown={onKey}>
       <div role="row" className="yx-lrow yx-lhead">
         <span role="columnheader">设备</span>
@@ -102,5 +106,7 @@ export function VersionLines({
         );
       })}
     </div>
+    {more}
+    </>
   );
 }

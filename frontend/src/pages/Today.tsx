@@ -6,17 +6,17 @@ import { SuspendDialog } from "../components/HoldDialog";
 import { Sheet, useNarrow } from "../components/Sheet";
 import { Shell, isEditableTarget } from "../components/Shell";
 import { Sky } from "../components/Sky";
+import { Town } from "../components/Town";
 import { BriefPanel } from "../components/today/BriefPanel";
 import { NightList } from "../components/today/NightList";
-import { PatrolSky } from "../components/today/PatrolSky";
 import { Records } from "../components/today/Records";
 import { RiskPanel } from "../components/today/RiskPanel";
-import { nightlyChain } from "../lib/chain";
 import { dayChanges } from "../lib/changes";
 import { localToday, type HoldTarget } from "../lib/holds";
 import { collectedCount, filterLedger, isFiltering, ledger, type LedgerFilter } from "../lib/ledger";
 import { pipelineSummary } from "../lib/pipeline";
 import { SEVERITY_ORDER, codeLabel } from "../lib/status";
+import { bySite, storeyNote, storeys } from "../lib/town";
 import { verdict } from "../lib/verdict";
 import { useDeck } from "../state";
 
@@ -70,6 +70,7 @@ function Body({ fleet }: { fleet: FleetPayload }) {
   const changes = useMemo(() => dayChanges(a, fleet.devices, fleet.holds?.items), [a, fleet.devices, fleet.holds]);
   const all = useMemo(() => ledger(changes, a), [changes, a]);
   const rows = useMemo(() => all.flatMap((g) => g.rows), [all]);
+  const town = useMemo(() => bySite(fleet.devices, storeys(fleet.devices, all)), [fleet.devices, all]);
   const filter: LedgerFilter = { sev: params.get("sev") ?? "", code: params.get("code") ?? "", q: params.get("q") ?? "" };
   const filtering = isFiltering(filter);
   const { sev, code, q } = filter;
@@ -219,9 +220,12 @@ function Body({ fleet }: { fleet: FleetPayload }) {
           caption={a ? <Rate fleet={fleet} timeline={timeline.data} /> : hasData ? `采集了 ${collectedCount(fleet.devices)}/${total} 台` : undefined}
         >
           {a && (
-            <PatrolSky devices={fleet.devices} groups={all} selected={item?.id ?? null} onSelect={(id) => select(id === item?.id ? null : id)}>
-              <Chain fleet={fleet} />
-            </PatrolSky>
+            <Town
+              districts={town}
+              selected={item?.row.device_id ?? null}
+              note={storeyNote}
+              onPick={(id) => (id === item?.row.device_id ? select(null) : onDevice(id))}
+            />
           )}
         </Sky>
         <Alerts holds={fleet.holds?.errors ?? []} expired={changes.items.filter((i) => i.hold?.state === "expired").length} />
@@ -299,20 +303,6 @@ function Rate({ fleet, timeline }: { fleet: FleetPayload; timeline: TimelinePayl
         </>
       )}
     </>
-  );
-}
-
-/** When each step of the night ran, under the horizon. */
-function Chain({ fleet }: { fleet: FleetPayload }) {
-  const { dayRow, link } = useDeck();
-  return (
-    <Link to={link("/deck/ops")}>
-      {nightlyChain(fleet, dayRow).map((s) => (
-        <span key={s.key}>
-          {s.name.replace(/拂晓|巡检/, "")} {s.done ? (s.actual ?? s.note ?? "已生成") : "没有"}
-        </span>
-      ))}
-    </Link>
   );
 }
 

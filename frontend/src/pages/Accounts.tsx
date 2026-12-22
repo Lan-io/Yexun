@@ -25,6 +25,7 @@ import {
   type AuditRow,
   type Draft,
 } from "../lib/accounts";
+import { useWidth } from "../lib/useWidth";
 import { useDeck } from "../state";
 
 const NEW = "";
@@ -172,12 +173,17 @@ function Manage({ own }: { own: string }) {
 
 /** One house per account: a window is lit for every place it is signed in, the top floor is red while it is locked. */
 function Rooms({ accounts, picked, onPick }: { accounts: AccountRow[]; picked: string | null; onPick: (name: string) => void }) {
+  const [ref, width] = useWidth();
+  const far = width / accounts.length < 84;
+  // From far away a house is 20 px wide; when even that is too much, those with something to see go first.
+  const fit = far ? Math.max(1, Math.floor(width / 20)) : accounts.length;
+  const seen = accounts.length > fit ? [...accounts].sort((a, b) => Number(b.locked_until !== null) - Number(a.locked_until !== null) || b.sessions - a.sessions).slice(0, fit) : accounts;
   return (
-    <div className="yx-rooms" aria-hidden="true">
-      {accounts.map((a) => {
+    <div className="yx-rooms" ref={ref} data-far={far || undefined} aria-hidden="true">
+      {seen.map((a) => {
         const rooms = a.role === "admin" ? 8 : 6;
         return (
-          <button key={a.username} type="button" tabIndex={-1} data-off={!a.enabled || undefined} data-on={a.username === picked || undefined} onClick={() => onPick(a.username)}>
+          <button key={a.username} type="button" tabIndex={-1} title={far ? a.display_name : undefined} data-off={!a.enabled || undefined} data-on={a.username === picked || undefined} onClick={() => onPick(a.username)}>
             <span className="yx-room">
               {Array.from({ length: rooms }, (_, i) => (
                 <i key={i} data-lit={i < a.sessions || undefined} data-locked={(a.locked_until !== null && i < 2) || undefined} />

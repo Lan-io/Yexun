@@ -9,7 +9,8 @@ export function daysBetween(from: string, to: string): number {
 }
 
 export interface Lantern {
-  row: HoldRow;
+  /** More than one when the holds of these days leave no room for a lantern each. */
+  rows: HoldRow[];
   x: number;
   /** 0 hangs highest; a neighbour that would touch hangs one step lower. */
   level: number;
@@ -22,13 +23,16 @@ export function lanterns(rows: HoldRow[], today: string, width: number, gap = 28
   const pad = gap / 2 + 4;
   const place = (days: number) => pad + (Math.max(0, days) / span) * (width - 2 * pad);
   const free: number[] = Array(levels).fill(-Infinity);
-  const list = hung.map((row) => {
+  const list: Lantern[] = [];
+  for (const row of hung) {
     const x = place(daysBetween(today, row.until));
-    let level = free.findIndex((end) => x - end >= gap);
-    if (level < 0) level = free.indexOf(Math.min(...free));
-    free[level] = x;
-    return { row, x, level };
-  });
+    const level = free.findIndex((end) => x - end >= gap);
+    if (level < 0) list[list.length - 1].rows.push(row);
+    else {
+      free[level] = x;
+      list.push({ rows: [row], x, level });
+    }
+  }
   const months: { x: number; month: number }[] = [];
   const [y, m] = today.split("-").map(Number);
   for (let i = 1; i <= 13; i++) {

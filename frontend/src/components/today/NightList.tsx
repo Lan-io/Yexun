@@ -6,6 +6,7 @@ import type { LedgerGroup, LedgerRow } from "../../lib/ledger";
 import { splitHost } from "../../lib/ledger";
 import { axisTicks, healthNights, nightAxis, nightMarks } from "../../lib/nights";
 import { codeLabel } from "../../lib/status";
+import { useMore } from "../More";
 
 const at = (i: number): CSSProperties => ({ gridColumnStart: i + 1 });
 
@@ -99,6 +100,32 @@ function Row({
   );
 }
 
+function Rows({
+  rows,
+  axis,
+  cells,
+  selected,
+  onSelect,
+}: {
+  rows: LedgerRow[];
+  axis: string[];
+  cells: ReadonlyMap<string, MatrixCell[]>;
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const [n, more] = useMore(rows.length, 20, "条", rows.findIndex((r) => r.id === selected));
+  return (
+    <>
+      <ol>
+        {rows.slice(0, n).map((item) => (
+          <Row key={item.key} item={item} axis={axis} cells={cells.get(item.row.device_id)} selected={selected === item.id} onSelect={onSelect} />
+        ))}
+      </ol>
+      {more}
+    </>
+  );
+}
+
 /** Which night the pointer is over. Sets a CSS variable on the list, so the rows are not drawn again. */
 function useNightCursor(root: RefObject<HTMLElement>, axisRef: RefObject<HTMLElement>, count: number) {
   const [night, setNight] = useState<number | null>(null);
@@ -160,6 +187,7 @@ export function NightList({
   const cells = useMemo(() => new Map((timeline?.matrix.devices ?? []).map((d) => [d.device_id, d.cells])), [timeline]);
   const night = useNightCursor(root, axisRef, axis.length);
   const under = night === null ? null : nights[night];
+  const [well, all] = (under ? (under.healthy === null ? "没有" : `${under.healthy}/${under.inspected}`) : rate).split("/");
 
   // One tab stop for 30 nights: the arrows move, Enter opens the night.
   const [focus, setFocus] = useState(axis.length - 1);
@@ -211,7 +239,10 @@ export function NightList({
             </button>
           ))}
         </div>
-        <span className="yx-age">{under ? (under.healthy === null ? "没有" : `${under.healthy}/${under.inspected}`) : rate}</span>
+        <span className="yx-age" data-long={all && all.length > 2 ? "" : undefined}>
+          {well}
+          {all && <span className="yx-of">/{all}</span>}
+        </span>
       </div>
       {groups.map((g) => {
         const open = !g.folded || opened.has(g.kind);
@@ -239,11 +270,7 @@ export function NightList({
               )}
             </h2>
             {open && (
-              <ol>
-                {g.rows.map((item) => (
-                  <Row key={item.key} item={item} axis={axis} cells={cells.get(item.row.device_id)} selected={selected === item.id} onSelect={onSelect} />
-                ))}
-              </ol>
+              <Rows rows={g.rows} axis={axis} cells={cells} selected={selected} onSelect={onSelect} />
             )}
           </section>
         );
