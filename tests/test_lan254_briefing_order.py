@@ -26,7 +26,7 @@ if str(_ROOT / "tests") not in sys.path:
 from test_lan192_briefing import _settings  # noqa: E402
 
 from aion.assist import briefing, evaluate  # noqa: E402
-from aion.assist.briefing_cases import CASE_INVENTORY, CASES  # noqa: E402
+from aion.assist.briefing_cases import CASE_HOLDS, CASE_INVENTORY, CASES  # noqa: E402
 from aion.assist.run import run_use_case  # noqa: E402
 from aion.cockpit.assist_view import assemble_assist, briefing_item_id  # noqa: E402
 
@@ -87,15 +87,75 @@ class PromptTests(unittest.TestCase):
         self.assertEqual((props["focus"]["maxItems"], props["focus"]["items"]["properties"]["note"]["maxLength"]), (5, 120))
 
 
+class HoldTests(unittest.TestCase):
+    """A risk on hold is not something to handle: it never reaches the model."""
+
+    def _input(self, *holds: dict[str, Any], night: str = "several-faults", **analysis: Any) -> dict[str, Any]:
+        return briefing.briefing_input({**CASES[night], **analysis}, list(holds))
+
+    def _ids(self, data: dict[str, Any]) -> list[str]:
+        return [r["device_id"] for r in data["risks"]]
+
+    def test_active_hold_is_counted_and_not_named(self) -> None:
+        data = self._input({"device_id": "dev-04", "code": "env_fan_fault", "state": "active", "note": "机柜#3"})
+        self.assertEqual((self._ids(data), data["on_hold"]), (["dev-05", "dev-02", "dev-06"], 1))
+        text = json.dumps(data, ensure_ascii=False)
+        self.assertNotIn("dev-04", text)
+        self.assertNotIn("机柜", text)
+
+    def test_a_hold_that_is_due_or_over_does_not_count(self) -> None:
+        for state in ("expired", "ended"):
+            data = self._input({"device_id": "dev-04", "code": "env_fan_fault", "state": state})
+            self.assertEqual((self._ids(data)[0], data["on_hold"]), ("dev-04", 0))
+
+    def test_a_hold_is_for_one_risk_of_one_device(self) -> None:
+        data = self._input({"device_id": "dev-04", "code": "cpu_critical", "state": "active"})
+        self.assertIn("dev-04", self._ids(data))
+
+    def test_a_new_port_inside_a_held_risk_brings_it_back(self) -> None:
+        row = {"device_id": "dev-04", "code": "alarm_port_down", "severity": "P2", "problem": "端口近期 Down", "trend": "continuing"}
+        held = {"device_id": "dev-04", "code": "alarm_port_down", "state": "active"}
+        trend = {"available": True, "new": [{**row, "port": "GE1"}]}
+        self.assertEqual(self._ids(self._input(held, risks=[row], trend=trend)), ["dev-04"])
+        self.assertEqual(self._ids(self._input(held, risks=[row], trend={"available": True, "new": []})), [])
+
+    def test_everything_on_hold_reads_as_a_quiet_night(self) -> None:
+        data = self._input({"device_id": "dev-04", "code": "env_fan_fault", "state": "active"}, night="one-fault")
+        self.assertEqual((data["risks"], data["on_hold"]), ([], 1))
+
+    def test_the_queue_builder_reads_the_list_on_disk(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = root / "reports" / _DAY / "analysis.json"
+            report.parent.mkdir(parents=True)
+            body = {**CASES["several-faults"], "inspected": [{"device_id": r["id"], "standard_status": "ok"} for r in CASE_INVENTORY]}
+            report.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+            holds = root / "config" / "holds" / "risk-holds.yaml"
+            holds.parent.mkdir(parents=True)
+            text = (
+                "holds:\n  - device_id: dev-04\n    code: env_fan_fault\n    reason: 等备件\n"
+                "    since: 2026-12-20\n    until: 2027-01-15\n    by: 值班\n"
+            )
+            holds.write_text(text, encoding="utf-8")
+            [(_, data)] = briefing.build(root, _DAY, CASE_INVENTORY)
+            self.assertEqual((self._ids(data)[0], data["on_hold"]), ("dev-05", 1))
+            self.assertEqual(holds.read_text(encoding="utf-8"), text)
+
+            holds.write_text("holds: [", encoding="utf-8")  # broken: nothing is held back, nothing fails
+            [(_, data)] = briefing.build(root, _DAY, CASE_INVENTORY)
+            self.assertEqual((self._ids(data)[0], data["on_hold"]), ("dev-04", 0))
+
+
 class CaseTests(unittest.TestCase):
     def test_cases_cover_the_nights_of_the_ticket(self) -> None:
         def levels(name: str) -> list[str]:
-            return [r["severity"] for r in briefing.briefing_input(CASES[name])["risks"]]
+            return [r["severity"] for r in briefing.briefing_input(CASES[name], CASE_HOLDS.get(name))["risks"]]
 
         self.assertEqual(levels("no-fault"), [])
         self.assertEqual(levels("hints-only"), ["P3"])
         self.assertEqual(levels("one-fault"), ["P1"])
         self.assertEqual(levels("several-faults"), ["P1", "P1", "P2", "P3"])
+        self.assertEqual(levels("one-held"), ["P2"])
         self.assertEqual(levels("collect-failed"), ["P0", "P1", "P1"])
 
     def test_cases_hold_no_real_address(self) -> None:
@@ -137,7 +197,7 @@ class CaseTests(unittest.TestCase):
             self.assertIn("== collect-failed: ok", out.getvalue())
             self.assertIn("repeats the risk: dev-04", out.getvalue())
             # The figure in 「0/FAN0」 is not in the two nights without that fault: refused there.
-            self.assertIn("3/5 passed the checks", out.getvalue())
+            self.assertIn("4/6 passed the checks", out.getvalue())
             rows = json.loads(report.read_text(encoding="utf-8"))["rows"]
             self.assertEqual([row["day"] for row in rows], list(CASES))
             self.assertEqual(rows[0]["answer"]["focus"][0]["device_id"], "dev-04")

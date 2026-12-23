@@ -19,12 +19,15 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from aion.assist.queue import Registered
 from aion.assist.run import UseCase
 from aion.assist.settings import DataLevel
+from aion.cockpit.holds import STATE_ACTIVE, assemble_holds
+from aion.config import PROJECT_ROOT
 
 NAME = "briefing"
 KEY = "day"
@@ -52,6 +55,7 @@ SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某�
 - commands：最多 5 条帮助核实问题的只读查看命令。Huawei、H3C 设备只用 display 开头的命令，DPtech 设备只用 show 开头的命令，单行，不带管道、分号或重定向。device_id 必须照抄输入。没有把握就给空数组。
 
 怎么排：
+- 只排 risks 里的设备。值班人员已挂起的风险不在 risks 里，on_hold 只是它们的条数，不要提，也不要猜是哪台。risks 为空就按没有风险写。
 - 级别高的在前。同级里，影响范围大的在前，采集失败的在前（当前状态不明）。
 - 采集失败的设备先确认是否在线，再谈其它问题，不要推测它坏在哪里。
 
@@ -124,18 +128,43 @@ def _pick(row: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
     return {k: row[k] for k in keys if row.get(k) not in (None, "")}
 
 
-def briefing_input(analysis: dict[str, Any]) -> dict[str, Any]:
-    """The minimal summary-level view of one ``analysis.json``."""
+def _split_held(
+    risks: list[dict[str, Any]], trend: dict[str, Any], holds: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], int]:
+    """Risks still to handle, and how many are on hold. Same rule as the overview (``dayChanges``):
+    a port that went bad that night brings an older held risk back for the night."""
+    held = {(h.get("device_id"), h.get("code")) for h in holds if h.get("state") == STATE_ACTIVE}
+    more_ports = {
+        (r.get("device_id"), r.get("code"))
+        for r in (trend.get("new") or [] if trend.get("available") else [])
+        if isinstance(r, dict) and r.get("port")
+    }
+
+    def on_hold(row: dict[str, Any]) -> bool:
+        key = (row.get("device_id"), row.get("code"))
+        return key in held and not (row.get("trend") == "continuing" and key in more_ports)
+
+    open_risks = [r for r in risks if not on_hold(r)]
+    return open_risks, len(risks) - len(open_risks)
+
+
+def briefing_input(analysis: dict[str, Any], holds: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The minimal summary-level view of one ``analysis.json``.
+
+    ``holds``: the hold list with states (``assemble_holds``). A risk on hold is left out and
+    only counted, so the model cannot put it first (LAN-254). Reason and note are not sent.
+    """
     counts = _dict(analysis.get("counts"))
     trend = _dict(analysis.get("trend"))
     profiles = _dict(analysis.get("profiles"))
 
     risks_raw = [r for r in analysis.get("risks") or [] if isinstance(r, dict)]
     risks_raw.sort(key=lambda r: (_SEVERITY_ORDER.get(str(r.get("severity")), 9), str(r.get("device_id"))))
+    open_risks, on_hold = _split_held(risks_raw, trend, holds or [])
     risks = [
         # ``impact`` (LAN-254) is the rule engine's own sentence: the ground for a reason.
         _pick(r, _RISK_KEYS)
-        for r in risks_raw[:MAX_RISKS]
+        for r in open_risks[:MAX_RISKS]
     ]
 
     def top(rows: Any) -> list[dict[str, Any]]:
@@ -157,6 +186,7 @@ def briefing_input(analysis: dict[str, Any]) -> dict[str, Any]:
         "counts": {k: v for k, v in counts.items() if isinstance(v, int)},
         "risk_total": len(risks_raw),
         "risks": risks,
+        "on_hold": on_hold,
         "trend": trend.get("counts") if trend.get("available") else None,
         "top_cpu_percent": top(analysis.get("top_cpu")),
         "top_memory_percent": top(analysis.get("top_memory")),
@@ -173,7 +203,9 @@ def build(root: Path, day: str, _inventory: list[dict[str, Any]]) -> list[tuple[
     analysis = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(analysis, dict) or analysis.get("date") != day:
         return []
-    return [(KEY, briefing_input(analysis))]
+    # Reads the hold list, never writes it. A list that cannot be read holds nothing back.
+    holds = assemble_holds(Path(root), date.fromisoformat(day), program_root=PROJECT_ROOT)["items"]
+    return [(KEY, briefing_input(analysis, holds))]
 
 
 def repeats(answer: dict[str, Any], model_input: dict[str, Any]) -> list[str]:

@@ -79,5 +79,11 @@ CASES: dict[str, dict[str, Any]] = {
     "no-fault": _night(),
     "hints-only": _night(_NTP),
     "several-faults": _night(_FAN, _POWER, _CPU, _NTP),
+    "one-held": _night(_FAN, _CPU),
     "collect-failed": _night(_CORE_LOST, _ACCESS_LOST, _FAN, failed=2),
+}
+
+#: Holds of a case. 「one-held」: the fan waits for a spare part, so only the firewall is left.
+CASE_HOLDS: dict[str, list[dict[str, Any]]] = {
+    "one-held": [{"device_id": "dev-04", "code": "env_fan_fault", "state": "active"}],
 }

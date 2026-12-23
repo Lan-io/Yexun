@@ -15,7 +15,7 @@ Use it before and after changing the model, the model host or the prompt::
     python scripts/eval_assist.py --root <sample root> --compare temp/assist-eval/before.json
 
 ``--briefing-cases`` (LAN-254) needs no data root: it runs the briefing over the made-up
-nights in ``briefing_cases.py`` (faults, none, several, collection failures), prints every
+nights in ``briefing_cases.py`` (faults, none, several, one on hold, collection failures), prints every
 answer in full and points out a risk that is said again::
 
     python scripts/eval_assist.py --briefing-cases --out temp/assist-eval/cases.json
@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from aion.assist import briefing
-from aion.assist.briefing_cases import CASES, CASE_INVENTORY
+from aion.assist.briefing_cases import CASE_HOLDS, CASE_INVENTORY, CASES
 from aion.assist.client import Transport, urllib_transport
 from aion.assist.run import AssistRefused, run_use_case
 from aion.assist.queue import Registered
@@ -180,7 +180,7 @@ def evaluate(
 
 
 def case_builder(_root: Path, day: str, _inventory: list[dict[str, Any]]) -> list[tuple[str, Any]]:
-    return [(briefing.KEY, briefing.briefing_input(CASES[day]))]
+    return [(briefing.KEY, briefing.briefing_input(CASES[day], CASE_HOLDS.get(day)))]
 
 
 def evaluate_cases(

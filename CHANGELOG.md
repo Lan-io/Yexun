@@ -11,9 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Changed**: briefing prompt `briefing-v2`. One or two sentences with the order, then per device why it comes there and what to check first. Fault names, ports, days and figures are already in the device rows and are not to be repeated. A quiet night gets one fixed sentence.
 - **Changed**: the briefing input carries the rule engine's `impact` sentence of each risk, so a reason has something to stand on. Still summary level.
-- **Added**: `eval_assist.py --briefing-cases` runs the prompt over five made-up nights (one fault, none, hints only, several, failed collections), prints whole answers and points out a risk that is said again. No data root needed.
+- **Changed**: risks on hold are left out of the input and only counted, by the rule of the overview, so the model cannot put a device that waits for a spare part first. The hold list is read, never written.
+- **Added**: `eval_assist.py --briefing-cases` runs the prompt over six made-up nights (one fault, none, hints only, several, one on hold, failed collections), prints whole answers and points out a risk that is said again. No data root needed.
 - **Boundary**: the answer format, its limits and every check are unchanged; repeating a fault is a matter of style and never drops an answer. No other use case, no permission, schedule or page change. Local model only.
-- **Verified**: full pytest, pyright, Markdown lint; answers off the format end as 「失败」 and a stored answer of any shape still opens. Not verified: the wording of a real model, which needs the dev Mac.
+- **Verified**: full pytest, pyright, Markdown lint; hold states, new ports and a broken hold list have tests; answers off the format end as 「失败」 and a stored answer of any shape still opens. Not verified: the wording of a real model, which needs the dev Mac.
 
 ### LAN-244: Overview of the new cockpit under /next (2026-12-24)
 
