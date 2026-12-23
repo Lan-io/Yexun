@@ -18,12 +18,15 @@ export function Table<T>({
   columns,
   rows,
   rowKey,
+  current,
 }: {
   /** Read out by screen readers, not shown. */
   caption: string;
   columns: Column<T>[];
   rows: readonly T[];
   rowKey: (row: T) => string;
+  /** Key of the row that is open beside the table. */
+  current?: string | null;
 }) {
   const kind = (column: Column<T>) => [column.right && "right", column.fit && "fit"].filter(Boolean).join(" ") || undefined;
   return (
@@ -40,7 +43,7 @@ export function Table<T>({
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={rowKey(row)}>
+          <tr key={rowKey(row)} data-current={rowKey(row) === current || undefined}>
             {columns.map((column) => (
               <td key={column.key} className={kind(column)} data-label={column.label}>
                 {column.cell(row)}

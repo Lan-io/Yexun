@@ -38,8 +38,6 @@ interface Next {
   setDate: (date: string) => void;
   /** Address inside /next that stays on the night on screen. */
   link: (path: string) => string;
-  /** The same night in the current cockpit under /deck. A full page load, so for `<a href>`. */
-  currentLink: (path: string) => string;
 }
 
 const NextContext = createContext<Next | null>(null);
@@ -93,11 +91,6 @@ export function NextProvider({ children }: { children: ReactNode }) {
     [navigate, location.pathname, search],
   );
   const link = useCallback((path: string) => `${path}${asked ? search(asked) : ""}`, [asked, search]);
-  const currentLink = useCallback(
-    (path: string) => `${import.meta.env.BASE_URL.replace(/\/$/, "")}${path}${date ? `?date=${date}` : ""}`,
-    [date],
-  );
-
   const value = useMemo<Next>(() => {
     const days = daysState.data?.days ?? [];
     const withData = days.filter((day) => day.data_present || day.has_analysis).map((day) => day.date);
@@ -121,9 +114,8 @@ export function NextProvider({ children }: { children: ReactNode }) {
       lastNight: date !== null && isLastNight(date, newest),
       setDate,
       link,
-      currentLink,
     };
-  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, fleet, batch.data, setDate, link, currentLink]);
+  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, fleet, batch.data, setDate, link]);
 
   return <NextContext.Provider value={value}>{children}</NextContext.Provider>;
 }

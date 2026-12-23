@@ -1,0 +1,155 @@
+/* LAN-248: accounts and audit. */
+:is(.accounts, .audit) .filters {
+  padding: 14px 0 6px;
+}
+.accounts .filters .btn {
+  margin-left: auto;
+}
+.accounts .filters input {
+  width: 220px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--sheet);
+  font: inherit;
+  color: inherit;
+}
+.audit .filters select {
+  width: 220px;
+}
+.accounts-said:not(:empty) {
+  padding: 6px 0;
+  color: var(--ink-2);
+}
+.account-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.account-name b,
+.audit td b {
+  font-weight: 600;
+}
+.accounts .table tr[data-current] {
+  background: var(--well);
+  box-shadow:
+    -12px 0 0 var(--well),
+    12px 0 0 var(--well);
+}
+.audit .table td {
+  overflow-wrap: anywhere;
+}
+.audit .table td .mono {
+  white-space: nowrap;
+}
+.audit-foot {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 34px;
+  padding-top: 12px;
+}
+
+.account-drawer .field :is(input:not([type="checkbox"]), select),
+.ask-pass .field input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--sheet);
+  font: inherit;
+  color: inherit;
+}
+.account-drawer input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 3px 0;
+  accent-color: var(--ink);
+}
+.account-drawer form footer {
+  margin-top: 8px;
+}
+.account-hint {
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.account-password {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.account-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+}
+.account-said:not(:empty) {
+  padding-top: 14px;
+  color: var(--ink-2);
+}
+.account-said[data-bad] {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+@media (min-width: 901px) {
+  .accounts .table td:not(:first-child),
+  .audit .table td:nth-child(-n + 3) {
+    white-space: nowrap;
+  }
+}
+@media (min-width: 901px) and (max-width: 1180px) {
+  :is(.accounts, .audit) .table :is(th, td):not(:last-child) {
+    padding-right: 12px;
+  }
+}
+
+/* The table makes room: who, state and role stay beside the drawer. */
+@media (min-width: 1181px) {
+  .app:has(.drawer) .accounts {
+    margin-right: 404px;
+  }
+  .app:has(.drawer) .accounts .table :is(th, td):nth-child(n + 4):nth-child(-n + 7) {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .audit .filters select {
+    flex: 1;
+  }
+  .audit .filters select:first-child {
+    flex-basis: 100%;
+  }
+  .audit .filters .btn {
+    height: 40px;
+  }
+  .accounts .filters input {
+    flex: 1;
+    height: 40px;
+    font-size: 16px;
+  }
+  .accounts .filters .btn {
+    height: 40px;
+  }
+  .account-drawer .field :is(input:not([type="checkbox"]), select) {
+    height: 40px;
+    font-size: 16px;
+  }
+  .accounts .table td:last-child {
+    width: auto;
+    padding-left: 84px;
+  }
+  .accounts .table td:last-child .btn {
+    width: 100%;
+    height: 34px;
+    margin-top: 4px;
+  }
+}

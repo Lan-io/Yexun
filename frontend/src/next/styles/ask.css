@@ -1,0 +1,174 @@
+/* LAN-248: questions and answers, one column. */
+.ask {
+  max-width: 820px;
+}
+.ask .page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.model-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+  vertical-align: 1px;
+}
+.model-dot[data-off] {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--p1);
+  background: none;
+  vertical-align: -1px;
+}
+.ask-pass {
+  max-width: 420px;
+}
+.ask-pass .field input {
+  height: 34px;
+}
+.ask-pass p {
+  margin-top: 10px;
+  font-weight: 500;
+}
+.ask-pass .btn {
+  margin: 8px 0 0 96px;
+}
+
+.ask-box {
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+}
+.ask-box:focus-within {
+  border-color: var(--ink);
+}
+.ask-box textarea {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+}
+.ask-box div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.ask-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0 18px;
+}
+.ask-offline {
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--ink-2);
+}
+
+.turn {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.turn header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.turn h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.turn .state {
+  flex: none;
+  font-size: 13px;
+}
+.turn-label {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.turn-text {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.turn details {
+  margin-top: 10px;
+}
+.turn summary {
+  width: fit-content;
+  font-size: 13px;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.turn summary:hover {
+  color: var(--ink);
+}
+.turn .commands {
+  margin-top: 8px;
+}
+.turn footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.turn-wait {
+  height: 4px;
+  margin-top: 14px;
+  border-radius: 2px;
+  background: var(--well);
+  overflow: hidden;
+}
+.turn-wait::before {
+  content: "";
+  display: block;
+  width: 34%;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ink-3);
+  animation: turn-wait 1.6s ease-in-out infinite alternate;
+}
+@keyframes turn-wait {
+  to {
+    transform: translateX(194%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-wait::before {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .model-dot:not([data-off]) {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+@media (max-width: 900px) {
+  .ask-box textarea,
+  .ask-pass input {
+    font-size: 16px;
+  }
+  .ask-examples .btn {
+    height: 34px;
+  }
+}

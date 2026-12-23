@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-248: Questions, architecture and accounts of the new cockpit under /next (2026-12-24)
+
+- **Added**: `/next/ask`: one column, newest question on top; queued, thinking, answered, refused, no data, not certain, offline and lost each have a word, the sources stand under the answer, commands are folded. With the model offline nothing can be sent and the answers stay.
+- **Added**: `/next/arch`: the LAN-211 map with the same components, columns and lines; the main line is thick, a pressed component and its lines are blue, and its text says where data comes from and goes to. A filter fades the other parts. Below 900 px a list by stage.
+- **Added**: `/next/accounts` and `/next/accounts/audit` (administrators only): two tabs, one table each. New and changed accounts are handled in a drawer beside the table; it offers only what applies to that account, and sends only what was changed. Times are Taipei whatever the viewing computer is set to.
+- **Changed**: the map says 登录 and 按账号开通 instead of gate code and passcode, as aiom has run since LAN-219; the current page shows the same texts.
+- **Removed**: the placeholder that sent unbuilt entries to the current cockpit; every entry of the menu is built.
+- **Not taken over**: the moving dots, the playback of the night and the figures per component of the current map; the mockup leaves them out.
+- **Boundary**: frontend only: scope and refusals of the Q&A, passcode, permissions, account operations and audit are unchanged, no API or dependency change. Not deployed.
+- **Verified**: frontend tests (221), Markdown lint; 38 browser views (light, dark, 390 to 1920 px) in two rounds against the mockup; 171 browser checks; every account operation and each state of a question against the real services on this machine with test accounts and a made-up model. Not checked: aiom, the real model, Windows with 微软雅黑, a screen reader.
+
 ### LAN-247: History, collection and backups of the new cockpit under /next (2026-12-24)
 
 - **Added**: `/next/history`: healthy rate, devices with P0–P2, collection success and length of the rounds over one date axis, for 30 or 90 nights. Pointing at a night changes all four figures, a click opens it. Below, one line per night with its report and registration (administrators only), ten first, then all. The line breaks where a night has no report.

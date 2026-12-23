@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState, type MutableRefObject, type PointerEvent, type RefObject } from "react";
 import { api, useResource } from "../../api/client";
 import type { FleetPayload, TimelinePayload } from "../../api/types";
 import { batchOpen } from "../lib/batch";
@@ -8,6 +8,7 @@ import { blocksOf, buildOverview, GROUPS, groupName, headline, inGroup, isKind, 
 import { HoldDialog, type HoldAsk } from "../parts/HoldDialog";
 import { Loading, Missing } from "../parts/Notes";
 import { NightsLegend } from "../parts/Nights";
+import { useDrawerEscape } from "../parts/useDismiss";
 import { useNext } from "../state";
 import { AiBox } from "./overview/AiBox";
 import { Blocks, columnAt } from "./overview/Blocks";
@@ -76,16 +77,7 @@ function Night({
       return null;
     });
   }, []);
-  useEffect(() => {
-    if (!opened) return;
-    const onKey = (event: KeyboardEvent) => {
-      // A menu, the finder or the dialog on top closes first.
-      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], .pop, .night-pop")) return;
-      close();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [opened, close]);
+  useDrawerEscape(opened !== null, close);
 
   const kind = kindsOf(view.rows).includes(filter.kind) ? filter.kind : "";
   const ofKind = useMemo(() => view.rows.filter((row) => isKind(row, kind)), [view, kind]);

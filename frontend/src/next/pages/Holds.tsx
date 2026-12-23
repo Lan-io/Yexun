@@ -6,9 +6,9 @@ import { explained, type HoldsPayload } from "../../lib/holds";
 import { addDays, monthDay, taipeiToday } from "../lib/dates";
 import { HOLD_TEXT, historyOf, historyText, historyWord, holdLines, holdsTitle, reviewDay, riskPath, type HoldLine } from "../lib/risks";
 import { HoldDialog, type HoldAsk } from "../parts/HoldDialog";
-import { Empty, Loading } from "../parts/Notes";
+import { Empty, Loading, Unread } from "../parts/Notes";
 import { useNext } from "../state";
-import { AdminOnly } from "./Building";
+import { AdminOnly } from "./Fallback";
 
 const reasonOf = (error: unknown): string =>
   error instanceof QaError ? explained(error.failure.code, error.failure.message, error.failure.errors) : explained("network");
@@ -64,17 +64,7 @@ function List() {
 
   if (!data) {
     if (!failed) return <Loading what="挂起清单" />;
-    return (
-      <div className="note missing" role="alert">
-        <p>
-          <b>挂起清单未取到</b>
-          <span>{failed}</span>
-        </p>
-        <button type="button" className="btn" onClick={() => void load()}>
-          重试
-        </button>
-      </div>
-    );
+    return <Unread what="挂起清单" reason={failed} onRetry={() => void load()} />;
   }
   const first = fleet.data?.holds?.items.find((hold) => hold.history?.length)?.history.length ?? 30;
   return (

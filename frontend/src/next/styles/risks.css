@@ -462,9 +462,6 @@
   justify-content: flex-end;
   gap: 6px;
 }
-.hold-acts [data-armed] {
-  border-color: var(--p1);
-}
 .hold-warn {
   margin-bottom: 10px;
   padding: 10px 14px;

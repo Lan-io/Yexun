@@ -33,3 +33,16 @@ export function useDismiss(
     };
   }, [open, close, box, button]);
 }
+
+/** Esc closes the drawer beside the page, after any menu, finder or dialog on top of it. */
+export function useDrawerEscape(open: boolean, close: () => void): void {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], .pop, .night-pop")) return;
+      close();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, close]);
+}

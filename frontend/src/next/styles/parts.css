@@ -19,6 +19,10 @@
   opacity: 0.45;
   cursor: default;
 }
+/* Pressed once: the next press does it. */
+.btn[data-armed] {
+  border-color: var(--p1);
+}
 .btn.small {
   height: 28px;
   padding: 0 10px;
@@ -308,4 +312,26 @@
     font-size: 13px;
     color: var(--ink-3);
   }
+}
+
+/* State of an account or a question. Bad: somebody has to do something. */
+.state {
+  color: var(--ink-2);
+}
+.state[data-tone="end"] {
+  color: var(--ink-3);
+}
+.state[data-tone="bad"] {
+  font-weight: 600;
+  color: var(--ink);
+}
+.state[data-tone="bad"]::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border: 2px solid var(--p1);
+  border-radius: 50%;
 }

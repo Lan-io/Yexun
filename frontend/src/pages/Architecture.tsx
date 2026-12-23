@@ -708,8 +708,8 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
       ];
     case "entry":
       return [
-        ["锁定", "2 次 / 24H"],
-        ["会话", "8H HMAC"],
+        ["锁定", "5 次 / 15 分钟"],
+        ["会话", "最长 8 小时"],
         ["端口", "443"],
       ];
     case "demo":
@@ -756,7 +756,7 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
     case "qa":
       return [
         ["范围", "平台 · 设计 · 设备"],
-        ["准入", "单独一道"],
+        ["准入", "按账号开通"],
         ["无资料", "回「无数据」"],
       ];
     default:

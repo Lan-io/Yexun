@@ -1,0 +1,200 @@
+/* LAN-248: the LAN-211 map in the new cockpit's colours. Places come from the code in per cent. */
+.arch-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.arch-map {
+  position: relative;
+  height: 660px;
+}
+.arch-map svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.arch-map path {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.arch-map path[data-main] {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.arch-map path[data-dashed] {
+  stroke-dasharray: 4 4;
+}
+.arch-map path[data-hot] {
+  stroke: var(--p3);
+  stroke-width: 2.5;
+}
+.arch-map [data-off] {
+  opacity: 0.18;
+}
+.arch-stage-name {
+  position: absolute;
+  top: 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.arch-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: var(--well);
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.arch-node {
+  position: absolute;
+  display: grid;
+  align-content: center;
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  background: var(--sheet);
+  text-align: left;
+  overflow: hidden;
+}
+.arch-node:hover {
+  border-color: var(--ink-3);
+}
+.arch-node[aria-pressed="true"] {
+  padding: 3px 9px;
+  border: 2px solid var(--p3);
+  background: var(--p3-ground);
+}
+.arch-node b {
+  font-weight: 500;
+  line-height: 1.3;
+}
+.arch-node span {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+.arch-node code {
+  flex: none;
+  width: 60px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.arch-detail {
+  max-width: 92ch;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.arch-detail h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.arch-detail p {
+  margin-top: 4px;
+  color: var(--ink-2);
+}
+:is(.arch-detail, .arch-list) dl {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+:is(.arch-detail, .arch-list) dl div {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+}
+:is(.arch-detail, .arch-list) dt {
+  color: var(--ink-3);
+}
+:is(.arch-detail, .arch-list) dd {
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+:is(.arch-detail, .arch-list) dd.mono {
+  font-size: 13px;
+}
+.arch-list {
+  display: none;
+}
+
+@media (max-width: 1340px) {
+  .arch-node {
+    padding: 4px 7px;
+  }
+  .arch-node[aria-pressed="true"] {
+    padding: 3px 6px;
+  }
+  .arch-node b {
+    font-size: 13px;
+  }
+  /* Room for the folder names only. */
+  .arch-node span {
+    gap: 0;
+    font-size: 0;
+  }
+  .arch-node code {
+    width: auto;
+  }
+}
+@media (max-width: 900px) {
+  .arch-head {
+    display: block;
+  }
+  .arch-head .segments {
+    margin-top: 14px;
+  }
+  .arch-map,
+  .arch-detail,
+  .arch-how {
+    display: none;
+  }
+  .arch-list {
+    display: block;
+  }
+  .arch-list section + section {
+    margin-top: 28px;
+  }
+  .arch-list h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .arch-stage {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .arch-stage h3 {
+    margin: 0;
+    padding-top: 9px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ink-3);
+  }
+  .arch-stage summary {
+    min-height: 40px;
+    padding: 8px 0;
+    cursor: pointer;
+  }
+  .arch-stage details p {
+    color: var(--ink-2);
+  }
+  .arch-stage dl {
+    padding-bottom: 10px;
+  }
+}
