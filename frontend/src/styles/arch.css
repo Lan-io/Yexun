@@ -1,0 +1,800 @@
+/* ================================================================
+   06 System architecture (LAN-160, LAN-211)
+   SVG map that fills the deck; packets move on one rAF loop.
+   Below 1240 px the same components show as stage cards.
+   ================================================================ */
+
+.arch-page {
+  max-width: 2560px; /* the map spreads out, so it takes the whole window */
+  padding-top: 14px;
+  padding-bottom: 14px;
+  gap: 12px;
+}
+
+.arch-page .page-hd {
+  padding-bottom: 10px;
+}
+
+.arch-page .page-hd h1 {
+  font-size: 26px;
+}
+
+.arch-principle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.arch-principle::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--st-healthy);
+}
+
+.arch-deck {
+  position: relative;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+}
+
+.arch-deck::before,
+.arch-deck::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 0 solid var(--signal);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.arch-deck::before {
+  top: -5px;
+  left: -5px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+
+.arch-deck::after {
+  right: -5px;
+  bottom: -5px;
+  border-right-width: 2px;
+  border-bottom-width: 2px;
+}
+
+/* ---------------------------------------------------------- phase bar */
+
+.arch-phasebar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+}
+
+.arch-clock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 232px;
+  padding: 8px 14px;
+  background: var(--invert-bg);
+  color: var(--invert-ink);
+}
+
+.arch-clock-v {
+  font-family: var(--font-num);
+  font-size: 22px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--invert-ink);
+  animation: clock-flip 0.45s var(--ease);
+}
+
+@keyframes clock-flip {
+  from { opacity: 0; transform: translateY(8px); filter: blur(3px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+.arch-clock-n {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.arch-clock-n i {
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: color-mix(in srgb, var(--invert-ink) 60%, transparent);
+}
+
+.arch-phases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.arch-phases li {
+  display: flex;
+  border-right: 1px solid var(--line);
+}
+
+.arch-phases button {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 12px;
+  text-align: left;
+  color: var(--ink-3);
+  overflow: hidden;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.arch-phases button:hover {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+
+.arch-phases button .num {
+  font-family: var(--font-num);
+  font-size: 14px;
+  white-space: nowrap;
+  color: inherit;
+}
+
+.arch-phase-name {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.arch-phases button.past {
+  color: var(--ink-2);
+}
+
+.arch-phases button.past::before,
+.arch-phases button.on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--line-strong);
+}
+
+.arch-phases button.on {
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.arch-phases button.on::before {
+  background: var(--line-2);
+}
+
+.arch-phase-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 2px;
+  width: 100%;
+  background: var(--signal);
+  transform-origin: left;
+  animation: phase-fill linear both;
+}
+
+.arch-phases button.on:not(:has(.arch-phase-fill))::before {
+  background: var(--signal);
+}
+
+@keyframes phase-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.arch-play {
+  align-self: center;
+  margin: 0 14px;
+  height: 32px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- map */
+
+.arch-fit {
+  overflow: hidden;
+}
+
+.arch-map {
+  display: block;
+  width: 100%;
+  font-family: var(--font-mono);
+  user-select: none;
+}
+
+.arch-col rect {
+  fill: color-mix(in srgb, var(--ink) 1.6%, transparent);
+}
+
+.arch-col-no {
+  font-size: 13px;
+  fill: var(--signal);
+}
+
+.arch-col-en {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  fill: var(--ink-3);
+}
+
+.arch-col-name {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.arch-col-next {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+}
+
+.arch-band rect:first-child {
+  fill: color-mix(in srgb, var(--signal) 3%, transparent);
+  stroke: var(--line-2);
+  stroke-dasharray: 6 5;
+}
+
+.arch-band-ai rect:first-child {
+  fill: color-mix(in srgb, var(--ink) 2%, transparent);
+}
+
+.arch-band-k {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--signal);
+}
+
+.arch-band-n {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  fill: var(--ink-3);
+}
+
+.arch-chip {
+  fill: var(--panel);
+  stroke: var(--line-2);
+}
+
+.arch-chip-t,
+.arch-legend-t {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  fill: var(--ink-2);
+}
+
+.arch-legend-k {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  fill: var(--ink-3);
+}
+
+/* edges */
+.arch-edge-base {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.4;
+  transition: stroke 0.3s;
+}
+
+.arch-edge-base.main {
+  stroke: var(--ink-3);
+  stroke-width: 2.2;
+}
+
+.arch-edge-base.k-control {
+  stroke-dasharray: 7 5;
+}
+
+.arch-edge-base.k-lookup {
+  stroke-dasharray: 2 4;
+}
+
+.arch-edge-base.k-mirror {
+  stroke-dasharray: 12 4 2 4;
+}
+
+.arch-edge {
+  transition: opacity 0.3s;
+}
+
+.arch-edge-flow {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 2.2;
+  stroke-dasharray: 3 13;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+.arch-edge[data-on] .arch-edge-base {
+  stroke: var(--ink);
+}
+
+.arch-edge[data-on] .arch-edge-flow {
+  opacity: 0.55;
+}
+
+.arch-edge[data-dim],
+.arch-edge-label[data-dim] {
+  opacity: 0.16;
+}
+
+.arch-edge-label rect {
+  fill: var(--panel);
+  stroke: var(--line-2);
+}
+
+.arch-edge-label text {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  fill: var(--ink-2);
+}
+
+.arch-edge-label[data-on] rect {
+  stroke: var(--signal);
+}
+
+.arch-edge-label[data-on] text {
+  fill: var(--ink);
+}
+
+/* nodes */
+.arch-node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 0.3s;
+}
+
+.arch-node[data-dim] {
+  opacity: 0.3;
+}
+
+.an-glow {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 1;
+  opacity: 0;
+  stroke-dasharray: 4 3;
+}
+
+.an-box {
+  fill: var(--panel);
+  stroke: var(--line-2);
+  stroke-width: 1.2;
+  transition: stroke 0.25s, fill 0.25s;
+}
+
+.an-tick {
+  fill: var(--ink-4);
+  transition: fill 0.25s;
+}
+
+.an-crop {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+
+.an-no {
+  font-size: 10px;
+  fill: var(--ink-3);
+}
+
+.an-title {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.an-sub {
+  font-size: 12px;
+  fill: var(--ink-2);
+}
+
+.an-line text {
+  font-size: 12.5px;
+  fill: var(--ink);
+}
+
+.an-line .an-line-note {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  fill: var(--ink-3);
+}
+
+.arch-node:hover .an-box,
+.arch-node:focus-visible .an-box {
+  stroke: var(--ink);
+  fill: var(--panel-2);
+}
+
+.arch-node[data-active] .an-box {
+  stroke: var(--ink);
+}
+
+.arch-node[data-active] .an-tick {
+  fill: var(--signal);
+}
+
+.arch-node[data-active] .an-glow {
+  opacity: 0.6;
+}
+
+.arch-node[data-picked] .an-box {
+  fill: var(--bg);
+  stroke: var(--signal);
+  stroke-width: 1.8;
+}
+
+/* local AI nodes: dashed, set apart from the nightly chain */
+.arch-node[data-layer="ai"] .an-box {
+  stroke-dasharray: 5 3;
+}
+
+/* packets */
+.arch-packets {
+  pointer-events: none;
+}
+
+.arch-packets > g {
+  will-change: transform, opacity;
+}
+
+.arch-packet {
+  fill: var(--signal);
+}
+
+.arch-packet.k-control,
+.arch-packet.k-lookup {
+  fill: var(--ink);
+}
+
+.arch-packet-halo {
+  fill: var(--signal);
+  opacity: 0.16;
+}
+
+/* -------------------------------------------------------------- detail */
+
+.arch-detail {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.4fr) minmax(0, 1.3fr);
+  border-top: 1px solid var(--line);
+  animation: rise 0.25s var(--ease);
+}
+
+.arch-detail > * {
+  padding: 12px 18px;
+}
+
+.ad-id {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-right: 1px solid var(--line);
+}
+
+.ad-no {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--signal);
+}
+
+.ad-id h3 {
+  margin: 2px 0 4px;
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+.ad-src {
+  display: block;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  word-break: break-all;
+}
+
+.ad-role {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  border-right: 1px solid var(--line);
+}
+
+.ad-role p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.ad-flow {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 3px 8px;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.ad-flow b {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.ad-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  align-content: center;
+  gap: 8px 16px;
+}
+
+.ad-facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+
+.ad-facts dd {
+  margin: 0;
+  font-family: var(--font-num);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+/* -------------------------------------------------- stage cards (narrow) */
+
+.arch-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 18px;
+  padding: 16px;
+}
+
+.arch-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line-2);
+  background: var(--bg);
+}
+
+.arch-card h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.arch-card h2 .num {
+  font-size: 12px;
+  color: var(--signal);
+}
+
+.arch-card h2 small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+/* flow arrow to the next stage */
+.arch-card:not([data-band]):not(:nth-child(6))::after {
+  content: "→";
+  position: absolute;
+  top: 10px;
+  right: -16px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--signal);
+}
+
+.arch-card:nth-child(3)::after {
+  content: none !important;
+}
+
+.arch-card[data-band] {
+  grid-column: 1 / -1;
+  border-style: dashed;
+}
+
+.arch-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.arch-card[data-band] ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.arch-card li {
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.arch-card li:last-child {
+  border-bottom: 0;
+}
+
+.arch-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px 10px 15px;
+  text-align: left;
+  border-left: 3px solid var(--line-2);
+  color: var(--ink-2);
+}
+
+.arch-item b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.arch-item .mono {
+  font-size: 11.5px;
+}
+
+.arch-item-to {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.arch-item[data-active] {
+  border-left-color: var(--signal);
+  background: var(--panel);
+}
+
+.arch-item[aria-expanded="true"] {
+  background: var(--panel-2);
+}
+
+.arch-cards .arch-detail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.arch-cards .ad-id,
+.arch-cards .ad-role {
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* the card already names the component */
+.arch-cards .ad-id svg,
+.arch-cards .ad-id h3 {
+  display: none;
+}
+
+/* no room for the clock beside seven phases: the lit phase already shows the time */
+@media (min-width: 901px) and (max-width: 1239px) {
+  .arch-phasebar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .arch-clock {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .arch-phasebar {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .arch-clock {
+    width: auto;
+  }
+
+  /* 7 phases and the play button fill a 4 x 2 grid */
+  .arch-phases {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .arch-phases li {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .arch-phases button {
+    padding: 8px;
+  }
+
+  .arch-phases button .num {
+    font-size: 13px;
+  }
+
+  .arch-phase-name {
+    font-size: 11px;
+  }
+
+  .arch-play {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    margin: 0;
+  }
+
+  .arch-cards {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .arch-card[data-band] ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .arch-card:not([data-band]):not(:nth-child(6))::after,
+  .arch-card:nth-child(3)::after {
+    content: "↓" !important;
+    top: auto;
+    right: auto;
+    bottom: -21px;
+    left: 50%;
+  }
+
+  .arch-page .page-hd .aside {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arch-edge[data-on] .arch-edge-flow {
+    animation: edge-flow 0.9s linear infinite;
+  }
+}
+
+@keyframes edge-flow {
+  to { stroke-dashoffset: -16; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arch-clock-v,
+  .arch-phase-fill {
+    animation: none !important;
+  }
+}

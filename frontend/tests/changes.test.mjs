@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dayChanges } from "../src/lib/changes.ts";
+import { ageStep, dayChanges, firstRowOf, shortHosts } from "../src/lib/changes.ts";
 
 const risk = (device_id, code, severity, trend, consecutive_days, extra = {}) => ({
   device_id, code, severity, trend, consecutive_days, ...extra,
@@ -65,6 +65,10 @@ test("missing analysis and missing day counts do not break", () => {
   assert.equal(c.groups.recent[0].days, null);
 });
 
+test("age ticks: 1-3, 4-13, 14-30, over 30 days", () => {
+  assert.deepEqual([1, 3, 4, 13, 14, 30, 31].map(ageStep), [1, 1, 2, 2, 3, 3, 4]);
+});
+
 test("holds fold a known risk, never a new port, and expired ones come back", () => {
   const row = (device_id, extra = {}) => ({
     device_id, code: "alarm_port_down", severity: "P2", trend: "continuing", consecutive_days: 20, ...extra,
@@ -81,4 +85,32 @@ test("holds fold a known risk, never a new port, and expired ones come back", ()
   assert.deepEqual(ids(c.groups.long), ["dev-02", "dev-03", "dev-04"]);
   assert.deepEqual(c.groups.long.map((i) => i.hold?.state ?? null), ["active", "expired", null]);
   assert.equal(c.items.length, 4); // a hold never lowers the count
+});
+
+test("LAN-224: a device name leads to its first row, held rows last, hints only on a calm day", () => {
+  const rows = [
+    risk("dev-01", "cpu_high", "P2", "continuing", 20),
+    risk("dev-01", "mem_high", "P2", "new", 1),
+    risk("dev-02", "cpu_high", "P2", "continuing", 20),
+  ];
+  const c = dayChanges({ risks: rows, trend: { available: true } }, [], [
+    { device_id: "dev-02", code: "cpu_high", state: "active" },
+  ]);
+  const hint = { key: "h", kind: "recent", row: risk("dev-09", "ntp_unsync", "P3", "continuing", 3) };
+  assert.equal(firstRowOf(c, [hint], "dev-01").row.code, "mem_high");
+  assert.equal(firstRowOf(c, [hint], "dev-02").kind, "held");
+  assert.equal(firstRowOf(c, [hint], "dev-09"), null); // P3 rows are not listed that day
+  assert.equal(firstRowOf(dayChanges(null), [hint], "dev-09").key, "h");
+});
+
+test("card names drop the shared start but never become ambiguous", () => {
+  const s = shortHosts(["SITE-9F-Access-S5720-28-3", "SITE-A-FW-1", "SITE-8F-Access-S5735-4", "SITE-9F-Access-S5735-4"]);
+  assert.equal(s.get("SITE-9F-Access-S5720-28-3"), "…Access-S5720-28-3");
+  assert.equal(s.get("SITE-A-FW-1"), "SITE-A-FW-1");
+  assert.equal(s.get("SITE-8F-Access-S5735-4"), "…8F-Access-S5735-4");
+  assert.equal(s.get("SITE-9F-Access-S5735-4"), "…9F-Access-S5735-4");
+  // Same end everywhere: keep the full name rather than show two devices alike.
+  const twins = shortHosts(["NORTH-Access-Switch-Room-1", "SOUTH-Access-Switch-Room-1"]);
+  assert.equal(new Set(twins.values()).size, 2);
+  assert.equal(shortHosts(["averyveryverylongnamewithoutparts"]).get("averyveryverylongnamewithoutparts"), "averyveryverylongnamewithoutparts");
 });

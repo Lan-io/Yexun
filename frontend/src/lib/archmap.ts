@@ -23,40 +23,43 @@ const ROWS = [60, 148, 236, 324];
 const CHANNEL = 402;
 export const AI_BAND = { y: 416, h: 172 };
 export const DEMO_BAND = { y: 602, h: 94 };
+export const GRID_BOTTOM = ROWS[3] + NODE_H;
 
 export type PhaseKey = "collect" | "report" | "registry" | "serve" | "assist" | "demo";
 
 export interface Phase {
   key: PhaseKey;
   at: string;
+  en: string;
   name: string;
 }
 
 /** The nightly chain (sequential since LAN-196: only the first stage has a fixed time), then on-demand reads, the model side-commentary (one pass after the nightly batch since LAN-228), then the manual demo publish. */
 export const PHASES: Phase[] = [
-  { key: "collect", at: "02:30", name: "基础巡检" },
-  { key: "collect", at: "随后", name: "标准巡检" },
-  { key: "report", at: "随后", name: "拂晓简报" },
-  { key: "registry", at: "随后", name: "登记表、索引" },
-  { key: "serve", at: "随时", name: "驾驶舱、问答" },
-  { key: "assist", at: "13:00", name: "模型旁路解读" },
-  { key: "demo", at: "手动", name: "脱敏发布" },
+  { key: "collect", at: "02:30", en: "BASIC", name: "基础巡检" },
+  { key: "collect", at: "随后", en: "STANDARD", name: "标准巡检" },
+  { key: "report", at: "随后", en: "REPORT", name: "拂晓简报" },
+  { key: "registry", at: "随后", en: "REGISTRY", name: "登记表 · 索引" },
+  { key: "serve", at: "随时", en: "SERVE", name: "驾驶舱 · 问答" },
+  { key: "assist", at: "13:00", en: "ASSIST", name: "模型旁路解读" },
+  { key: "demo", at: "手动", en: "DEMO", name: "脱敏发布" },
 ];
 
 /** Stage columns, left to right in the order the data moves. */
 export const STAGES = [
-  { name: "现场" },
-  { name: "调度" },
-  { name: "采集" },
-  { name: "解析落盘" },
-  { name: "研判" },
-  { name: "呈现" },
+  { en: "FIELD", name: "现场" },
+  { en: "SCHEDULE", name: "调度" },
+  { en: "COLLECT", name: "采集" },
+  { en: "PARSE · STORE", name: "解析落盘" },
+  { en: "ANALYZE", name: "研判" },
+  { en: "SERVE", name: "呈现" },
 ];
 
 type Row = number | "ai" | "aiTop" | "aiBottom" | "demo";
 
 export interface ArchNode {
   id: string;
+  no: string;
   /** Stage column, 0–5. */
   c: number;
   /** Grid row, or a slot in one of the two bands. */
@@ -82,33 +85,33 @@ export function layerOf(n: ArchNode): Layer {
 }
 
 export const NODES: ArchNode[] = [
-  { id: "devices", c: 0, r: 0, title: "网络设备", sub: "华为、新华三、迪普", src: "现场的交换机、防火墙、负载均衡", role: "只读账号登录，只执行查看命令；从不下发配置、从不 save。", phases: ["collect"] },
-  { id: "inventory", c: 0, r: 3, title: "设备清单", sub: "device-inventory.json", src: "config/device-inventory.json（只在本机，不入库）", role: "唯一的设备来源；采集不按主机名 / IP 猜测或硬编码。", phases: ["collect"] },
-  { id: "scheduler", c: 1, r: 1, title: "任务计划程序", sub: "AI-OM-nightly，02:30", src: "scripts/run_nightly.ps1", role: "一个入口按顺序跑基础巡检、标准巡检、简报和登记表；纯 Python 脚本，运行时不调用模型。", phases: ["collect", "report", "registry"] },
-  { id: "lock", c: 1, r: 2, title: "流水线锁", sub: "同一时刻只跑一段", src: "scripts/_pipeline_lock.ps1", role: "单独运行某一段时先等锁，超时就以退出码 3 跳过，再按恢复手册手动补。", phases: ["collect", "report", "registry"] },
-  { id: "ssh", c: 2, r: 0, title: "SSH 会话层", sub: "严格校验主机密钥", src: "src/aion/ssh/client.py", role: "自研 Paramiko 客户端：主机密钥严格校验、分页处理、超时重试。", phases: ["collect"] },
-  { id: "collect", c: 2, r: 1, title: "采集编排", sub: "一台接一台", src: "src/aion/collect.py，scripts/collect*.py", role: "逐台顺序采集；原始输出与结构化结果同时落盘。", phases: ["collect"] },
-  { id: "vendors", c: 2, r: 2, title: "厂商插件", sub: "支持什么、问什么、怎么读", src: "src/aion/vendors/", role: "插件注册表：采集只查表，厂商差异不写死在流程里。", phases: ["collect"] },
-  { id: "profiles", c: 2, r: 3, title: "采集命令表", sub: "基础、标准两套", src: "src/aion/profiles/", role: "每套巡检发哪些命令。基础已冻结；标准新增命令前，先在真机上点名验证。", phases: ["collect"] },
-  { id: "parsers", c: 3, r: 1, title: "厂商解析器", sub: "三家厂商各两套，自研", src: "src/aion/parsers/", role: "把三家厂商基础、标准巡检的文本输出读成结构化数据，不依赖 ntc-templates。", phases: ["collect"] },
-  { id: "storage", c: 3, r: 2, span: 2, title: "文件真源", sub: "先按日期，再按设备",
-    lines: [["raw/", "原始输出"], ["data/", "结构化 JSON"], ["backups/", "配置备份"], ["reports/", "简报、登记表"]], src: "src/aion/storage.py，paths.py", role: "全系统唯一的数据来源；写入是原子的，不会留下半个文件。", phases: ["collect", "report", "registry"] },
-  { id: "report", c: 4, r: 0, title: "拂晓简报", sub: "analysis.json，HTML", src: "src/aion/report/", role: "只分析已落盘数据，生成正式拂晓简报 analysis.json 与 HTML。", phases: ["report", "registry"] },
-  { id: "analysis", c: 4, r: 1, title: "规则引擎", sub: "P0 到 P3，健康设备率", src: "src/aion/analysis/", role: "按 docs/reporting.md 定级、算健康设备率、给出处置建议。", phases: ["report"] },
-  { id: "registration", c: 4, r: 2, title: "登记表", sub: "registration.xlsx", src: "src/aion/registration/", role: "每日设备登记表；与拂晓简报同样只读落盘数据。", phases: ["registry"] },
-  { id: "index", c: 5, r: 0, title: "驾驶舱索引", sub: "cockpit.sqlite", src: "src/aion/cockpit/", role: "把拂晓简报与结构化数据编入只读索引，供历史任意一天回溯。", phases: ["registry", "serve"] },
-  { id: "api", c: 5, r: 1, title: "只读 API", sub: "127.0.0.1:8766", src: "scripts/serve_cockpit_api.py", role: "只绑 127.0.0.1；不采集、不调用模型、只放行 GET。", phases: ["serve", "demo"] },
-  { id: "spa", c: 5, r: 3, title: "驾驶舱前端", sub: "离线静态文件", src: "frontend/", role: "你正在看的这个页面。不需要 Node，也不访问外网。", phases: ["serve"] },
-  { id: "entry", c: 5, r: 2, title: "登录 + nginx", sub: "HTTPS 443，个人账号", src: "src/aion/auth/，deploy/aiom/", role: "唯一的对外入口：先用个人账号登录，再转给只读 API 或问答服务。后面的服务都只绑 127.0.0.1；门禁码留作退回。", phases: ["serve"] },
-  { id: "demo", c: 3, r: "demo", title: "脱敏数据集", sub: "替换标识，扫描泄漏", src: "scripts/build_demo_dataset.py", role: "替换主机名、IP、MAC、序列号与账号；泄漏扫描干净才写清单。", phases: ["demo"] },
-  { id: "gate", c: 4, r: "demo", title: "云端门禁", sub: "HTTPS，门禁码", src: "src/aion/demo/gate.py，deploy/cloud-demo/", role: "门禁码散列存储，错 2 次锁定地址；所有路径先过门禁。", phases: ["demo"] },
-  { id: "cloud", c: 5, r: "demo", title: "云端演示", sub: "同一套 API 和前端", src: "deploy/cloud-demo/", role: "同一套 API 与前端，数据根换成脱敏输出；不连现场、不采集。", phases: ["demo"] },
-  { id: "llm", c: 2, r: "ai", title: "本地模型", sub: "开发 Mac，LM Studio", src: "docs/assist.md", role: "OpenAI 兼容接口，令牌认证，只对 aiom 开放；只收摘要与日志级，个人设备不收配置。解读与问答共用，一次只处理一个请求。", phases: ["assist", "serve"] },
-  { id: "assist", c: 1, r: "ai", title: "旁路解读任务", sub: "AI-OM-assist，13:00", src: "scripts/run_assist.py", role: "只读已落盘的数据，化名后发给模型；回答过程序检查才落盘。不进日批：每天 13:00 跑一轮（管理员也可以在“今日”手动启动），其余时间不调用模型。", phases: ["assist"] },
-  { id: "queue", c: 0, r: "ai", title: "离线队列", sub: "模型不在线就先等着", src: "src/aion/assist/queue.py", role: "模型机不在线时排队等；同一输入只解读一次，每条最多 3 次，7 天过期。", phases: ["assist"] },
-  { id: "qa", c: 4, r: "ai", title: "问答服务", sub: "127.0.0.1:8769", src: "scripts/serve_qa.py", role: "由管理员按账号开通。先按规则和本机嵌入小模型判范围，查到平台资料才请本地模型写回答，查不到就回「无数据」。问题排在旁路解读前面。", phases: ["serve"] },
-  { id: "briefing", c: 5, r: "aiBottom", title: "简报解读", sub: "简报里的 AI 解读", src: "src/aion/assist/briefing.py", role: "把拂晓简报讲成人话、归类未识别日志；从不改风险等级、健康设备率与日报。", phases: ["assist", "serve"] },
-  { id: "faultcard", c: 5, r: "aiTop", title: "故障指导卡片", sub: "“今日”里的每条风险", src: "src/aion/assist/fault_guide.py", role: "每条风险给可能原因、排查步骤与只读命令；命令由人执行，平台不执行。", phases: ["assist", "serve"] },
+  { id: "devices", no: "N01", c: 0, r: 0, title: "网络设备", sub: "HUAWEI · H3C · DPTECH", src: "现场交换机 / 防火墙 / 负载均衡", role: "只读账号登录，只执行查看命令；从不下发配置、从不 save。", phases: ["collect"] },
+  { id: "inventory", no: "N02", c: 0, r: 3, title: "设备清单", sub: "device-inventory.json", src: "config/device-inventory.json（只在本机，不入库）", role: "唯一的设备来源；采集不按主机名 / IP 猜测或硬编码。", phases: ["collect"] },
+  { id: "scheduler", no: "N03", c: 1, r: 1, title: "任务计划程序", sub: "AI-OM-nightly · 02:30", src: "Windows Task Scheduler · scripts/run_nightly.ps1", role: "一个入口按序跑 basic → standard → 简报 → 登记表；纯 Python 脚本执行，运行时不调用模型。", phases: ["collect", "report", "registry"] },
+  { id: "lock", no: "N04", c: 1, r: 2, title: "流水线锁", sub: "nightly · pipeline.lock", src: "scripts/run_nightly.ps1 · _pipeline_lock.ps1", role: "同一时刻只跑一段；单独运行某段时有界等锁，超时退出码 3 跳过，按手动恢复手册补。", phases: ["collect", "report", "registry"] },
+  { id: "ssh", no: "N06", c: 2, r: 0, title: "SSH 会话层", sub: "PARAMIKO · HOST-KEY", src: "src/aion/ssh/client.py", role: "自研 Paramiko 客户端：主机密钥严格校验、分页处理、超时重试。", phases: ["collect"] },
+  { id: "collect", no: "N07", c: 2, r: 1, title: "采集编排", sub: "aion.collect", src: "src/aion/collect.py · scripts/collect*.py", role: "逐台顺序采集；原始输出与结构化结果同时落盘。", phases: ["collect"] },
+  { id: "vendors", no: "N08", c: 2, r: 2, title: "厂商插件", sub: "SUPPORTS · CMDS · PARSE", src: "src/aion/vendors/", role: "插件注册表：采集只查表，厂商差异不写死在流程里。", phases: ["collect"] },
+  { id: "profiles", no: "N09", c: 2, r: 3, title: "采集 Profile", sub: "BASIC 冻结 · STANDARD", src: "src/aion/profiles/", role: "命令表定义；basic 已冻结，standard 先实机点名验证再落地。", phases: ["collect"] },
+  { id: "parsers", no: "N10", c: 3, r: 1, title: "厂商解析器", sub: "6 PARSERS · 自研", src: "src/aion/parsers/", role: "三厂商 × basic / standard 输出解析，不依赖 ntc-templates。", phases: ["collect"] },
+  { id: "storage", no: "N11", c: 3, r: 2, span: 2, title: "文件真源", sub: "唯一真源 · 日期 / 设备",
+    lines: [["raw/", "原始输出"], ["data/", "结构化 JSON"], ["backups/", "配置备份"], ["reports/", "简报 · 登记表"]], src: "src/aion/storage.py · paths.py", role: "日期优先 + 设备 id 的目录结构；原子写入，是全系统唯一真源。", phases: ["collect", "report", "registry"] },
+  { id: "report", no: "N12", c: 4, r: 0, title: "拂晓简报", sub: "analysis.json · html", src: "src/aion/report/", role: "只分析已落盘数据，生成正式拂晓简报 analysis.json 与 HTML。", phases: ["report", "registry"] },
+  { id: "analysis", no: "N13", c: 4, r: 1, title: "规则引擎", sub: "P0–P3 · HEALTHY RATE", src: "src/aion/analysis/ · health.py", role: "按 docs/reporting.md 定级、算健康设备率、给出处置建议。", phases: ["report"] },
+  { id: "registration", no: "N14", c: 4, r: 2, title: "登记表", sub: "registration.xlsx", src: "src/aion/registration/", role: "每日设备登记表；与拂晓简报同样只读落盘数据。", phases: ["registry"] },
+  { id: "index", no: "N15", c: 5, r: 0, title: "驾驶舱索引", sub: "cockpit.sqlite", src: "src/aion/cockpit/index.py · read_model.py", role: "把拂晓简报与结构化数据编入只读索引，供历史任意一天回溯。", phases: ["registry", "serve"] },
+  { id: "api", no: "N16", c: 5, r: 1, title: "只读 API", sub: "STDLIB HTTP · :8766", src: "scripts/serve_cockpit_api.py", role: "只绑 127.0.0.1；不采集、不调用模型、只放行 GET。", phases: ["serve", "demo"] },
+  { id: "spa", no: "N17", c: 5, r: 3, title: "驾驶舱前端", sub: "REACT · frontend/dist", src: "frontend/", role: "离线静态前端：无 Node 运行时、无外网依赖。", phases: ["serve"] },
+  { id: "entry", no: "N05", c: 5, r: 2, title: "门禁 + nginx", sub: "HTTPS 443 · 门禁码", src: "deploy/aiom/ · aion.demo.gate", role: "aiom 唯一对外入口：所有请求先过门禁码，再转给只读 API 或问答服务；后面的服务都只绑 127.0.0.1。", phases: ["serve"] },
+  { id: "demo", no: "N18", c: 3, r: "demo", title: "脱敏数据集", sub: "SANITIZE · LEAK SCAN", src: "scripts/build_demo_dataset.py · aion.demo.sanitize", role: "替换主机名、IP、MAC、序列号与账号；泄漏扫描干净才写清单。", phases: ["demo"] },
+  { id: "gate", no: "N19", c: 4, r: "demo", title: "云端门禁", sub: "NGINX · TLS · 门禁码", src: "aion.demo.gate · deploy/cloud-demo/", role: "门禁码散列存储，错 2 次锁定地址；所有路径先过门禁。", phases: ["demo"] },
+  { id: "cloud", no: "N20", c: 5, r: "demo", title: "云端演示", sub: "SAME API · SAME UI", src: "deploy/cloud-demo/*.service", role: "同一套 API 与前端，数据根换成脱敏输出；不连现场、不采集。", phases: ["demo"] },
+  { id: "llm", no: "N21", c: 2, r: "ai", title: "本地模型", sub: "开发 MAC · LM STUDIO", src: "docs/assist.md 「模型机」", role: "OpenAI 兼容接口，令牌认证，只对 aiom 开放；只收摘要与日志级，个人设备不收配置。解读与问答共用，一次只处理一个请求。", phases: ["assist", "serve"] },
+  { id: "assist", no: "N22", c: 1, r: "ai", title: "AI-OM-assist", sub: "每天 13:00 · 一轮", src: "scripts/run_assist.py · aion.assist", role: "只读已落盘的数据，化名后发给模型；回答过程序检查才落盘。不进日批：每天 13:00 跑一轮（管理员也可在首页立即执行），其余时间不调用模型。", phases: ["assist"] },
+  { id: "queue", no: "N23", c: 0, r: "ai", title: "离线队列", sub: "queue/ · status.json", src: "src/aion/assist/queue.py", role: "模型机不在线时排队等；同一输入只解读一次，每条最多 3 次，7 天过期。", phases: ["assist"] },
+  { id: "qa", no: "N26", c: 4, r: "ai", title: "问答服务", sub: "STDLIB HTTP · :8769", src: "scripts/serve_qa.py · aion.assist.qa", role: "门禁之外另有口令；先按规则和本机嵌入小模型判范围，查到平台资料才请本地模型写回答，查不到就回「无数据」。问题排在旁路解读前面。", phases: ["serve"] },
+  { id: "briefing", no: "N24", c: 5, r: "aiBottom", title: "简报解读", sub: "AI 解读 · 仅供参考", src: "aion.assist.briefing · logs", role: "把拂晓简报讲成人话、归类未识别日志；从不改风险等级、健康设备率与日报。", phases: ["assist", "serve"] },
+  { id: "faultcard", no: "N25", c: 5, r: "aiTop", title: "故障指导卡片", sub: "风险台账 · 每条风险", src: "aion.assist.fault_guide", role: "每条风险给可能原因、排查步骤与只读命令；命令由人执行，平台不执行。", phases: ["assist", "serve"] },
 ];
 
 export type EdgeKind = "data" | "control" | "lookup" | "mirror";
@@ -255,6 +258,21 @@ export function layoutMap(width: number): MapLayout {
     "e-api-cloud": via(R("api", -12), trunk + 14, R("cloud")),
   };
   return { w, nodeW, cols, boxes, paths };
+}
+
+/** Point at fraction t (0..1) along an orthogonal polyline. */
+export function pointAt(pts: Pt[], lens: number[], total: number, t: number): Pt {
+  let d = t * total;
+  for (let i = 0; i < lens.length; i++) {
+    if (d <= lens[i] || i === lens.length - 1) {
+      const k = lens[i] === 0 ? 0 : Math.min(1, d / lens[i]);
+      const [x1, y1] = pts[i];
+      const [x2, y2] = pts[i + 1];
+      return [x1 + (x2 - x1) * k, y1 + (y2 - y1) * k];
+    }
+    d -= lens[i];
+  }
+  return pts[pts.length - 1];
 }
 
 export function segLengths(pts: Pt[]): { lens: number[]; total: number } {

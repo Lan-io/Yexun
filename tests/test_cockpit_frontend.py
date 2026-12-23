@@ -226,7 +226,7 @@ class TestCommittedFrontendDist(unittest.TestCase):
     def test_dist_ships_backups_module(self) -> None:
         assets = _ROOT / "frontend" / "dist" / "assets"
         text = "".join(p.read_text(encoding="utf-8") for p in sorted(assets.glob("*.js")))
-        for needle in ("/deck/backups", "配置备份", "api/backups?month=", "export/backup/"):
+        for needle in ("/deck/backups", "配置备份", "BACKUPS", "api/backups?month=", "export/backup/"):
             self.assertIn(needle, text, msg=needle)
 
     def test_dist_favicon_is_yexun_mark(self) -> None:
@@ -240,6 +240,8 @@ class TestCommittedFrontendDist(unittest.TestCase):
         assets = _ROOT / "frontend" / "dist" / "assets"
         woff2_names = [p.name for p in assets.glob("*.woff2")]
         for required_prefix in (
+            "NotoSerifSC-SemiBold-Subset",
+            "NotoSerifSC-Black-Subset",
             "YexunMono-Regular-Subset",
             "YexunMono-Medium-Subset",
         ):
@@ -247,7 +249,7 @@ class TestCommittedFrontendDist(unittest.TestCase):
                 any(name.startswith(required_prefix) for name in woff2_names),
                 f"missing {required_prefix} woff2 in {woff2_names}",
             )
-        for legacy in ("Geist", "AionDisplay", "Oxanium", "NotoSerif"):
+        for legacy in ("Geist", "AionDisplay", "Oxanium"):
             self.assertFalse(
                 any(legacy in name for name in woff2_names),
                 f"legacy font {legacy} must not ship in {woff2_names}",

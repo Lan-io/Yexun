@@ -1,50 +1,59 @@
-import type { CSSProperties } from "react";
 import type { DayRow, FleetPayload } from "../api/types";
 import { YexunMark } from "../components/YexunMark";
 import { YexunWordmark } from "../components/YexunWordmark";
-import { nightShifts, type Shift } from "./model";
+import { DELIVERY_PRINCIPLES, buildDeliverySteps } from "./model";
 
-/** The jobs of the night at the time they ran, one under the other, down to the morning. */
-export function DeliveryScene({ fleet, dayRow }: { fleet: FleetPayload; dayRow: DayRow | undefined }) {
-  const { shifts } = nightShifts(fleet, dayRow);
+export function DeliveryScene({
+  fleet,
+  dayRow,
+}: {
+  fleet: FleetPayload;
+  dayRow: DayRow | undefined;
+}) {
+  const steps = buildDeliverySteps(fleet, dayRow);
+
   return (
-    <div className="wall-shift">
-      <ol>
-        {shifts.map((s, i) => (
-          <li key={s.key}>
-            <div>
-              <b>{s.name}</b>
-              <span>{s.what}</span>
+    <div className="wall-delivery">
+      <svg className="wall-watermark" viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M26.65 10.66A22 22 0 1 0 51.66 41.88A20 20 0 1 1 26.65 10.66Z" fill="currentColor" />
+      </svg>
+
+      <div className="wall-night">
+        {steps.map((step) => (
+          <div
+            key={step.key}
+            className={`wall-job${step.isLast && step.done ? " is-last-done" : ""}`}
+          >
+            <span className="wall-job-time">
+              <span>{step.time}</span>
+              {step.planned ? <span className="wall-plan-tag">计划</span> : null}
+            </span>
+            <span className="wall-job-title">{step.title}</span>
+            <div className="wall-job-desc">
+              {step.lines.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
             </div>
-            <Bar s={s} last={i === shifts.length - 1} />
-          </li>
+          </div>
         ))}
-      </ol>
-      <p className="wall-vows">
-        <b>对设备只读</b>
-        <b>日批不调用模型</b>
-        <b>数据留在本机</b>
-      </p>
-      <p className="wall-sign">
+      </div>
+
+      <div className="wall-promises">
+        {DELIVERY_PRINCIPLES.map((p) => (
+          <div key={p.title} className="wall-promise">
+            <strong>{p.title}</strong>
+            {p.body ? <span>{p.body}</span> : null}
+          </div>
+        ))}
+      </div>
+
+      <div className="wall-sign">
         <YexunMark size={84} />
         <YexunWordmark height={58} />
-        <span>夜里它巡，拂晓你看</span>
-      </p>
+        <span className="wall-sign-slogan">
+          夜里它巡，<em className="wall-sign-dawn">拂晓</em>你看。
+        </span>
+      </div>
     </div>
-  );
-}
-
-function Bar({ s, last }: { s: Shift; last: boolean }) {
-  // The registry follows the report; no file says when, so it stands behind it without a length.
-  const from = s.from ?? (last ? 1 : 0);
-  const to = s.to ?? from;
-  const side = to < 0.66 ? undefined : from > 0.34 ? "left" : "in";
-  return (
-    <p className="wall-bar" data-done={s.done || undefined} data-side={side} style={{ "--from": from, "--to": to } as CSSProperties}>
-      <i />
-      <span>
-        <b>{s.when}</b> {s.result}
-      </span>
-    </p>
   );
 }

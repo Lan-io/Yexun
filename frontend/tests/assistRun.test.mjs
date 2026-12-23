@@ -113,9 +113,10 @@ test("the component renders only for administrators, with no inline script or ra
   const source = readFileSync(new URL("../src/components/AssistRunBar.tsx", import.meta.url), "utf8");
   assert.match(source, /access\.admin \? <Bar \/> : null/);
   assert.doesNotMatch(source, /dangerouslySetInnerHTML|innerHTML|eval\(|new Function|<script/);
-  const brief = readFileSync(new URL("../src/components/today/BriefPanel.tsx", import.meta.url), "utf8");
-  const bar = brief.indexOf("<AssistRunBar />");
-  assert.ok(bar > brief.lastIndexOf("view.show"), "the bar stands outside the part that a missing briefing hides");
+  const overview = readFileSync(new URL("../src/pages/Overview.tsx", import.meta.url), "utf8");
+  assert.ok(overview.indexOf("<AssistRunBar />") > 0, "the overview mounts it");
+  const note = readFileSync(new URL("../src/components/AssistNote.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(note, /AssistRunBar/, "AssistNote returns nothing without a briefing, so the bar lives outside it");
 });
 
 test("the audit page names the kind and says what became of the press", () => {

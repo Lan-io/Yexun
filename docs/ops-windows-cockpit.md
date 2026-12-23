@@ -80,7 +80,7 @@ python scripts/rebuild_cockpit_index.py
 python scripts/rebuild_cockpit_index.py --all-days
 ```
 
-否则「历史」页的矩阵会缺旧日。换机逐步说明见 `docs/ops-windows-migrate.md`。
+否则历史时间线的状态矩阵会缺旧日。换机逐步说明见 `docs/ops-windows-migrate.md`。
 
 `run_cockpit_api.ps1` 内部仍是无参 rebuild（只刷新今天）。换机首次应先 `--all-days` 再跑包装脚本；无参不会删掉已写入的旧日。
 
@@ -123,15 +123,15 @@ http://127.0.0.1:8766/
 
 ### 页面怎么走（LAN-155）
 
-- 打开后直接进入今日页（`/` 与旧地址 `/home`、`/deck/risks` 都转到 `/deck`）。顶部五个页面：今日 / 设备 / 历史 / 配置 / 采集；问答从右上角拉出（需另外的问答服务，本机只起驾驶舱时显示不可用）；任一设备可进单独一页。每页看什么见 `docs/cockpit-guide.md`
-- 顶部日期切换巡检日；`[` `]` 前后一日，`Ctrl+K` 查找，`1`–`5` 切换页面；明暗两套主题，默认跟随系统
+- 打开后直接进入总览（`/` 与旧地址 `/home` 都转到 `/deck`）。模块：00 总览 / 01 设备群 / 02 风险台账 / 03 历史时间线 / 04 采集作业 / 05 配置备份 / 06 系统架构 / 07 问答（需另外的问答服务，本机只起驾驶舱时显示不可用）；任一设备可下钻到设备档案
+- 顶部日期选择器切换巡检日；`[` `]` 前后一日，`Ctrl+K` 查找设备，`0`–`7` 切换模块；只有暗色主题
 - 旧版工作台（LAN-49 起的 `/day` 等页面）与 `/v2/` 预览地址已随 LAN-155 删除，只认 `http://127.0.0.1:8766/`
 - 手机、平板与 2K / 4K 显示器自动切换布局；本机只绑 `127.0.0.1`，手机访问只适用于云端演示
 - 云端脱敏演示（不在采集机上做）见 `docs/ops-cloud-demo.md`
 
 ### 展示模式（`/wall`，LAN-165）
 
-- 汇报、大屏、投影访问 `http://127.0.0.1:8766/wall`：固定 1920×1080 画布按窗口等比居中缩放、四周黑边，五屏手动翻页（1 今夜 / 2 设备全景 / 3 需要处理 / 4 最近 14 夜 / 5 一夜的工作），不自动轮播、不做下钻
+- 汇报、大屏、投影访问 `http://127.0.0.1:8766/wall`：固定 1920×1080 画布按窗口等比居中缩放、四周黑边，五屏手动翻页（1 今晚结论 / 2 设备全景 / 3 需要处理 / 4 最近 14 天 / 5 一夜的工作），不自动轮播、不做下钻
 - **翻页笔与按键**：翻页笔发送的 `PgDn` / `PgUp` 可直接翻页；也可用 `←` / `→`、`空格` 翻页，`1`–`5` 跳屏，`F` 全屏，`H` / `?` 打开说明，`Esc` 关闭说明，或点击画面（含黑边）左/右三分之一翻页
 - **多屏投放**：每块屏开一个浏览器窗口并用 URL 锁定单屏，例如 `/wall?scene=fleet&lock=1`（支持 `scene=overview|fleet|risks|trend|delivery` 与 `date=YYYY-MM-DD`）。`lock=1` 时隐藏页脚且不响应翻页，仍可用 `F` 全屏与 `H` 查看说明
 - **电视 / 大屏建议关闭过扫描**（电视设置中的 Overscan / 仅扫描 / 点对点模式），同时展示画布四周已预留 60px 安全区以避免边缘裁切
@@ -168,7 +168,7 @@ npm run build
 | 浏览器打不开 8766 | 启动窗口是否还在；是否看错端口 | 看窗口里的 `[ok] cockpit http://127.0.0.1:8766`；只访问这个地址 |
 | 首页写「前端未构建」或 JSON 里有 `frontend_missing` | 本机检出没有 `frontend/dist`（过旧提交或未 pull） | `git pull` 检出含 dist 的提交；**不要**在采集机为启动去装 Node，不要 `npm install` |
 | 页面打开但写「该日无巡检数据」 | 当日还没有 `data/YYYY-MM-DD/`，或索引未重建 | 等夜间日批跑完（末段登记表之后 rebuild）；或手动 `python scripts/rebuild_cockpit_index.py` 后重新启动 |
-| 「历史」页矩阵缺旧日 | 无参 rebuild 只写今天；库里其实有多日 `data/` | 先 `python scripts/rebuild_cockpit_index.py --all-days`，再启动；换机见 `docs/ops-windows-migrate.md` |
+| 历史时间线矩阵缺旧日 | 无参 rebuild 只写今天；库里其实有多日 `data/` | 先 `python scripts/rebuild_cockpit_index.py --all-days`，再启动；换机见 `docs/ops-windows-migrate.md` |
 | 有人让绑 `0.0.0.0` 或加 `--host` | 参数被改了 | 停手。本服务只绑 `127.0.0.1`，没有 `--host` |
 | 有人让开 8765 / 跑 `run_cockpit.py` | 旧本机 Web（LAN-45/46） | 已撤回。现行入口是 `serve_cockpit_api.py` / 8766 |
 | 任务计划里多了驾驶舱任务 | 误把本脚本登记成日批 | 删掉该任务。本启动脚本不注册计划；索引进日批走末段的 `run_registration_daily.ps1`（LAN-70） |

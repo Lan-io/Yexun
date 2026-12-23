@@ -1,1 +1,0 @@
-import{r}from"./index-C-jeyQMV.js";function f(){const n=r.useRef(null),[s,o]=r.useState({w:0,h:0});return r.useLayoutEffect(()=>{const e=n.current;if(!e)return;const i=()=>o(t=>t.w===e.clientWidth&&t.h===e.clientHeight?t:{w:e.clientWidth,h:e.clientHeight});i();const c=new ResizeObserver(i);return c.observe(e),()=>c.disconnect()},[]),[n,s.w,s.h]}export{f as u};

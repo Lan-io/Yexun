@@ -2,15 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   BACKUP_STATUS_LABEL,
+  cellAriaLabel,
   computeRowModel,
+  diffCountText,
   diffEmptyText,
   formatDiffParam,
+  hunkLabel,
+  opensDiff,
   parseDiffParam,
   formatBytes,
   formatDelta,
   monthDayZh,
   moveFocus,
   parseMonthParam,
+  rollbackDate,
+  shortChangeDate,
 } from "../src/lib/backups.ts";
 
 const row = (statuses) => statuses.map((status) => ({ status }));
@@ -45,6 +51,12 @@ test("empty row", () => {
   assert.deepEqual(computeRowModel([]), []);
 });
 
+test("rollback candidate is the previous backup day of a change, even across months", () => {
+  assert.equal(rollbackDate({ status: "changed", previous_date: "2026-11-30" }), "2026-11-30");
+  assert.equal(rollbackDate({ status: "unchanged", previous_date: "2026-12-01" }), null);
+  assert.equal(rollbackDate({ status: "changed", previous_date: null }), null);
+});
+
 test("labels match the daily report", () => {
   assert.equal(BACKUP_STATUS_LABEL.changed, "有变更");
   assert.equal(BACKUP_STATUS_LABEL.unchanged, "与上次相同");
@@ -52,8 +64,20 @@ test("labels match the daily report", () => {
   assert.equal(BACKUP_STATUS_LABEL.missing, "缺当日");
 });
 
-test("day label", () => {
+test("aria labels", () => {
   assert.equal(monthDayZh("2026-12-03"), "12月3日");
+  // LAN-189: a change day opens the diff (download moves into the diff panel).
+  assert.equal(cellAriaLabel("dev-05", { date: "2026-12-03", status: "changed", downloadable: true }, false), "dev-05 12月3日 有变更 查看差异");
+  assert.equal(cellAriaLabel("dev-05", { date: "2026-12-04", status: "unchanged", downloadable: true }, false), "dev-05 12月4日 与上次相同 下载");
+  assert.equal(
+    cellAriaLabel("dev-05", { date: "2026-12-03", status: "unchanged", downloadable: false }, true),
+    "dev-05 12月3日 与上次相同 演示环境不提供下载",
+  );
+  assert.equal(cellAriaLabel("dev-05", { date: "2026-12-04", status: "none", downloadable: false }, true), "dev-05 12月4日 未采集");
+  assert.equal(
+    cellAriaLabel("dev-05", { date: "2026-12-09", status: "none", downloadable: false }, false, "2026-12-04"),
+    "dev-05 12月9日 未到日期",
+  );
 });
 
 test("grid focus moves in two dimensions and clamps", () => {
@@ -74,6 +98,9 @@ test("formatting", () => {
   assert.equal(formatDelta(128), "+128 B");
   assert.equal(formatDelta(-2048), "−2.0 KB");
   assert.equal(formatDelta(0), "±0 B");
+  assert.equal(shortChangeDate("2026-12-03", "2026-12"), "12-03");
+  assert.equal(shortChangeDate("2025-11-30", "2026-01"), "2025-11-30");
+  assert.equal(shortChangeDate(null, "2026-12"), "—");
 });
 
 test("month param", () => {
@@ -91,7 +118,12 @@ test("LAN-189: diff selection param round-trips and rejects malformed values", (
   }
 });
 
-test("LAN-189: an empty diff says why", () => {
+test("LAN-189: only change days open the diff; labels", () => {
+  assert.equal(opensDiff({ status: "changed" }), true);
+  for (const status of ["unchanged", "first", "missing", "none"]) assert.equal(opensDiff({ status }), false);
+  assert.equal(diffCountText({ added: 3, removed: 1 }), "+3 / −1 行");
+  assert.equal(hunkLabel({ old_start: 12, new_start: 14 }), "@@ 旧 第 12 行 · 新 第 14 行");
+  assert.equal(hunkLabel({ old_start: null, new_start: 3 }), "@@ 新 第 3 行");
   assert.match(diffEmptyText("first"), /最早/);
   assert.match(diffEmptyText("unchanged"), /没有变化/);
 });

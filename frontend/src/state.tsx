@@ -2,7 +2,7 @@ import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, 
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { ApiError, api, useAutoRefresh, useGateMode, useResource } from "./api/client";
 import type { Dataset, DayRow, DaysPayload } from "./api/types";
-import { Failed } from "./components/Load";
+import { ErrorNote, Loader } from "./components/ui";
 import { accessOf, type Access, type Me } from "./lib/access";
 
 interface Deck {
@@ -20,9 +20,6 @@ interface Deck {
   link: (path: string, date?: string) => string;
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
-  /** The 问答 drawer stays open from page to page. */
-  askOpen: boolean;
-  setAskOpen: (open: boolean) => void;
   gated: boolean;
   /** LAN-217: who is signed in and what the page may offer. The server enforces it. */
   access: Access;
@@ -74,7 +71,6 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [askOpen, setAskOpen] = useState(false);
 
   const rawParam = params.get("date");
   const validParam = rawParam && /^\d{4}-\d{2}-\d{2}$/.test(rawParam) ? rawParam : null;
@@ -114,39 +110,29 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       link,
       paletteOpen,
       setPaletteOpen,
-      askOpen,
-      setAskOpen,
       gated,
       access,
     }),
-    [date, latest, days.data, days.loading, days.error, days.retry, hasValidDateParam, dateReady, setDate, link, paletteOpen, askOpen, gated, access],
+    [date, latest, days.data, days.loading, days.error, days.retry, hasValidDateParam, dateReady, setDate, link, paletteOpen, gated, access],
   );
 
   const isWallRoute = location.pathname === "/wall" || location.pathname === "/wall/";
   let content = children;
   if (!isWallRoute && !validParam && days.loading) {
     content = (
-      <div className="yx-boot">
-        <p className="yx-quiet yx-wait" role="status">
-          正在读取巡检日期
-        </p>
+      <div className="shell-boot">
+        <Loader text="读取巡检日期索引" />
       </div>
     );
   } else if (!isWallRoute && !validParam && days.error && !days.data) {
     content = (
-      <div className="yx-boot">
-        <Failed what="巡检日期" error={days.error} retry={days.retry} />
+      <div className="shell-boot">
+        <ErrorNote error={days.error} onRetry={days.retry} />
       </div>
     );
   }
 
   return <DeckContext.Provider value={value}>{content}</DeckContext.Provider>;
-}
-
-/** The nights that have a report; undefined while the list of nights is on its way. */
-export function useJudged(): ReadonlySet<string> | undefined {
-  const { days } = useDeck();
-  return useMemo(() => (days.length ? new Set(days.filter((d) => d.has_analysis).map((d) => d.date)) : undefined), [days]);
 }
 
 export function useDeck(): Deck {

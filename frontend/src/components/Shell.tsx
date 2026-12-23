@@ -1,17 +1,17 @@
-import { ReactNode, Suspense, lazy, useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
-import { api } from "../api/client";
-import { weekday } from "../lib/format";
-import { THEMES, readTheme, saveTheme, type Theme } from "../lib/theme";
-import { loadPage } from "../lib/lazyload";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { api, useResource } from "../api/client";
+import type { FleetPayload } from "../api/types";
+import { readGlass, saveGlass } from "../lib/glass";
+import { devNo } from "../lib/format";
+import { STATUS_LABEL, asStatus } from "../lib/status";
 import { useDeck } from "../state";
 import { DatePicker } from "./DatePicker";
-import { Finder, type Place } from "./Finder";
-import { Menu } from "./Menu";
-import { YexunMark } from "./YexunMark";
-import { YexunWordmark } from "./YexunWordmark";
+import { DatasetBadge } from "./ui";
+import { YexunLockup, YexunMark } from "./YexunMark";
 
-const Ask = lazy(loadPage(() => import("./Ask")));
+const GLASS_LABEL = (on: boolean) => (on ? "关闭玻璃效果" : "开启玻璃效果");
+const RAIL_PINNED_KEY = "yexun-rail-pinned";
 
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -22,57 +22,562 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return ce === "" || ce === "true" || ce === "plaintext-only";
 }
 
-/** The five places of the cockpit. ``also``: other paths that belong under the same tab. */
-export const MODULES: (Place & { also?: string[] })[] = [
-  { path: "/deck", name: "今日", also: ["/deck/risks"] },
-  { path: "/deck/fleet", name: "设备", also: ["/deck/device/"] },
-  { path: "/deck/timeline", name: "历史" },
-  { path: "/deck/backups", name: "配置" },
-  { path: "/deck/ops", name: "采集" },
+export const MODULES = [
+  { idx: "00", path: "/deck", name: "总览", short: "总览", en: "OVERVIEW", end: true },
+  { idx: "01", path: "/deck/fleet", name: "设备群", short: "设备", en: "FLEET" },
+  { idx: "02", path: "/deck/risks", name: "风险台账", short: "风险", en: "RISK LEDGER" },
+  { idx: "03", path: "/deck/timeline", name: "历史时间线", short: "历史", en: "TIMELINE" },
+  { idx: "04", path: "/deck/ops", name: "采集作业", short: "作业", en: "OPERATIONS" },
+  { idx: "05", path: "/deck/backups", name: "配置备份", short: "备份", en: "BACKUPS" },
+  { idx: "06", path: "/deck/arch", name: "系统架构", short: "架构", en: "ARCHITECTURE" },
+  { idx: "07", path: "/deck/ask", name: "问答", short: "问答", en: "ASK" },
 ];
-const ASK: Place = { path: "/deck/ask", name: "问答" };
-const ABOUT: Place = { path: "/deck/arch", name: "关于夜巡" };
-const HOLDS: Place = { path: "/deck/holds", name: "挂起清单" };
-const ACCOUNTS: Place = { path: "/deck/accounts", name: "账号与审计" };
 
-function tabOf(pathname: string) {
-  return MODULES.find((t) => t.path === pathname || t.also?.some((p) => pathname.startsWith(p)));
+/** LAN-217: administrators only, with personal accounts. Not in the phone bar (eight tabs fill it) but under 更多. */
+const ACCOUNTS = { idx: "08", path: "/deck/accounts", name: "账号与审计", short: "账号", en: "ACCOUNTS", end: false };
+/** LAN-230: same place as accounts. The phone bar stays the eight modules. */
+const HOLDS = { idx: "09", path: "/deck/holds", name: "挂起清单", short: "挂起", en: "HOLDS", end: true };
+const RAIL = [...MODULES, ACCOUNTS, HOLDS];
+
+function useModules() {
+  const { access } = useDeck();
+  return useMemo(() => (access.admin ? [...MODULES, ACCOUNTS, HOLDS] : MODULES), [access.admin]);
 }
 
-/** LAN-172: a missing export is not a link, so neither the mouse nor the keyboard reaches a 404. */
-function Export({ href, ready, children, note }: { href: string; ready: boolean | undefined; children: ReactNode; note?: string }) {
-  if (!ready) {
-    return (
-      <span className="yx-item" aria-disabled="true">
-        {children}
-        <small>{note ?? "这一天没有"}</small>
-      </span>
-    );
-  }
+/** Tab glyphs for the phone bar: drawn on a 20px grid, stroke follows currentColor. */
+function TabGlyph({ path }: { path: string }) {
+  const i = ["/deck", "/deck/fleet", "/deck/risks", "/deck/timeline", "/deck/ops", "/deck/arch", "/deck/backups", "/deck/ask"].indexOf(path);
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.5 } as const;
   return (
-    <a className="yx-item" href={href}>
-      {children}
-    </a>
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden>
+      {i === 0 && (
+        <g {...common}>
+          <rect x="3" y="3" width="6" height="6" />
+          <rect x="11" y="3" width="6" height="6" />
+          <rect x="3" y="11" width="6" height="6" />
+          <rect x="11" y="11" width="6" height="6" fill="currentColor" />
+        </g>
+      )}
+      {i === 1 && (
+        <g {...common}>
+          <rect x="3" y="3" width="14" height="4" />
+          <rect x="3" y="8" width="14" height="4" />
+          <rect x="3" y="13" width="14" height="4" />
+        </g>
+      )}
+      {i === 2 && (
+        <g {...common}>
+          <path d="M10 3 L18 17 H2 Z" />
+          <path d="M10 8v4.5M10 14.5v.5" />
+        </g>
+      )}
+      {i === 3 && (
+        <g {...common}>
+          <path d="M2 14 L6 9 L9 11 L13 5 L18 8" />
+          <path d="M2 17.5h16" />
+        </g>
+      )}
+      {i === 4 && (
+        <g {...common}>
+          <circle cx="10" cy="10" r="7" />
+          <path d="M10 5.5V10l3 2" />
+        </g>
+      )}
+      {i === 5 && (
+        <g {...common}>
+          <rect x="2.5" y="2.5" width="5" height="5" />
+          <rect x="12.5" y="7.5" width="5" height="5" />
+          <rect x="2.5" y="12.5" width="5" height="5" fill="currentColor" />
+          <path d="M7.5 5h2.5v5h2.5M7.5 15h2.5v-5" />
+        </g>
+      )}
+      {i === 6 && (
+        <g {...common}>
+          <rect x="2.5" y="3.5" width="15" height="13" />
+          <path d="M2.5 7.5h15" />
+          <rect x="5" y="10" width="3" height="3" fill="currentColor" />
+          <rect x="9" y="10" width="3" height="3" />
+          <rect x="13" y="10" width="2.5" height="3" />
+        </g>
+      )}
+      {i === 7 && (
+        <g {...common}>
+          <path d="M2.5 3.5h15v10h-8l-4 3.5v-3.5h-3z" />
+          <path d="M6 7h8M6 10h5" />
+        </g>
+      )}
+    </svg>
   );
 }
 
-function ThemeSwitch() {
-  const [theme, setTheme] = useState<Theme>(readTheme);
+function PinGlyph({ pinned }: { pinned: boolean }) {
   return (
-    <div className="yx-seg" role="group" aria-label="明暗">
-      {THEMES.map((t) => (
-        <button
-          key={t.key}
-          type="button"
-          aria-pressed={theme === t.key}
-          onClick={() => {
-            saveTheme(t.key);
-            setTheme(t.key);
-          }}
-        >
-          {t.label}
-        </button>
-      ))}
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+      <rect x="2" y="2.5" width="12" height="11" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" strokeWidth="1.3" />
+      {pinned && <rect x="2" y="2.5" width="4" height="11" fill="currentColor" opacity="0.55" />}
+    </svg>
+  );
+}
+
+function GlassGlyph({ on }: { on: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+      <rect x="2" y="2" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="5" y="5" width="9" height="9" fill={on ? "currentColor" : "none"} fillOpacity="0.45" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+function LogoutGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+      <path d="M6.5 2.5H3v11h3.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M6.5 8h7M11 5.5L13.5 8 11 10.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+function useClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  return now;
+}
+
+function readPinned(): boolean {
+  try {
+    return window.localStorage.getItem(RAIL_PINNED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * LAN-172: a missing export is not a link. Without href the anchor leaves the tab
+ * order and Enter cannot open the 404; pointer-events alone only blocked the mouse.
+ */
+function exportLinkProps(href: string, available: boolean | undefined) {
+  return available
+    ? { href }
+    : { "aria-disabled": true as const, tabIndex: -1, style: { opacity: 0.4, pointerEvents: "none" as const } };
+}
+
+export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { label: string; to?: string }[] }) {
+  const deck = useDeck();
+  const { link, date, setPaletteOpen, dayRow, dataset, gated, access } = deck;
+  const modules = useModules();
+  const [sheet, setSheet] = useState(false);
+  const [openPicker, setOpenPicker] = useState<"desktop" | "mobile" | null>(null);
+  const pickerOpen = openPicker !== null;
+  const sheetRef = useRef<HTMLDialogElement>(null);
+  const [pinned, setPinned] = useState<boolean>(readPinned);
+  const [glass, setGlass] = useState<boolean>(readGlass);
+  const toggleGlass = () => {
+    saveGlass(!glass);
+    setGlass(!glass);
+  };
+  const location = useLocation();
+  useEffect(() => {
+    setSheet(false);
+    setOpenPicker(null);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 900px)");
+    const onChange = () => setOpenPicker(null);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    const dlg = sheetRef.current;
+    if (!dlg) return;
+    if (sheet) {
+      if (!dlg.open) dlg.showModal();
+    } else if (dlg.open) {
+      dlg.close();
+    }
+  }, [sheet]);
+
+  useEffect(() => {
+    const dlg = sheetRef.current;
+    if (!dlg || "closedBy" in HTMLDialogElement.prototype) return;
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    const onDown = (e: PointerEvent) => {
+      pressedOutside = isOutside(e);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (pressedOutside && isOutside(e)) dlg.close();
+    };
+    dlg.addEventListener("pointerdown", onDown);
+    dlg.addEventListener("pointerup", onUp);
+    return () => {
+      dlg.removeEventListener("pointerdown", onDown);
+      dlg.removeEventListener("pointerup", onUp);
+    };
+  }, []);
+  const demo = dataset.mode === "demo";
+  const xlsxWithheld = dayRow?.withheld_exports?.includes("registration.xlsx") ?? false;
+  // The device dossier lives under the fleet module.
+  const current = location.pathname.startsWith("/deck/device/")
+    ? MODULES[1]
+    : RAIL.find((m) => (m.end ? location.pathname === m.path : location.pathname.startsWith(m.path))) ?? MODULES[0];
+  const pageTitle = crumbs.length ? crumbs[crumbs.length - 1].label : current.name;
+  const navigate = useNavigate();
+  const now = useClock();
+  const dataDays = useMemo(() => deck.days.filter((d) => d.data_present || d.has_analysis), [deck.days]);
+  const pos = dataDays.findIndex((d) => d.date === date);
+  const older = pos >= 0 ? dataDays[pos + 1] : undefined;
+  const newer = pos > 0 ? dataDays[pos - 1] : undefined;
+
+  const togglePinned = () => {
+    setPinned((prev) => {
+      const next = !prev;
+      try {
+        if (next) window.localStorage.setItem(RAIL_PINNED_KEY, "1");
+        else window.localStorage.removeItem(RAIL_PINNED_KEY);
+      } catch {
+        // Ignore storage errors under restricted browser modes.
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpenPicker(null);
+        setPaletteOpen(true);
+        return;
+      }
+      if (e.key === "Escape") {
+        if (deck.paletteOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          setPaletteOpen(false);
+          return;
+        }
+        if (sheet) {
+          e.preventDefault();
+          e.stopPropagation();
+          setSheet(false);
+          return;
+        }
+        if (pickerOpen) {
+          if (e.target instanceof Element && e.target.closest(".dp-pop")) {
+            return;
+          }
+          e.preventDefault();
+          e.stopPropagation();
+          setOpenPicker(null);
+          return;
+        }
+        return;
+      }
+      // LAN-172: any open date picker (also page-owned ones such as 05 配置备份) blocks page shortcuts.
+      if (deck.paletteOpen || sheet || pickerOpen || document.querySelector(".dp-pop")) return;
+      if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "[" && older) {
+        deck.setDate(older.date);
+        return;
+      }
+      if (e.key === "]" && newer) {
+        deck.setDate(newer.date);
+        return;
+      }
+      if (/^\d$/.test(e.key)) {
+        const mod = modules[Number(e.key)];
+        if (mod) navigate(link(mod.path));
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [older, newer, deck, link, navigate, setPaletteOpen, sheet, pickerOpen, modules]);
+
+  const clock = now.toLocaleTimeString("zh-CN", { hour12: false });
+
+  return (
+    <div className="shell" data-pinned={pinned || undefined}>
+      <aside className="rail" aria-label="主导航">
+        <Link to={link("/deck")} className="rail-brand" title="夜巡 · 返回总览" aria-label="夜巡 · 返回总览">
+          <YexunLockup compact />
+        </Link>
+        <nav className="rail-group">
+          <div className="label">
+            <span>模块</span>
+            <span>MODULES</span>
+          </div>
+          {modules.map((m) => (
+            <NavLink
+              key={m.path}
+              to={link(m.path)}
+              end={m.end}
+              title={`${m.idx} ${m.name}`}
+              aria-label={`${m.idx} ${m.name}`}
+              className={({ isActive }) => `rail-link ${isActive ? "active" : ""}`}
+            >
+              <span className="idx">{m.idx}</span>
+              <span className="name">{m.name}</span>
+              <span className="en">{m.en}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <div className="rail-group rail-group-keys">
+          <div className="label">
+            <span>快捷</span>
+            <span>KEYS</span>
+          </div>
+          <div className="rail-keys">
+            <span><i className="kbd">Ctrl</i><i className="kbd">K</i> 查找设备</span>
+            <span><i className="kbd">[</i><i className="kbd">]</i> 前 / 后一日</span>
+            <span><i className="kbd">0</i>–<i className="kbd">{modules.length - 1}</i> 切换模块</span>
+          </div>
+          <button
+            type="button"
+            className="rail-pin"
+            aria-pressed={pinned}
+            aria-label={pinned ? "取消锁定侧栏" : "锁定展开侧栏"}
+            title={pinned ? "取消锁定侧栏" : "锁定展开侧栏"}
+            onClick={togglePinned}
+          >
+            <PinGlyph pinned={pinned} />
+            <span className="rail-pin-label">{pinned ? "侧栏已锁定" : "锁定侧栏"}</span>
+          </button>
+          <button
+            type="button"
+            className="rail-pin"
+            aria-label={GLASS_LABEL(glass)}
+            title={`${GLASS_LABEL(glass)}（只影响本浏览器）`}
+            onClick={toggleGlass}
+          >
+            <GlassGlyph on={glass} />
+            <span className="rail-pin-label">{GLASS_LABEL(glass)}</span>
+          </button>
+        </div>
+        <div className="rail-foot">
+          <div className="rail-foot-details">
+            {demo && <DatasetBadge block />}
+            <div className="kv"><span>MODE</span><b>READ-ONLY</b></div>
+            <div className="kv"><span>DATA</span><b>{demo ? "SANITIZED" : "LOCAL"}</b></div>
+            <div className="kv"><span>MODEL</span><b>{demo ? "NONE" : "LOCAL"}</b></div>
+            <div className="kv"><span>LOCAL</span><b className="num">{clock}</b></div>
+            {access.me && (
+              <>
+                <div className="kv"><span>USER</span><b className="ellipsis">{access.me.display_name}</b></div>
+                <div className="rail-own"><OwnLinks /></div>
+              </>
+            )}
+          </div>
+          <div className="rail-foot-bar">
+            <span
+              className="rail-dot"
+              data-s={demo ? "warning" : undefined}
+              title={demo ? (dataset.kind === "sample" ? "SAMPLE · 示例数据 · 无模型" : "DEMO · 脱敏只读 · 无模型") : "READ-ONLY · 仅本地模型"}
+              aria-hidden
+            />
+            {gated && (
+              <form className="rail-logout-form" method="post" action={`${import.meta.env.BASE_URL}_gate/logout`}>
+                <button type="submit" className="rail-logout" title="退出登录" aria-label="退出登录">
+                  <LogoutGlyph />
+                  <span className="rail-logout-label">退出</span>
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </aside>
+      <div className="main">
+        <header className="topbar">
+          <nav className="crumbs grow">
+            <Link to={link("/deck")}>夜巡</Link>
+            {crumbs.map((c, i) => (
+              <span key={i} className="row" style={{ gap: 8 }}>
+                <span className="sep">/</span>
+                {c.to ? <Link to={c.to}>{c.label}</Link> : <span className="here">{c.label}</span>}
+              </span>
+            ))}
+          </nav>
+          {demo && <DatasetBadge />}
+          <div className="datebox">
+            <button className="btn icon" disabled={!older} onClick={() => older && deck.setDate(older.date)} title="前一日 [">
+              ‹
+            </button>
+            <DatePicker
+              mode="day"
+              variant="desktop"
+              value={date}
+              onChange={deck.setDate}
+              days={deck.days}
+              latest={deck.latest}
+              loading={deck.daysLoading}
+              open={openPicker === "desktop"}
+              onOpenChange={(open) => setOpenPicker(open ? "desktop" : null)}
+            />
+            <button className="btn icon" disabled={!newer} onClick={() => newer && deck.setDate(newer.date)} title="后一日 ]">
+              ›
+            </button>
+          </div>
+          <button className="btn" onClick={() => { setOpenPicker(null); setPaletteOpen(true); }}>
+            <span>查找</span>
+            <span className="kbd">Ctrl K</span>
+          </button>
+          {access.canDownload && (
+            <>
+              <a className="btn" {...exportLinkProps(api.export("daily_inspection.html", date), dayRow?.has_daily_inspection_html)}>
+                拂晓简报 ↓
+              </a>
+              <a
+                className="btn"
+                {...exportLinkProps(api.export("registration.xlsx", date), dayRow?.has_registration_xlsx)}
+                title={xlsxWithheld ? "演示环境不发布登记表（二进制文件未脱敏）" : undefined}
+              >
+                登记表 ↓
+              </a>
+            </>
+          )}
+          {access.me && (
+            <span className="topbar-user ellipsis" title={`当前登录：${access.me.display_name}（${access.me.username}）`}>
+              {access.me.display_name}
+            </span>
+          )}
+        </header>
+        <header className="mtop">
+          <Link to={link("/deck")} className="mtop-brand" aria-label="返回总览">
+            <YexunMark size={24} />
+          </Link>
+          <div className="mtop-title">
+            <span className="mono mtop-code">
+              {current.idx} / {current.en}
+            </span>
+            <b className="ellipsis">{pageTitle}</b>
+          </div>
+          <button className="btn icon" onClick={() => { setOpenPicker(null); setPaletteOpen(true); }} aria-label="查找设备">
+            <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden>
+              <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M13 13l4.5 4.5" stroke="currentColor" strokeWidth="1.6" />
+            </svg>
+          </button>
+          <button className="btn icon" onClick={() => { setOpenPicker(null); setSheet(true); }} aria-label="更多" aria-expanded={sheet}>
+            <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden>
+              <path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" strokeWidth="1.6" />
+            </svg>
+          </button>
+        </header>
+        <div className="mdate">
+          <button className="btn icon" disabled={!older} onClick={() => older && deck.setDate(older.date)} aria-label="前一日">
+            ‹
+          </button>
+          <DatePicker
+            mode="day"
+            variant="mobile"
+            value={date}
+            onChange={deck.setDate}
+            days={deck.days}
+            latest={deck.latest}
+            loading={deck.daysLoading}
+            open={openPicker === "mobile"}
+            onOpenChange={(open) => setOpenPicker(open ? "mobile" : null)}
+          />
+          <button className="btn icon" disabled={!newer} onClick={() => newer && deck.setDate(newer.date)} aria-label="后一日">
+            ›
+          </button>
+        </div>
+        {demo && (
+          <div className="demo-strip">
+            <DatasetBadge />
+          </div>
+        )}
+        {children}
+      </div>
+      <nav className="mtabs" aria-label="模块">
+        {MODULES.map((m) => (
+          <NavLink key={m.path} to={link(m.path)} end={m.end} className={({ isActive }) => `mtab ${isActive ? "active" : ""}`}>
+            <TabGlyph path={m.path} />
+            <span>{m.short}</span>
+          </NavLink>
+        ))}
+      </nav>
+      <dialog
+        ref={sheetRef}
+        className="msheet-dlg"
+        aria-label="更多"
+        onCancel={(e) => {
+          e.preventDefault();
+          setSheet(false);
+        }}
+        onClose={() => {
+          if (sheetRef.current) sheetRef.current.returnValue = "";
+          setSheet(false);
+        }}
+        {...({ closedby: "any" } as Record<string, unknown>)}
+      >
+        {sheet && (
+          <div className="msheet">
+            <div className="msheet-grip" aria-hidden />
+            <div className="label msheet-hd">
+              <span>更多 · MORE</span>
+              <span className="mono">{date}</span>
+            </div>
+            <Link className="btn" to={link("/deck")}>
+              返回总览
+            </Link>
+            {date !== deck.latest && deck.latest && (
+              <button type="button" className="btn" onClick={() => deck.setDate(deck.latest!)}>
+                跳到最新巡检日 · {deck.latest}
+              </button>
+            )}
+            {access.canDownload && (
+              <>
+                <a className="btn" {...exportLinkProps(api.export("daily_inspection.html", date), dayRow?.has_daily_inspection_html)} data-off={dayRow?.has_daily_inspection_html ? undefined : ""}>
+                  下载拂晓简报 HTML
+                </a>
+                <a className="btn" {...exportLinkProps(api.export("registration.xlsx", date), dayRow?.has_registration_xlsx)} data-off={dayRow?.has_registration_xlsx ? undefined : ""}>
+                  {xlsxWithheld ? "登记表 · 演示环境不发布" : "下载登记表 xlsx"}
+                </a>
+              </>
+            )}
+            {access.admin && (
+              <>
+                <Link className="btn" to={link(ACCOUNTS.path)}>
+                  账号与审计
+                </Link>
+                <Link className="btn" to={link(HOLDS.path)}>
+                  挂起清单
+                </Link>
+              </>
+            )}
+            <button type="button" className="btn" onClick={toggleGlass}>
+              {GLASS_LABEL(glass)}
+            </button>
+            {access.me && (
+              <div className="msheet-own">
+                <span className="ellipsis">当前登录：{access.me.display_name}</span>
+                <OwnLinks />
+              </div>
+            )}
+            {gated && (
+              <form className="msheet-logout" method="post" action={`${import.meta.env.BASE_URL}_gate/logout`}>
+                <button type="submit" className="btn msheet-logout-btn">
+                  <LogoutGlyph />
+                  <span>退出登录</span>
+                </button>
+              </form>
+            )}
+            <button type="button" className="btn ink" onClick={() => setSheet(false)}>
+              关闭
+            </button>
+          </div>
+        )}
+      </dialog>
+      <Palette />
     </div>
   );
 }
@@ -81,219 +586,152 @@ function ThemeSwitch() {
 function OwnLinks() {
   return (
     <>
-      <a className="yx-item" href={`${import.meta.env.BASE_URL}_gate/password`}>
-        改密码
-      </a>
-      <a className="yx-item" href={`${import.meta.env.BASE_URL}_gate/totp-setup`}>
-        双因素
-      </a>
+      <a href={`${import.meta.env.BASE_URL}_gate/password`}>改密码</a>
+      <a href={`${import.meta.env.BASE_URL}_gate/totp-setup`}>双因素</a>
     </>
   );
 }
 
-/** Says plainly that this is not live field data. */
-function DatasetNote({ strip }: { strip?: boolean }) {
-  const { dataset } = useDeck();
-  if (dataset.mode !== "demo") return null;
-  const sample = dataset.kind === "sample";
-  return (
-    <span
-      className={strip ? "yx-dataset yx-strip" : "yx-dataset"}
-      title={
-        sample
-          ? "由仓库 tests/fixtures 中的设备输出回放生成，主机名与地址为示例值。本环境不连接设备、不执行采集。"
-          : "现场真实巡检结果，主机名、站点、IP、MAC、序列号与账号已替换。本环境不连接设备、不执行采集。"
-      }
-    >
-      {sample ? "示例数据，不是现场" : "演示数据，已脱敏"}
-    </span>
-  );
-}
-
-export function Shell({ children, crumbs }: { children: ReactNode; crumbs: { label: string; to?: string }[] }) {
-  const deck = useDeck();
-  const { link, date, setDate, setPaletteOpen, paletteOpen, askOpen, setAskOpen, dayRow, gated, access } = deck;
-  const { pathname, search } = useLocation();
+function Palette() {
+  const modules = useModules();
+  const { paletteOpen, setPaletteOpen, date, link } = useDeck();
+  const fleet = useResource<FleetPayload>(paletteOpen ? api.fleet(date) : null);
+  const [q, setQ] = useState("");
+  const [cursor, setCursor] = useState(0);
   const navigate = useNavigate();
-  const [picker, setPicker] = useState(false);
-  const current = tabOf(pathname);
-  const title = crumbs.length ? crumbs[crumbs.length - 1].label : (current?.name ?? "夜巡");
-
-  const places = useMemo(() => [...MODULES, ASK, ...(access.admin ? [HOLDS, ACCOUNTS] : []), ABOUT], [access.admin]);
-
-  const dataDays = useMemo(() => deck.days.filter((d) => d.data_present || d.has_analysis), [deck.days]);
-  const pos = dataDays.findIndex((d) => d.date === date);
-  const older = pos >= 0 ? dataDays[pos + 1]?.date : undefined;
-  const newer = pos > 0 ? dataDays[pos - 1].date : undefined;
-
-  useEffect(() => setPicker(false), [pathname, search]);
-  useEffect(() => {
-    document.title = `${title} · 夜巡`;
-  }, [title]);
+  const location = useLocation();
+  const dlgRef = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setPicker(false);
-        setPaletteOpen(true);
-        return;
-      }
-      if (e.key === "Escape" && picker) {
-        if (e.target instanceof Element && e.target.closest(".dp-pop")) return;
-        e.preventDefault();
-        e.stopPropagation();
-        setPicker(false);
-        return;
-      }
-      // LAN-172: an open date picker, menu or dialog keeps the page shortcuts off.
-      if (paletteOpen || document.querySelector(".dp-pop, [data-menu], dialog[open]")) return;
-      if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "[" && older) setDate(older);
-      else if (e.key === "]" && newer) setDate(newer);
-      else if (/^[1-5]$/.test(e.key)) navigate(link(MODULES[Number(e.key) - 1].path));
+    const dlg = dlgRef.current;
+    if (!dlg) return;
+    if (paletteOpen) {
+      if (!dlg.open) dlg.showModal();
+      setQ("");
+      setCursor(0);
+      window.setTimeout(() => input.current?.focus(), 10);
+    } else if (dlg.open) {
+      dlg.close();
+    }
+  }, [paletteOpen]);
+
+  useEffect(() => {
+    const dlg = dlgRef.current;
+    if (!dlg || "closedBy" in HTMLDialogElement.prototype) return;
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [older, newer, setDate, link, navigate, setPaletteOpen, paletteOpen, picker]);
+    const onDown = (e: PointerEvent) => {
+      pressedOutside = isOutside(e);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (pressedOutside && isOutside(e)) dlg.close();
+    };
+    dlg.addEventListener("pointerdown", onDown);
+    dlg.addEventListener("pointerup", onUp);
+    return () => {
+      dlg.removeEventListener("pointerdown", onDown);
+      dlg.removeEventListener("pointerup", onUp);
+    };
+  }, []);
 
-  const xlsxWithheld = dayRow?.withheld_exports?.includes("registration.xlsx") ?? false;
-  const downloads = access.canDownload && (
-    <>
-      <Export href={api.export("daily_inspection.html", date)} ready={dayRow?.has_daily_inspection_html}>
-        拂晓简报 HTML
-      </Export>
-      <Export href={api.export("registration.xlsx", date)} ready={dayRow?.has_registration_xlsx} note={xlsxWithheld ? "演示环境不发布" : undefined}>
-        登记表 xlsx
-      </Export>
-    </>
-  );
+  useEffect(() => setPaletteOpen(false), [location.pathname, setPaletteOpen]);
 
+  const items = useMemo(() => {
+    const pages = modules.map((m) => ({ key: m.path, kind: "page" as const, title: m.name, sub: m.en, to: link(m.path), status: undefined as string | undefined }));
+    const devices = (fleet.data?.devices ?? []).map((d) => ({
+      key: d.device_id,
+      kind: "device" as const,
+      title: d.hostname ?? d.device_id,
+      sub: `${d.device_id} · ${d.management_ip ?? ""} · ${d.vendor ?? ""} ${d.model ?? ""}`,
+      to: link(`/deck/device/${d.device_id}`),
+      status: d.status as string | undefined,
+    }));
+    const needle = q.trim().toLowerCase();
+    const all = [...pages, ...devices];
+    if (!needle) return all;
+    return all.filter((it) => `${it.title} ${it.sub}`.toLowerCase().includes(needle));
+  }, [fleet.data, q, link, modules]);
+
+  const go = (i: number) => {
+    const it = items[i];
+    if (it) navigate(it.to);
+    setPaletteOpen(false);
+  };
   return (
-    <div className="yx">
-      <a className="yx-skip" href="#yx-main">
-        跳到正文
-      </a>
-      <header className="yx-top">
-        <Link to={link("/deck")} className="yx-brand" aria-label="夜巡，回到今日">
-          <YexunMark size={26} className="yx-mark" />
-          <YexunWordmark height={16} decorative />
-        </Link>
-        <nav className="yx-tabs" aria-label="主导航">
-          {MODULES.map((t) => (
-            <Link key={t.path} to={link(t.path)} aria-current={t === current ? "page" : undefined}>
-              {t.name}
-            </Link>
-          ))}
-        </nav>
-        <DatasetNote />
-        <div className="yx-date" role="group" aria-label="巡检日期">
-          <button type="button" className="yx-step" disabled={!older} onClick={() => older && setDate(older)} aria-label="前一天" title="前一天  [">
-            <Chevron left />
-          </button>
-          <DatePicker
-            mode="day"
-            variant="desktop"
-            value={date}
-            onChange={setDate}
-            days={deck.days}
-            latest={deck.latest}
-            loading={deck.daysLoading}
-            open={picker}
-            onOpenChange={setPicker}
-            ariaLabel={`巡检日期 ${date} ${weekday(date)}`}
+    <dialog
+      ref={dlgRef}
+      className="palette-dlg"
+      aria-label="查找"
+      onCancel={(e) => {
+        e.preventDefault();
+        setPaletteOpen(false);
+      }}
+      onClose={() => {
+        if (dlgRef.current) dlgRef.current.returnValue = "";
+        setPaletteOpen(false);
+      }}
+      {...({ closedby: "any" } as Record<string, unknown>)}
+    >
+      {paletteOpen && (
+        <div className="palette">
+          <input
+            ref={input}
+            value={q}
+            placeholder="输入主机名、IP、设备编号或模块…"
+            onChange={(e) => {
+              setQ(e.target.value);
+              setCursor(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                setPaletteOpen(false);
+              }
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setCursor((c) => Math.min(items.length - 1, c + 1));
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setCursor((c) => Math.max(0, c - 1));
+              }
+              if (e.key === "Enter") go(cursor);
+            }}
           />
-          <button type="button" className="yx-step" disabled={!newer} onClick={() => newer && setDate(newer)} aria-label="后一天" title="后一天  ]">
-            <Chevron />
-          </button>
-        </div>
-        <button type="button" className="yx-tool yx-tool-find" onClick={() => setPaletteOpen(true)} title="Ctrl K">
-          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
-            <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-            <path d="M13 13l4.5 4.5" stroke="currentColor" strokeWidth="1.7" />
-          </svg>
-          <span>查找</span>
-        </button>
-        <button type="button" className="yx-tool yx-wide" aria-expanded={askOpen} onClick={() => setAskOpen(!askOpen)}>
-          问答
-        </button>
-        {downloads && (
-          <Menu label="导出" className="yx-wide">
-            {() => downloads}
-          </Menu>
-        )}
-        <Menu
-          label={
-            <>
-              <span className="yx-who">{access.me?.display_name ?? "更多"}</span>
-              <span className="yx-who-short">更多</span>
-            </>
-          }
-        >
-          {(close) => (
-            <div onClick={(e) => (e.target as Element).closest("a") && close()}>
-              <div className="yx-narrow">
-                <button
-                  type="button"
-                  className="yx-item"
-                  onClick={() => {
-                    close();
-                    setAskOpen(true);
-                  }}
-                >
-                  问答
-                </button>
-                {downloads}
-              </div>
-              {access.admin && (
-                <div className="yx-menu-sec">
-                  <Link className="yx-item" to={link(HOLDS.path)}>
-                    {HOLDS.name}
-                  </Link>
-                  <Link className="yx-item" to={link(ACCOUNTS.path)}>
-                    {ACCOUNTS.name}
-                  </Link>
-                </div>
-              )}
-              <div className="yx-menu-sec">
-                <span className="yx-menu-k">明暗</span>
-                <ThemeSwitch />
-              </div>
-              <div className="yx-menu-sec">
-                {access.me && <OwnLinks />}
-                <Link className="yx-item" to={link(ABOUT.path)}>
-                  {ABOUT.name}
-                </Link>
-                {gated && (
-                  <form method="post" action={`${import.meta.env.BASE_URL}_gate/logout`}>
-                    <button type="submit" className="yx-item">
-                      退出登录
-                    </button>
-                  </form>
+          <ul>
+            {items.map((it, i) => (
+              <li key={it.kind + it.key} className={i === cursor ? "on" : ""} onMouseEnter={() => setCursor(i)} onClick={() => go(i)}>
+                <span className="mono label">{it.kind === "page" ? "PAGE" : devNo(it.key)}</span>
+                <span className="ellipsis">
+                  {it.title}
+                  <span className="muted" style={{ marginLeft: 8, fontSize: 11 }}>
+                    {it.sub}
+                  </span>
+                </span>
+                {it.status ? (
+                  <span className="pill" data-s={asStatus(it.status)}>
+                    {STATUS_LABEL[asStatus(it.status)]}
+                  </span>
+                ) : (
+                  <span />
                 )}
-              </div>
-            </div>
-          )}
-        </Menu>
-      </header>
-      <DatasetNote strip />
-      <main id="yx-main" className="yx-main" tabIndex={-1}>
-        {children}
-      </main>
-      <Finder places={places} />
-      {askOpen && (
-        <Suspense fallback={null}>
-          <Ask onClose={() => setAskOpen(false)} />
-        </Suspense>
+              </li>
+            ))}
+            {items.length === 0 && <li className="muted">没有匹配项</li>}
+          </ul>
+          <div className="foot">
+            <span><i className="kbd">↑</i><i className="kbd">↓</i> 选择</span>
+            <span><i className="kbd">Enter</i> 打开</span>
+            <span><i className="kbd">Esc</i> 关闭</span>
+            <span style={{ marginLeft: "auto" }} className="mono">{date}</span>
+          </div>
+        </div>
       )}
-    </div>
-  );
-}
-
-function Chevron({ left }: { left?: boolean }) {
-  return (
-    <svg viewBox="0 0 8 12" width="7" height="11" aria-hidden="true">
-      <path d={left ? "M6.5 1L1.5 6l5 5" : "M1.5 1l5 5-5 5"} fill="none" stroke="currentColor" strokeWidth="1.7" />
-    </svg>
+    </dialog>
   );
 }

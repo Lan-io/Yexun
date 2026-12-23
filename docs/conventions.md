@@ -229,7 +229,7 @@ python scripts/serve_cockpit_api.py --port 8766
 - 示例数据（LAN-178）：`python scripts/build_sample_dataset.py --out DIR [--days N] [--fictional-configs]`（`src/aion/demo/sample.py`，N 为 1–31，默认 7）。
   不连设备：用 `tests/fixtures/` 回放给真实 `collect_batch`（替换的只有 SSH 客户端），再生成日报、登记表与索引。清单为 5 台示例设备
   （RFC 5737 地址），配置备份为占位文本（加 `--fictional-configs` 改为 `aion.demo.configs` 的虚构配置、每两天改一版，供配置级用例评测，LAN-195），缺 fixture 的命令记为失败。写 `DEMO_MANIFEST.json`（`"dataset": "sample"`），驾驶舱标为
-  「示例数据，不是现场」。启动用 `AION_DATA_ROOT=DIR`，不用 `--root`。退出码：`0` 写成 / `2` 参数错误或 `--out` 非空 / `1` 某步失败（清空输出）。
+  `SAMPLE`。启动用 `AION_DATA_ROOT=DIR`，不用 `--root`。退出码：`0` 写成 / `2` 参数错误或 `--out` 非空 / `1` 某步失败（清空输出）。
   行为由 `tests/test_sample_dataset.py` 锁住。
 
 ### 驾驶舱前端（LAN-49 / LAN-79）
