@@ -17,6 +17,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Boundary**: no change to the API, server, permissions, risk levels or nightly batch, and no new dependency. Not deployed.
 - **Verified**: frontend tests (123), full pytest, pyright, Markdown lint, `npm run build`; 14 addresses of the current cockpit pixel-compared before and after at two widths; 58 browser checks on `/next` with the production CSP, a sub-path build, viewer / administrator / gate / local sign-in. Not checked: real data, Windows with 微软雅黑, a screen reader.
 
+### LAN-242: Keep every parsed port, count physical ports separately (2026-12-24)
+
+- **Changed**: `interfaces_sample` in `interfaces.json` keeps every parsed row for Huawei, H3C and DPtech (was the first 50), so its length equals `total`. The field name stays; days collected earlier keep their 50 rows and are read the same way.
+- **Added**: `physical_total` and `physical_up` count Ethernet ports, management port included (`src/aion/parsers/_ports.py`). VLAN, loopback, NULL, aggregation, tunnel, virtual, Reth, Bridge, sub-interfaces and Aux are left out; an unknown name counts as logical. `total`, `up`, `down`, `admin_down` and `other` keep their values and still include logical interfaces; the table per vendor is in `docs/profiles.md`. No reader uses the new fields yet.
+- **Fixed**: the demo sanitizer dropped `description` keys but kept the description column inside a port's recorded row (`line`); DPtech and H3C descriptions such as carrier names went into the demo data. Rows now stop before that column, and an unknown layout keeps the interface name only.
+- **Boundary**: no device command, collection, risk, score, report or register change; no frontend change (the current device page still says 最多保留 50 行). Not deployed; the online demo changes with its next publish.
+- **Verified**: three sample days built from the same raw output before and after: `analysis.json`, report HTML and register identical byte for byte. S12700E sample opens with 232 rows. Full pytest, pyright, Markdown lint.
+
 ### LAN-241: Cockpit design rules, mockups and the refined mark (2026-12-23)
 
 - **Changed**: `DESIGN.md` is rewritten for the redesign (LAN-240): a night-coloured frame around a white content sheet, a dark variant, one column per night for 30 nights, one overview table with each device once, a device panel with ports and fans, and operations wording for every fault. The old rules are in git history (`21080ee`).

@@ -9,7 +9,8 @@ index, scans every written byte for the original identifiers and only then write
 
 What is replaced: hostnames / sysnames, sites, management and every other IPv4 / IPv6,
 MAC addresses, serial numbers / ESNs, inventory accounts, ``user=`` style accounts in log
-text, local paths. Interface descriptions and inventory notes are blanked. SSH fields and
+text, local paths. Interface descriptions (also inside the recorded table row of a port) and
+inventory notes are blanked. SSH fields and
 ``*_path`` / ``*_dir`` keys are dropped. Measurements, statuses, risks, dates and models
 are kept as recorded, so the demo shows real results, only de-identified.
 
@@ -124,6 +125,36 @@ _SERIAL_KV = re.compile(
     r"(?i)\b(serial(?:[ _-]?(?:number|no))?|esn|sn|bar[ _-]?code)(\s*[:=]\s*)([A-Za-z0-9][A-Za-z0-9-]{5,})"
 )
 _DEMO_NET_V4 = ipaddress.ip_network("198.18.0.0/15")
+
+
+# Recorded interface table rows (``interfaces_sample[].line``, LAN-242). Only these column layouts
+# are published; what follows them is the port description, free text that may name a customer,
+# a carrier or a room. A row in any other layout keeps its interface name only.
+_PORT_STATE = r"[*^~#-]?(?:up|down|adm|stby)(?:\([a-z]+\))?"
+_PORT_UTIL = r"(?:\d+(?:\.\d+)?%|--)"
+_PORT_SPEED = r"(?:\d+(?:\.\d+)?[MG](?:bps)?|auto|a|unknown|--)(?:\(a\))?"
+_PORT_VLANS = r"\d{1,4}(?:-\d{1,4})?(?:,\d{1,4}(?:-\d{1,4})?)*"
+_PORT_DUPLEX = r"(?:full|half|auto|unknown|[afh]|--)(?:\(a\))?"
+_PORT_ROWS = tuple(
+    re.compile(r"\s*\S+\s+" + r"\s+".join(columns) + r"(?!\S)", re.IGNORECASE)
+    for columns in (
+        # Huawei: PHY, protocol, InUti, OutUti, inErrors, outErrors
+        (_PORT_STATE, _PORT_STATE, _PORT_UTIL, _PORT_UTIL, r"\d+", r"\d+"),
+        # DPtech show interface status: speed, inuti, oututi, duplex, auto, state, VLAN list
+        (
+            _PORT_SPEED,
+            _PORT_UTIL,
+            _PORT_UTIL,
+            _PORT_DUPLEX,
+            r"(?:enable|disable|unknown)",
+            _PORT_STATE + r"(?:\s+" + _PORT_VLANS + r"(?!\S))?",
+        ),
+        # DPtech show ip interface brief, H3C route mode: physical, protocol, address
+        (_PORT_STATE, _PORT_STATE, r"(?:\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?|--)"),
+        # H3C bridge mode: link, speed, duplex, type, PVID
+        (_PORT_STATE, _PORT_SPEED, _PORT_DUPLEX, r"(?:access|trunk|hybrid|[ath]|--)", r"(?:\d{1,4}|--)"),
+    )
+)
 
 
 class SanitizeError(Exception):
@@ -375,6 +406,8 @@ def sanitize_json(obj: Any, plan: Plan, device_id: str | None = None) -> Any:
             if _SERIAL_KEY.search(lower):
                 out[k] = _serial_value(value, plan)
                 continue
+            if lower == "interfaces_sample" and isinstance(value, list):
+                value = [_without_port_description(row) for row in value]
             out[sanitize_text(k, plan)] = sanitize_json(value, plan, own_id)
         return out
     if isinstance(obj, list):
@@ -382,6 +415,15 @@ def sanitize_json(obj: Any, plan: Plan, device_id: str | None = None) -> Any:
     if isinstance(obj, str):
         return sanitize_text(obj, plan)
     return obj
+
+
+def _without_port_description(row: Any) -> Any:
+    """An ``interfaces_sample`` row whose ``line`` stops before the description column."""
+    if not isinstance(row, dict) or not isinstance(row.get("line"), str):
+        return row
+    line = row["line"]
+    match = next((m for m in (p.match(line) for p in _PORT_ROWS) if m), None)
+    return {**row, "line": match.group(0) if match else " ".join(line.split()[:1])}
 
 
 def _serial_value(value: Any, plan: Plan) -> Any:
