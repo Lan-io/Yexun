@@ -1,0 +1,83 @@
+"""Made-up nights for trying the briefing prompt (LAN-254): no data root, no real device.
+
+``scripts/eval_assist.py --briefing-cases`` runs them against a model host. The sentences are
+the rule engine's (``aion.analysis.risk_engine``); names are ``SITE-*``. The sample data root of
+LAN-178 has one P3 device and nothing else, too calm to judge an order.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+CASE_INVENTORY: list[dict[str, Any]] = [
+    {"id": "dev-01", "hostname": "SITE-A-Core-S12700", "vendor": "Huawei", "role": "core", "management_ip": "192.0.2.1"},
+    {"id": "dev-02", "hostname": "SITE-B-Border-USG6650", "vendor": "Huawei", "role": "firewall", "management_ip": "192.0.2.2"},
+    {"id": "dev-03", "hostname": "SITE-A-3F-Access-S5720", "vendor": "Huawei", "role": "access", "management_ip": "192.0.2.3"},
+    {"id": "dev-04", "hostname": "SITE-A-7F-Access-LSW6600", "vendor": "DPtech", "role": "access", "management_ip": "192.0.2.4"},
+    {"id": "dev-05", "hostname": "SITE-B-Agg-S7506", "vendor": "H3C", "role": "aggregation", "management_ip": "192.0.2.5"},
+    {"id": "dev-06", "hostname": "SITE-A-ADX3000", "vendor": "DPtech", "role": "adc", "management_ip": "192.0.2.6"},
+]
+_BY_ID = {row["id"]: row for row in CASE_INVENTORY}
+
+
+def _risk(device: str, severity: str, code: str, problem: str, impact: str, days: int) -> dict[str, Any]:
+    row = _BY_ID[device]
+    return {
+        **{k: row[k] for k in ("hostname", "vendor", "role")},
+        "device_id": device,
+        "severity": severity,
+        "code": code,
+        "problem": problem,
+        "impact": impact,
+        "consecutive_days": days,
+        "trend_label": "新增" if days == 1 else "历史未恢复",
+    }
+
+
+_LOST = "SSH connect timed out"
+_CORE_LOST = _risk(
+    "dev-01", "P0", "collect_failed", f"采集失败（basic：{_LOST}；standard：{_LOST}）",
+    "核心或关键设备当日未完成巡检，状态不可见，可能掩盖故障。", 1,
+)
+_ACCESS_LOST = _risk(
+    "dev-03", "P1", "collect_failed", f"采集失败（basic：{_LOST}；standard：{_LOST}）", "该设备当日巡检未成功，相关指标缺失。", 1,
+)
+_FAN = _risk(
+    "dev-04", "P1", "env_fan_fault", "风扇故障（环境表）：0/FAN0", "散热能力下降，可能导致温度升高、降频或硬件损坏。", 30,
+)
+_POWER = _risk(
+    "dev-05", "P1", "env_power_fault", "电源模块故障（环境表）：1/PWR2", "电源冗余下降或单电源运行，再有故障可能导致设备掉电。", 1,
+)
+_CPU = _risk("dev-02", "P2", "cpu_critical", "CPU 使用率 91%（≥90%）", "控制面或转发面可能已接近过载。", 3)
+_NTP = _risk("dev-06", "P3", "ntp_unsync", "NTP 未同步（unsynchronized; stratum=16）", "日志与告警时间不准，排障无法与其它设备对齐。", 30)
+
+
+def _night(*risks: dict[str, Any], failed: int = 0) -> dict[str, Any]:
+    total = len(CASE_INVENTORY)
+    serious = {r["device_id"] for r in risks if r["severity"] != "P3"}
+    return {
+        "date": "2026-12-23",
+        "risk_level": min((r["severity"] for r in risks), default="正常"),
+        "inventory_total": total,
+        "inspected_count": total - failed,
+        "healthy_devices": total - len(serious),
+        "healthy_rate": (total - len(serious)) * 100 // total,
+        "profiles": {
+            name: {"present": True, "eligible": total, "succeeded": total - failed, "failed": failed}
+            for name in ("basic", "standard")
+        },
+        "counts": {"collect_failed": failed},
+        "risks": list(risks),
+        "trend": {"available": True, "counts": {"new": sum(1 for r in risks if r["consecutive_days"] == 1)}},
+        "backup_summary": f"配置备份 {total - failed}/{total}",
+    }
+
+
+#: Case name to one ``analysis.json``, cut to what the briefing reads.
+CASES: dict[str, dict[str, Any]] = {
+    "one-fault": _night(_FAN),
+    "no-fault": _night(),
+    "hints-only": _night(_NTP),
+    "several-faults": _night(_FAN, _POWER, _CPU, _NTP),
+    "collect-failed": _night(_CORE_LOST, _ACCESS_LOST, _FAN, failed=2),
+}

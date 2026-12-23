@@ -344,7 +344,7 @@ class EvalTests(_SampleRoot):
 
         code, text = self._main(["--root", str(self.root), "--config", str(cfg), "--compare", str(before), *one], BriefingHost("invented_number"))
         self.assertEqual(code, 0, text)
-        self.assertIn("briefing briefing-v1 0/2", text)
+        self.assertIn(f"briefing {briefing.PROMPT_VERSION} 0/2", text)
         self.assertIn(f"{_DAY} briefing: ok -> failed", text)
 
     def test_offline_host(self) -> None:

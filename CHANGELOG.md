@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-254: AI commentary says whom to handle first and why (2026-12-24)
+
+- **Changed**: briefing prompt `briefing-v2`. One or two sentences with the order, then per device why it comes there and what to check first. Fault names, ports, days and figures are already in the device rows and are not to be repeated. A quiet night gets one fixed sentence.
+- **Changed**: the briefing input carries the rule engine's `impact` sentence of each risk, so a reason has something to stand on. Still summary level.
+- **Added**: `eval_assist.py --briefing-cases` runs the prompt over five made-up nights (one fault, none, hints only, several, failed collections), prints whole answers and points out a risk that is said again. No data root needed.
+- **Boundary**: the answer format, its limits and every check are unchanged; repeating a fault is a matter of style and never drops an answer. No other use case, no permission, schedule or page change. Local model only.
+- **Verified**: full pytest, pyright, Markdown lint; answers off the format end as 「失败」 and a stored answer of any shape still opens. Not verified: the wording of a real model, which needs the dev Mac.
+
 ### LAN-244: Overview of the new cockpit under /next (2026-12-24)
 
 - **Added**: `/next` opens on the overview: how many devices need handling, what is new, recovered and on hold, one block per device and night over the 30-night bands, and one table with every device once (待处理, 已挂起, 关注, 正常) with CPU, memory, temperature, power and fans, ports and backup. Filters by group and role, a side drawer per device, hold / edit hold for administrators, AI 解读 open by default with 立即执行.

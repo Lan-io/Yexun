@@ -6,7 +6,9 @@ summary). Nothing is recomputed and nothing is added: the model only puts the
 day into words. Management addresses are left out; hostnames stay (they are
 pseudonymized at send time for hosts that do not take real names).
 
-Answer: a short Chinese summary, up to five devices worth a look, and up to five
+Answer (v2, LAN-254): which device to handle first and why. The fault itself, its age and
+its figures are on the page already, so the prompt asks the model not to repeat them.
+A sentence with the order, up to five devices with a reason each, and up to five
 read-only commands to check them. The checks in ``aion.assist.check`` hold every
 number, device and command to the input and the read-only rule.
 
@@ -16,6 +18,7 @@ Change the prompt or the schema only together with ``PROMPT_VERSION``.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -25,24 +28,47 @@ from aion.assist.settings import DataLevel
 
 NAME = "briefing"
 KEY = "day"
-PROMPT_VERSION = "briefing-v1"
+PROMPT_VERSION = "briefing-v2"
 MAX_RISKS = 12
 MAX_TOP = 3
+_RISK_KEYS = (
+    "device_id",
+    "hostname",
+    "vendor",
+    "role",
+    "severity",
+    "problem",
+    "impact",
+    "trend_label",
+    "consecutive_days",
+)
 _SEVERITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某一天全网设备只读巡检后，由规则引擎算好的结果（风险等级、计数、健康设备率、风险条目及其趋势、资源占用最高的设备、配置备份摘要）。
 
-请写一段给值班人员看的晨间摘要，用简体中文，按 JSON Schema 输出：
-- summary：2 到 4 句话，先说整体情况，再说最值得关注的问题。只陈述输入里有的事实。
-- focus：最多 5 台值得看一眼的设备。device_id 必须照抄输入里的 device_id，note 用一句话说明原因。没有就给空数组。
+值班人员在同一页的设备表里已经看得到每台设备的故障名称、持续天数和数值。你只回答两件事：先处理谁，为什么。用简体中文，按 JSON Schema 输出：
+- summary：一到两句，不超过 60 个字。第一句写处理顺序，用设备的角色或 hostname 指明是哪台，例如「先确认失联的核心设备，再处理出口防火墙」。只有一台时只写这一台。没有 P0、P1、P2 风险时写「没有需要优先处理的设备。」，有 P3 时可以加一句「其余提示项可在例行维护时处理。」。
+- focus：需要处理的设备，按处理顺序排，最多 5 台，每台只出现一次。device_id 必须照抄输入里的 device_id。note 不超过 40 个字，写它为什么排在这个位置：影响范围（看 role）、后果（看 impact）、状态是否不明、是否新出现（看 trend_label），再写第一步核实什么。单独读这一句也要看得懂。没有 P0、P1、P2 风险时给空数组。
 - commands：最多 5 条帮助核实问题的只读查看命令。Huawei、H3C 设备只用 display 开头的命令，DPtech 设备只用 show 开头的命令，单行，不带管道、分号或重定向。device_id 必须照抄输入。没有把握就给空数组。
 
+怎么排：
+- 级别高的在前。同级里，影响范围大的在前，采集失败的在前（当前状态不明）。
+- 采集失败的设备先确认是否在线，再谈其它问题，不要推测它坏在哪里。
+
+写法：
+- 不复述输入里的 problem，不写故障名称、端口号、级别代号、持续天数和百分比。
+- summary 和 note 里不写数字，hostname 里的数字除外。
+- 不写「建议关注」「请及时处理」「总体平稳」这类对谁都成立的话。
+
+对照：
+- 不好：「风扇故障，已持续多天，建议尽快处理。」
+- 好：「散热少了一份冗余，设备仍在运行，先备好备件再更换。」
+
 硬性要求：
-- 只用输入里出现过的数字，不要自己计算新数字（不要相减、求和、算百分比）。
+- 只陈述输入里有的事实。温度是否正常、有没有备用链路、影响哪些业务，输入里没有就不要写。
 - 不要编造设备、端口、地址或告警。
 - 不要给任何配置命令或修改建议（不要 system-view、undo、save、reset、reboot、configure 等）。
-- 风险等级以输入为准，不要改判。
-- 设备用输入里的 hostname 称呼。"""
+- 风险等级以输入为准，不要改判。"""
 
 ANSWER_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -107,7 +133,8 @@ def briefing_input(analysis: dict[str, Any]) -> dict[str, Any]:
     risks_raw = [r for r in analysis.get("risks") or [] if isinstance(r, dict)]
     risks_raw.sort(key=lambda r: (_SEVERITY_ORDER.get(str(r.get("severity")), 9), str(r.get("device_id"))))
     risks = [
-        _pick(r, ("device_id", "hostname", "vendor", "role", "severity", "problem", "trend_label", "consecutive_days"))
+        # ``impact`` (LAN-254) is the rule engine's own sentence: the ground for a reason.
+        _pick(r, _RISK_KEYS)
         for r in risks_raw[:MAX_RISKS]
     ]
 
@@ -147,6 +174,40 @@ def build(root: Path, day: str, _inventory: list[dict[str, Any]]) -> list[tuple[
     if not isinstance(analysis, dict) or analysis.get("date") != day:
         return []
     return [(KEY, briefing_input(analysis))]
+
+
+def repeats(answer: dict[str, Any], model_input: dict[str, Any]) -> list[str]:
+    """Risks the answer says again, as ``"<device_id>: <words>"``. For the evaluation only.
+
+    A repeated sentence is a style fault, not a wrong fact: it never drops an answer. A
+    hostname may be written anywhere, so it does not count.
+    """
+    risks = [r for r in model_input.get("risks") or [] if isinstance(r, dict)]
+    names = sorted({str(r["hostname"]) for r in risks if r.get("hostname")}, key=len, reverse=True)
+    notes = [row for row in answer.get("focus") or [] if isinstance(row, dict)]
+
+    def plain(text: Any) -> str:
+        out = str(text or "")
+        for name in names:
+            out = out.replace(name, " ")
+        return out
+
+    found: list[str] = []
+    for risk in risks:
+        device = str(risk.get("device_id"))
+        said = [plain(answer.get("summary"))]
+        said += [plain(row.get("note")) for row in notes if row.get("device_id") == device]
+        words = next((w for w in _phrases(plain(risk.get("problem"))) if any(w in text for text in said)), None)
+        if words:
+            found.append(f"{device}: {words}")
+    return found
+
+
+def _phrases(problem: str) -> list[str]:
+    """Pieces of a risk sentence that count as saying it again: 4 characters in a row, a part or a figure."""
+    parts = re.findall(r"[A-Za-z]*\d+(?:[/_:.-]\w+)+|\d{2,}", problem)
+    runs = re.findall(r"[\u4e00-\u9fff]{4,}|[A-Za-z]{2,} ?[\u4e00-\u9fff]{2,}", problem)
+    return parts + [run[i : i + 4] for run in runs for i in range(len(run) - 3)]
 
 
 REGISTERED = Registered(USE_CASE, build)
