@@ -282,9 +282,11 @@ class TestDryRunAndWindow(_Base):
         self.assertTrue(any(f"pre-release-{STAMP}" in line for line in self.lines))
 
     def test_main_dry_run_never_opens_ssh(self) -> None:
-        with patch.object(publish, "ssh_executor", side_effect=AssertionError("ssh opened")), patch(
-            "sys.stdout", io.StringIO()
-        ):
+        # main() reads the real clock; between 02:30 and 04:30 it refuses, whatever is being tested.
+        with patch.object(publish, "datetime", wraps=datetime) as clock, patch.object(
+            publish, "ssh_executor", side_effect=AssertionError("ssh opened")
+        ), patch("sys.stdout", io.StringIO()):
+            clock.now.return_value = NOW
             rc = publish.main(["--dry-run", "--public-url", PUBLIC], repo=self.repo)
         self.assertEqual(rc, EXIT_OK)
 
