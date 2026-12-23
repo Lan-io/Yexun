@@ -211,7 +211,11 @@ class TestReadersOfTheFile(unittest.TestCase):
             old_dossier = assemble_device_dossier(root, day, "dev-01")
             assert old_dossier is not None
             self.assertEqual(len(old_dossier["interfaces"]["sample"]), _OLD_LIMIT)
-            self.assertEqual(old_dossier["interfaces"]["totals"], dossier["interfaces"]["totals"])
+            # LAN-244 passes the physical counts on; an old day has none, and every other count is the same.
+            new_totals = dict(dossier["interfaces"]["totals"])
+            self.assertEqual((new_totals.pop("physical_total"), new_totals.pop("physical_up")), (217, 31))
+            old_totals = old_dossier["interfaces"]["totals"]
+            self.assertEqual({k: v for k, v in old_totals.items() if v is not None}, new_totals)
 
             for report in (new_report, old_report):
                 report.pop("generated_at", None)

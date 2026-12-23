@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, Outlet, useLocation } from "react-router";
 import { api } from "../api/client";
 import { YexunWordmark } from "../components/YexunWordmark";
+import { batchNotice } from "./lib/batch";
 import { neighbours, monthDay } from "./lib/dates";
 import { demoData, HOME, identity, MAIN, OTHER, sectionOf, visible, type Section, type SectionKey } from "./lib/sections";
 import { readTheme, saveTheme, type Theme } from "./lib/theme";
@@ -73,12 +74,13 @@ export function Shell() {
       </aside>
       <main className="sheet" id="sheet" tabIndex={-1}>
         <TopBar />
+        {current !== "collect" && <Batch />}
         <Guard at={`${pathname}?${date}`}>
           {date ? (
             <Outlet />
           ) : daysState.error ? (
             <Missing what="巡检日期" error={daysState.error} onRetry={daysState.retry} />
-          ) : daysState.loading ? (
+          ) : daysState.loading || days.length > 0 ? (
             <Loading what="巡检日期" />
           ) : (
             <Empty>还没有巡检简报。</Empty>
@@ -193,6 +195,19 @@ function More({ active, children }: { active: boolean; children: ReactNode }) {
         更多
       </button>
       {open && <div className="night-pop">{children}</div>}
+    </div>
+  );
+}
+
+/** One line while tonight's batch runs or after a stage went wrong. Nothing on a quiet night. */
+function Batch() {
+  const { date, latest, link, pipeline } = useNext();
+  const notice = date ? batchNotice(pipeline, date, latest) : null;
+  if (!notice) return null;
+  return (
+    <div className="batch" data-tone={notice.tone} role="status">
+      <span>{notice.text}</span>
+      <Link to={link(`${HOME}/collect`)}>查看采集</Link>
     </div>
   );
 }
