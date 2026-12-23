@@ -17,6 +17,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Boundary**: no change to the API, server, permissions, risk levels or nightly batch, and no new dependency. Not deployed.
 - **Verified**: frontend tests (123), full pytest, pyright, Markdown lint, `npm run build`; 14 addresses of the current cockpit pixel-compared before and after at two widths; 58 browser checks on `/next` with the production CSP, a sub-path build, viewer / administrator / gate / local sign-in. Not checked: real data, Windows with 微软雅黑, a screen reader.
 
+### LAN-241: Cockpit design rules, mockups and the refined mark (2026-12-23)
+
+- **Changed**: `DESIGN.md` is rewritten for the redesign (LAN-240): a night-coloured frame around a white content sheet, a dark variant, one column per night for 30 nights, one overview table with each device once, a device panel with ports and fans, and operations wording for every fault. The old rules are in git history (`21080ee`).
+- **Added**: mockups with fictional data: `docs/designs/mockups/yexun-day.html` and eight pictures in `docs/designs/mockups/yexun-day/` (overview light and dark, device, risks, wall, sign-in, phone, mark).
+- **Changed**: the mark keeps the moon and the lamp, is thicker with rounded tips, and is lit by the lamp. Six files in `docs/designs/assets/`: hero, standard, small, light, light small and tab icon.
+- **Changed**: merged with a second design proposal, `docs/designs/mockups/yexun-final.html` and its pictures now lead: side drawer, status and role filters, up to three risks per device, one port panel rule for stacks and chassis, backup status per night with line-by-line comparison, own mockups for history, collection and backups, bottom bar on phones, and a sign-in page refined from the live one. `/wall` and slogans are dropped.
+- **Added**: the remaining pages and states, checked against the code: whole device page with what is open by default, holds, Q&A, accounts, architecture, every collection stage state, every AI commentary state, first and size-only backup changes, baseline checks, past dates, viewer accounts without any download. 75 pictures (WebP), index in `docs/designs/mockups/yexun-final/README.md`.
+- **Changed after the independent review**: a hold belongs to one device and one risk, so holding one of two risks keeps the device pending; search covers vendor, role and model; the management address stays on narrow windows and phones; history switches between 30 and 90 nights; figures without a data source are gone (archive total, hold times, stage times on past dates).
+- **Open for later tickets**: physical port counts for the ports-in-use column; nightly history of a single risk needs a read-only query; the commentary prompt still repeats the risk text; `archmap.ts` still names the gate code.
+- **Docs**: `PRODUCT.md` D7 (wall), D8 (theme) and D9 (fonts) and the brand, wall and sign-in documents say what the new design replaces and that it is not built yet.
+- **Boundary**: documents and pictures only. No change to `frontend/`, `src/`, `deploy/` or `frontend/public/favicon.svg`; the live cockpit looks the same.
+- **Verified**: no address outside the documentation range and no real device name, address or note in the files (checked against the local inventory) or the pictures (looked at one by one); full pytest (1502 passed, 37 skipped on macOS), pyright, Markdown lint; 420 combinations of page, state and width without script errors, clipped text or sideways scroll.
+
 ### LAN-239: Revert cockpit v2 (2026-12-23)
 
 - **Changed**: `d6226e1` (LAN-238) is reverted: pages, wall, sign-in and gate pages, styles, fonts, `frontend/dist`, tests and documents are back to `98906ab`. The owner used v2 on aiom and found it cluttered and too thin; a new redesign plan follows.
