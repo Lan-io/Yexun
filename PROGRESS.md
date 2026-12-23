@@ -5,6 +5,7 @@
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6](docs/archive/progress-phase6.md) ·
+[Phase 7 (first batch)](docs/archive/progress-phase7.md) ·
 per-ticket detail is in `CHANGELOG.md` and the PR description.
 
 This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同步与写入预算.
@@ -13,7 +14,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **Cockpit redesign** (LAN-240, tickets LAN-241–LAN-252): night-coloured frame, white content sheet, one column per night. The owner approved the first draft on 2026-12-23; the merged version (`DESIGN.md`, `docs/designs/mockups/yexun-final.html`, 75 pictures covering every page and state) passed an independent review and is the design to build. On 2026-12-24 the owner left quality checks and merges of this line to Claude. No page is built yet and the live cockpit still follows `frontend/src/styles/tokens.css`. New pages go under `/next` beside `/deck`; each page is reviewed independently in a browser before it merges, then one switch at the end. Next: LAN-242 (keep every port in the parsed data) and LAN-243 (page frame).
+- **All ports kept** (LAN-242, not on aiom): `interfaces_sample` holds every parsed port, new `physical_total` / `physical_up`; port data is complete only from the night after it is deployed, which needs the owner's OK. The demo sanitizer now also drops port descriptions inside recorded rows: republish the online demo after merge.
+- **Cockpit redesign** (LAN-240, tickets LAN-241–LAN-252): night-coloured frame, white content sheet, one column per night. The owner approved the first draft on 2026-12-23; the merged version (`DESIGN.md`, `docs/designs/mockups/yexun-final.html`, 75 pictures covering every page and state) passed an independent review and is the design to build. On 2026-12-24 the owner left quality checks and merges of this line to Claude. No page is built yet and the live cockpit still follows `frontend/src/styles/tokens.css`. New pages go under `/next` beside `/deck`; each page is reviewed independently in a browser before it merges, then one switch at the end. Next: LAN-243 (page frame).
 - **AI-OM-assist daily 13:00 + run button** (LAN-237, on aiom since 2026-12-21, `1a1a532`, rollback `98da247`; the grant check that falsely failed is fixed there since 2026-12-23, `98906ab`): the model pass runs once a day at 13:00 (was 03:00; LAN-228 is on aiom) and an administrator can start it from the overview (`立即执行` → `schtasks /run`, `aionweb` holds the run right on that one task only). Offline = 「跳过」, nothing retried that day, queue kept. Deploy and rollback: `docs/ops-migrate-gw-to-vm.md`「LAN-237」; redeploy re-registers tasks (one `aiomsvc` password rotation). Review follow-ups LAN-233–LAN-236 wait on the owner.
 - **Overview redesign** (LAN-220–LAN-227): live on aiom since 2026-12-19 (`258e7f1`; rollback `d85a34c`, before the redesign `884cfb1`). Rules: `docs/reporting.md`「风险挂起清单」.
 - **Hold from the cockpit** (LAN-230, on aiom since 2026-12-21 with `1a1a532`): an administrator suspends a P0–P2 risk on the overview and manages it on 09 挂起清单. Writes go to `config/holds/risk-holds.yaml` (`aionweb` may write that directory only). A `#` inside a note is kept; comments in the old file do not block the first save. Display only; nightly and scores do not read it.
@@ -27,6 +29,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-241 | `c228ba6` | #260 | Cockpit redesign rules (`DESIGN.md`), merged clickable mockup, 75 pictures of every page and state, refined mark; documents only |
 | LAN-239 | `21080ee` | #258 | Cockpit v2 reverted: pages, styles and documents back to `98906ab`; on aiom since 2026-12-23 (rollback `d6226e1`) |
 | LAN-238 | `d6226e1` | #256 | Cockpit v2: 总览 and 风险台账 become 今日, five pages plus a menu, light and dark themes, wall and sign-in pages redrawn; on aiom on 2026-12-23 only. Reverted by LAN-239 |
 | LAN-231 | `70f7da5` | #251 | Tests for sign-in hashes, the second-factor switch, lost download rights and every way files are handed out, plus a real nginx + cockpit download test for read-only accounts |
@@ -47,26 +50,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-214 | `88fc8b7` | #229 | Account core `src/aion/auth/` (accounts, scrypt, lockout, sessions, audit in one SQLite file) and `manage_accounts.py` |
 | LAN-212 | `6500560` | #227 | Nightly times shown as recorded or 「随后」, small layout bugs, outdated docs; on aiom with LAN-211 since 2026-12-18 (rollback `b68a7ae`) |
 | LAN-211 | `2eee37e` | #226 | Architecture page laid out across the full deck, left to right; stage cards on narrow windows |
-| LAN-204 | `655e732` | #219 | Log triage answer budget 16000 (thinking ran out at 8000); dev Mac model host reloaded at 32K context, aiom `timeout_s` 600 |
-| LAN-203 | `1f2c3ce` | #218 | Log triage input capped at `INPUT_CHARS` (round-robin across devices, `omitted` count, `logs-v2`) so it fits a 16k-context model; 12-18 run was cut off at max_tokens |
-| LAN-202 | `3b4baaa` | #217 | Delete the never-registered recovery coordinator (coordinator / run / probe, `recovery_check`, example config, their tests); keep `aion.recovery.state` / `lock`; ignore `/assist/` and `config/settings.yaml.bak*` |
-| LAN-201 | `7cb09b7` | #216 | Brief source line says 「规则研判 + 本地模型解读」 when a commentary shows; `display_name` replaces the model file name in the cockpit; architecture map gets the daytime AI band; recovery coordinator dropped from map and docs (code removal LAN-202); deployed to aiom 2026-12-18 |
-| LAN-199 | `b043d9e` | #215 | Deploy: `AI-OM-assist` on aiom against the dev Mac (LM Studio bound to its ZeroTier address, token auth); `setup_aiomsvc.ps1` grants aiomsvc write on `assist/`; first run 11/12 done, 10 fault cards |
-| LAN-199 | `d970230` | #214 | Review fix: fault card shown only when its kept risk level + problem match the day's row (no other content's card after a change or A→B→A); real-model eval 28/28 on ornith |
-| LAN-199 | `67b1882` | #213 | Fault guidance cards: one summary-level model item per risk row (no hostname / address / raw text / date, so an unchanged risk is explained once), causes + steps + read-only commands, extra checks (risk's device only, no restart / config-change advice); 风险台账 card under the expanded row; eval runs 3 worst risks per day; not deployed |
-| LAN-200 | `66487ab` | #212 | Docs: `docs/conventions.md` Linear rule names `Phase 7 — 配置分析、故障指导与本地模型辅助` as the current milestone (was Phase 6) |
-| LAN-197 | `1955e43` | #211 | Cleanup: 12 CodeQL `py/path-injection` alerts reviewed (not exploitable: routes allow only `[A-Za-z0-9_-]` ids, static files resolve inside `frontend/dist`, backups re-check the resolved path) and dismissed with reasons; deck assemblers refuse unsafe ids for direct callers; traversal tests; PROGRESS rows archived |
-| LAN-196 | `141e950` | #210 | Fix: `register_aiom_tasks.ps1` counts only real triggers (`@($null)` was 1); on aiom since 2026-12-15 (`1955e43`) |
-| LAN-195 | `37ef9a8` | #209 | Phase 7 review fixes: queue keeps items the host may not take, `max_tokens` cut-off not offline, dropped response = transport error, CJK-adjacent numbers checked; cert hook name in `ops-cloud-demo.md` |
-| LAN-195 | `1682c00` | #208 | Config-level explanations: config change (masked diff fragments + section headers) and baseline hits (rules decide, model explains); no blame / commands; queue skips levels the host may not receive; `eval_only` Mac eval on fictional configs; off in production until the Windows host |
-| LAN-194 | `e7a0adb` | #207 | Config baseline check: 11 owner-chosen rules in `config/baseline-rules.yaml` (Huawei / H3C; DPtech later) on the newest stored backup per device; 配置备份 section 03 with hostname + management IP; display only, not in P0–P3 |
-| LAN-193 | `3043970` | #206 | Log triage suggestions: unrecognised log lines (masked, one per pattern) → model groups + candidate keywords, checked against the lines; risk-ledger panel; adoption by PR to `alarm_text`; eval 7/7 on ornith |
-| LAN-192 | `fbcf3a9`, `0f4283f` | #204, #205 | Briefing summary use case (summary level, pseudonymized, `briefing-v1`), cockpit 「AI 解读 · 仅供参考」 block via `/api/assist` (plain text, queue state when none), `eval_assist.py` on sample roots |
-| LAN-191 | `ae2bf21` | #203 | Offline queue + daytime `run_assist` (window, nightly-lock probe, dedupe, 3 attempts, 7-day expiry, `assist/status.json`); `AI-OM-assist` registered disabled |
-| LAN-196 | `e9c7f73` | #202 | Sequential nightly entry `run_nightly.ps1` + `AI-OM-nightly` (created disabled; `-Sequential` / `-Fixed` switch), cockpit shows queued stages; aiom switched 2026-12-14 with the owner |
-| LAN-190 | `33c9db9` | #201 | `aion.assist` base (off by default): settings with data levels, stdlib OpenAI-compatible client, pseudonymize + leak scan, answer checks, provenance; no caller yet |
-| LAN-189 | `c36356c` | #200 | Config diff view: click a change day in 05 配置备份 → redacted line diff vs the previous backup (`/api/backups/diff`, stdlib `difflib`); demo roots get fictional configs |
-| LAN-188 | `b4bf8ad` | #199 | Phase 7 renamed; `AGENTS.md` Hard Rules 「模型旁路解读」 (daytime job, off by default, data tiers, cockpit-only display) + `docs/assist.md` |
 
 Keep at most ~20 rows. Move older rows to the archive.
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from aion.parsers._ports import physical_port_counts
+
 
 def parse_dptech_basic(raw_outputs: dict[str, str]) -> dict[str, Any]:
     """
@@ -322,6 +324,8 @@ def _empty_interface_result() -> dict[str, Any]:
         "other": 0,
         "error_in_sum": None,
         "error_out_sum": None,
+        "physical_total": 0,
+        "physical_up": 0,
         "interfaces_sample": [],
     }
 
@@ -401,8 +405,7 @@ def _parse_interface_status(text: str) -> dict[str, Any]:
             admin_down += 1
         else:
             other += 1
-        if len(sample) < 50:
-            sample.append({"name": name, "state": state, "line": stripped})
+        sample.append({"name": name, "state": state, "line": stripped})
 
     result.update(
         {
@@ -411,6 +414,7 @@ def _parse_interface_status(text: str) -> dict[str, Any]:
             "down": down,
             "admin_down": admin_down,
             "other": other,
+            **physical_port_counts(sample),
             "interfaces_sample": sample,
         }
     )
@@ -480,8 +484,7 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
         else:
             other += 1
 
-        if len(sample) < 50:
-            sample.append({"name": name, "state": state, "line": line})
+        sample.append({"name": name, "state": state, "line": line})
 
     total = up + down + admin_down + other
     result.update(
@@ -491,6 +494,7 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
             "down": down,
             "admin_down": admin_down,
             "other": other,
+            **physical_port_counts(sample),
             "interfaces_sample": sample,
         }
     )
