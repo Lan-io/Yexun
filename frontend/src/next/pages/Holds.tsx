@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { api, authCall, QaError, refreshAll, useResource } from "../../api/client";
 import type { RiskNightsPayload } from "../../api/types";
 import { explained, type HoldsPayload } from "../../lib/holds";
-import { monthDay, taipeiToday } from "../lib/dates";
+import { addDays, monthDay, taipeiToday } from "../lib/dates";
 import { HOLD_TEXT, historyOf, historyText, historyWord, holdLines, holdsTitle, reviewDay, riskPath, type HoldLine } from "../lib/risks";
 import { HoldDialog, type HoldAsk } from "../parts/HoldDialog";
 import { Empty, Loading } from "../parts/Notes";
@@ -119,7 +119,7 @@ function List() {
           <div className="hold-row hold-head" aria-hidden="true">
             <span>设备与问题</span>
             <span className="nights-axis">
-              <span>{date ? monthDay(daysBefore(date, first - 1)) : ""}</span>
+              <span>{date ? monthDay(addDays(date, 1 - first)) : ""}</span>
               <span>{end}</span>
             </span>
             <span>原因</span>
@@ -178,10 +178,6 @@ function List() {
       )}
     </div>
   );
-}
-
-function daysBefore(day: string, count: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) - count * 86_400_000).toISOString().slice(0, 10);
 }
 
 function Row({
@@ -251,7 +247,7 @@ function History({ line }: { line: HoldLine }) {
         <i
           key={i}
           data-on={known === null ? "unknown" : known ? "yes" : "no"}
-          title={`${monthDay(daysBefore(date, history.length - 1 - i))} ${historyWord(known)}`}
+          title={`${monthDay(addDays(date, i + 1 - history.length))} ${historyWord(known)}`}
         />
       ))}
     </span>

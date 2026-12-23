@@ -20,6 +20,10 @@ export function taipeiMinutes(now: Date = new Date()): number {
   return taipei.getUTCHours() * 60 + taipei.getUTCMinutes();
 }
 
+export function addDays(ymd: string, count: number): string {
+  return new Date(Date.parse(`${ymd}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
+}
+
 export function monthDay(ymd: string): string {
   const p = parseYmd(ymd);
   return p ? `${p.month}月${p.day}日` : ymd;

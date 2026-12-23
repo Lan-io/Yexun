@@ -1,0 +1,359 @@
+// LAN-247: history, collection and backups of the new cockpit. Pure parts.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { backupHead, backupLines, baselineText, changeComment, diffLines, diffText, ruleHits, squareOf } from "../src/next/lib/backups.ts";
+import { aiStage, axisOf, beforeText, collectHead, deviceRows, stagesOf, stored } from "../src/next/lib/collect.ts";
+import { addDays } from "../src/next/lib/dates.ts";
+import { filesOf, historyNights, periodText, rateFloor, recordsOf } from "../src/next/lib/history.ts";
+import { clock, durationText, roundDuration, secondsBetween, sizeText } from "../src/next/lib/units.ts";
+
+const DAY = "2026-12-23";
+const day = (n) => addDays(DAY, n);
+
+test("times, durations and sizes", () => {
+  assert.equal(clock("2026-12-23 02:30:04"), "02:30:04");
+  assert.equal(clock("2026-12-23T02:30:04"), "02:30:04");
+  assert.equal(clock(null), "");
+  assert.equal(secondsBetween("2026-12-22 23:59:50", "2026-12-23 00:00:10"), 20, "across midnight");
+  assert.equal(secondsBetween("2026-12-23 02:00:00", "2026-12-23 01:00:00"), null, "never negative");
+  assert.deepEqual([9, 60, 413, 3000, 3600, 5400].map(durationText), ["9 秒", "1 分", "6 分 53 秒", "50 分", "1 小时", "1 小时 30 分"]);
+  assert.deepEqual(roundDuration(657), ["11", "分"]);
+  assert.deepEqual(roundDuration(0), ["0", "秒"]);
+  assert.deepEqual([0, 512, 2048, 48_640, 2_000_000, null].map(sizeText), ["0 B", "512 B", "2.0 KB", "48 KB", "1.91 MB", "—"]);
+});
+
+// ------------------------------------------------------------------ history
+
+const point = (date, more = {}) => ({
+  date,
+  data_present: true,
+  reports_present: true,
+  has_analysis: true,
+  inspected: 3,
+  healthy_devices: 2,
+  healthy_rate: 66,
+  runs: { basic: { duration_s: 240 }, standard: { duration_s: 400 } },
+  ...more,
+});
+const cell = (date, status = "healthy", risk_level) => ({ date, status, parse_warning: false, risk_level });
+
+function history(points, devices, more = {}) {
+  return historyNights({
+    timeline: { end: points[points.length - 1].date, series: points, matrix: { end: DAY, days: [], devices } },
+    firstDay: points[0].date,
+    listed: new Set(devices.map((device) => device.device_id)),
+    shownSeconds: null,
+    ...more,
+  });
+}
+
+test("history: the numbers of the report, split by worst level", () => {
+  const [night] = history(
+    [point(DAY, { inspected: 4, healthy_devices: 1, healthy_rate: 25 })],
+    [
+      { device_id: "a", cells: [cell(DAY, "critical", "P0")] },
+      { device_id: "b", cells: [cell(DAY, "collect_failed", "P1")] },
+      { device_id: "c", cells: [cell(DAY, "warning", "P2")] },
+      { device_id: "d", cells: [cell(DAY, "info", "P3")] },
+    ],
+  );
+  assert.equal(night.rate, 25);
+  assert.equal(night.risky, 3);
+  assert.deepEqual(night.levels, [1, 1, 1]);
+  assert.deepEqual(night.collected, { ok: 3, total: 4 });
+  assert.equal(night.seconds, 640);
+  assert.equal(rateFloor([night]), 0, "the scale goes down to 0 when a night was below 50 %");
+});
+
+test("history: a night without a report has no rate, but it was collected", () => {
+  const points = [point(day(-1)), { date: DAY, data_present: true, reports_present: false, has_analysis: false }];
+  const devices = [{ device_id: "a", cells: [cell(day(-1)), cell(DAY)] }];
+  const last = history(points, devices, { shownSeconds: 655 })[1];
+  assert.deepEqual([last.rate, last.risky, last.levels], [null, null, null]);
+  assert.deepEqual(last.collected, { ok: 1, total: 1 });
+  assert.equal(last.seconds, 655, "length from the run files of the night on screen");
+  assert.equal(history(points, devices)[1].seconds, null, "never made up");
+  assert.equal(periodText(history(points, devices)), "12月22日至12月23日，1 夜没有简报");
+});
+
+test("history: a device counts from its first night on, and a removed one only while it has records", () => {
+  const dates = [day(-3), day(-2), day(-1), DAY];
+  const nights = history(
+    dates.map((date) => point(date)),
+    [
+      { device_id: "old", cells: dates.map((date) => cell(date)) },
+      { device_id: "new", cells: [cell(day(-3), "not_run"), cell(day(-2), "not_run"), cell(day(-1)), cell(DAY)] },
+      { device_id: "gone", cells: [cell(day(-3)), cell(day(-2)), cell(day(-1), "not_run"), cell(DAY, "not_run")] },
+      { device_id: "skipped", cells: [cell(day(-3)), cell(day(-2)), cell(day(-1)), cell(DAY, "not_run")] },
+    ],
+    { listed: new Set(["old", "new", "skipped"]) },
+  );
+  assert.deepEqual(
+    nights.map((night) => `${night.collected.ok}/${night.collected.total}`),
+    ["3/3", "3/3", "3/3", "2/3"],
+  );
+});
+
+test("history: nights before the first data are neither drawn nor listed", () => {
+  const points = [
+    { date: day(-2), data_present: false, reports_present: false, has_analysis: false },
+    point(day(-1)),
+    { date: DAY, data_present: false, reports_present: false, has_analysis: false },
+  ];
+  const nights = history(points, [{ device_id: "a", cells: [cell(day(-2), "no_data"), cell(day(-1)), cell(DAY, "no_data")] }], { firstDay: day(-1) });
+  assert.deepEqual(nights.map((night) => night.before), [true, false, false]);
+  assert.equal(nights[2].collected, null, "nothing ran: no 0/1");
+  assert.deepEqual(recordsOf(nights).map((night) => night.date), [DAY, day(-1)]);
+  assert.equal(periodText(nights), "12月21日至12月23日，12月22日起有数据，1 夜没有简报");
+});
+
+test("history: files of a night", () => {
+  assert.deepEqual(filesOf(undefined), { report: false, register: "no" });
+  assert.deepEqual(filesOf({ has_daily_inspection_html: true, has_registration_xlsx: true }), { report: true, register: "yes" });
+  assert.equal(filesOf({ has_daily_inspection_html: true, has_registration_xlsx: false, withheld_exports: ["registration.xlsx"] }).register, "withheld");
+});
+
+// ------------------------------------------------------------------ collection
+
+const stats = (from, to, more = {}) => ({ success: true, started_at: `${DAY} ${from}`, finished_at: `${DAY} ${to}`, duration_s: null, commands_ok: 7, commands_total: 7, bytes: 1000, ...more });
+const run = (from, to, devices, more = {}) => ({
+  started_at: `${DAY} ${from}`,
+  finished_at: `${DAY} ${to}`,
+  duration_s: 100,
+  eligible_count: devices.length,
+  succeeded_count: devices.filter((device) => device.status === "ok").length,
+  devices,
+  ...more,
+});
+const card = (id, basic, standard, more = {}) => ({ device_id: id, hostname: `H-${id}`, collect: { basic, standard }, backup: { collected: true, bytes: 500 }, ...more });
+const ok = (id) => ({ device_id: id, status: "ok", message: "ok" });
+const fail = (id, message) => ({ device_id: id, status: "fail", message });
+const TIMEOUT = "SSH connect timed out";
+
+function night(more = {}) {
+  return {
+    date: DAY,
+    day: { exports: { registration_xlsx: true } },
+    analysis: { generated_at: `${DAY} 02:41:15` },
+    runs: { basic: run("02:30:00", "02:31:40", [ok("a"), fail("b", TIMEOUT)]), standard: run("02:32:00", "02:33:40", [ok("a"), fail("b", TIMEOUT)]) },
+    devices: [
+      card("a", stats("02:30:00", "02:30:50"), stats("02:32:00", "02:32:50")),
+      card("b", stats("02:30:50", "02:31:40", { success: false, error: TIMEOUT }), stats("02:32:50", "02:33:40", { success: false, error: TIMEOUT })),
+    ],
+    ...more,
+  };
+}
+const stage = (name, state, reason = "", start = null, end = null) => ({
+  stage: name,
+  due: { basic: "02:30", standard: "03:30", report: "04:00", registration: "04:15" }[name],
+  state,
+  reason,
+  started_at: start && `${DAY}T${start}`,
+  finished_at: end && `${DAY}T${end}`,
+  exit_code: null,
+  skip_count: 0,
+  last_skip_at: null,
+  lock_wait_s: null,
+  wait_started_at: null,
+});
+const batch = (...stages) => ({ day: DAY, available: true, mode: "sequential", stages });
+const DONE = batch(
+  stage("basic", "complete", "", "02:30:00", "02:31:40"),
+  stage("standard", "complete", "", "02:32:00", "02:33:40"),
+  stage("report", "complete", "", "02:33:44", "02:33:50"),
+  stage("registration", "complete", "", "02:33:52", "02:34:00"),
+);
+const NO_AI = { date: DAY, lastNight: true, hasReport: true, assist: null, run: null, today: DAY, minutes: 600 };
+const headOf = (fleet, p, more = {}) => {
+  const stages = stagesOf(fleet, p, NO_AI);
+  return collectHead({ stages, rows: deviceRows(fleet, p), word: "昨夜", runs: fleet.runs, notStarted: "", ...more });
+};
+
+test("collection: stages of tonight with their real times", () => {
+  const stages = stagesOf(night(), DONE, NO_AI);
+  assert.deepEqual(stages.map((one) => one.name), ["基础巡检", "标准巡检", "拂晓简报", "登记表与索引", "AI 解读"]);
+  assert.deepEqual([stages[0].state, stages[0].dot, stages[0].lines], ["完成，成功 1/2", "part", ["02:30:00 至 02:31:40", "用时 1 分 40 秒"]]);
+  assert.deepEqual([stages[2].state, stages[2].dot], ["完成", "done"]);
+  assert.deepEqual(headOf(night(), DONE), { title: "1 台设备采集失败", text: "基础巡检和标准巡检共用时 3 分。" });
+});
+
+test("collection: later stages have no clock time of their own", () => {
+  const p = batch(DONE.stages[0], stage("standard", "running", "start_without_exit", "02:32:00"), stage("report", "pending", "queued"), stage("registration", "pending", "queued"));
+  const fleet = night({ analysis: null, runs: { basic: night().runs.basic, standard: null } });
+  const stages = stagesOf(fleet, p, NO_AI);
+  assert.deepEqual([stages[1].state, stages[1].dot, stages[1].lines], ["运行中", "go", ["02:32:00 开始"]]);
+  assert.deepEqual([stages[2].state, stages[2].dot, stages[2].lines], ["排队中", "wait", ["上一段结束后"]]);
+  assert.ok(!JSON.stringify(stages).includes("04:00"));
+  assert.equal(headOf(fleet, p).title, "标准巡检运行中");
+});
+
+test("collection: failed, timed out, blocked and never started", () => {
+  const half = night({ analysis: null, runs: { basic: night().runs.basic, standard: null }, devices: [card("a", stats("02:30:00", "02:30:50"), stats("02:32:00", "02:32:50")), card("b", stats("02:30:50", "02:31:40"), null)] });
+  const p = batch(DONE.stages[0], stage("standard", "failed", "timeout", "02:32:00", "03:22:00"), stage("report", "blocked", "collection_incomplete", "03:22:04", "03:22:07"), stage("registration", "blocked", "report_incomplete", "03:22:10", "03:22:12"));
+  const stages = stagesOf(half, p, NO_AI);
+  assert.deepEqual([stages[1].state, stages[1].dot, stages[1].lines], ["超时", "bad", ["已终止，锁已释放", "02:32:00 至 03:22:00", "用时 50 分"]]);
+  assert.deepEqual([stages[2].state, stages[2].dot, stages[2].lines[0]], ["受阻", "blocked", "上游采集未完成"]);
+  assert.equal(headOf(half, p).title, "标准巡检超时");
+  assert.match(headOf(half, p).text, /^已终止，锁已释放，后面 2 段受阻。/);
+  const { start, end } = axisOf(half, "standard", p);
+  assert.equal(end - start, 3000, "the axis is the whole stage, not only the sessions there were");
+  assert.equal(deviceRows(half, p).find((row) => row.card.device_id === "b").sessions.standard.state, "none");
+
+  const none = night({ analysis: null, runs: { basic: null, standard: null }, devices: [card("a", null, null), card("b", null, null)] });
+  const missing = batch(stage("basic", "missing", "not_run"), stage("standard", "blocked", "collection_incomplete"), stage("report", "blocked", "collection_incomplete"), stage("registration", "blocked", "report_incomplete"));
+  assert.deepEqual(stagesOf(none, missing, NO_AI)[0].lines, ["过点未启动", "应在 02:30 启动"]);
+  assert.deepEqual(headOf(none, missing), { title: "昨夜日批未运行", text: "过点未启动，后面 3 段受阻。" });
+  const early = batch(stage("basic", "pending", "not_due"), stage("standard", "pending", "not_due"), stage("report", "pending", "not_due"), stage("registration", "pending", "not_due"));
+  assert.equal(headOf(none, early, { notStarted: "02:30" }).title, "今夜日批尚未开始");
+});
+
+test("collection: an older night says only what its files hold", () => {
+  const p = { ...DONE, day: day(1) };
+  const stages = stagesOf(night(), p, { ...NO_AI, lastNight: false });
+  assert.deepEqual(stages.map((one) => [one.name, one.state]).slice(2, 4), [["拂晓简报", "已生成"], ["登记表", "已生成"]]);
+  assert.deepEqual(stages[2].lines, ["02:41:15"], "one time, no start");
+  assert.deepEqual(stages[3].lines, []);
+  const bare = night({ analysis: null, runs: { basic: null, standard: null }, day: { exports: { registration_xlsx: false } }, devices: [card("a", null, null)] });
+  assert.deepEqual(
+    stagesOf(bare, p, { ...NO_AI, lastNight: false }).map((one) => one.state).slice(0, 4),
+    ["没有记录", "没有记录", "未生成", "未生成"],
+  );
+  assert.equal(headOf(bare, null, { word: "当夜" }).title, "当夜没有采集记录");
+  assert.ok(stagesOf(bare, p, { ...NO_AI, lastNight: false }).every((one) => !one.fault), "no stage of an old night is called failed");
+});
+
+test("collection: AI 解读", () => {
+  const assist = (briefing) => ({ day: DAY, configured: true, label: "", briefing });
+  const went = (more) => ({ state: "finished", started_at: `${DAY}T13:00:02`, finished_at: `${DAY}T13:06:20`, result: "success", reason: "", day: DAY, enabled: true, can_start: true, ...more });
+  const say = (more) => {
+    const { state, dot, lines } = aiStage({ ...NO_AI, minutes: 810, ...more });
+    return [state, dot, ...lines];
+  };
+  assert.deepEqual(say({ run: went(), assist: assist({ state: "done" }) }), ["已完成", "done", "13:00:02 至 13:06:20", "用时 6 分 18 秒"]);
+  assert.deepEqual(say({ run: went({ result: "skipped", reason: "offline" }) }).slice(0, 3), ["跳过", "blocked", "模型机离线"]);
+  assert.deepEqual(say({ run: went(), assist: assist({ state: "failed" }) }).slice(0, 3), ["失败", "bad", "回答未通过检查"]);
+  assert.deepEqual(say({ run: went(), assist: assist({ state: "none" }), hasReport: false }).slice(0, 3), ["已完成", "wait", "没有当夜简报，无内容可解读"]);
+  assert.deepEqual(say({ run: went({ state: "running", finished_at: null }) }), ["运行中", "go", "13:00:02 开始"]);
+  const before = went({ started_at: `${day(-1)}T13:00:02`, finished_at: `${day(-1)}T13:06:20` });
+  assert.deepEqual(say({ run: before, minutes: 600 }), ["未到点", "wait", "13:00"]);
+  assert.deepEqual(say({ run: before, minutes: 900 }).slice(0, 2), ["未运行", "bad"]);
+  // Everyone else, and older nights: only what the answer file says.
+  assert.deepEqual(say({ assist: assist({ state: "done", finished_at: `${DAY}T13:06:20` }) }), ["已完成", "done", "13:06:20"]);
+  assert.deepEqual(say({ assist: assist({ state: "done", finished_at: `${day(1)}T13:06:20` }), lastNight: false }), ["已完成", "done", "12月24日 13:06:20"]);
+  assert.deepEqual(say({ assist: assist({ state: "none" }), lastNight: false }), ["没有结果", "wait"]);
+  assert.deepEqual(say({ assist: { ...assist({ state: "none" }), configured: false } }), ["未启用", "wait"]);
+});
+
+test("collection: devices in order, with place, reason and what came before", () => {
+  const rows = deviceRows(night(), DONE);
+  assert.deepEqual(rows.map((row) => row.card.device_id), ["b", "a"], "failed first");
+  assert.equal(rows[0].reason, `两次均为 ${TIMEOUT}`);
+  assert.deepEqual(rows[1].sessions.basic.bar, { left: 0, width: 50 });
+  assert.equal(rows[1].sessions.basic.seconds, 50);
+  const mixed = night({ runs: { basic: run("02:30:00", "02:31:40", [ok("a"), fail("b", TIMEOUT)]), standard: run("02:32:00", "02:33:40", [ok("a"), fail("b", "auth failed")]) } });
+  assert.equal(deviceRows(mixed, DONE)[0].reason, `基础巡检 ${TIMEOUT}；标准巡检 auth failed`);
+  const once = night({ runs: { basic: run("02:30:00", "02:31:40", [ok("a"), fail("b", TIMEOUT)]), standard: run("02:32:00", "02:33:40", [ok("a"), ok("b")]) } });
+  once.devices[1].collect.standard = stats("02:32:50", "02:33:40");
+  assert.equal(deviceRows(once, DONE)[0].reason, `基础巡检 ${TIMEOUT}`);
+  const lost = night({ devices: [...night().devices, card("c", null, null), card("d", null, null, { enabled: false })] });
+  assert.deepEqual(deviceRows(lost, DONE).map((row) => row.card.device_id), ["b", "c", "a"], "a switched-off device is not missed");
+
+  const cells = (...states) => states.map((status, i) => cell(day(i - states.length), status));
+  assert.equal(beforeText(cells("healthy", "warning", "healthy"), DAY), "前 3 夜采集正常");
+  assert.equal(beforeText(cells("healthy", "collect_failed", "collect_failed"), DAY), "已连续 3 夜采集失败");
+  assert.equal(beforeText(cells("collect_failed", "collect_failed"), DAY), "已连续 3 夜以上采集失败");
+  assert.equal(beforeText(cells("healthy", "no_data"), DAY), "");
+});
+
+test("collection: bytes the night left, or nothing", () => {
+  assert.deepEqual(stored(night()), { raw: 4000, backup: 1000 });
+  assert.deepEqual(stored(night({ devices: [card("a", null, null, { backup: { collected: false } })] })), { raw: null, backup: null });
+});
+
+// ------------------------------------------------------------------ backups
+
+const backup = (date, status, more = {}) => ({ date, status, basis: "analysis", present: true, bytes: 1000, previous_date: null, downloadable: true, ...more });
+const month = (name, ...devices) => ({ month: name, devices: devices.map(([id, days, more]) => ({ device_id: id, hostname: `H-${id}`, management_ip: "192.0.2.1", enabled: true, days, ...more })) });
+
+test("backups: squares and lines across two months", () => {
+  assert.deepEqual(
+    [["unchanged"], ["changed"], ["changed", "bytes"], ["first"], ["missing"], ["none", null]].map(([status, basis = "analysis"]) => squareOf({ status, basis })),
+    ["same", "changed", "changed-size", "first", "missing", "none"],
+  );
+  assert.equal(squareOf(undefined), "none");
+  const dates = ["2026-11-30", "2026-12-01"];
+  const lines = backupLines(
+    [
+      month("2026-11", ["a", [backup(dates[0], "changed")]], ["b", [backup(dates[0], "unchanged")]]),
+      month("2026-12", ["a", [backup(dates[1], "unchanged")]], ["b", [backup(dates[1], "missing", { bytes: null })]], ["c", [backup(dates[1], "none")], { enabled: false }], ["d", [backup(dates[1], "changed", { basis: "bytes" })]]),
+    ],
+    dates,
+  );
+  assert.deepEqual(lines.map((line) => [line.id, ...line.squares]), [
+    ["b", "same", "missing"],
+    ["d", "none", "changed-size"],
+    ["a", "changed", "same"],
+  ]);
+  assert.deepEqual(backupHead(lines, "昨夜"), { title: "昨夜已备份 2/3 台", text: "配置有变化 1 台，缺失 1 台。" });
+});
+
+test("backups: headline without a backup, and with a first one", () => {
+  const line = (last) => ({ id: last, name: "", ip: "", squares: [last], cells: [], last, cell: undefined });
+  assert.deepEqual(backupHead([line("none")], "当夜"), { title: "当夜没有备份", text: "当夜没有采集。" });
+  assert.equal(backupHead([line("same"), line("first"), line("none")], "昨夜").text, "配置无变化，未采集 1 台，首次备份 1 台。");
+  assert.equal(backupHead([line("missing")], "昨夜").text, "缺失 1 台。");
+});
+
+const difference = (more = {}) => ({
+  device_id: "a",
+  date: DAY,
+  previous_date: day(-1),
+  status: "changed",
+  diff: { added: 1, removed: 0, redacted_lines: 2, shown_lines: 2, total_lines: 9, truncated: true, hunks: [{ old_start: 10, new_start: 12, lines: [{ op: " ", text: "interface 1" }, { op: "+", text: " shutdown" }] }] },
+  ...more,
+});
+
+test("backups: difference", () => {
+  assert.deepEqual(diffLines(difference()), [
+    { kind: "at", text: "第 12 行起" },
+    { kind: "same", text: "interface 1" },
+    { kind: "add", text: " shutdown" },
+    { kind: "note", text: "敏感行已隐藏 2 行" },
+    { kind: "note", text: "内容较长，只显示前 2 行，共 9 行" },
+  ]);
+  assert.equal(diffText(difference(), "changed"), "与 12月22日 相比：增加 1 行");
+  const same = difference({ status: "unchanged", diff: { ...difference().diff, added: 0, removed: 0, hunks: [] } });
+  assert.match(diffText(same, "changed-size"), /配置内容没有变化.*按文件大小判断有变化。$/);
+  assert.equal(diffText({ ...difference(), status: "first", diff: null, previous_date: null }, "changed"), "这是该设备最早的一份备份，没有可比较的上一份。");
+});
+
+test("backups: the model's comment, or no box at all", () => {
+  const p = (change, configured = true) => ({ day: DAY, configured, label: "", briefing: { state: "none" }, config_changes: { a: change } });
+  assert.equal(changeComment(p({ state: "none" }), "a"), null);
+  assert.equal(changeComment(p({ state: "none" }), "b"), null, "nothing was asked about this device");
+  assert.deepEqual(changeComment(p({ state: "done", summary: "放通 VLAN。", changes: [{ what: "放通 VLAN 120", impact: "核对对端。", sections: ["接口"] }] }), "a"), {
+    text: "放通 VLAN。",
+    items: ["接口：放通 VLAN 120。核对对端。"],
+  });
+  assert.match(changeComment(p({ state: "failed" }), "a").text, /失败/);
+});
+
+test("baseline: by rule, with what was not checked", () => {
+  const hit = (rule_id) => ({ rule_id, title: rule_id, category: "", line_nos: [1], lines: ["x"] });
+  const data = {
+    date: DAY,
+    rules: [{ id: "r1" }, { id: "r2" }, { id: "r3" }],
+    devices: [
+      { device_id: "a", hostname: "A", management_ip: "", vendor: "Huawei", status: "checked", backup_date: DAY, hits: [hit("r2"), hit("r3")] },
+      { device_id: "b", hostname: "B", management_ip: "", vendor: "H3C", status: "checked", backup_date: day(-3), hits: [hit("r3")] },
+      { device_id: "c", hostname: "C", management_ip: "", vendor: "DPtech", status: "not_covered", backup_date: null, hits: [] },
+    ],
+    summary: { checked: 2, with_hits: 2, hits: 3, no_backup: 0, not_covered: 1 },
+  };
+  const assist = { configured: true, label: "", baseline: { state: "done", summary: "先处理 r3。", rules: [{ rule_id: "r3", explanation: "因为。" }] } };
+  assert.deepEqual(
+    ruleHits(data, assist).map((row) => [row.rule.id, row.hits.map((one) => one.id).join(), row.comment]),
+    [["r3", "a,b", "因为。"], ["r2", "a", ""], ["r1", "", ""]],
+  );
+  assert.equal(baselineText(data), "检查每台设备最近一份备份，只作提示，不定级。已检查 2 台，其中 1 台用旧备份，暂不检查 1 台（迪普）。");
+});
