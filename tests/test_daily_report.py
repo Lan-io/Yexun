@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -1786,7 +1787,13 @@ class TestHealthyDeviceRate(unittest.TestCase):
             self.assertIn("<title>拂晓简报 · 2026-02-01</title>", html)
             self.assertIn("<h1>拂晓简报</h1>", html)
             self.assertIn("夜巡 · 只读巡检 · 未调用模型", html)
-            self.assertIn("M14 41A18 18 0 0 1 50 41Z", html)
+            # LAN-250: the light-ground mark, copied from the brand file.
+            light = (_ROOT / "docs" / "designs" / "assets" / "yexun-mark-light.svg").read_text(encoding="utf-8")
+            shapes = re.findall(r"<(?:path|circle)[^>]+>", light)
+            self.assertEqual(len(shapes), 2)
+            for shape in shapes:
+                self.assertIn(shape, html)
+            self.assertNotIn("M14 41A18 18 0 0 1 50 41Z", html)
             self.assertNotIn("<script", html.lower())
             self.assertNotIn("每日巡检报告", html)
             self.assertNotIn("每日网络巡检报告", html)

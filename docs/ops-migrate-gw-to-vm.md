@@ -180,7 +180,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
    ```
 
 4. 验证：`AION-web-*` 任务都在 Running，`AION-web-gate` 参数含 `--mode prod`；8766 / 8767 / 8770 只绑 `127.0.0.1`；`gate.json` sha256 不变；
-   `https://127.0.0.1/_gate/` 200 且是用户名密码登录页（门禁码模式下是「请输入门禁码」），响应头 `X-Aion-Gate` 与当前方式一致，未登录 `/api/days` 401；
+   `https://127.0.0.1/_gate/` 200 且是用户名密码登录页（门禁码模式下只有一个「门禁码」输入框），响应头 `X-Aion-Gate` 与当前方式一致，未登录 `/api/days` 401；
    `http://127.0.0.1:8766/` 的 `index.html` 与仓库 `frontend/dist/index.html` 是同一 blob（aiom `core.autocrlf=true`，按 `git hash-object` 比，不按文件哈希）。
 5. owner 用自己的账号登录 `https://<aiom 办公网地址>/` 确认。
 

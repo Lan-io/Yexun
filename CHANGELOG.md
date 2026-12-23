@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-250: Sign-in pages, outage page, report header and tab icon with the new mark (2026-12-24)
+
+- **Changed**: sign-in, two-step code, first and later password change, two-step setup and the access code share one layout: mark, word mark, one line, form. Four phases as before, rendered by the server at UTC+8, no script. The only motion is the slow glow of the lamp, still under reduced motion; the entrance, the grain and the moving trail are gone.
+- **Fixed**: horizon and sunrise belong to the footer now. They were placed by a share of the window height and ran through the form in low windows; the page scrolls instead.
+- **Changed**: the three nginx templates return one 503 page with the standard mark (2.0 KB, limit 4096 bytes). `favicon.svg` is the brand file.
+- **Changed**: the report header stands on white with the light-ground mark. Text, levels and numbers are the same, `daily_inspection.md` is byte-identical.
+- **Changed**: shorter hints; the access-code page says 「内网生产环境」 or 「演示环境 · 脱敏数据」 without 「请输入门禁码」, which the field says already. `publish_demo.py` looks for the kept part.
+- **Boundary**: sign-in, lockout, sessions, audit, two-step codes, routes and form fields are unchanged. No dependency. Not deployed: takes effect with the next deploy, there is no `/next` step for these pages.
+- **Verified**: pytest 1573, pyright 0 errors, Markdown lint; 95 renders (four phases, every state, 320 to 1920 px wide, down to 390 px high) with no crossing, clipping or sideways scroll; 37 browser checks behind nginx 1.24 with these templates and the real services: right and wrong password, lockout, first change, two-step, access code, service down. Not checked: Windows with 微软雅黑, aiom, printing on paper.
+
 ### LAN-247: History, collection and backups of the new cockpit under /next (2026-12-24)
 
 - **Added**: `/next/history`: healthy rate, devices with P0–P2, collection success and length of the rounds over one date axis, for 30 or 90 nights. Pointing at a night changes all four figures, a click opens it. Below, one line per night with its report and registration (administrators only), ten first, then all. The line breaks where a night has no report.

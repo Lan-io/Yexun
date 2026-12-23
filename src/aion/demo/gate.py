@@ -325,38 +325,48 @@ def time_phase(now: datetime) -> str:
 
 
 _MODE_COPY: dict[str, dict[str, str]] = {
-    "prod": {"subtitle": "内网生产环境 · 请输入门禁码"},
-    "demo": {"subtitle": "演示环境 · 脱敏数据 · 请输入门禁码"},
+    "prod": {"subtitle": "内网生产环境"},
+    "demo": {"subtitle": "<b>DEMO</b>演示环境 · 脱敏数据"},
 }
 
-# Hero mark (direction A): the standard crescent + patrol light geometry from
-# docs/designs/yexun-brand.md, plus the orbit track, a trail behind the light and a
-# halo. Only the gate page uses this variant.
-_CRESCENT_PATH = "M26.65 10.66A22 22 0 1 0 51.66 41.88A20 20 0 1 1 26.65 10.66Z"
-_TRACK_PATH = "M26.65 10.66A22 22 0 0 1 45.64 14.73M51.82 22.46A22 22 0 0 1 51.66 41.88"
-_TRAIL = (
-    ("M50.92 20.77A22 22 0 0 1 52.96 25.31", "2.2", ".55"),
-    ("M52.96 25.31A22 22 0 0 1 53.93 30.2", "1.8", ".32"),
-    ("M53.93 30.2A22 22 0 0 1 53.77 35.18", "1.4", ".16"),
-    ("M53.77 35.18A22 22 0 0 1 52.5 39.99", "1", ".06"),
+# Mark for the sign-in pages. Shapes and gradients are copied from
+# docs/designs/assets/yexun-mark-hero.svg, which stays their only source (a test compares them).
+# Added here only: the orbit track, and the trail behind the light during the patrol.
+_HERO_DEFS = (
+    '<defs><radialGradient id="yhm" gradientUnits="userSpaceOnUse" cx="53.66" cy="13.74" r="52">'
+    '<stop offset="0.36" stop-color="#FFB388"/><stop offset="0.56" stop-color="#FFD2B6"/>'
+    '<stop offset="0.7" stop-color="#F6EDE5"/><stop offset="0.8" stop-color="#E3E3E1"/>'
+    '<stop offset="1" stop-color="#8E929B"/></radialGradient><radialGradient id="yhl">'
+    '<stop offset="0" stop-color="#FFE0BF"/><stop offset="0.36" stop-color="#FF9A63"/>'
+    '<stop offset="0.74" stop-color="#FF6A2B"/><stop offset="1" stop-color="#EA5216"/></radialGradient>'
+    '<radialGradient id="yhe" gradientUnits="userSpaceOnUse" cx="53.66" cy="13.74" r="46">'
+    '<stop offset=".1" stop-color="#FFB48A" stop-opacity=".12"/><stop offset=".6" stop-color="#C9CEDA" stop-opacity=".07"/>'
+    '<stop offset="1" stop-color="#C9CEDA" stop-opacity=".045"/></radialGradient>'
+    '<radialGradient id="yhr" gradientUnits="userSpaceOnUse" cx="53.66" cy="13.74" r="42">'
+    '<stop offset=".4" stop-color="#FFF0E2"/><stop offset="1" stop-color="#FFE3CC" stop-opacity=".25"/></radialGradient>'
+    '<clipPath id="yhc">'
+    '<path d="M22.78 4.82A27.89 27.89 0 1 0 55.63 45.83A0.89 0.89 0 0 0 54.40 44.61A24.72 24.72 0 0 1 23.70 6.29A0.89 0.89 0 0 0 22.78 4.82Z"/>'
+    '</clipPath><filter id="yhb" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".5"/></filter>'
+    '<radialGradient id="yhg"><stop offset="0" stop-color="#FF6A2B" stop-opacity=".62"/>'
+    '<stop offset=".22" stop-color="#FF6A2B" stop-opacity=".34"/><stop offset=".5" stop-color="#FF6A2B" stop-opacity=".1"/>'
+    '<stop offset=".75" stop-color="#FF6A2B" stop-opacity=".025"/><stop offset="1" stop-color="#FF6A2B" stop-opacity="0"/>'
+    '</radialGradient></defs>'
+)
+_HERO_SHAPES = (
+    '<circle cx="31.90" cy="31.18" r="27.74" fill="url(#yhe)"/>'
+    '<circle class="lampg" cx="53.66" cy="13.74" r="27" fill="url(#yhg)"/>'
+    '<path d="M22.78 4.82A27.89 27.89 0 1 0 55.63 45.83A0.89 0.89 0 0 0 54.40 44.61A24.72 24.72 0 0 1 23.70 6.29A0.89 0.89 0 0 0 22.78 4.82Z" fill="url(#yhm)"/>'
+    '<g clip-path="url(#yhc)">'
+    '<path d="M54.40 44.61A24.72 24.72 0 0 1 23.70 6.29" fill="none" stroke="url(#yhr)" stroke-width="1.700" filter="url(#yhb)"/>'
+    '</g><circle cx="53.66" cy="13.74" r="6.34" fill="url(#yhl)"/>'
+)
+_TRACK = (
+    '<path class="track" d="M22.78 4.82A27.89 27.89 0 0 1 45.2 7.2M57.8 22.8A27.89 27.89 0 0 1 55.63 45.83"'
+    ' fill="none" stroke="#555b68" stroke-width=".65" stroke-linecap="round"/>'
+    '<path class="trail" d="M57.8 22.8A27.89 27.89 0 0 1 58.8 35.6" fill="none" stroke="#ff6a2b" stroke-width="1.6" stroke-linecap="round"/>'
 )
 _YEXUN_HERO_MARK_SVG = (
-    '<svg class="mk" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'
-    '<defs><radialGradient id="yx-halo"><stop offset="0" stop-color="#ff6a2b" stop-opacity=".62"/>'
-    '<stop offset=".38" stop-color="#ff6a2b" stop-opacity=".2"/>'
-    '<stop offset="1" stop-color="#ff6a2b" stop-opacity="0"/></radialGradient></defs>'
-    f'<g class="a-track"><path d="{_TRACK_PATH}" fill="none" stroke="#4b4f59" stroke-width=".6" stroke-linecap="round"/></g>'
-    f'<path d="{_CRESCENT_PATH}" fill="#313744"/>'
-    f'<g class="a-lit"><path d="{_CRESCENT_PATH}" fill="#f2f1ec" stroke="#f2f1ec" stroke-width=".8" stroke-linejoin="round"/></g>'
-    '<g class="a-orb"><g class="a-trail">'
-    + "".join(
-        f'<path d="{d}" fill="none" stroke="#ff6a2b" stroke-width="{w}" stroke-linecap="round" stroke-opacity="{o}"/>'
-        for d, w, o in _TRAIL
-    )
-    + '</g><g class="a-halo"><circle class="a-halo-b" cx="49.17" cy="18.25" r="11" fill="url(#yx-halo)"/></g>'
-    '<g class="a-lamp"><circle cx="49.17" cy="18.25" r="4" fill="#ff6a2b"/></g></g>'
-    '<g class="a-echo"><circle cx="49.17" cy="18.25" r="1.4" fill="#ff6a2b"/></g>'
-    "</svg>"
+    f'<svg class="mk" viewBox="0 0 64 64" aria-hidden="true" focusable="false">{_HERO_DEFS}{_TRACK}{_HERO_SHAPES}</svg>'
 )
 
 # Synced from frontend/src/components/YexunWordmark.tsx (Noto Serif SC 900, 0.14em tracking).
@@ -420,141 +430,83 @@ _YEXUN_WORDMARK_SVG = (
     "</svg>"
 )
 
+# docs/designs/assets/favicon.svg, also served by the cockpit (frontend/public/favicon.svg).
 _FAVICON_SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>夜巡</title>'
-    '<rect width="64" height="64" rx="14" fill="#08090c"/>'
-    '<g transform="translate(4 4) scale(.875)">'
-    '<path d="M30.62 10.04A22 22 0 1 0 53.13 38.14A18 18 0 0 1 30.62 10.04Z" fill="#f2f1ec"/>'
-    '<circle cx="49.18" cy="18.26" r="5.5" fill="#ff6a2b"/></g></svg>'
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>夜巡</title><rect width="64" height="64" rx="14" fill="#0E1116"/>'
+    '<g transform="translate(5 5) scale(.84375)">'
+    '<path d="M26.12 4.93A27.28 27.28 0 1 0 56.29 42.59A1.12 1.12 0 0 0 54.62 41.23A22.07 22.07 0 0 1 27.08 6.85A1.12 1.12 0 0 0 26.12 4.93Z" fill="#F2F1EC"/>'
+    '<circle cx="52.56" cy="14.66" r="7.44" fill="#FF6A2B"/></g></svg>'
 )
 _FAVICON_DATA_URI = "data:image/svg+xml;base64," + base64.b64encode(_FAVICON_SVG.encode("utf-8")).decode("ascii")
 
-# Static grain texture (feTurbulence is rasterised once; never animated). Base64 keeps the
-# SVG namespace URL out of the page text.
-_GRAIN_SVG = (
-    "<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'>"
-    "<feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/>"
-    "<feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .6 0'/></filter>"
-    "<rect width='180' height='180' filter='url(#n)'/></svg>"
-)
-_GRAIN_DATA_URI = "data:image/svg+xml;base64," + base64.b64encode(_GRAIN_SVG.encode("utf-8")).decode("ascii")
-
-# Final states are the base styles; keyframes only say where things come from, so
-# prefers-reduced-motion (animation: none) lands on the static end state.
+# Drawn from docs/designs/mockups/yexun-final.html (login). The horizon and the sunrise arc belong to the
+# footer, so no line can run through the word mark, the form or a hint; a low window scrolls instead.
 _PAGE_CSS = """
-:root{--bg:#08090c;--ink:#f2f1ec;--ink-2:#c5c3ba;--muted:#92918a;--line:#21252d;--line-mid:#313744;--line-strong:#4b5366;
---signal:#ff6a2b;--dawn:#f6c28b;--bad:#ff453a;
+:root{--moon:#f2f1ec;--lamp:#ff6a2b;
 --sans:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;
---mono:ui-monospace,"Cascadia Mono","Consolas","SFMono-Regular",Menlo,monospace}
-:root,.ph-night{--sky:rgba(19,26,44,.95);--hz:#4a2616;--hz-op:.1;--hzl:rgba(246,194,139,.05);--sun-op:0;--halo:.75;--trail:0;--track:.55;--light:1}
-.ph-patrol{--hz-op:.18;--hzl:rgba(246,194,139,.08);--halo:1;--trail:.6;--track:.95}
-.ph-dawn{--sky:rgba(19,26,44,.5);--hz-op:.95;--hzl:rgba(246,194,139,.4);--sun-op:.24;--halo:.55;--track:.45}
-.ph-day{--sky:rgba(26,36,48,.95);--hz:rgba(138,155,171,.2);--hz-op:1;--hzl:rgba(138,155,171,.16);--halo:.35;--track:.35}
-.is-locked{--halo:0;--trail:0;--light:.3}
+--mono:ui-monospace,"Cascadia Mono","Consolas","SFMono-Regular",Menlo,monospace;
+--arc:clamp(24px,7vh,64px);--form-w:372px}
+:root,.ph-night{--sky:#131a2c;--sky-op:.92;--glow:#4a2616;--glow-op:.12;--line:rgba(246,194,139,.07);--sun:0;--halo:.78;--track:.5;--trail:0}
+.ph-patrol{--sky-op:.95;--glow-op:.24;--line:rgba(246,194,139,.13);--halo:1;--track:.92;--trail:.65}
+.ph-dawn{--sky:#151e33;--sky-op:.72;--glow-op:.9;--line:rgba(246,194,139,.4);--sun:.26;--halo:.65}
+.ph-day{--sky:#1a2432;--sky-op:.9;--glow:#4b5b6b;--glow-op:.34;--line:rgba(138,155,171,.24);--halo:.38;--track:.36}
 *{box-sizing:border-box}
-html{background:var(--bg)}
-body{margin:0;min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:1fr auto;color:var(--ink);
-font:13px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.amb{position:fixed;inset:0;overflow:hidden;pointer-events:none}
-.amb>*{position:absolute;display:block}
-.sky{inset:0;background:radial-gradient(46% 44% at 50% 33%,var(--sky),transparent)}
-.hz-glow{left:-15%;right:-15%;bottom:-6%;height:60%;opacity:var(--hz-op);
-background:radial-gradient(50% 50% at 50% 50%,var(--hz),transparent);animation:hz 28s ease-in-out infinite alternate}
-.ground{left:0;right:0;bottom:0;height:24%;background:linear-gradient(rgba(4,5,7,.55),rgba(4,5,7,.85))}
-.hz-line{left:0;right:0;bottom:24%;height:1px;background:linear-gradient(90deg,transparent,var(--hzl) 30%,var(--hzl) 70%,transparent)}
-.sun{left:50%;bottom:24%;width:min(86vw,84vh);aspect-ratio:2/1;transform:translateX(-50%);opacity:var(--sun-op);
-border:1px solid var(--dawn);border-bottom:0;border-radius:9999px 9999px 0 0;
-background:radial-gradient(100% 200% at 50% 100%,rgba(246,194,139,.12),transparent 62%)}
-.grain{inset:0;background:url("__GRAIN__") repeat;opacity:.05}
-.vig{inset:0;background:radial-gradient(125% 95% at 50% 38%,transparent 52%,rgba(0,0,0,.6))}
-.stage{--mk:184px;--wm-h:44px;--strip-w:360px;position:relative;display:flex;flex-direction:column;align-items:center;
-justify-content:center;padding:40px 24px 7vh}
+html{background:#0a0c11}
+body{position:relative;margin:0;min-height:100vh;min-height:100dvh;display:grid;grid-template:1fr auto/minmax(0,1fr);overflow-x:hidden;
+background:#0a0c11;color:var(--moon);font:13px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:absolute;inset:0;background:radial-gradient(50% 46% at 50% 30%,var(--sky),transparent);opacity:var(--sky-op)}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.stage{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;
+padding:clamp(20px,5vh,48px) 24px calc(var(--arc) + 16px)}
 .brand{display:flex;flex-direction:column;align-items:center;text-align:center}
-.mk{display:block;width:var(--mk);height:var(--mk);overflow:visible;margin-bottom:22px}
-.wm{display:block;height:var(--wm-h);width:calc(var(--wm-h) * 2.1857);color:var(--ink);margin-bottom:14px}
-.t1{margin:0;padding-left:.32em;font:600 15px/1.4 var(--sans);letter-spacing:.32em;color:var(--ink-2)}
-.t2{margin-top:6px;padding-left:.5em;font:400 10.5px/1.2 var(--mono);letter-spacing:.5em;color:var(--muted)}
-.mode{display:flex;align-items:center;gap:10px;margin:40px 0 14px;color:var(--ink-2);letter-spacing:.06em;text-align:center}
-.is-demo .mode::before{content:"DEMO";padding:4px 5px 3px 7px;font:500 9.5px/1 var(--mono);letter-spacing:.2em;color:var(--muted);
-border:1px solid var(--line-strong);border-radius:2px}
-.strip{display:flex;align-items:stretch;width:var(--strip-w);max-width:100%;height:48px;margin:0;border:1px solid var(--line-mid);
-border-radius:2px;background:linear-gradient(rgba(242,241,236,.045),rgba(242,241,236,.015));
-box-shadow:inset 0 1px 0 rgba(242,241,236,.05),0 24px 48px -20px rgba(0,0,0,.85)}
-.strip label{display:flex;align-items:center;padding:0 14px 0 16px;font-size:12px;letter-spacing:.12em;color:var(--muted);
-border-right:1px solid var(--line);white-space:nowrap}
-.strip input{flex:1;min-width:0;padding:0 14px;border:0;outline:0;background:transparent;color:var(--ink);font:16px/1 var(--sans);letter-spacing:.3em}
-.strip button{display:flex;align-items:center;gap:8px;margin:5px;padding:0 16px 0 20px;border:0;border-radius:1px;
-background:var(--ink);color:var(--bg);font:600 13px/1 var(--sans);letter-spacing:.2em;cursor:pointer}
-.strip button:hover{background:#fff}
-.arr{width:12px;height:12px}
-.strip:focus-within{border-color:var(--line-strong);
-box-shadow:inset 0 -1px 0 var(--signal),inset 0 1px 0 rgba(242,241,236,.05),0 24px 48px -20px rgba(0,0,0,.85)}
-.strip button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
-.is-wrong .strip,.is-paused .strip,.is-invalid .strip{border-color:rgba(255,69,58,.6)}
-.msg{display:flex;align-items:center;gap:9px;margin-top:14px;color:var(--ink)}
-.msg::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--bad)}
-.is-locked .msg{margin-top:0;padding:13px 18px;font-size:14px;border:1px solid var(--line-mid);border-radius:2px;background:rgba(4,5,7,.5)}
-.hint{margin:16px 0 0;font-size:12px;color:var(--muted);text-align:center}
-.foot{position:relative;padding:0 16px 26px;text-align:center;font-size:12px;letter-spacing:.2em;color:var(--muted)}
-@media (min-width:1700px){.stage{--mk:212px;--wm-h:48px;--strip-w:380px}}
-@media (max-width:560px){
-.stage{--mk:120px;--wm-h:34px;--strip-w:100%;justify-content:flex-start;padding:13vh 24px 24px}
-.mk{margin-bottom:16px}.wm{margin-bottom:12px}.t1{font-size:14px}.mode{margin-top:32px;font-size:12.5px;letter-spacing:.02em}
-.strip label{padding:0 10px 0 12px}.strip input{padding:0 10px}.strip button{padding:0 12px 0 14px}.is-locked .msg{font-size:13px}}
-.a-track{opacity:var(--track)}
-.a-trail{opacity:var(--trail)}
-.a-halo{opacity:var(--halo)}
-.a-lamp{opacity:var(--light)}
-.a-echo{opacity:0}
-.a-orb,.a-echo{transform-box:view-box;transform-origin:32px 32px}
-.a-halo-b{transform-box:fill-box;transform-origin:center;animation:breath 5.2s ease-in-out 2.6s infinite alternate}
-.ph-patrol .a-halo-b{animation:breath-p 3.6s ease-in-out 2.6s infinite alternate}
-.ph-patrol .a-echo{animation:echo 9s cubic-bezier(.3,.1,.3,1) 3s infinite}
-.is-locked .a-halo-b,.is-locked .a-echo{animation:none}
-.anim .mk{animation:mk-in 1.8s cubic-bezier(.2,.7,.2,1) backwards}
-.anim .a-lit{animation:fade 1.2s ease .2s backwards}
-.anim .a-orb{animation:orb-in 1.8s cubic-bezier(.16,.84,.3,1) .3s backwards}
-.anim .a-lamp{animation:fade .3s linear .3s backwards}
-.anim .a-trail{animation:trail-in 2.2s ease-out .4s backwards}
-.anim .a-track{animation:fade 1.2s ease 1.2s backwards}
-.anim .a-halo{animation:fade .9s ease 1.5s backwards}
-.anim .sun{animation:sun-in 3.2s cubic-bezier(.2,.7,.2,1) .6s backwards}
-.anim .wm{animation:up .8s ease 1.1s backwards}
-.anim .t1{animation:up .8s ease 1.3s backwards}
-.anim .t2{animation:up .8s ease 1.4s backwards}
-.anim .mode{animation:up .8s ease 1.6s backwards}
-.anim .strip{animation:up .8s ease 1.8s backwards}
-.anim .hint{animation:up .8s ease 2s backwards}
-.anim .foot{animation:fade .8s ease 2.2s backwards}
-@keyframes fade{from{opacity:0}}
-@keyframes up{from{opacity:0;transform:translateY(8px)}}
-@keyframes mk-in{from{transform:scale(.94)}}
-@keyframes orb-in{from{transform:rotate(62deg)}}
-@keyframes trail-in{0%{opacity:0}12%{opacity:1}100%{opacity:var(--trail)}}
-@keyframes breath{to{transform:scale(1.18);opacity:.6}}
-@keyframes breath-p{to{transform:scale(1.3);opacity:.7}}
-@keyframes echo{0%{transform:rotate(65deg);opacity:0}6%{opacity:.9}28%{transform:rotate(0);opacity:0}100%{transform:rotate(0);opacity:0}}
-@keyframes hz{to{transform:translateY(-2%);opacity:calc(var(--hz-op) * .72)}}
-@keyframes sun-in{from{transform:translate(-50%,30px);opacity:0}}
+.mk{display:block;width:clamp(96px,19vh,168px);height:auto;margin-bottom:clamp(10px,2vh,18px);overflow:visible}
+.track{opacity:var(--track)}
+.trail{opacity:var(--trail)}
+.lampg{opacity:var(--halo);animation:lamp 7s ease-in-out infinite}
+.wm{display:block;width:91.8px;height:42px}
+.t1{margin:12px 0 0;padding-left:.3em;font:600 14px/1.6 var(--sans);letter-spacing:.3em;color:#c7c9d1}
+.t2{margin-top:4px;padding-left:.44em;font:12px/1.6 var(--mono);letter-spacing:.44em;color:#8a8f9c}
+.mode{display:flex;align-items:center;gap:8px;margin:clamp(14px,3vh,28px) 0 12px;text-align:center;color:#c5c7cf}
+.mode b{padding:1px 6px;border:1px solid #3d4454;border-radius:4px;font:400 12px/1.5 var(--mono);letter-spacing:.14em;color:#a0a5b1}
+.card{width:var(--form-w);max-width:100%;margin:0;border:1px solid rgba(242,241,236,.14);border-radius:10px;background:#11151d;
+box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 24px 48px -18px rgba(0,0,0,.85);overflow:hidden}
+.is-bad .card{border-color:rgba(255,106,43,.75)}
+.row{display:flex;height:46px;border-bottom:1px solid rgba(242,241,236,.09)}
+.row:focus-within{background:rgba(255,255,255,.03);box-shadow:inset 0 -2px 0 var(--moon)}
+.row label{display:flex;flex:none;align-items:center;width:92px;padding-left:16px;color:#a3a8b3}
+.row input{flex:1;min-width:0;padding:0 14px;border:0;outline:0;background:none;color:var(--moon);font:16px/1 var(--sans)}
+.card button{display:block;width:calc(100% - 16px);height:40px;margin:8px;border:0;border-radius:6px;background:var(--moon);color:#0e1116;
+font:600 14px/1 var(--sans);letter-spacing:.14em;cursor:pointer}
+.card button:hover{background:#fff}
+.card button:focus-visible{outline:2px solid var(--moon);outline-offset:2px}
+.strip{display:flex}
+.strip .row{flex:1;min-width:0;border:0}
+.strip .row label{width:auto;padding-right:2px}
+.strip button{flex:none;width:auto;height:36px;margin:5px;padding:0 16px;letter-spacing:.06em}
+.msg{display:flex;align-items:center;gap:8px;max-width:min(100%,560px);margin-top:12px}
+.msg::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--lamp)}
+.hint{max-width:var(--form-w);margin:12px 0 0;text-align:center;text-wrap:balance;color:#969ba6}
+.ground{position:relative;z-index:1;display:grid;place-items:center;height:clamp(76px,14vh,136px);
+background:linear-gradient(rgba(5,6,9,.55),rgba(5,6,9,.92));font-size:12px;letter-spacing:.2em;color:#8a8f9c}
+.ground::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;
+background:linear-gradient(90deg,transparent 4%,var(--line) 32%,var(--line) 68%,transparent 96%)}
+.ground::after{content:"";position:absolute;left:0;right:0;bottom:100%;height:220px;
+background:radial-gradient(46% 100% at 50% 100%,var(--glow),transparent);opacity:var(--glow-op);pointer-events:none}
+.ground i{position:absolute;left:50%;bottom:100%;width:min(78vw,520px);height:var(--arc);transform:translateX(-50%);
+border:1px solid rgba(246,194,139,.6);border-bottom:0;border-radius:50% 50% 0 0/100% 100% 0 0;opacity:var(--sun)}
+@keyframes lamp{50%{opacity:.5}}
+@media (max-height:740px){.mk{width:92px}.stage{padding-top:16px}.ground{height:64px}}
 @media (forced-colors:active){
-.strip,.strip button,.msg{border:1px solid CanvasText}
-.strip:focus-within,.strip button:focus-visible{outline:2px solid Highlight}}
-@media (prefers-reduced-motion:reduce){
-*,*::before,*::after{animation:none !important;transition:none !important}}
-""".replace("__GRAIN__", _GRAIN_DATA_URI).strip()
-
-_ARROW_SVG = (
-    '<svg class="arr" viewBox="0 0 12 12" aria-hidden="true" focusable="false">'
-    '<path d="M1 6H10M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.3" '
-    'stroke-linecap="round" stroke-linejoin="round"/></svg>'
-)
+.card,.card button{border:1px solid CanvasText}
+.row:focus-within,.card button:focus-visible{outline:2px solid Highlight;outline-offset:-2px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important}}
+""".strip()
 
 _FORM = (
-    f'<form class="strip" method="post" action="{GATE_PREFIX}/login" autocomplete="off">'
-    '<label for="code">门禁码</label>'
-    f'<input id="code" name="code" type="password" inputmode="text" maxlength="{MAX_CODE_LENGTH}" required autofocus>'
-    f'<button type="submit">进入{_ARROW_SVG}</button>'
+    f'<form class="card strip" method="post" action="{GATE_PREFIX}/login" autocomplete="off">'
+    '<div class="row"><label for="code">门禁码</label>'
+    f'<input id="code" name="code" type="password" inputmode="text" maxlength="{MAX_CODE_LENGTH}" required autofocus></div>'
+    '<button type="submit">进入</button>'
     "</form>"
 )
 
@@ -579,15 +531,13 @@ def page_shell(*, phase: str, classes: list[str], subtitle: str, content: str, e
         "<title>夜巡 · 网络巡检驾驶舱</title>\n"
         f"<style>{_PAGE_CSS}{extra_css}</style>\n</head>\n"
         f'<body class="{" ".join(classes)}">\n'
-        '<div class="amb" aria-hidden="true"><div class="sky"></div><i class="hz-glow"></i><i class="ground"></i>'
-        '<i class="hz-line"></i><i class="sun"></i><div class="grain"></div><div class="vig"></div></div>\n'
         '<main class="stage">\n<header class="brand">\n'
         f"{_YEXUN_HERO_MARK_SVG}\n{_YEXUN_WORDMARK_SVG}\n"
         '<h1 class="t1"><span class="sr-only">夜巡 · </span>网络巡检驾驶舱</h1>\n'
         '<div class="t2" aria-hidden="true">NIGHTWATCH</div>\n</header>\n'
         f'<p class="mode">{subtitle}</p>\n'
         + content
-        + '\n</main>\n<footer class="foot">© 夜巡</footer>\n</body>\n</html>\n'
+        + '\n</main>\n<footer class="ground"><i aria-hidden="true"></i>© 夜巡</footer>\n</body>\n</html>\n'
     )
     return page.encode("utf-8")
 
@@ -607,9 +557,7 @@ def render_page(
     phase = time_phase(now if now is not None else datetime.now(GATE_TZ))
     body_classes = [f"is-{mode}"]
     if status in _MESSAGES:
-        body_classes.append(f"is-{status}")
-    else:
-        body_classes.append("anim")  # the entrance plays on a plain visit, not on every error re-render
+        body_classes += ["is-bad", f"is-{status}"]
     parts: list[str] = []
     if status != "locked":
         parts.append(_FORM)

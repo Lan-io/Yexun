@@ -10,7 +10,6 @@
   --line: #d6d3d1;
   --paper: #faf7f2;
   --card: #ffffff;
-  --header: #1c1917;
   --accent: #9a3412;
   --p0: #9f1239;
   --p1: #c2410c;
@@ -46,9 +45,9 @@ body {
 }
 
 .masthead {
-  background: var(--header);
-  color: #f5f5f4;
-  padding: 22px 24px 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 20px 24px 18px;
   border-radius: 6px;
 }
 
@@ -61,8 +60,8 @@ body {
 
 .masthead-mark {
   flex: 0 0 auto;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   display: block;
 }
 
@@ -71,7 +70,7 @@ body {
   letter-spacing: 0.14em;
   font-size: 11px;
   text-transform: uppercase;
-  color: #d6d3d1;
+  color: var(--muted);
 }
 
 .masthead h1 {
@@ -84,7 +83,7 @@ body {
 
 .masthead .sub {
   margin: 0;
-  color: #e7e5e4;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -96,8 +95,8 @@ body {
 }
 
 .kpi {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--paper);
+  border: 1px solid var(--line);
   padding: 10px 12px;
   border-radius: 4px;
 }
@@ -105,7 +104,7 @@ body {
 .kpi .label {
   display: block;
   font-size: 11px;
-  color: #a8a29e;
+  color: var(--muted);
 }
 
 .kpi .value {
@@ -118,13 +117,13 @@ body {
 .kpi .hint {
   display: block;
   font-size: 11px;
-  color: #d6d3d1;
+  color: var(--muted);
 }
 
-.level-CRITICAL { color: #fda4af; }
-.level-HIGH { color: #fdba74; }
-.level-MEDIUM { color: #fcd34d; }
-.level-LOW { color: #86efac; }
+.level-CRITICAL { color: var(--critical); }
+.level-HIGH { color: var(--high); }
+.level-MEDIUM { color: var(--medium); }
+.level-LOW { color: var(--low); }
 
 .cards {
   display: grid;
@@ -391,13 +390,13 @@ footer .brand-en {
     padding: 0;
   }
 
-  .masthead, .masthead-mark {
+  .masthead {
+    border-width: 0 0 1px;
     border-radius: 0;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    padding: 0 0 14px;
   }
 
-  .card, table, .kpi {
+  .masthead-mark, .card, table, .kpi {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

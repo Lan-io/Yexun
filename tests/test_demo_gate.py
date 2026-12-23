@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import http.client
 import io
 import json
@@ -31,7 +32,6 @@ from aion.demo.gate import (  # noqa: E402
     GateError,
     GateState,
     Policy,
-    _CRESCENT_PATH,  # pyright: ignore[reportPrivateUsage]
     _YEXUN_WORDMARK_PATH,  # pyright: ignore[reportPrivateUsage]
     build_parser,
     hash_code,
@@ -44,6 +44,7 @@ from aion.demo.gate import (  # noqa: E402
     time_phase,
     verify_code,
 )
+from aion.demo.publish import DEMO_GATE_MARKERS  # noqa: E402
 
 CODE = "Demo-7Q4K-M2"
 
@@ -330,9 +331,11 @@ class TestGateModesAndTemplates(_GatePageCase):
             self.assertNotIn("暂时锁定", page)
             self._assert_safe_html(page)
 
-        self.assertIn("演示环境 · 脱敏数据 · 请输入门禁码", demo_html)
+        for marker in DEMO_GATE_MARKERS:  # what publish_demo.py looks for after a release
+            self.assertIn(marker, demo_html)
         self.assertNotIn("内网生产环境", demo_html)
-        self.assertIn("内网生产环境 · 请输入门禁码", prod_html)
+        self.assertIn("内网生产环境", prod_html)
+        self.assertNotIn("DEMO", prod_html)
         self.assertNotIn("演示环境", prod_html)
         self.assertNotIn("脱敏", prod_html)
 
@@ -378,10 +381,8 @@ class TestGateModesAndTemplates(_GatePageCase):
 
     def test_aiom_nginx_gate_down_and_setup_script(self) -> None:
         conf = (_ROOT / "deploy" / "aiom" / "nginx-aion-aiom.conf").read_text(encoding="utf-8")
-        loc_match = re.search(r"location\s+@gate_down\s*\{(.*?)\}", conf, re.S)
-        self.assertIsNotNone(loc_match)
-        assert loc_match is not None
-        payload_match = re.search(r"return\s+503\s+'([^']*)'\s*;", loc_match.group(1), re.S)
+        # The page carries its own style rules, so the block is not simply "up to the next brace".
+        payload_match = re.search(r"location\s+@gate_down\s*\{[^{}']*return\s+503\s+'([^']*)'\s*;\s*\}", conf)
         self.assertIsNotNone(payload_match)
         assert payload_match is not None
         payload = payload_match.group(1)
@@ -496,15 +497,15 @@ class TestGatePageLan171(_GatePageCase):
                     self.assertIn(_YEXUN_WORDMARK_PATH, page)
                     self.assertIn("NIGHTWATCH", page)
                     self.assertIn("多次输错将锁定当前网络地址，需联系管理员解锁。", page)
-                    self.assertIn('<footer class="foot">© 夜巡</footer>', page)
+                    self.assertIn('© 夜巡</footer>', page)
                     self.assertIn("@media (prefers-reduced-motion:reduce)", page)
                     if status == "locked":
                         self.assertNotIn("<form", page)
                     else:
-                        self.assertIn('<form class="strip" method="post" action="/_gate/login"', page)
+                        self.assertIn('<form class="card strip" method="post" action="/_gate/login"', page)
                         self.assertIn('name="code"', page)
 
-    def test_error_states_keep_their_messages_and_skip_the_entrance(self) -> None:
+    def test_error_states_keep_their_messages(self) -> None:
         expected = {
             "wrong": "门禁码不正确，还可再试 2 次。",
             "locked": "当前网络地址已被锁定，请联系管理员解锁。",
@@ -514,15 +515,46 @@ class TestGatePageLan171(_GatePageCase):
         for status, message in expected.items():
             page = render_page(Policy(), status, remaining=2, mode="prod").decode("utf-8")
             self.assertIn(f'<div class="msg" role="alert">{message}</div>', page)
-            self.assertIn(f'<body class="is-prod is-{status}">', page)
-        self.assertIn('<body class="is-demo anim">', render_page(Policy(), mode="demo").decode("utf-8"))
+            self.assertIn(f'<body class="is-prod is-bad is-{status}">', page)
+        self.assertIn('<body class="is-demo">', render_page(Policy(), mode="demo").decode("utf-8"))
 
-    def test_keyframes_only_animate_transform_and_opacity(self) -> None:
+    def test_only_the_lamp_moves_and_it_stops_for_reduced_motion(self) -> None:
         page = render_page(Policy(), mode="prod").decode("utf-8")
-        blocks = re.findall(r"@keyframes\s+[\w-]+\{((?:[^{}]*\{[^{}]*\})*)\}", page)
-        self.assertGreaterEqual(len(blocks), 8)
-        props = {prop.strip() for block in blocks for prop in re.findall(r"([\w-]+)\s*:", block)}
-        self.assertLessEqual(props, {"transform", "opacity"})
+        blocks = re.findall(r"@keyframes\s+([\w-]+)\{((?:[^{}]*\{[^{}]*\})*)\}", page)
+        self.assertEqual([name for name, _ in blocks], ["lamp"])
+        self.assertEqual(set(re.findall(r"([\w-]+)\s*:", blocks[0][1])), {"opacity"})
+        self.assertEqual(page.count('class="lampg"'), 1)
+        self.assertRegex(page, r"@media \(prefers-reduced-motion:reduce\)\{[^}]*animation:none !important")
+
+    def test_horizon_and_sunrise_belong_to_the_footer(self) -> None:
+        """LAN-250: they were placed by a share of the window height and crossed the form on low windows."""
+        page = render_page(Policy(), mode="prod", now=_at(5)).decode("utf-8")
+        self.assertRegex(page, r'</main>\s*<footer class="ground"><i aria-hidden="true"></i>')
+        self.assertIn(".ground i{position:absolute;left:50%;bottom:100%", page)
+        self.assertIn("calc(var(--arc) + 16px)", page)
+        self.assertNotIn("position:fixed", page)
+
+    def test_marks_are_the_brand_files(self) -> None:
+        """LAN-250: every shape and gradient of the brand files is on the page, unchanged."""
+        assets = _ROOT / "docs" / "designs" / "assets"
+
+        def shapes(svg: str) -> list[str]:
+            return re.findall(r"<(?!/|svg|title)[^>]+>", svg)
+
+        page = render_page(Policy(), mode="prod").decode("utf-8")
+        hero = shapes((assets / "yexun-mark-hero.svg").read_text(encoding="utf-8"))
+        self.assertGreater(len(hero), 20)
+        inline = page[page.index('<svg class="mk"') : page.index("</svg>", page.index('<svg class="mk"'))]
+        added = [tag for tag in shapes(inline) if tag not in hero]
+        self.assertEqual([re.findall(r'class="(\w+)"', tag) for tag in added], [["track"], ["trail"]])
+        self.assertEqual([tag for tag in shapes(inline) if tag in hero], hero)
+
+        favicon = (assets / "favicon.svg").read_text(encoding="utf-8").strip()
+        encoded = re.search(r'href="data:image/svg\+xml;base64,([^"]+)"', page)
+        assert encoded is not None
+        self.assertEqual(base64.b64decode(encoded.group(1)).decode("utf-8"), favicon)
+        for path in ("frontend/public/favicon.svg", "frontend/dist/favicon.svg"):
+            self.assertEqual((_ROOT / path).read_text(encoding="utf-8").strip(), favicon, msg=path)
 
     def test_page_shows_no_runtime_information(self) -> None:
         for status in self.STATUSES:
@@ -530,19 +562,24 @@ class TestGatePageLan171(_GatePageCase):
             text = re.sub(r"<style>.*?</style>|<svg.*?</svg>|<[^>]+>", " ", page, flags=re.S)
             self.assertIsNone(re.search(r"\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}|台设备|v\d+\.\d+", text), msg=status)
 
-    def test_aiom_gate_down_page_uses_the_same_mark_and_fits_one_nginx_token(self) -> None:
-        conf = (_ROOT / "deploy" / "aiom" / "nginx-aion-aiom.conf").read_text(encoding="utf-8")
-        loc_match = re.search(r"location\s+@gate_down\s*\{(.*?)\}", conf, re.S)
-        assert loc_match is not None
-        payload_match = re.search(r"return\s+503\s+'([^']*)'\s*;", loc_match.group(1), re.S)
-        assert payload_match is not None
-        payload = payload_match.group(1)
-        self.assertIn(_CRESCENT_PATH, payload)
+    def test_gate_down_pages_share_one_page_with_the_standard_mark(self) -> None:
+        mark = (_ROOT / "docs" / "designs" / "assets" / "yexun-mark.svg").read_text(encoding="utf-8")
+        payloads = set()
+        for name in ("aiom/nginx-aion-aiom.conf", "aiom/nginx-aion-aiom-accounts.conf", "cloud-demo/nginx-aion-demo.conf"):
+            conf = (_ROOT / "deploy" / name).read_text(encoding="utf-8")
+            payload_match = re.search(r"location\s+@gate_down\s*\{[^{}']*return\s+503\s+'([^']*)'\s*;\s*\}", conf)
+            assert payload_match is not None, name
+            payloads.add(payload_match.group(1))
+        self.assertEqual(len(payloads), 1)
+        payload = payloads.pop()
+        self.assertIn(mark[mark.index("<defs>") :].strip(), payload)
         self.assertIn("© 夜巡", payload)
+        self.assertIn("服务暂不可用，请稍后再试或联系管理员。", payload)
         # nginx reads a config token into a 4096-byte buffer (NGX_CONF_BUFFER); a longer
         # quoted return body fails `nginx -t` with "too long parameter".
         self.assertLess(len(payload.encode("utf-8")), 4000)
         self.assertNotIn("<form", payload)
+        self.assertNotIn("$", payload)
         self._assert_safe_html(payload)
 
 

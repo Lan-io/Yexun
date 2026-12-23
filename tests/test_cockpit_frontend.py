@@ -255,7 +255,7 @@ class TestCommittedFrontendDist(unittest.TestCase):
         self.assertTrue(favicon.is_file(), "frontend/dist/favicon.svg must ship in the repo")
         svg = favicon.read_text(encoding="utf-8")
         self.assertIn("<title>夜巡</title>", svg)
-        self.assertIn("#ff6a2b", svg)
+        self.assertIn("#FF6A2B", svg)
 
     def test_dist_ships_yexun_fonts_without_legacy_fonts(self) -> None:
         assets = _ROOT / "frontend" / "dist" / "assets"
