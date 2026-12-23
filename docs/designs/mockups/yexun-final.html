@@ -532,7 +532,8 @@ const sevb=s=>`<span class="sev ${s}">${s}</span>`,nm=d=>`${d.n}（${d.ip}）`;
 const btns=(o,cur,attr)=>`<div class="seg">${o.map(([k,t,n])=>`<button ${attr}="${k}" aria-pressed="${k==cur}">${t}${n===undefined?'':`<i>${n}</i>`}</button>`).join('')}</div>`;
 const cmdl=(h,c)=>`<div class="cmd">${h?`<b>${h}</b>`:''}<code>${c}</code><button class="btn sm" data-copy aria-label="复制命令">${ic('copy')}</button></div>`;
 const dv=d=>`${d.n}<br><small>${d.ip}</small>`;
-const table=(h,rows,c='')=>`<div class="scroll"><table class="tb ${c}"><tr>${h.map(t=>`<th${t[0]=='>'?' class="r"':''}>${t.replace('>','')}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((v,i)=>`<td${h[i][0]=='>'?' class="r"':''} data-k="${h[i].replace('>','')}">${v}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const hd=t=>t[0]=='>'?t.slice(1):t; // 表头以 > 开头表示右对齐
+const table=(h,rows,c='')=>`<div class="scroll"><table class="tb ${c}"><tr>${h.map(t=>`<th${t[0]=='>'?' class="r"':''}>${hd(t)}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((v,i)=>`<td${h[i][0]=='>'?' class="r"':''} data-k="${hd(h[i])}">${v}</td>`).join('')}</tr>`).join('')}</table></div>`;
 const AIT='AI 解读 · 仅供参考';
 
 const NAV=[['overview','sum','总览'],['risks','risk','风险'],['history','his','历史'],['collect','col','采集'],['backups','bak','备份']],NAV2=M=>[['ask','ask','问答'],['arch','arch','架构'],...(M.adm?[['holds','hold','挂起'],['accounts','acc','账号']]:[])];
@@ -578,12 +579,12 @@ const V={
 overview(){const M=model(),{G}=M,f=d=>S.role=='all'||d.role==S.role,L=k=>S.urg=='all'||S.urg==k?G[k].filter(f):[],n=k=>G[k].length;
 const per=DY.map((_,i)=>M.devs.map(d=>i==29&&d.held?'H':d.nights[i]).filter(k=>'012xXH'.includes(k)).sort((a,b)=>'Xx012H'.indexOf(a)-'Xx012H'.indexOf(b)));this.per=per;
 const h1=!M.rep?'昨夜简报未生成':n('hot')?`${n('hot')} 台设备待处理`:'昨夜无待处理设备',p=!M.rep?`采集成功 ${22-M.fails}/22，风险未评定。`:[M.nw?`昨夜新增 ${M.nw} 项`:'昨夜无新增',M.back?`恢复 ${M.back} 项`:'',n('held')?`挂起 ${n('held')} 台`:'',S.sc=='expired'?'挂起到期 1 台':''].filter(Boolean).join('，')+'。';
-const fig=[[M.rate==null?'—':M.rate+'<small>%</small>','健康设备率'],[`${22-M.fails}<small>/22</small>`,'采集成功'],[M.chg+'<small> 台</small>','配置有变化']];
+const fig=[[M.rate??'—',M.rate==null?'':'%','健康设备率'],[22-M.fails,'/22','采集成功'],[M.chg,' 台','配置有变化']];
 const pk=S.pick&&M.by[S.pick],hot=L('hot'),held=L('held'),watch=L('watch'),ok=L('ok');
 return shell('overview',M,`<div class="fleet" id="fleet"><div class="beam" id="beam"></div>
-<div class="row top"><div><h1>${h1}</h1><p id="cap">${p}</p><p class="figline">${fig.map(([a,b])=>`<span>${b} ${a.replace(/<[^>]+>/g,'')}</span>`).join('')}</p></div>
+<div class="row top"><div><h1>${h1}</h1><p id="cap">${p}</p><p class="figline">${fig.map(([a,u,b])=>`<span>${b} ${a}${u}</span>`).join('')}</p></div>
 <div class="stack" id="stack" role="img" aria-label="近 30 夜每夜待处理设备数">${per.map((a,i)=>`<span>${a.map(k=>`<u class="${cls[k]}"></u>`).join('')}${i==29&&!M.rep?'<u class="nr"></u>':''}</span>`).join('')}</div>
-<div class="fig">${fig.map(([a,b])=>`<div><strong>${a}</strong>${b}</div>`).join('')}</div></div>
+<div class="fig">${fig.map(([a,u,b])=>`<div><strong>${a}${u&&`<small>${u}</small>`}</strong>${b}</div>`).join('')}</div></div>
 ${aiBox(M)}
 <div class="flt">${btns(M.rep?[['all','全部',22],['hot','待处理',n('hot')],['held','挂起',n('held')],['watch','关注',n('watch')],['ok','正常',n('ok')]]:[['all','全部',22],['hot','采集失败',n('hot')],['ok','已采集',n('ok')]],S.urg,'data-urg')}
 <select id="role" aria-label="设备角色"><option value="all">全部角色</option>${Object.entries(ROLE).map(([k,t])=>`<option value="${k}" ${S.role==k?'selected':''}>${t}</option>`).join('')}</select></div>
@@ -757,6 +758,8 @@ const root=document.getElementById('root'),sw=document.getElementById('sw');
 Object.assign(S,{mm:one('mm',['','1']),more:one('more',['','1']),hf:one('hf',nul(DEV))});
 if(Q.has('dark'))document.documentElement.classList.add('dark');
 const TABS=[['overview','总览'],['device','设备'],['risks','风险'],['history','历史'],['collect','采集'],['backups','备份'],['ask','问答'],['arch','架构'],['holds','挂起'],['accounts','账号'],['login','登录']];
+/* 页面上取到的值只用来在固定清单里挑选，不直接写进 HTML */
+const LISTS=new Map([['sc',SC],['air',AIS],['who',WHO],['col',COL],['auth',AUTH],['ph',PH],['qa',QA]]);
 function go(keep){const [k0,arg]=location.hash.slice(1).split('/'),k=(TABS.find(([h])=>h==k0)||TABS[0])[0],y=scrollY;
   switch(k){case'device':root.innerHTML=V.device(of(['dev-15',...DEV],arg));break;case'risks':root.innerHTML=V.risks();break;case'history':root.innerHTML=V.history();break;case'collect':root.innerHTML=V.collect();break;case'backups':root.innerHTML=V.backups();break;case'ask':root.innerHTML=V.ask();break;case'arch':root.innerHTML=V.arch();break;case'holds':root.innerHTML=V.holds();break;case'accounts':root.innerHTML=V.accounts();break;case'login':root.innerHTML=V.login();break;default:root.innerHTML=V.overview()}
   if(k!='login')root.insertAdjacentHTML('beforeend',dialog(model()));
@@ -765,7 +768,7 @@ function go(keep){const [k0,arg]=location.hash.slice(1).split('/'),k=(TABS.find(
   sw.innerHTML=TABS.map(([h,t])=>`<a href="#${h}" ${h==k?'aria-current="page"':''}>${t}</a>`).join('')+'<hr>'+(k=='login'?b('auth',AUTH)+'<hr>'+b('ph',PH):b('sc',SC)+'<hr>'+b('who',WHO)+(k=='overview'?'<hr>'+b('air',AIS):k=='collect'?'<hr>'+b('col',COL):k=='ask'?'<hr>'+b('qa',QA):''));sw.hidden=Q.has('shot');
   const $=q=>document.querySelector(q),on=(q,f)=>document.querySelectorAll(q).forEach(e=>e.onclick=ev=>f(e,ev)),set=(q,k,d)=>on(`[data-${q}]`,e=>{S[k]=e.dataset[d||q];go(true)});
   on('[data-th]',()=>{document.documentElement.classList.toggle('dark');go(true)});
-  on('[data-s]',e=>{const[a,v]=e.dataset.s.split(':');S[a]=v;if(a=='sc'){S.urg='all';S.pick='';S.dd='';S.risk='';S.sev=S.code='all'}go(true)});
+  on('[data-s]',e=>{const[a,v]=e.dataset.s.split(':'),l=LISTS.get(a);if(!l)return;S[a]=of(ids(l),v);if(a=='sc'){S.urg='all';S.pick='';S.dd='';S.risk='';S.sev=S.code='all'}go(true)});
   set('urg','urg');set('bkf','bkf');set('sev','sev');set('ph7','ph7');set('node','node');set('acc','acc');set('at','at');
   on('[data-tab]',e=>{S.tab=e.dataset.tab;S.sel='';go()});on('[data-aclose]',()=>{S.acc='';go(true)});on('[data-all]',()=>{S.all=S.all?'':'1';go(true)});
   on('[data-pick]',e=>{S.pick=S.pick==e.dataset.pick?'':e.dataset.pick;go(true);$('.drawer [data-close]')?.focus({preventScroll:true})});
