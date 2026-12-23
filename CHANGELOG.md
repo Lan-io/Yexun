@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Added**: `/next/arch`: the LAN-211 map with the same components, columns and lines; the main line is thick, a pressed component and its lines are blue, and its text says where data comes from and goes to. A filter fades the other parts. Below 900 px a list by stage.
 - **Added**: `/next/accounts` and `/next/accounts/audit` (administrators only): two tabs, one table each. New and changed accounts are handled in a drawer beside the table; it offers only what applies to that account, and sends only what was changed. Times are Taipei whatever the viewing computer is set to.
 - **Changed**: the map says 登录 and 按账号开通 instead of gate code and passcode, as aiom has run since LAN-219; the current page shows the same texts.
+- **Fixed** (review of LAN-247): a length a few seconds short of a full hour reads 「2 小时」, not 「1 小时 60 分」; 更多数字 in the history says why the recoveries per night are not listed.
 - **Removed**: the placeholder that sent unbuilt entries to the current cockpit; every entry of the menu is built.
 - **Not taken over**: the moving dots, the playback of the night and the figures per component of the current map; the mockup leaves them out.
 - **Boundary**: frontend only: scope and refusals of the Q&A, passcode, permissions, account operations and audit are unchanged, no API or dependency change. Not deployed.

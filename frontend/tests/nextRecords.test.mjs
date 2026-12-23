@@ -17,6 +17,8 @@ test("times, durations and sizes", () => {
   assert.equal(secondsBetween("2026-12-22 23:59:50", "2026-12-23 00:00:10"), 20, "across midnight");
   assert.equal(secondsBetween("2026-12-23 02:00:00", "2026-12-23 01:00:00"), null, "never negative");
   assert.deepEqual([9, 60, 413, 3000, 3600, 5400].map(durationText), ["9 秒", "1 分", "6 分 53 秒", "50 分", "1 小时", "1 小时 30 分"]);
+  // A few seconds before the full hour: carried over, never 「60 分」.
+  assert.deepEqual([3599, 3629, 3630, 7169, 7170, 7198, 7200].map(durationText), ["59 分 59 秒", "1 小时", "1 小时 1 分", "1 小时 59 分", "2 小时", "2 小时", "2 小时"]);
   assert.deepEqual(roundDuration(657), ["11", "分"]);
   assert.deepEqual(roundDuration(0), ["0", "秒"]);
   assert.deepEqual([0, 512, 2048, 48_640, 2_000_000, null].map(sizeText), ["0 B", "512 B", "2.0 KB", "48 KB", "1.91 MB", "—"]);

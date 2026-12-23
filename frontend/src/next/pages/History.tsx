@@ -184,6 +184,7 @@ function Figures({ nights, onOpen }: { nights: readonly HistoryNight[]; onOpen: 
               </Row>
             );
           })}
+          <p className="history-why">没有列每夜恢复数：简报把当夜没读到的项目也算作恢复，而风险页写「未确认」。</p>
         </div>
       </details>
     </div>

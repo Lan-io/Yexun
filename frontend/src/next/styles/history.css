@@ -196,6 +196,9 @@
   width: fit-content;
   cursor: pointer;
 }
+.history-why {
+  margin: 10px 0 0;
+}
 [data-small].history-row {
   padding: 10px 0;
 }
