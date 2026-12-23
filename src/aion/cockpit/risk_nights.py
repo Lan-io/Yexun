@@ -11,8 +11,9 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
+from aion.analysis.day_trends import risk_keys
 from aion.cockpit.read_model import load_analysis, load_inventory_meta
 
 RISK_NIGHTS_DEFAULT_DAYS = 30
@@ -24,6 +25,20 @@ NIGHT_NO_REPORT = "no_report"
 NIGHT_NOT_COLLECTED = "not_collected"
 
 
+class _OnReport(NamedTuple):
+    severity: str
+    ports: tuple[str, ...]
+
+
+_Night = tuple[set[str], dict[tuple[str, str], _OnReport]]
+
+
+def _collected(row: dict[str, Any]) -> bool:
+    """Both passes count: CPU and memory come from basic, so without it they are not known."""
+    # "inspected" also lists devices whose collection failed.
+    return row.get("standard_status") == "ok" and row.get("basic_status") not in ("fail", "skipped")
+
+
 class RiskReports:
     """What each night's report says about a risk. Each report is read at most once per instance.
 
@@ -32,7 +47,7 @@ class RiskReports:
 
     def __init__(self, root: Path) -> None:
         self._root = root
-        self._days: dict[date, tuple[set[str], dict[tuple[str, str], str]] | None] = {}
+        self._days: dict[date, _Night | None] = {}
 
     def night(self, day: date, device_id: str, code: str) -> tuple[str, str | None]:
         """State of one risk on one night, with its level when it was on the report."""
@@ -41,20 +56,26 @@ class RiskReports:
             return NIGHT_NO_REPORT, None
         collected, risks = found
         if (device_id, code) in risks:
-            return NIGHT_PRESENT, risks[(device_id, code)]
+            return NIGHT_PRESENT, risks[(device_id, code)].severity
         # A device that was not collected cannot show that the problem is gone.
         return (NIGHT_ABSENT if device_id in collected else NIGHT_NOT_COLLECTED), None
+
+    def ports(self, day: date, device_id: str, code: str) -> list[str]:
+        """The ports a port problem was about that night, spelled one way. Empty for any other risk."""
+        found = self._load(day)
+        row = found[1].get((device_id, code)) if found else None
+        return list(row.ports) if row else []
 
     def codes(self, day: date, device_id: str) -> set[str]:
         found = self._load(day)
         return {code for device, code in found[1] if device == device_id} if found else set()
 
-    def _load(self, day: date) -> tuple[set[str], dict[tuple[str, str], str]] | None:
+    def _load(self, day: date) -> _Night | None:
         if day not in self._days:
             self._days[day] = self._read(day)
         return self._days[day]
 
-    def _read(self, day: date) -> tuple[set[str], dict[tuple[str, str], str]] | None:
+    def _read(self, day: date) -> _Night | None:
         analysis = load_analysis(self._root, day)
         if analysis is None:
             return None
@@ -63,14 +84,16 @@ class RiskReports:
             value = analysis.get(key)
             return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
 
-        risks: dict[tuple[str, str], str] = {}
+        risks: dict[tuple[str, str], _OnReport] = {}
         for row in rows("risks"):
             key = (str(row.get("device_id")), str(row.get("code")))
             level = str(row.get("severity"))  # P0..P3: load_analysis refuses a report with any other
-            risks[key] = min(level, risks.get(key, level))  # the worst of several rows
+            before = risks.get(key, _OnReport(level, ()))
+            ports = (port for _, _, port in risk_keys(row) if port)
+            # Several rows of one code: the worst level, all ports.
+            risks[key] = _OnReport(min(level, before.severity), tuple(sorted({*before.ports, *ports})))
         return (
-            # "inspected" also lists devices whose collection failed.
-            {str(r.get("device_id")) for r in rows("inspected") if r.get("standard_status") == "ok"},
+            {str(r.get("device_id")) for r in rows("inspected") if _collected(r)},
             risks,
         )
 
@@ -88,6 +111,10 @@ def assemble_risk_nights(
 
     None: the device is neither in the inventory nor on any of these reports. A code that
     was never seen is not an error: its nights say ``absent`` where the device was collected.
+
+    The report keeps one row per device and code, so 端口 Down on one port last week and on
+    another tonight are one risk here, while the report calls tonight's 新增. ``ports`` tells
+    such nights apart.
     """
     window = [day - timedelta(days=back) for back in range(days - 1, -1, -1)]
     reports = RiskReports(root)
@@ -100,7 +127,8 @@ def assemble_risk_nights(
         nights = []
         for night in window:
             state, severity = reports.night(night, device_id, name)
-            nights.append({"date": night.isoformat(), "state": state, "severity": severity})
+            ports = reports.ports(night, device_id, name)
+            nights.append({"date": night.isoformat(), "state": state, "severity": severity, "ports": ports})
         risks.append({"code": name, "nights": nights})
     # What is on the newest report first, the worst first.
     risks.sort(key=lambda risk: (risk["nights"][-1]["state"] != NIGHT_PRESENT, risk["nights"][-1]["severity"] or "P9"))
