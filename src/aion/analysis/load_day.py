@@ -194,7 +194,8 @@ def _env_fault_ids(section: Any) -> list[str]:
     return out
 
 
-_SECTION_LABELS = {
+# The text of a 解析提示 about a section starts with its label (LAN-246: risk_nights reads it).
+SECTION_LABELS = {
     "power": "电源",
     "fans": "风扇",
     "temperature": "温度",
@@ -214,7 +215,7 @@ def _declared_inputs(*payloads: Any) -> list[tuple[str, list[str]]]:
         if not isinstance(declared, dict):
             continue
         for key, names in declared.items():
-            if key not in _SECTION_LABELS or not isinstance(names, list):
+            if key not in SECTION_LABELS or not isinstance(names, list):
                 continue
             out.append(
                 (key, [str(n).strip() for n in names if isinstance(n, str) and n.strip()])
@@ -452,7 +453,7 @@ def _alarm_section_warning(
     dropped, and a chain that did execute a command is not described as
     every command failing.
     """
-    label = _SECTION_LABELS["alarms"]
+    label = SECTION_LABELS["alarms"]
     if outcome in {"rows", "empty"}:
         return None
     forced = outcome == "unevaluated"
@@ -556,7 +557,7 @@ def _command_failure_warnings(
         if parsed_sources.get(key):
             continue
         tried = [name for name in inputs if name in results]
-        label = _SECTION_LABELS[key]
+        label = SECTION_LABELS[key]
         # Decide first whether the section has a gap at all. Only then may a
         # fully unsupported chain replace the ``command_failed`` wording.
         if key == "alarms":
