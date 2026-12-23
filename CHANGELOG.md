@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-243: A page of the new cockpit starts at its top (2026-12-24)
+
+- **Fixed**: opening another page or device from further down kept the old scroll position, so the new page began in its middle. It starts at its top now. Another night, risk or tab does not count as another page, and going back is left to the browser.
+- **Boundary**: `/next` only. Not deployed.
+- **Verified**: frontend tests (212), Markdown lint; before and after in a browser at 1440 and 390 px.
+
 ### LAN-250: Sign-in pages, outage page, report header and tab icon with the new mark (2026-12-24)
 
 - **Changed**: sign-in, two-step code, first and later password change, two-step setup and the access code share one layout: mark, word mark, one line, form. Four phases as before, rendered by the server at UTC+8, no script. The only motion is the slow glow of the lamp, still under reduced motion; the entrance, the grain and the moving trail are gone.
