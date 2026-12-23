@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Changed**: `d6226e1` (LAN-238) is reverted: pages, wall, sign-in and gate pages, styles, fonts, `frontend/dist`, tests and documents are back to `98906ab`. The owner used v2 on aiom and found it cluttered and too thin; a new redesign plan follows.
 - **Back again**: a collected night without a report shows devices as 正常 (v2 showed 未判定). The other v2 fixes (empty-data notes, no sideways table scroll, sign-in contrast) go with it.
-- **Boundary**: revert only, no new design or fix. The LAN-238 entry below stays as history. aiom still runs v2 until it is redeployed with the owner's OK.
+- **Boundary**: revert only, no new design or fix. The LAN-238 entry below stays as history. On aiom since 2026-12-23 (`21080ee`; rollback `d6226e1`).
 - **Verified**: tree identical to `98906ab` apart from `CHANGELOG.md` and `PROGRESS.md`; full pytest (1502 passed, 37 skipped on macOS), pyright, Markdown lint, frontend tests (100), `npm run build` with no change to `frontend/dist`.
 
 ### LAN-238: Cockpit v2, every page redrawn around one night (2026-12-23)
