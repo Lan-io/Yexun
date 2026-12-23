@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState, type PointerEvent } from "react";
-import { api, useResource } from "../../../api/client";
-import type { BackupsPayload, DevicePayload, TrendPoint } from "../../../api/types";
+import { useMemo } from "react";
+import type { DevicePayload, TrendPoint } from "../../../api/types";
 import { monthDay } from "../../lib/dates";
-import { backupMarks, linePath, MARK_TEXT, monthsOf, type BackupMark } from "../../lib/device";
+import { backupMarks, linePath, MARK_TEXT, type BackupMark } from "../../lib/device";
 import { NIGHT_TEXT, type Night } from "../../lib/nights";
 import { Nights } from "../../parts/Nights";
+import { useBackupMonths } from "../../parts/useBackupMonths";
+import { useNightAxis } from "../../parts/useNightAxis";
 import { useNext } from "../../state";
 
 interface Line {
@@ -52,35 +53,17 @@ export function Trends({
   const { setDate } = useNext();
   const dates = useMemo(() => points.map((point) => point.date), [points]);
   const marks = useMarks(device.card.device_id, dates);
-  const [at, setAt] = useState<number | null>(null);
-  const axis = useRef<HTMLDivElement>(null);
   const last = points.length - 1;
+  const { axis, at, area } = useNightAxis(points.length, (i) => {
+    if (i !== last && nights[i] !== "absent") setDate(points[i].date);
+  });
   if (last < 0) return null;
-
-  const columnOf = (event: PointerEvent): number | null => {
-    const box = axis.current?.getBoundingClientRect();
-    if (!box || !box.width) return null;
-    const i = Math.floor(((event.clientX - box.left) / box.width) * points.length);
-    return i >= 0 && i <= last ? i : null;
-  };
-  // Same as the blocks of the overview: a mouse opens the night it points at, a finger first names it.
-  const onPointerUp = (event: PointerEvent) => {
-    const i = columnOf(event);
-    if (i === null || (event.pointerType === "mouse" && event.button !== 0)) return;
-    if (event.pointerType === "touch" && at !== i) setAt(i);
-    else if (i !== last && nights[i] !== "absent") setDate(points[i].date);
-  };
   const shown = at ?? last;
   const named = at !== null && at !== last ? at : null;
   const point = points[shown];
   return (
     <div className="trends">
-      <div
-        className="trend-area"
-        onPointerMove={(event) => event.pointerType !== "touch" && setAt(columnOf(event))}
-        onPointerLeave={(event) => event.pointerType !== "touch" && setAt(null)}
-        onPointerUp={onPointerUp}
-      >
+      <div className="trend-area" {...area}>
         {at !== null && <i className="trend-beam" style={{ "--at": at } as React.CSSProperties} aria-hidden="true" />}
         {nights.length > 0 && (
           <div className="trend">
@@ -169,16 +152,10 @@ function marksText(marks: readonly BackupMark[], dates: readonly string[]): stri
   return changed.length ? `配置有变化的夜晚：${changed.join("、")}` : `近 ${dates.length} 夜配置没有变化`;
 }
 
-/** Changes come from the backup calendar, month by month; 30 nights touch at most three. */
 function useMarks(id: string, dates: readonly string[]): BackupMark[] | null {
-  const [first, second, third] = monthsOf(dates);
-  const a = useResource<BackupsPayload>(first ? api.backups(first) : null);
-  const b = useResource<BackupsPayload>(second ? api.backups(second) : null);
-  const c = useResource<BackupsPayload>(third ? api.backups(third) : null);
-  return useMemo(() => {
-    const months = [first && a.data, second && b.data, third && c.data].filter((month) => month !== undefined && month !== "");
-    if (!months.length || months.some((month) => !month)) return null;
-    const cells = (months as BackupsPayload[]).flatMap((month) => month.devices.find((device) => device.device_id === id)?.days ?? []);
-    return backupMarks(dates, cells);
-  }, [first, second, third, a.data, b.data, c.data, dates, id]);
+  const { months } = useBackupMonths(dates);
+  return useMemo(
+    () => months && backupMarks(dates, months.flatMap((month) => month.devices.find((device) => device.device_id === id)?.days ?? [])),
+    [months, dates, id],
+  );
 }
