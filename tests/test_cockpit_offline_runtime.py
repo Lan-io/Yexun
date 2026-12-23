@@ -80,7 +80,9 @@ class TestFrontendDistCommitted(unittest.TestCase):
 
     def test_font_licenses_and_no_external_urls(self) -> None:
         fonts_dir = _ROOT / "frontend" / "src" / "assets" / "fonts"
+        noto_lic = fonts_dir / "LICENSE-NotoSerifSC.txt"
         mono_lic = fonts_dir / "LICENSE-YexunMono-IBMPlex.txt"
+        self.assertTrue(noto_lic.is_file())
         self.assertTrue(mono_lic.is_file())
         self.assertIn("Yexun Mono", mono_lic.read_text(encoding="utf-8"))
 

@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-239: Revert cockpit v2 (2026-12-23)
+
+- **Changed**: `d6226e1` (LAN-238) is reverted: pages, wall, sign-in and gate pages, styles, fonts, `frontend/dist`, tests and documents are back to `98906ab`. The owner used v2 on aiom and found it cluttered and too thin; a new redesign plan follows.
+- **Back again**: a collected night without a report shows devices as 正常 (v2 showed 未判定). The other v2 fixes (empty-data notes, no sideways table scroll, sign-in contrast) go with it.
+- **Boundary**: revert only, no new design or fix. The LAN-238 entry below stays as history. aiom still runs v2 until it is redeployed with the owner's OK.
+- **Verified**: tree identical to `98906ab` apart from `CHANGELOG.md` and `PROGRESS.md`; full pytest (1502 passed, 37 skipped on macOS), pyright, Markdown lint, frontend tests (100), `npm run build` with no change to `frontend/dist`.
+
 ### LAN-238: Cockpit v2, every page redrawn around one night (2026-12-23)
 
 - **Changed**: 总览 and 风险台账 are one page, 今日: one line per problem grouped by new / continuing / over two weeks / not collected / held / resolved / P3, one stroke per night for 30 nights, details in the side panel. The other pages are 设备, 历史, 配置 and 采集; 挂起清单, 账号与审计 and 关于夜巡 move to the menu; 问答 opens as a side panel on any page. Old addresses redirect.

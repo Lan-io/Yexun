@@ -20,7 +20,7 @@ Provide a deterministic, offline-capable, read-only situational awareness and in
 
 ## Positioning
 
-Unlike live SNMP/agent pollers (e.g., Zabbix) or SaaS AIOps dashboards, **夜巡 · 网络巡检驾驶舱** (repository Yexun, formerly AI-OM-Platform) is an **air-gapped, read-only, file-SSoT post-inspection workbench**:
+Unlike live SNMP/agent pollers (e.g., Zabbix) or SaaS AIOps dashboards, **夜巡 · 网络巡检驾驶舱** (NIGHTWATCH; repository Yexun, formerly AI-OM-Platform) is an **air-gapped, read-only, file-SSoT post-inspection workbench**:
 
 - **Zero-Mutation Safety**: Read-only SSH collection (`nmclaw`, ED25519/ECDSA + strict TOFU host-key verification); cockpit HTTP layer strictly accepts `GET` only and binds `127.0.0.1`.
 - **Deterministic Core + Air-Gapped AI Horizon**: Nightly collection, parsing, health scoring (healthy-device rate), and risk grading (P0–P3) run on pure Python deterministic engines with no model call. The cockpit calls no external model: daytime side-commentary and Q&A (Phase 7) use only locally deployed, non-internet models and never change risk levels or reports.
@@ -40,38 +40,34 @@ Unlike live SNMP/agent pollers (e.g., Zabbix) or SaaS AIOps dashboards, **夜巡
 - **Security Headers**: `Content-Security-Policy: default-src 'self'`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`.
 - **Runtime Prohibitions**: No external CDNs, remote fonts, icon font CDNs, external analytics/telemetry, `node.exe` at runtime, `raw/` or `backups/` static exposure (the gated, as-stored single-file `/export/backup/<day>/<id>.cfg` download is the one exception, LAN-170; off on the demo), or runtime config/SSH mutations.
 - **Semantic Rules (`docs/reporting.md`)**: Healthy-device rate (`healthy_devices / inspected_count`, excluding P0–P2) and per-device score (`100 - deductions`, floor 0); `alarm_outcome === "unevaluated"` and `parse_warning` must never be treated as healthy; `clock_unreliable` must explicitly warn against trusting device-reported log timestamps.
-- **Ratified Product Decisions (`TASK-B0` D1–D5, revised 2026-12-02)**: the look and the navigation of `TASK-B0` were replaced by v2 (2026-12-22, owner's choices D10–D13). `/` & `/home` still redirect to `/deck`.
-  - **D6 Name**: display name `夜巡` (full `夜巡 · 网络巡检驾驶舱`; no English name in the interface); daily report display name `拂晓简报`. Replaces `AXION · 枢轴`. Spec: `docs/designs/yexun-brand.md`.
+- **Ratified Product Decisions (`TASK-B0` D1–D5, revised 2026-12-02)**: Lean A+B Fusion (Calibrated Obsidian dark-only + `56px` slim rail + full-width `Fleet` + `DeviceDrawer`); `/` & `/home` redirect to `/deck` (removing `Gate.tsx`/`Landing.tsx`); single-page reordered `Device.tsx`; gate/sanitizer alignment split to `LAN-163`.
+  - **D6 Name**: display name `夜巡` (full `夜巡 · 网络巡检驾驶舱`, English `NIGHTWATCH` as small label only); daily report display name `拂晓简报`. Replaces `AXION · 枢轴`. Spec: `docs/designs/yexun-brand.md`.
   - **D7 Presentation mode**: a separate `/wall` route on a fixed 1920×1080 stage with five manually paged scenes (presenter clicker PgDn/PgUp, `?scene=&lock=1` for multi-screen). Still no `W` watch mode, no `?hud=1`, no auto-rotation. Spec: `docs/designs/yexun-wall.md`.
-  - **D8 Theme**: replaced by D11.
-  - **D9 Fonts** (supersedes D5): one bundled font, `Yexun Mono` (an `IBM Plex Mono` subset, SIL OFL), for hostnames, addresses, ports and commands; everything else uses the system CJK sans. The serif is left only in the wordmark, as an SVG path.
-  - **D10 Structure**: 总览 and 风险台账 are one page, 今日: one line per problem, one stroke per night, thirty nights.
-  - **D11 Theme**: light and dark, following the system, with a manual switch.
-  - **D12 Navigation**: five places (今日, 设备, 历史, 配置, 采集). 问答 is a side panel that opens on every page, 挂起清单 and 账号与审计 are in the administrator's menu, 系统架构 is 关于夜巡. Old addresses still work.
-  - **D13 Header**: pages open on a drawing made from the night's data (a town, moons, a device front), not on a sentence that sums them up.
+  - **D8 Theme**: dark only; no light theme.
+  - **D9 Fonts** (supersedes D5): `Noto Serif SC` subset (wordmark and display titles) + `IBM Plex Mono` (numerics), both SIL OFL and bundled offline; body text uses system CJK sans. Drops `Atkinson Hyperlegible` and `B612 Mono`.
 
 ## Brand Commitments
 
-- **Brand (`LAN-162`, D6)**: **夜巡** — a crescent moon with an orange patrol light on its orbit (`docs/designs/yexun-brand.md`, assets in `docs/designs/assets/`). Story: the patrol starts at 02:30 and the 拂晓简报 is ready at 04:00 ("夜里它巡，拂晓你看。"). Colours and themes: `DESIGN.md`. The `AXION · 枢轴` direction is superseded.
+- **Brand (`LAN-162`, D6)**: **夜巡** — a crescent moon with an orange patrol light on its orbit (`docs/designs/yexun-brand.md`, assets in `docs/designs/assets/`). Story: the patrol starts at 02:30 and the 拂晓简报 is ready at 04:00 ("夜里它巡，拂晓你看。"). Pure dark palette; keep honest Phase 6 runtime status (`NO MODEL AT RUNTIME` until Phase 7 lands). The `AXION · 枢轴` direction is superseded.
 - **Protected Runtime Identifiers**: Internal Python package `src/aion/`, `AION_DATA_ROOT`, cookie `aion_gate`, and systemd/Task Scheduler unit names (`AION-web-*`, `aion-cockpit.service`) remain unchanged.
 
 ## Evidence on Hand
 
 - `src/aion/cockpit/deck.py` & `src/aion/cockpit/read_model.py`: Full read-model fields including `temperature.headroom_ratio`, `temperature.hottest`, `interfaces.error_in_sum`, `interfaces.error_out_sum`, `power.supplying`, `stack`, `clock_unreliable`, `alarms.outcome`, `analysis.trend.continuing`, and `trend.resources.memory_delta`.
 - `config/device-inventory.json`: 22 real devices (Huawei 11, H3C 8, DPtech 3; core/border/aggregation/access).
-- `frontend/src/` & `frontend/dist/`: React 18 + TypeScript + Vite 6 SPA (cockpit v2).
+- `frontend/src/` & `frontend/dist/`: React 18 + TypeScript + Vite 6 SPA (currently `AION` v3 from `LAN-160`).
 - `src/aion/demo/gate.py` & `src/aion/demo/sanitize.py`: Access gate and demo dataset sanitizer.
 
 ## Product Principles
 
 1. **Anomaly-First Triage**: Critical faults (P0/P1, collection failures, thermal headroom threats, unevaluated alarms) dominate visual salience; healthy nodes recede into calm low-chroma baselines.
 2. **Evidence Over Decoration**: Every pixel earns its space from real inspection JSON; zero fabricated telemetry, zero ornamental gradients or cyberpunk noise.
-3. **Keyboard-First Speed & Zero Context Loss**: Operators move from fleet anomalies to device root cause via the side panel (`Ctrl+K`, `j`/`k`, `Esc`) and URL-synced filters without losing scroll or filter state.
+3. **Keyboard-First Speed & Zero Context Loss**: Operators move from fleet anomalies to device root cause via instant drawers/split panes (`Ctrl+K`, `j`/`k`, `Esc`) and URL-synced filters without losing scroll or filter state.
 4. **Precision Typography**: `tabular-nums` alignment across all metrics, IP addresses, timestamps, and deltas; in the workbench, strict overflow truncation for long hostnames and syslog lines; on `/wall`, no truncation at all (short device names and information budgets instead).
 5. **Offline Self-Containment**: Every font, SVG icon, chart, and asset compiles into `frontend/dist/` with zero external requests under `CSP: default-src 'self'`.
 
 ## Accessibility & Inclusion
 
-- Meet WCAG 2.1 AA contrast (`>= 4.5:1` for text, `>= 3:1` for UI controls/status graphics) in both themes.
+- Meet WCAG 2.1 AA contrast (`>= 4.5:1` for text, `>= 3:1` for UI controls/status graphics) on dark surfaces.
 - Never encode severity or status by color alone: pair every semantic color with explicit P0–P3 / status text, icons, or bar geometry.
-- Full keyboard operability (`Ctrl+K`, `[` `]`, `1`–`5`, `j`/`k`, `Esc`, visible `:focus-visible` outlines) and strict `prefers-reduced-motion: reduce` support.
+- Full keyboard operability (`Ctrl+K`, `[` `]`, `0`–`5`, `j`/`k`, `Esc`, visible `:focus-visible` outlines) and strict `prefers-reduced-motion: reduce` support.

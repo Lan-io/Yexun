@@ -18,7 +18,7 @@ import { useDeck } from "../state";
 /**
  * LAN-237: when 「AI 解读」 last ran and a button that runs it now. Administrators with personal accounts
  * only: the bar is not rendered for anyone else (gate code, demo, local start), and the server answers
- * 403 to a read-only account anyway.
+ * 403 to a read-only account anyway. Not part of AssistNote, which shows nothing without a briefing.
  */
 export function AssistRunBar() {
   const { access } = useDeck();
@@ -97,24 +97,23 @@ function Bar() {
   const pressable = canPress(run, pending);
   if (!barShown(true, run)) return null; // AI 解读 is not switched on here: nothing to run
   return (
-    <div className="yx-run" role="group" aria-label="AI 解读运行" data-tone={view.tone}>
-      <span>
-        AI 解读
-        {broken && !run ? (
-          "状态暂时读不到"
-        ) : (
-          <>
-            <b>{view.label}</b>
-            {view.at && `，${run?.state === "running" ? "开始于" : "上次"} ${view.at}`}
-          </>
-        )}
-      </span>
-      <button type="button" className="yx-btn" disabled={!pressable} aria-busy={pending || run?.state === "running"} onClick={press}>
+    <div className="ov-run" role="group" aria-label="AI 解读运行" data-tone={view.tone}>
+      <span className="label">AI 解读运行</span>
+      {broken && !run ? (
+        <span className="ov-run-st">状态暂时读不到</span>
+      ) : (
+        <span className="ov-run-st">
+          <i className="ov-run-dot" aria-hidden="true" />
+          <b>{view.label}</b>
+          {view.at && <span className="ov-run-at">{run?.state === "running" ? "开始于" : "上次"} {view.at}</span>}
+        </span>
+      )}
+      <button type="button" className="btn ov-run-btn" disabled={!pressable} aria-busy={pending || run?.state === "running"} onClick={press}>
         {buttonText(run, pending)}
       </button>
-      <p role="status" aria-live="polite">
+      <span className="ov-run-note" role="status" aria-live="polite">
         {note}
-      </p>
+      </span>
     </div>
   );
 }

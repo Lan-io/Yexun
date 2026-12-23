@@ -1,19 +1,21 @@
-import { Suspense, lazy, useEffect } from "react";
+import { Suspense, lazy } from "react";
 import type { ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { PageGuard } from "./components/PageGuard";
-import { Waiting } from "./components/Load";
+import { Loader } from "./components/ui";
 import { ROUTER_BASENAME } from "./api/client";
 import { loadPage } from "./lib/lazyload";
-import { DeckProvider, useDeck } from "./state";
+import { DeckProvider } from "./state";
 
-const Today = lazy(loadPage(() => import("./pages/Today")));
+const Overview = lazy(loadPage(() => import("./pages/Overview")));
 const Fleet = lazy(loadPage(() => import("./pages/Fleet")));
+const Risks = lazy(loadPage(() => import("./pages/Risks")));
 const Timeline = lazy(loadPage(() => import("./pages/Timeline")));
 const Operations = lazy(loadPage(() => import("./pages/Operations")));
 const Device = lazy(loadPage(() => import("./pages/Device")));
 const Architecture = lazy(loadPage(() => import("./pages/Architecture")));
 const Backups = lazy(loadPage(() => import("./pages/Backups")));
+const Ask = lazy(loadPage(() => import("./pages/Ask")));
 const Accounts = lazy(loadPage(() => import("./pages/Accounts")));
 const Holds = lazy(loadPage(() => import("./pages/Holds")));
 const Wall = lazy(loadPage(() => import("./wall/Wall")));
@@ -23,29 +25,20 @@ function RedirectToDeck() {
   return <Navigate to={{ pathname: "/deck", search: location.search }} replace />;
 }
 
-/** The old address of 问答: today with the drawer open. */
-function OpenAsk() {
-  const { setAskOpen } = useDeck();
-  useEffect(() => setAskOpen(true), [setAskOpen]);
-  return <RedirectToDeck />;
-}
-
 function NotFound() {
   return (
-    <div className="yx-state">
-      <h1>没有这一页</h1>
-      <p>地址可能写错了，或者这一页已经并到别处。</p>
-      <Link to="/deck" className="yx-btn">
-        回到今日
+    <div className="loader">
+      <span className="label">404 · ROUTE NOT FOUND</span>
+      <Link to="/deck" className="btn">
+        返回总览
       </Link>
     </div>
   );
 }
 
 function Guarded({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation();
   return (
-    <PageGuard at={pathname} home={`${ROUTER_BASENAME ?? ""}/deck`.replace("//", "/")}>
+    <PageGuard at={useLocation().pathname} home={`${ROUTER_BASENAME ?? ""}/deck`.replace("//", "/")}>
       {children}
     </PageGuard>
   );
@@ -60,7 +53,7 @@ export default function App() {
             <Route
               path="/wall"
               element={
-                <Suspense fallback={<div style={{ position: "fixed", inset: 0, background: "#111927" }} />}>
+                <Suspense fallback={<div style={{ position: "fixed", inset: 0, background: "var(--bg-sunk)" }} />}>
                   <Wall />
                 </Suspense>
               }
@@ -68,19 +61,19 @@ export default function App() {
             <Route
               path="*"
               element={
-                <Suspense fallback={<Waiting what="页面" />}>
+                <Suspense fallback={<Loader text="加载模块" />}>
                   <Routes>
                     <Route path="/" element={<RedirectToDeck />} />
                     <Route path="/home" element={<RedirectToDeck />} />
-                    <Route path="/deck" element={<Today />} />
+                    <Route path="/deck" element={<Overview />} />
                     <Route path="/deck/fleet" element={<Fleet />} />
-                    <Route path="/deck/risks" element={<RedirectToDeck />} />
+                    <Route path="/deck/risks" element={<Risks />} />
                     <Route path="/deck/timeline" element={<Timeline />} />
                     <Route path="/deck/ops" element={<Operations />} />
                     <Route path="/deck/device/:id" element={<Device />} />
                     <Route path="/deck/backups" element={<Backups />} />
                     <Route path="/deck/arch" element={<Architecture />} />
-                    <Route path="/deck/ask" element={<OpenAsk />} />
+                    <Route path="/deck/ask" element={<Ask />} />
                     <Route path="/deck/accounts" element={<Accounts />} />
                     <Route path="/deck/holds" element={<Holds />} />
                     <Route path="*" element={<NotFound />} />

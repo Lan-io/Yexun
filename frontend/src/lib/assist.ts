@@ -57,7 +57,7 @@ export function splitLead(summary: string | undefined): { lead: string; rest: st
 }
 
 /** The brief's source line when no model commentary is shown (LAN-201). */
-export const RULE_SOURCE = "由规则判定，没有调用模型";
+export const RULE_SOURCE = "规则引擎 · 不调用模型";
 
 /**
  * LAN-201: source line under the brief. With a model answer shown above it, the line says the
@@ -66,7 +66,7 @@ export const RULE_SOURCE = "由规则判定，没有调用模型";
  */
 export function briefSource(p: AssistPayload | null | undefined): string {
   if (!p || assistView(p).tone !== "ai") return RULE_SOURCE;
-  return `由规则判定，${p.briefing.model || "本地模型"}解读`;
+  return `规则研判 + ${p.briefing.model || "本地模型"}解读`;
 }
 
 /** LAN-193: the log triage panel on the risk ledger. Nothing queued that day → hidden. */

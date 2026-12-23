@@ -17,6 +17,7 @@ function cross([a, b], [c, d]) {
 test("LAN-211: every edge joins two known components and has an orthogonal path", () => {
   const ids = new Set(NODES.map((n) => n.id));
   assert.equal(ids.size, NODES.length);
+  assert.equal(new Set(NODES.map((n) => n.no)).size, NODES.length);
   const { boxes, paths } = layoutMap(MIN_W);
   assert.deepEqual(Object.keys(paths).sort(), EDGES.map((e) => e.id).sort());
   const onBorder = ([x, y], b) =>

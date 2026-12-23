@@ -1,75 +1,209 @@
-import { useMemo } from "react";
-import { Moon } from "../components/Moon";
-import type { LedgerGroup } from "../lib/ledger";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { DeviceCard, FleetPayload, RiskRow } from "../api/types";
+import { SEV_COLOR } from "../lib/fleet";
 import { codeLabel } from "../lib/status";
-import { problems, type Problem } from "./model";
+import { buildP3Summary, extractRiskEvidence, sortP0P2Risks, vendorLabel } from "./model";
 
-const ROW = 98;
-const HOSTS = 2;
+type CardStage = 0 | 1 | 2;
 
-/** What has to be done, one line per kind of problem with the devices it concerns. */
-export function RisksScene({ groups, height }: { groups: LedgerGroup[]; height: number }) {
-  const list = useMemo(() => problems(groups), [groups]);
-  const hints = useMemo(() => {
-    const by = new Map<string, number>();
-    for (const r of groups.find((g) => g.kind === "hint")?.rows ?? []) by.set(codeLabel(r.row.code), (by.get(codeLabel(r.row.code)) ?? 0) + 1);
-    return [...by].sort((a, b) => b[1] - a[1]);
-  }, [groups]);
-  const room = Math.floor((height - 64) / ROW);
-  const shown = list.slice(0, room);
-  const rest = list.slice(room);
+export function RisksScene({
+  fleet,
+  shortNames,
+}: {
+  fleet: FleetPayload;
+  shortNames: Map<string, string>;
+}) {
+  const analysis = fleet.analysis;
+  const p0p2 = useMemo(() => sortP0P2Risks(analysis?.risks), [analysis?.risks]);
+  const p3 = useMemo(() => buildP3Summary(analysis?.risks), [analysis?.risks]);
+  const deviceMap = useMemo(
+    () => new Map(fleet.devices.map((d) => [d.device_id, d])),
+    [fleet.devices],
+  );
+
+  if (!analysis) return null;
+
+  const resetKey = `${fleet.date}::${analysis.generated_at ?? ""}::${p0p2.length}`;
   return (
-    <div className="wall-risks">
-      {list.length === 0 ? (
-        <div className="wall-state">
-          <Moon share={1} size={236} />
-          <p>没有 P0 到 P2 的问题</p>
-        </div>
-      ) : (
-        <ul>
-          {shown.map((p) => (
-            <Row key={p.key} p={p} />
-          ))}
-        </ul>
-      )}
-      <p className="wall-rest">
-        {rest.length > 0 && (
-          <span>
-            还有 {rest.length} 类：{rest.map((p) => `${p.label} ${p.devices} 台`).join("，")}
-          </span>
-        )}
-        {rest.length === 0 && hints.length > 0 && (
-          <span>
-            提示 P3，不影响健康率：{hints.slice(0, 5).map(([name, n]) => `${name} ${n}`).join("，")}
-          </span>
-        )}
-      </p>
-    </div>
+    <RisksBoard
+      key={resetKey}
+      p0p2={p0p2}
+      p3={p3}
+      deviceMap={deviceMap}
+      shortNames={shortNames}
+    />
   );
 }
 
-function Row({ p }: { p: Problem }) {
-  const hosts = [...new Set(p.rows.map((r) => r.row.hostname ?? r.row.device_id))];
-  // The last line says how many more there are, unless it can name the last one itself.
-  const named = hosts.length > HOSTS ? hosts.slice(0, HOSTS - 1) : hosts;
+function RisksBoard({
+  p0p2,
+  p3,
+  deviceMap,
+  shortNames,
+}: {
+  p0p2: RiskRow[];
+  p3: ReturnType<typeof buildP3Summary>;
+  deviceMap: Map<string, DeviceCard>;
+  shortNames: Map<string, string>;
+}) {
+  const [stages, setStages] = useState<Record<number, CardStage>>({});
+  const [capTwo, setCapTwo] = useState(false);
+  const cardRefs = useRef<(HTMLElement | null)[]>([]);
+
+  const baseLimit = p0p2.length > 4 ? 3 : p0p2.length;
+  const maxCards = capTwo && baseLimit > 2 ? 2 : baseLimit;
+  const visible = p0p2.slice(0, maxCards);
+  const hiddenCount = p0p2.length - visible.length;
+  const slotCount = visible.length + (hiddenCount > 0 ? 1 : 0);
+  const isCapTwoLayout = capTwo && hiddenCount > 0;
+  const twoRows = !isCapTwoLayout && slotCount > 2;
+  const isTall = slotCount <= 2 || isCapTwoLayout;
+
+  const checkOverflow = useCallback(() => {
+    let nextStages: Record<number, CardStage> | null = null;
+    let needCapTwo = false;
+
+    visible.forEach((risk, idx) => {
+      const el = cardRefs.current[idx];
+      if (!el) return;
+      if (el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth) return;
+
+      const cur = stages[idx] ?? 0;
+      const card = deviceMap.get(risk.device_id);
+      const hasEvidence = extractRiskEvidence(risk, card).length > 0;
+      const hasImpact = !hasEvidence && Boolean(risk.impact);
+
+      if (cur === 0) {
+        nextStages = { ...(nextStages ?? stages), [idx]: 1 };
+      } else if (cur === 1 && hasImpact) {
+        nextStages = { ...(nextStages ?? stages), [idx]: 2 };
+      } else if (!capTwo && baseLimit > 2) {
+        needCapTwo = true;
+      }
+    });
+
+    if (nextStages) {
+      setStages(nextStages);
+    } else if (needCapTwo) {
+      setCapTwo(true);
+    }
+  }, [visible, stages, deviceMap, capTwo, baseLimit]);
+
+  useLayoutEffect(() => {
+    checkOverflow();
+    let cancelled = false;
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    if (fonts?.ready) {
+      fonts.ready.then(() => {
+        if (!cancelled) checkOverflow();
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [checkOverflow]);
+
+  const maxChips = 4;
+  const visibleP3 = p3.groups.slice(0, maxChips);
+  const restP3Count = p3.groups.slice(maxChips).reduce((s, g) => s + g.count, 0);
+
   return (
-    <li style={{ height: ROW }}>
-      <b className="wall-sev" data-k={p.s}>
-        {p.s}
-      </b>
-      <p className="wall-problem">
-        {p.label}
-        <small>
-          {p.devices} 台{p.fresh > 0 && <em>，{p.fresh === p.rows.length ? "今夜新增" : `${p.fresh} 台新增`}</em>}
-        </small>
-      </p>
-      <p className="wall-hosts">
-        {named.map((h) => (
-          <span key={h}>{h}</span>
-        ))}
-        {hosts.length > named.length && <small>和另外 {hosts.length - named.length} 台</small>}
-      </p>
-      <p className="wall-advice">{p.advice}</p>
-    </li>
+    <div className="wall-risks">
+      {p0p2.length === 0 ? (
+        <div className="wall-state">
+          <div className="wall-state-title">今晚无 P0–P2 需要处理</div>
+          <div className="wall-state-sub">所有已巡检设备均未触发阻塞或重要告警</div>
+        </div>
+      ) : (
+        <div
+          className={`wall-risk-cards${twoRows ? " is-two-rows" : ""}${isCapTwoLayout ? " is-cap-two" : ""}`}
+        >
+          {visible.map((r, idx) => {
+            const sev = (r.severity ?? "P1").toUpperCase();
+            const color = SEV_COLOR[sev] ?? "var(--st-warning)";
+            const card = deviceMap.get(r.device_id);
+            const shortName = shortNames.get(r.device_id) ?? r.hostname ?? r.device_id;
+            const host = r.hostname ?? card?.hostname ?? r.device_id;
+            const ip = r.management_ip ?? card?.management_ip ?? "—";
+            const vendor = vendorLabel(r.vendor ?? card?.vendor);
+            const stage = stages[idx] ?? 0;
+            const problemText = stage >= 1 ? codeLabel(r.code) : (r.problem ?? codeLabel(r.code));
+            const evidence = extractRiskEvidence(r, card);
+            const showImpact = evidence.length === 0 && stage < 2 && Boolean(r.impact);
+
+            return (
+              <article
+                key={`${r.device_id}-${r.code ?? idx}`}
+                ref={(el) => {
+                  cardRefs.current[idx] = el;
+                }}
+                className={`wall-risk-card${isTall ? " is-tall" : ""}`}
+                style={{ borderColor: color }}
+              >
+                <div className="wall-risk-hd">
+                  <span className="wall-lv" style={{ background: color }}>
+                    {sev}
+                  </span>
+                  <span className="wall-risk-dev">{shortName}</span>
+                </div>
+                <div className="wall-risk-host">
+                  {host} · {ip} · {vendor}
+                </div>
+                <p className="wall-risk-what">{problemText}</p>
+                {evidence.length > 0 ? (
+                  <div className="wall-risk-ev">
+                    {evidence.map((ev) => (
+                      <span key={ev.label}>
+                        <strong>{ev.value}</strong>
+                        {ev.label}
+                      </span>
+                    ))}
+                  </div>
+                ) : showImpact ? (
+                  <p className="wall-risk-impact">{r.impact}</p>
+                ) : null}
+                <p className="wall-risk-todo">
+                  <span>建议</span>
+                  {r.recommendation ?? "见拂晓简报。"}
+                </p>
+              </article>
+            );
+          })}
+
+          {hiddenCount > 0 ? (
+            <div className="wall-risk-overflow">
+              <div className="wall-risk-overflow-title">另有 {hiddenCount} 条，见拂晓简报</div>
+              <div className="wall-risk-overflow-sub">
+                共 {p0p2.length} 条 P0–P2，已按等级与主机名排序展示前 {visible.length} 条
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      <div className="wall-p3-row">
+        {p3.total === 0 ? (
+          <span>无 P3 提示</span>
+        ) : (
+          <>
+            <span>
+              另有 <strong className="wall-data">{p3.total}</strong> 条 P3 提示，不影响健康率
+            </span>
+            {visibleP3.map((g) => (
+              <span key={g.code} className="wall-chip">
+                <i className="wall-dot" style={{ background: SEV_COLOR.P3 }} />
+                {g.label} <span className="wall-data">{g.count}</span>
+              </span>
+            ))}
+            {restP3Count > 0 ? (
+              <span className="wall-chip">
+                <i className="wall-dot" style={{ background: SEV_COLOR.P3 }} />
+                其他 <span className="wall-data">{restP3Count}</span>
+              </span>
+            ) : null}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

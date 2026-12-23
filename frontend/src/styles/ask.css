@@ -1,0 +1,43 @@
+/* LAN-209: 07 问答 */
+.ask-note { margin: 0; align-items: center; }
+.ask-login { max-width: 520px; }
+.ask-login label { display: block; margin-bottom: 12px; color: var(--ink-2); }
+.ask-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.ask-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  background: var(--bg-sunk);
+  color: var(--ink);
+  font: 14px/1.6 var(--font-sans);
+  resize: vertical;
+}
+.ask-input:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
+.ask-input::placeholder { color: var(--ink-3); }
+input.ask-input { height: 30px; padding: 0 10px; }
+textarea.ask-input { display: block; margin-bottom: 12px; }
+.ask-problem { margin: 10px 0 0; color: var(--st-medium); }
+.ask-problem:empty { display: none; }
+.ask-examples { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask-room, .ask-turns { display: grid; gap: 16px; max-width: 920px; }
+.ask-turn { padding: 16px 18px; }
+.ask-turn header { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; }
+.ask-turn h3 { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
+.ask-turn .pill { flex: none; }
+.ask-ai { margin: 12px 0 0; }
+.ask-text { margin: 8px 0 0; font-size: 14px; line-height: 1.8; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.ask-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.ask-list code { font-family: var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
+.ask-turn footer { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-3); }
+.ask-wait { height: 2px; margin-top: 14px; background: linear-gradient(90deg, transparent, var(--signal), transparent) 0 0 / 40% 100% no-repeat var(--line); animation: ask-wait 1.6s linear infinite; }
+@keyframes ask-wait { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+@media (prefers-reduced-motion: reduce) { .ask-wait { animation: none; background: var(--line-strong); } }
+@media (max-width: 900px) {
+  textarea.ask-input, input.ask-input { font-size: 16px; } /* iOS zooms into smaller inputs */
+  input.ask-input { height: 44px; }
+  .ask-row { flex-direction: column; align-items: stretch; }
+  .ask-login .ask-row { flex-direction: row; }
+  .ask-row .btn { min-height: 44px; justify-content: center; }
+  .ask-examples .btn { min-height: 36px; }
+}

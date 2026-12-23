@@ -10,7 +10,7 @@ import type { AnalysisView, DeviceCard, RiskHold, RiskRow } from "../api/types";
  */
 
 /** A continuing risk of this many days or more is 「长期未恢复」. */
-const LONG_DAYS = 14;
+export const LONG_DAYS = 14;
 
 export type ChangeKind = "new" | "recent" | "long" | "undated" | "held";
 
@@ -43,6 +43,13 @@ const NOT_COLLECTED = new Set(["collect_failed", "not_run", "no_data"]);
 
 const sevRank = (row: RiskRow) => SEV.indexOf((row.severity ?? "").toUpperCase());
 const riskKey = (row: RiskRow) => `${row.device_id}::${row.code ?? ""}`;
+
+/** Age step for the four ticks: 1–3, 4–13, 14–30, more than 30 days. */
+export function ageStep(days: number): 1 | 2 | 3 | 4 {
+  if (days > 30) return 4;
+  if (days >= LONG_DAYS) return 3;
+  return days >= 4 ? 2 : 1;
+}
 
 export function dayChanges(
   analysis: Pick<AnalysisView, "risks" | "trend"> | null | undefined,
@@ -109,4 +116,33 @@ export function dayChanges(
     unconfirmed,
     devices: new Set(rows.map((r) => r.device_id)).size,
   };
+}
+
+/** LAN-224: the risk row a device name leads to: the first one on the page, held rows last. */
+export function firstRowOf(changes: DayChanges, hints: ChangeItem[], id: string): ChangeItem | null {
+  const g = changes.groups;
+  const shown = changes.items.length ? [...g.new, ...g.undated, ...g.recent, ...g.long, ...g.held] : hints;
+  return shown.find((i) => i.row.device_id === id) ?? null;
+}
+
+/**
+ * LAN-227: hostnames cut to fit a small card. Site names share a long start and differ at the
+ * end, so whole leading parts go first ("…S5720-28-3"), and only while no other name in the
+ * list ends the same way. The full name stays in the tooltip and the accessible name.
+ */
+export function shortHosts(names: string[], max = 18): Map<string, string> {
+  const all = [...new Set(names)];
+  const out = new Map<string, string>();
+  for (const name of all) {
+    let short = name;
+    while (short.length > max) {
+      const cut = short.indexOf("-");
+      const rest = short.slice(cut + 1);
+      if (cut < 0 || !rest.includes("-")) break;
+      if (all.some((other) => other !== name && (other === rest || other.endsWith(`-${rest}`)))) break;
+      short = rest;
+    }
+    out.set(name, short === name ? name : `…${short}`);
+  }
+  return out;
 }

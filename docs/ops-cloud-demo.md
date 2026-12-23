@@ -21,7 +21,7 @@
 | 访问控制 | 本机 | 开屏门禁码（nginx `auth_request` + 门禁服务），见第四步 |
 | 页面标识 | 无 | 每页显示「DEMO · 脱敏现场数据 · 截至 日期」 |
 | 登记表 xlsx | 可下载 | 不发布（二进制未脱敏），页面标「演示环境不发布」 |
-| 配置备份（「配置」页） | 每台每夜一格 + 单日 `.cfg` 下载 + 变更日差异（LAN-189）+ 配置基线检查（LAN-194） | 只显示状态（来自脱敏后的 `analysis.json` 与字节数），不提供下载，`/export/backup/...` 返回 404 `backup_download_disabled`；`backups/` 里是 `aion.demo.configs` 按演示 `analysis.json` 生成的**虚构配置**（不读现场 `backups/`，同样过泄漏扫描），只用于差异视图与基线检查（LAN-194） |
+| 配置备份（`05 配置备份`） | 月历 + 单日 `.cfg` 下载 + 变更日差异（LAN-189）+ 配置基线检查（LAN-194） | 只显示状态（来自脱敏后的 `analysis.json` 与字节数），不提供下载，`/export/backup/...` 返回 404 `backup_download_disabled`；`backups/` 里是 `aion.demo.configs` 按演示 `analysis.json` 生成的**虚构配置**（不读现场 `backups/`，同样过泄漏扫描），只用于差异视图与基线检查（LAN-194） |
 
 ## 第一步：在采集机（aiom）生成脱敏数据
 
