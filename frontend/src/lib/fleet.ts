@@ -1,6 +1,6 @@
 import type { DeviceCard, FleetPayload } from "../api/types";
-import { sum } from "./format";
-import { STATUS_ORDER, asStatus } from "./status";
+import { sum } from "./format.ts";
+import { STATUS_ORDER, asStatus } from "./status.ts";
 
 export interface FleetTotals {
   devices: number;

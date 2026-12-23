@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-244: Overview of the new cockpit under /next (2026-12-24)
+
+- **Added**: `/next` opens on the overview: how many devices need handling, what is new, recovered and on hold, one block per device and night over the 30-night bands, and one table with every device once (待处理, 已挂起, 关注, 正常) with CPU, memory, temperature, power and fans, ports and backup. Filters by group and role, a side drawer per device, hold / edit hold for administrators, AI 解读 open by default with 立即执行.
+- **Added**: every risk reads as part and fault (「0/FAN0 风扇故障」), only reordering the report's own words; an unknown sentence is shown as written. A value is marked only where the report has a risk; the page has no thresholds of its own.
+- **Added**: a night collected without a report opens as 「昨夜简报未生成」 with failed and collected devices, never 正常. While the batch is still at work the page stays on the night before and says so in one line on every page.
+- **Added**: `/api/fleet` passes `physical_total` and `physical_up`; the overview counts physical ports and keeps the old count for nights without them.
+- **Fixed**: the current device page no longer says that at most 50 ports are kept; it says how many rows that night has.
+- **Boundary**: figures come from the same functions as the current overview (`dayChanges`), and tests compare them. No change to risk levels, scores, permissions, nightly batch or dependencies; the AI text still follows the old prompt (LAN-254). Not deployed.
+- **Verified**: frontend tests (152), full pytest, pyright, Markdown lint, `npm run build`; 46 browser views (ten data states, light and dark, 390 to 1920 px) compared with the mockup, headline and row order checked by script; 113 browser checks, a build under a sub-path, the sample data set through the real API; the current cockpit pixel-compared at 28 views, only the port sentence differs. Not checked: production data, Windows with 微软雅黑, a screen reader.
+
 ### LAN-243: Page frame of the new cockpit under /next (2026-12-24)
 
 - **Added**: `/next`, a second app in the same `index.html` (`frontend/src/next/`): menu, top bar with date picker, month calendar, `[` / `]`, back to the newest night, device finder (`Ctrl+K`; name, address, vendor and role in Chinese or English, model), report downloads for those who may, account menu, light and dark theme, bottom bar on phones. Shared parts: mark, level tag, 30-night band with legend, table, empty / loading / not-available notes.
