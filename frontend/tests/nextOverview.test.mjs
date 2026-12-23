@@ -13,6 +13,7 @@ import {
   kindsOf,
   nightCaption,
   portsInUse,
+  replacedText,
   valuesOf,
 } from "../src/next/lib/overview.ts";
 
@@ -119,6 +120,18 @@ test("the numbers are the current overview's numbers for the same night", () => 
     assert.equal(view.recovered, old.resolved.length);
     assert.equal(view.changed, totals.backupChanged.length);
   }
+});
+
+test("a new port in place of an old one says which it was before", () => {
+  const port = (name, trend) => ({ device_id: "dev-08", code: "alarm_port_down", severity: "P2", problem: `端口近期 Down，${name}`, port: name, ports: [name], trend });
+  const lineOf = (risk, resolved) => {
+    const analysis = { ...fleetOf().analysis, risks: [risk], trend: { available: true, new: [], continuing: [], resolved } };
+    return buildOverview(fleetOf({ analysis }), "昨夜").rows.find((row) => row.id === "dev-08").lines[0];
+  };
+  const swapped = lineOf(port("GE1/0/9", "new"), [port("GE1/0/2"), { ...port("GE1/0/3"), code: "alarm_half_duplex" }, { ...port("GE1/0/4"), device_id: "dev-07" }]);
+  assert.deepEqual([swapped.fresh, replacedText(swapped)], [true, "前一夜是 GE1/0/2"]);
+  assert.equal(replacedText(lineOf(port("GE1/0/9", "new"), [])), "");
+  assert.equal(replacedText(lineOf({ ...port("GE1/0/9", "continuing"), consecutive_days: 3 }, [port("GE1/0/2")])), "");
 });
 
 test("one of two risks on hold: the device stays, the held line is marked", () => {

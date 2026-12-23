@@ -1,7 +1,7 @@
 import type { DevicePayload } from "../../../api/types";
 import { otherWarnings } from "../../lib/device";
 import type { Night } from "../../lib/nights";
-import { holdText, rank, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
+import { holdText, rank, replacedText, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
 import { Nights } from "../../parts/Nights";
 import { monthDay } from "../../lib/dates";
 import { Severity } from "../../parts/Severity";
@@ -69,7 +69,7 @@ function quietNote(row: FleetRow | undefined, view: Overview, word: string, unpa
 function Problem({ line, nights, dates, word }: { line: RiskLine; nights: Night[] | undefined; dates: readonly string[]; word: string }) {
   const { hold } = line;
   const age = line.fresh && !line.held ? `${word}新增` : line.days !== null ? `已持续 ${line.days} 夜` : "";
-  const added = line.addedPorts > 0 ? `${word}新增 ${line.addedPorts} 个端口` : "";
+  const added = line.addedPorts > 0 ? `${word}新增 ${line.addedPorts} 个端口` : line.held ? "" : replacedText(line);
   return (
     <article className="problem" data-level={line.level}>
       <div>

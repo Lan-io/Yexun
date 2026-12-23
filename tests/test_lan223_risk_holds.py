@@ -106,16 +106,32 @@ def test_missing_report_or_failed_collection_is_not_a_recovery(tmp_path: Path) -
     assert item["history"][-4:] == [True, None, None, True]
 
 
-def test_a_failed_basic_pass_is_not_a_recovery(tmp_path: Path) -> None:
+@pytest.mark.parametrize("basic", ["fail", "skipped", "data", "—", None])
+def test_a_night_without_a_good_basic_pass_is_not_a_recovery(tmp_path: Path, basic: str | None) -> None:
     _days(tmp_path, 15, 19)
     path = tmp_path / "reports" / "2026-12-17" / "analysis.json"
     body = json.loads(path.read_text(encoding="utf-8"))
-    body["inspected"][0]["basic_status"] = "fail"  # standard went through
+    body["inspected"][0]["basic_status"] = basic  # standard went through
     body["risks"] = []
     path.write_text(json.dumps(body), encoding="utf-8")
     _list(tmp_path, _hold())
     item = _one(tmp_path)
     assert (item["state"], item["history"][-3]) == ("active", None)
+
+
+def test_nights_nobody_knows_do_not_keep_a_hold_for_ever(tmp_path: Path) -> None:
+    """The review day comes anyway, and the next good night without the problem ends the hold."""
+    for day in range(15, 20):
+        _report(tmp_path, date(2026, 12, day))
+        path = tmp_path / "reports" / f"2026-12-{day}" / "analysis.json"
+        body = json.loads(path.read_text(encoding="utf-8"))
+        body["inspected"][0]["basic_status"] = "fail"
+        path.write_text(json.dumps(body), encoding="utf-8")
+    _list(tmp_path, _hold(until="2026-12-19"))
+    assert _one(tmp_path, date(2026, 12, 18))["state"] == "active"
+    assert _one(tmp_path)["state"] == "expired"
+    _report(tmp_path, date(2026, 12, 20))
+    assert _one(tmp_path, date(2026, 12, 20))["state"] == "ended"
 
 
 def test_hold_is_not_shown_before_it_was_registered(tmp_path: Path) -> None:
