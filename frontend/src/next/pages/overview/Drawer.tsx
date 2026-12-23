@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { ParseWarning } from "../../../api/types";
 import { kindName, vendorName } from "../../lib/find";
 import type { Night } from "../../lib/nights";
-import { holdText, rank, valuesOf, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
+import { holdText, missedText, rank, valuesOf, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
 import { HOME } from "../../lib/sections";
 import type { HoldAsk } from "../../parts/HoldDialog";
 import { Icon } from "../../parts/Icon";
@@ -77,7 +77,7 @@ export function Drawer({
             {row.failed
               ? `${row.note}。${view.hasReport ? "" : "等级待简报评定。"}`
               : !row.measured
-                ? `${row.note}。`
+                ? missedText(row, view.hasReport)
                 : view.hasReport
                   ? row.unparsed
                     ? ""

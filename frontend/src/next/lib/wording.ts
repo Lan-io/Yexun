@@ -11,7 +11,7 @@ type Row = Pick<RiskRow, "code" | "problem" | "port" | "ports">;
 const PROFILE: Record<string, string> = { basic: "基础巡检", standard: "标准巡检" };
 const SHOWN = 3;
 
-function placesOf(places: string[]): string {
+export function placesOf(places: string[]): string {
   const shown = places.slice(0, SHOWN).join("、");
   return places.length > SHOWN ? `${shown} 等 ${places.length} 个` : shown;
 }

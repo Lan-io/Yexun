@@ -35,8 +35,9 @@ _Night = tuple[set[str], dict[tuple[str, str], _OnReport]]
 
 def _collected(row: dict[str, Any]) -> bool:
     """Both passes count: CPU and memory come from basic, so without it they are not known."""
-    # "inspected" also lists devices whose collection failed.
-    return row.get("standard_status") == "ok" and row.get("basic_status") not in ("fail", "skipped")
+    # "inspected" also lists devices whose collection failed. Without a record of the basic pass
+    # the report writes "data" or "—" (``risk_engine._status_label``): nobody knows, so not collected.
+    return row.get("standard_status") == "ok" and row.get("basic_status", "ok") == "ok"
 
 
 class RiskReports:

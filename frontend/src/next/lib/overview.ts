@@ -6,7 +6,7 @@ import type { DeviceCard, FleetPayload, ParseWarning, RiskHold, RiskRow } from "
 import { dayChanges } from "../../lib/changes.ts";
 import { kindName, vendorName } from "./find.ts";
 import type { DeviceBand, Night } from "./nights.ts";
-import { failReason, faultText, faultyParts } from "./wording.ts";
+import { failReason, faultText, faultyParts, placesOf } from "./wording.ts";
 
 /** hot 待处理, held 已挂起, watch 关注, ok 正常. Without a report: 采集失败, none, 未采集, 已采集. */
 export type Group = "hot" | "held" | "watch" | "ok";
@@ -25,6 +25,11 @@ export interface RiskLine {
   fresh: boolean;
   /** Ports that went bad this night inside an older risk. */
   addedPorts: number;
+  /**
+   * Ports with this very fault the night before that are fine now. The report has one row per device
+   * and fault, so a new port in place of an old one is a new risk on a band that is already coloured.
+   */
+  replaced: string[];
   hold: RiskHold | null;
   held: boolean;
   /** The hold has reached its review day. */
@@ -70,10 +75,20 @@ export const rank = (level: string | null | undefined): number => {
   const i = LEVELS.indexOf((level ?? "").toUpperCase());
   return i < 0 ? 9 : i;
 };
+const keyOf = (row: Pick<RiskRow, "device_id" | "code">): string => `${row.device_id}::${row.code ?? ""}`;
+
+/** 「前一夜是 GE1/0/2」, beside 「昨夜新增」. */
+export const replacedText = (line: Pick<RiskLine, "replaced">): string =>
+  line.replaced.length ? `前一夜是 ${placesOf(line.replaced)}` : "";
+
 const NO_DATA = new Set(["not_run", "no_data"]);
 
 function linesOf(fleet: FleetPayload): { lines: Map<string, RiskLine[]>; changes: ReturnType<typeof dayChanges> } {
   const changes = dayChanges(fleet.analysis, fleet.devices, fleet.holds?.items);
+  const gone = new Map<string, string[]>();
+  for (const row of changes.comparable ? (fleet.analysis?.trend?.resolved ?? []) : []) {
+    if (row.port) gone.set(keyOf(row), [...(gone.get(keyOf(row)) ?? []), row.port]);
+  }
   const lines = new Map<string, RiskLine[]>();
   const add = (line: RiskLine) => {
     const list = lines.get(line.row.device_id);
@@ -91,6 +106,7 @@ function linesOf(fleet: FleetPayload): { lines: Map<string, RiskLine[]>; changes
       days: item.days,
       fresh: changes.comparable && item.row.trend === "new",
       addedPorts: item.addedPorts,
+      replaced: changes.comparable && item.row.trend === "new" ? (gone.get(keyOf(item.row)) ?? []) : [],
       hold: item.hold,
       held,
       due: item.hold?.state === "expired",
@@ -108,6 +124,7 @@ function linesOf(fleet: FleetPayload): { lines: Map<string, RiskLine[]>; changes
       days: row.consecutive_days ?? null,
       fresh: changes.comparable && row.trend === "new",
       addedPorts: 0,
+      replaced: changes.comparable && row.trend === "new" ? (gone.get(keyOf(row)) ?? []) : [],
       hold: null,
       held: false,
       due: false,
@@ -171,6 +188,10 @@ function noteOf(row: Omit<FleetRow, "note">, fleet: FleetPayload, hasReport: boo
   if (row.recovered.length) return `${word}恢复：${row.recovered.join("；")}`;
   return kind;
 }
+
+/** A device without data that night. Without a report its note only says what it is. */
+export const missedText = (row: Pick<FleetRow, "note" | "card">, hasReport: boolean): string =>
+  hasReport || row.card.enabled === false ? `${row.note}。` : "当夜没有巡检这台设备，风险未评定。";
 
 export function buildOverview(fleet: FleetPayload, word: string): Overview {
   const analysis = fleet.analysis;
