@@ -70,12 +70,13 @@ export function useScrollPlace(): void {
   const places = useRef<Map<string, number> | null>(null);
   places.current ??= readPlaces(store);
   /** The entry on screen, its page, and how far down it is: a target on the way counts as reached. */
-  const at = useRef<{ entry: string | null; mark: string; page: string | null; period: string | null; top: number }>({
+  const at = useRef<{ entry: string | null; mark: string; page: string | null; period: string | null; top: number; shown: number | null }>({
     entry: null,
     mark: "",
     page: null,
     period: null,
     top: 0,
+    shown: null,
   });
   const stop = useRef<(() => void) | null>(null);
 
@@ -98,7 +99,7 @@ export function useScrollPlace(): void {
     const stays = was.entry === entry || (was.entry === null && !cameBack());
     const place = stays ? null : placeFor({ back, samePage: was.page === page, left: kept.get(entry) });
     const target = place ?? was.top;
-    at.current = { entry, mark: markOf(key, hash), page, period: period ?? was.period, top: target };
+    at.current = { entry, mark: markOf(key, hash), page, period: period ?? was.period, top: target, shown: null };
     if (place === null && !turned) return;
     if (target === 0) {
       if (place === 0) window.scrollTo(0, 0);
@@ -110,6 +111,7 @@ export function useScrollPlace(): void {
       (scrolled) => {
         // A press while the page is short, on the next night for one, does not give the place up.
         if (scrolled) at.current.top = window.scrollY;
+        else at.current.shown = window.scrollY;
         stop.current = null;
       },
       place === null ? "lowest" : "top",
@@ -119,7 +121,11 @@ export function useScrollPlace(): void {
   useEffect(() => {
     const onScroll = () => {
       // The address can be one step ahead of the page on screen, and this scrolling then belongs to the next one.
-      if (!stop.current && at.current.mark === markNow()) at.current.top = window.scrollY;
+      if (stop.current || at.current.mark !== markNow()) return;
+      // Told late of where a page cut short had put the reader; nobody has scrolled yet.
+      if (window.scrollY === at.current.shown) return;
+      at.current.shown = null;
+      at.current.top = window.scrollY;
     };
     // Outside /next the browser goes on doing this itself.
     const onHide = () => {
