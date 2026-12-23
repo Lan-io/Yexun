@@ -516,6 +516,8 @@ def _roster_row(record: DeviceRecord, device_risks: list[dict[str, Any]]) -> dic
         "memory_percent": record.memory_percent,
         "cpu_delta": None,
         "memory_delta": None,
+        # LAN-246: None when the status could not be read, which is not the same as synchronized.
+        "ntp_synchronized": record.ntp_synchronized,
         "risk_count": len(device_risks),
         "worst_severity": None if worst is None else worst.get("severity"),
         "device_score": device_score(device_risks),

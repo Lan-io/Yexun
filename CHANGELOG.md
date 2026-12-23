@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-246: Risks and hold list of the new cockpit under /next (2026-12-24)
+
+- **Added**: `/next/risks`: every risk of the night in four groups (昨夜新增, 持续未恢复, 已挂起, 昨夜恢复), P3 included, with search, level and kind filters. Beside the list, or alone on a phone: 30 nights of that risk, impact, advice, the other fans or power supplies of the device, what it was judged by, and 故障指导. Each risk has its own address `/next/risks/<device>/<code>`. 较前日变化, 告警原文 and 解析提示 stay as tabs.
+- **Added**: `/next/holds` (administrators only): due holds first, ended ones last, 30 nights with or without the problem, change, 提前恢复 and 移出清单 with a second press. Same requests as before, by device and risk code.
+- **Fixed**: a night on which the output behind a risk could not be read counted as a recovery: the hold ended for good and the risk read 「昨夜恢复」. `/api/device/{id}/risks` now says `not_evaluated`, and `/api/fleet` marks each resolved row with `night`. This covers fans, power, temperature, NTP, CPU, memory and alarms; a failed collection and a missing backup never had the gap. An alarm source that already gave nothing while the risk was there does not count, so no hold stays for ever.
+- **Changed**: `inspected[].ntp_synchronized` is new in `analysis.json`, because an unreadable NTP state left no trace there. Under /next such risks are listed as 未确认. A power alarm that takes the place of 电源故障 in the report no longer ends a hold on the latter.
+- **Boundary**: no change to risk levels, scores, healthy rate, report text, permissions, nightly order or dependencies; `/deck` pages are unchanged, but their hold list follows the same fix. Not deployed.
+- **Verified**: 34 new tests write the reports with the real report code; frontend tests (193), full pytest, pyright, Markdown lint; about 40 browser views (light, dark, 390 to 1920 px) compared with the mockup; 156 browser checks, among them the body of every hold request and what a viewer sees; the sample data through the real API; `/deck` pixel-compared at 28 views. Not checked: production data, Windows with 微软雅黑, a screen reader.
+
 ### LAN-245: Device page of the new cockpit under /next (2026-12-24)
 
 - **Added**: `/next/device/<id>`: every current problem once, with impact, advice and its own 30 nights (LAN-253); a panel with every physical port, power supply and fan; levels, configuration changes, CPU, memory and temperature over one date axis; hardware and configuration; six sections (alarms and logs, interfaces, heat and memory, members, identity, commands) whose title line says whether something is wrong. 上一台 / 下一台 follow the order of the overview.

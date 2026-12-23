@@ -29,7 +29,7 @@ export interface RiskLine {
    * Ports with this very fault the night before that are fine now. The report has one row per device
    * and fault, so a new port in place of an old one is a new risk on a band that is already coloured.
    */
-  replaced: string[];
+  gone: string[];
   hold: RiskHold | null;
   held: boolean;
   /** The hold has reached its review day. */
@@ -75,16 +75,21 @@ export const rank = (level: string | null | undefined): number => {
   const i = LEVELS.indexOf((level ?? "").toUpperCase());
   return i < 0 ? 9 : i;
 };
-const keyOf = (row: Pick<RiskRow, "device_id" | "code">): string => `${row.device_id}::${row.code ?? ""}`;
+export const keyOf = (row: Pick<RiskRow, "device_id" | "code">): string => `${row.device_id}::${row.code ?? ""}`;
 
 /** 「前一夜是 GE1/0/2」, beside 「昨夜新增」. */
-export const replacedText = (line: Pick<RiskLine, "replaced">): string =>
-  line.replaced.length ? `前一夜是 ${placesOf(line.replaced)}` : "";
+export const replacedText = (line: Pick<RiskLine, "gone" | "fresh">): string =>
+  line.fresh && line.gone.length ? `前一夜是 ${placesOf(line.gone)}` : "";
 
-const NO_DATA = new Set(["not_run", "no_data"]);
+export const NO_DATA = new Set(["not_run", "no_data"]);
 
-function linesOf(fleet: FleetPayload): { lines: Map<string, RiskLine[]>; changes: ReturnType<typeof dayChanges> } {
-  const changes = dayChanges(fleet.analysis, fleet.devices, fleet.holds?.items);
+/** Gone from the report is a recovery only when what the risk is judged by was read that night. */
+export const lookedAt = (row: RiskRow): boolean => row.night !== "not_evaluated" && row.night !== "not_collected";
+
+/** Every risk row of the night by device, P3 and held ones included, the most urgent first. */
+export function linesOf(fleet: FleetPayload): { lines: Map<string, RiskLine[]>; changes: ReturnType<typeof dayChanges> } {
+  const day = dayChanges(fleet.analysis, fleet.devices, fleet.holds?.items);
+  const changes = { ...day, resolved: day.resolved.filter(lookedAt), unconfirmed: [...day.unconfirmed, ...day.resolved.filter((row) => !lookedAt(row))] };
   const gone = new Map<string, string[]>();
   for (const row of changes.comparable ? (fleet.analysis?.trend?.resolved ?? []) : []) {
     if (row.port) gone.set(keyOf(row), [...(gone.get(keyOf(row)) ?? []), row.port]);
@@ -106,7 +111,7 @@ function linesOf(fleet: FleetPayload): { lines: Map<string, RiskLine[]>; changes
       days: item.days,
       fresh: changes.comparable && item.row.trend === "new",
       addedPorts: item.addedPorts,
-      replaced: changes.comparable && item.row.trend === "new" ? (gone.get(keyOf(item.row)) ?? []) : [],
+      gone: gone.get(keyOf(item.row)) ?? [],
       hold: item.hold,
       held,
       due: item.hold?.state === "expired",
@@ -124,7 +129,7 @@ function linesOf(fleet: FleetPayload): { lines: Map<string, RiskLine[]>; changes
       days: row.consecutive_days ?? null,
       fresh: changes.comparable && row.trend === "new",
       addedPorts: 0,
-      replaced: changes.comparable && row.trend === "new" ? (gone.get(keyOf(row)) ?? []) : [],
+      gone: gone.get(keyOf(row)) ?? [],
       hold: null,
       held: false,
       due: false,
