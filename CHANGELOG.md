@@ -16,6 +16,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Boundary**: the answer format, its limits and every check are unchanged; repeating a fault is a matter of style and never drops an answer. No other use case, no permission, schedule or page change. Local model only.
 - **Verified**: full pytest, pyright, Markdown lint; hold states, new ports and a broken hold list have tests; answers off the format end as 「失败」 and a stored answer of any shape still opens. Not verified: the wording of a real model, which needs the dev Mac.
 
+### LAN-247: History, collection and backups of the new cockpit under /next (2026-12-24)
+
+- **Added**: `/next/history`: healthy rate, devices with P0–P2, collection success and length of the rounds over one date axis, for 30 or 90 nights. Pointing at a night changes all four figures, a click opens it. Below, one line per night with its report and registration (administrators only), ten first, then all. The line breaks where a night has no report.
+- **Added**: `/next/collect`: the five stages with their real start and end and the words of `lib/pipeline.ts`; later stages say 「上一段结束后」, never a planned time. Every device has a bar per session, failed ones first with the reason and the nights before. An older night says only what its files hold.
+- **Added**: `/next/backups`: a line per device with 30 nights across months, filters, the difference of a night under its line, and the baseline check by rule. The AI box is not drawn when no model host takes configurations.
+- **Kept**: what the current pages show beyond the mockup (risk rows, new ones, alarms, NTP, commands and bytes per device, counts of a round) is folded under 更多数字 and 每台设备的命令数和输出大小. The recoveries per night are not taken over: the report counts what was not read as recovered, the new cockpit does not (LAN-246).
+- **Changed**: collection success per night counts a device from its first night on, and one that left the inventory only while it has records, so an old night does not read 21/22 for a device that did not exist.
+- **Boundary**: frontend only: no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (211), Markdown lint; about 35 browser views (light, dark, 390 to 1920 px) in two rounds against the mockup; 205 browser checks, among them all batch states, viewer without files, and figures equal to the real API on sample data; `/deck` pixel-compared at 28 views. Not checked: production data, Windows with 微软雅黑, a screen reader.
+
 ### LAN-246: Risks and hold list of the new cockpit under /next (2026-12-24)
 
 - **Added**: `/next/risks`: every risk of the night in four groups (昨夜新增, 持续未恢复, 已挂起, 昨夜恢复), P3 included, with search, level and kind filters. Beside the list, or alone on a phone: 30 nights of that risk, impact, advice, the other fans or power supplies of the device, what it was judged by, and 故障指导. Each risk has its own address `/next/risks/<device>/<code>`. 较前日变化, 告警原文 and 解析提示 stay as tabs.
