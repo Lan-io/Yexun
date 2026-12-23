@@ -9,10 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### LAN-253: Nights of one risk as a read-only query (2026-12-24)
 
-- **Added**: `GET /api/device/{id}/risks?date=&days=&code=`: per risk code and night `present` with that night's level, `absent`, `not_collected` or `no_report`. Without `code` it returns every code seen on the device in those nights, last night's first. 30 nights by default. A night without a report is never `absent`.
-- **Changed**: the hold list and this query share one reader (`RiskReports` in `src/aion/cockpit/risk_nights.py`), so a gap reads the same in both. Hold states and history are unchanged.
+- **Added**: `GET /api/device/{id}/risks?date=&days=&code=`: per risk code and night `present` with that night's level, `absent`, `not_collected` or `no_report`. Without `code` it returns every code seen on the device in those nights, last night's first. 30 nights by default. A night without a report is never `absent`. `ports` names the ports of a port risk that night: the report keeps one row per device and code, so another port going down is the same risk here.
+- **Changed**: the hold list and this query share one reader (`RiskReports` in `src/aion/cockpit/risk_nights.py`), so a gap reads the same in both.
+- **Fixed**: a night whose basic pass failed while standard went through counted as collected, so a CPU or memory hold ended for good although nobody knew the value. Such a night is now unknown in both places.
 - **Boundary**: reads the stored `analysis.json` files only. No collection, risk rule, permission or page change; the pages that draw it are LAN-245 and LAN-246. Not deployed.
-- **Verified**: 12 new tests: a gap, a missing or damaged report, a failed collection, dates before all reports, an unknown code, and agreement with the risk list of each night on the sample data; the hold list tests are unchanged and pass. Full pytest, pyright, Markdown lint. Not verified: production data.
+- **Verified**: 15 new tests: a gap, a missing or damaged report, a failed collection, dates before all reports, an unknown code, and agreement with the risk list of each night on the sample data; the older hold list tests are unchanged and pass. Full pytest, pyright, Markdown lint. Not verified: production data.
 
 ### LAN-244: Overview of the new cockpit under /next (2026-12-24)
 

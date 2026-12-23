@@ -106,6 +106,18 @@ def test_missing_report_or_failed_collection_is_not_a_recovery(tmp_path: Path) -
     assert item["history"][-4:] == [True, None, None, True]
 
 
+def test_a_failed_basic_pass_is_not_a_recovery(tmp_path: Path) -> None:
+    _days(tmp_path, 15, 19)
+    path = tmp_path / "reports" / "2026-12-17" / "analysis.json"
+    body = json.loads(path.read_text(encoding="utf-8"))
+    body["inspected"][0]["basic_status"] = "fail"  # standard went through
+    body["risks"] = []
+    path.write_text(json.dumps(body), encoding="utf-8")
+    _list(tmp_path, _hold())
+    item = _one(tmp_path)
+    assert (item["state"], item["history"][-3]) == ("active", None)
+
+
 def test_hold_is_not_shown_before_it_was_registered(tmp_path: Path) -> None:
     _days(tmp_path, 10, 19)
     _list(tmp_path, _hold())

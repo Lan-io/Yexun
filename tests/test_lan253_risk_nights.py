@@ -75,6 +75,32 @@ def test_a_gap_a_missing_report_and_a_failed_collection_are_told_apart(tmp_path:
     ]
 
 
+def test_a_night_without_the_basic_pass_does_not_say_the_risk_is_gone(tmp_path: Path) -> None:
+    """CPU and memory come from the basic pass: standard alone cannot show that they are fine."""
+    _inventory(tmp_path)
+    _report(tmp_path, DAY, ("dev-01", "collect_fail", "P1"))
+    path = tmp_path / "reports" / DAY.isoformat() / "analysis.json"
+    body = json.loads(path.read_text(encoding="utf-8"))
+    for basic, state in (("fail", "not_collected"), ("skipped", "not_collected"), ("ok", "absent")):
+        body["inspected"][0]["basic_status"] = basic
+        path.write_text(json.dumps(body), encoding="utf-8")
+        assert _nights(tmp_path, code="cpu_high", days=1) == [(state, None)]
+
+
+def test_nights_of_another_port_can_be_told_apart(tmp_path: Path) -> None:
+    code = "alarm_port_down"
+    _inventory(tmp_path)
+    for day, ports in ((date(2026, 12, 18), ["XGE1/0/9", "XGE1/0/2"]), (DAY, ["XGigabitEthernet1/0/9"])):
+        _report(tmp_path, day, ("dev-01", code, "P2"))
+        path = tmp_path / "reports" / day.isoformat() / "analysis.json"
+        body = json.loads(path.read_text(encoding="utf-8"))
+        body["risks"][0]["ports"] = ports
+        path.write_text(json.dumps(body), encoding="utf-8")
+    payload = assemble_risk_nights(tmp_path, DAY, "dev-01", 3, code=code)
+    assert payload is not None
+    assert [n["ports"] for n in payload["risks"][0]["nights"]] == [[], ["xge1/0/2", "xge1/0/9"], ["xge1/0/9"]]
+
+
 def test_every_code_seen_in_the_window_last_night_first(tmp_path: Path) -> None:
     _report(tmp_path, date(2026, 12, 1), ("dev-01", "mem_high", "P2"))  # before the window
     _report(tmp_path, date(2026, 12, 17), ("dev-01", "ntp_unsync", "P3"), ("dev-01", "cpu_high", "P2"))
