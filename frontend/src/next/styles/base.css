@@ -1,0 +1,183 @@
+/* LAN-243: colours, type and page ground of the new cockpit. Values from DESIGN.md「色彩」「字体」. */
+@font-face {
+  font-family: "Yexun Sans";
+  src: url("../../assets/fonts/YexunSans-Regular-Subset.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Yexun Sans";
+  src: url("../../assets/fonts/YexunSans-Medium-Subset.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Yexun Sans";
+  src: url("../../assets/fonts/YexunSans-SemiBold-Subset.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Yexun Mono";
+  src: url("../../assets/fonts/YexunMono-Regular-Subset.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Yexun Mono";
+  src: url("../../assets/fonts/YexunMono-Medium-Subset.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Frame, the same in both themes. */
+  --night: #0e1116;
+  --night-2: #171b22;
+  --night-line: #262b35;
+  --moon: #f2f1ec;
+  --moon-2: #a3a6af;
+  --lamp: #ff6a2b;
+
+  --sheet: #ffffff;
+  --well: #f5f6f7;
+  --hover: #f7f8f9;
+  --line: #e6e7ea;
+  --line-2: #d3d5da;
+  --ink: #15171b;
+  --ink-2: #44464d;
+  --ink-3: #6b6d74;
+  --tick: #d5d7dc;
+
+  /* Risk levels: last night, earlier nights (-past), ground of an abnormal value (-ground). */
+  --p0: #960f34;
+  --p1: #c94208;
+  --p2: #d6980f;
+  --p3: #4a74bd;
+  --p0-past: #d9a3b2;
+  --p1-past: #efb79c;
+  --p2-past: #efd49a;
+  --p3-past: #b5c6e3;
+  --p1-ground: #fcebe2;
+  --p2-ground: #fbf1db;
+  --p3-ground: #e9eff8;
+  --on-p0: #ffffff;
+  --on-p1: #ffffff;
+  --on-p2: #15171b;
+  --on-p3: #ffffff;
+
+  --float: 0 14px 34px -10px rgba(14, 17, 22, 0.35);
+
+  --sans: "Yexun Sans", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "Yexun Mono", Consolas, monospace;
+
+  /* 30-night band: column and gap. */
+  --night-w: 9px;
+  --night-gap: 2px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sheet: #15181e;
+  --well: #1c2027;
+  --hover: #1b1f26;
+  --line: #272c35;
+  --line-2: #3a404c;
+  --ink: #f2f1ec;
+  --ink-2: #c6c8ce;
+  --ink-3: #969aa4;
+  --tick: #3a404c;
+  --p0: #d11d5f;
+  --p1: #f2682c;
+  --p2: #ddbb55;
+  --p3: #6e98e0;
+  --p0-past: #6b2340;
+  --p1-past: #85452a;
+  --p2-past: #7a6a3a;
+  --p3-past: #3f5680;
+  --p1-ground: #3a2118;
+  --p2-ground: #352d18;
+  --p3-ground: #1d2838;
+  --on-p1: #0e1116;
+  --on-p2: #0e1116;
+  --on-p3: #0e1116;
+  --float: 0 14px 34px -8px rgba(0, 0, 0, 0.7);
+}
+
+@media (min-width: 1640px) {
+  :root {
+    --night-w: 14px;
+    --night-gap: 3px;
+  }
+}
+@media (max-width: 1420px) {
+  :root {
+    --night-w: 6px;
+  }
+}
+@media (max-width: 900px) {
+  :root {
+    --night-w: 8px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html {
+  height: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--night);
+  color: var(--ink);
+  font: 400 14px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+ul {
+  list-style: none;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+b {
+  font-weight: 600;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Read out, not shown. */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

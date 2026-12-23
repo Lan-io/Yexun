@@ -1,0 +1,31 @@
+import type { ReactNode } from "react";
+import { ApiError } from "../../api/client";
+
+/** Shown late (CSS), so a quick answer does not flash it. */
+export function Loading({ what }: { what: string }) {
+  return (
+    <p className="note loading" role="status">
+      正在读取{what}
+    </p>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="note">{children}</p>;
+}
+
+/** Names what is missing. A value that could not be read never shows as 0 or as normal. */
+export function Missing({ what, error, onRetry }: { what: string; error: Error; onRetry: () => void }) {
+  const reason = error instanceof ApiError ? `${error.message || error.code}（${error.status}）` : "连不上驾驶舱服务";
+  return (
+    <div className="note missing" role="alert">
+      <p>
+        <b>{what}未取到</b>
+        <span>{reason}</span>
+      </p>
+      <button type="button" className="btn" onClick={onRetry}>
+        重试
+      </button>
+    </div>
+  );
+}

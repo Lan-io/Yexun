@@ -12,6 +12,12 @@ in a throwaway venv (they are not project dependencies):
         --plex-medium /tmp/ftv/src/IBMPlexMono-Medium.ttf \\
         --plex-license /tmp/ftv/src/LICENSE.txt
 
+Yexun Sans (LAN-243, the new cockpit under /next) builds on its own, without touching the fonts above:
+
+    /tmp/ftv/bin/python frontend/tools/build_yexun_fonts.py \\
+        --sans-dir /tmp/ftv/src/package/fonts/complete/woff2 \\
+        --sans-license /tmp/ftv/src/package/LICENSE.txt
+
 Upstream sources & checksums (SIL OFL 1.1):
 - Noto Serif SC: google/fonts `ofl/notoserifsc`
   commit: 8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5
@@ -25,6 +31,13 @@ Upstream sources & checksums (SIL OFL 1.1):
   LICENSE.txt           sha256: 7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da
   (Reserved Font Name "Plex" declared in LICENSE.txt, so the subset is a Modified Version
   and is renamed in nameID 1/2/3/4/6/16/17 to "Yexun Mono".)
+- IBM Plex Sans: npm `@ibm/plex-sans@2.0.0` (`npm pack @ibm/plex-sans@2.0.0`)
+  ibm-plex-sans-2.0.0.tgz   sha256: 2d3fe0bd0261a1941562bf9b793436ca66d97e334759ca316178d1b84cd2cf59
+  IBMPlexSans-Regular.woff2  sha256: 78efbe80177406a1b80d5925e706e3366290bf0d5309d7b0bd2d7f0d607f3c4c
+  IBMPlexSans-Medium.woff2   sha256: 0497fab52b9c10f9efbec00be509b16d449a1e277098f03af929ef1e7cbddb54
+  IBMPlexSans-SemiBold.woff2 sha256: 0fe2655c3c88b0b4c578b0046333fde7fb60d18419b9d07b4a1e115ac893e7f6
+  LICENSE.txt               sha256: 7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da
+  (Same Reserved Font Name, so the subset is renamed to "Yexun Sans".)
 """
 
 from __future__ import annotations
@@ -40,8 +53,12 @@ FONTS_OUT = FRONTEND / "src" / "assets" / "fonts"
 LEVEL1_PATH = TOOLS / "gb_level1_3500.txt"
 
 MONO_FAMILY = "Yexun Mono"
+SANS_FAMILY = "Yexun Sans"
 NOTO_PUNCTUATION = "·—–…“”‘’「」【】《》、，。；：！？（）／＋－×÷％°→←↑↓↗‹›■□●◌❚▶∅Δ−　"
 MONO_EXTRA = "°·—–…‘’“”→←↑↓↗‹›■□●◌❚▶∅Δ−×÷"
+# No curly quotes, em dash or ellipsis: Chinese text shares those code points and needs the full-width
+# shapes of the system Chinese font.
+SANS_EXTRA = "–−→←↑↓≤≥"
 
 
 def _scan_non_ascii(root: Path, glob_pattern: str) -> set[str]:
@@ -83,6 +100,11 @@ def yexun_mono_text() -> str:
     return "".join(sorted(chars))
 
 
+def yexun_sans_text() -> str:
+    chars = {chr(c) for c in range(0x20, 0x7F)} | {chr(c) for c in range(0xA0, 0x100)}
+    return "".join(sorted(chars | set(SANS_EXTRA)))
+
+
 def _set_name(names: object, name_id: int, value: str) -> None:
     updated = False
     for rec in names.names:  # type: ignore[attr-defined]
@@ -94,16 +116,17 @@ def _set_name(names: object, name_id: int, value: str) -> None:
         names.setName(value, name_id, 1, 0, 0)  # type: ignore[attr-defined]
 
 
-def rename_yexun_mono(font: object, style: str) -> None:
+def rename_plex(font: object, family: str, style: str) -> None:
+    """Rename a Plex subset to ``family``: the license reserves the name "Plex"."""
     names = font["name"]  # type: ignore[index]
-    ps_name = f"YexunMono-{style}"
-    full_name = f"{MONO_FAMILY} {style}"
-    _set_name(names, 1, MONO_FAMILY)
+    ps_name = f"{family.replace(' ', '')}-{style}"
+    full_name = f"{family} {style}"
+    _set_name(names, 1, family)
     _set_name(names, 2, style)
     _set_name(names, 3, f"{full_name}; Latin subset for Yexun cockpit")
     _set_name(names, 4, full_name)
     _set_name(names, 6, ps_name)
-    _set_name(names, 16, MONO_FAMILY)
+    _set_name(names, 16, family)
     _set_name(names, 17, style)
     for rec in names.names:  # type: ignore[attr-defined]
         if rec.nameID in (1, 2, 3, 4, 6, 16, 17):
@@ -168,14 +191,44 @@ def _write_mono_license(src_license: Path, dest_license: Path) -> None:
     dest_license.write_text(header + upstream, encoding="utf-8")
 
 
+def _write_sans_license(src_license: Path, dest_license: Path) -> None:
+    upstream = src_license.read_text(encoding="utf-8")
+    header = (
+        "Modified Version notice (LAN-243):\n"
+        "YexunSans-Regular-Subset.woff2, YexunSans-Medium-Subset.woff2 and\n"
+        "YexunSans-SemiBold-Subset.woff2 are Latin-subsetted Modified Versions\n"
+        "derived from IBM Plex Sans (@ibm/plex-sans@2.0.0) and renamed to\n"
+        '"Yexun Sans" in accordance with the Reserved Font Name ("Plex")\n'
+        "clause below.\n\n"
+    )
+    dest_license.write_text(header + upstream, encoding="utf-8")
+
+
+def build_sans(src_dir: Path, src_license: Path) -> None:
+    from fontTools.ttLib import TTFont
+
+    text = yexun_sans_text()
+    for style in ("Regular", "Medium", "SemiBold"):
+        font = TTFont(src_dir / f"IBMPlexSans-{style}.woff2")
+        rename_plex(font, SANS_FAMILY, style)
+        _subset_font(font, text, FONTS_OUT / f"YexunSans-{style}-Subset.woff2")
+    _write_sans_license(src_license, FONTS_OUT / "LICENSE-YexunSans-IBMPlex.txt")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--noto-serif", required=True, help="NotoSerifSC[wght].ttf path")
-    parser.add_argument("--noto-license", required=True, help="Noto Serif SC OFL.txt path")
-    parser.add_argument("--plex-regular", required=True, help="IBMPlexMono-Regular.ttf path")
-    parser.add_argument("--plex-medium", required=True, help="IBMPlexMono-Medium.ttf path")
-    parser.add_argument("--plex-license", required=True, help="IBM Plex Mono LICENSE.txt path")
+    parser.add_argument("--noto-serif", help="NotoSerifSC[wght].ttf path")
+    parser.add_argument("--noto-license", help="Noto Serif SC OFL.txt path")
+    parser.add_argument("--plex-regular", help="IBMPlexMono-Regular.ttf path")
+    parser.add_argument("--plex-medium", help="IBMPlexMono-Medium.ttf path")
+    parser.add_argument("--plex-license", help="IBM Plex Mono LICENSE.txt path")
+    parser.add_argument("--sans-dir", help="folder with IBMPlexSans-{Regular,Medium,SemiBold}.woff2")
+    parser.add_argument("--sans-license", help="IBM Plex Sans LICENSE.txt path")
     args = parser.parse_args(argv)
+    base = (args.noto_serif, args.noto_license, args.plex_regular, args.plex_medium, args.plex_license)
+    sans = (args.sans_dir, args.sans_license)
+    if (any(base) and not all(base)) or (any(sans) and not all(sans)) or not (any(base) or any(sans)):
+        parser.error("give all five --noto-* / --plex-* paths, or --sans-dir with --sans-license, or both groups")
 
     try:
         from fontTools.ttLib import TTFont
@@ -185,6 +238,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     FONTS_OUT.mkdir(parents=True, exist_ok=True)
+    if all(sans):
+        build_sans(Path(args.sans_dir), Path(args.sans_license))
+    if not all(base):
+        return 0
     serif_text = noto_serif_text()
     mono_text = yexun_mono_text()
 
@@ -208,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
         (args.plex_medium, "Medium", "YexunMono-Medium-Subset.woff2"),
     ):
         font = TTFont(src_path)
-        rename_yexun_mono(font, style)
+        rename_plex(font, MONO_FAMILY, style)
         _subset_font(font, mono_text, FONTS_OUT / out_name)
 
     _write_mono_license(Path(args.plex_license), FONTS_OUT / "LICENSE-YexunMono-IBMPlex.txt")

@@ -1,22 +1,16 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import App from "./App";
-import { applyGlass, readGlass } from "./lib/glass";
-import "./styles/tokens.css";
-import "./styles/base.css";
-import "./styles/components.css";
-import "./styles/pages.css";
-import "./styles/responsive.css";
-import "./styles/v3.css";
-import "./styles/arch.css";
-import "./styles/backups.css";
-import "./styles/ask.css";
-import "./styles/accounts.css";
+import { bootFailed, isNextPath } from "./lib/entry";
+import { loadPage } from "./lib/lazyload";
 
-applyGlass(readGlass());
+// LAN-243: two separate apps behind one index.html. Each brings its own style sheets, so
+// only the one that is opened may load; going from one to the other is a full page load.
+const root = document.getElementById("root")!;
+const load = isNextPath(window.location.pathname, import.meta.env.BASE_URL)
+  ? loadPage(() => import("./next/main"))
+  : loadPage(() => import("./deck"));
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+load()
+  .then((app) => app.mount(root))
+  .catch((error: unknown) => {
+    bootFailed(root);
+    throw error;
+  });

@@ -289,5 +289,5 @@ Most project documents are written in Chinese.
 ## License
 
 Released under the [MIT License](LICENSE). The fonts bundled in `frontend/src/assets/fonts/`
-(Noto Serif SC subsets and Yexun Mono, a renamed IBM Plex Mono subset) are licensed under the SIL
-Open Font License 1.1; see the license files in that directory.
+(Noto Serif SC subsets, and Yexun Mono and Yexun Sans, renamed IBM Plex Mono and IBM Plex Sans
+subsets) are licensed under the SIL Open Font License 1.1; see the license files in that directory.

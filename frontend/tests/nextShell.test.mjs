@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { isNextPath } from "../src/lib/entry.ts";
+import { dayTitle, neighbours, nightEnd, nightWord, taipeiToday } from "../src/next/lib/dates.ts";
+import { findDevices, kindName, vendorName } from "../src/next/lib/find.ts";
+import { identity, MAIN, OTHER, sectionOf, visible } from "../src/next/lib/sections.ts";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("only /next and below open the new cockpit, also under a sub-path", () => {
+  for (const path of ["/next", "/next/", "/next/risks"]) assert.equal(isNextPath(path, "/"), true, path);
+  for (const path of ["/", "/deck", "/deck/next", "/nextdoor", "/wall"]) assert.equal(isNextPath(path, "/"), false, path);
+  assert.equal(isNextPath("/aion/next/device/dev-01", "/aion/"), true);
+  assert.equal(isNextPath("/aion/next", "/aion"), true);
+  assert.equal(isNextPath("/next", "/aion/"), false);
+  assert.equal(isNextPath("/aion/deck", "/aion/"), false);
+});
+
+test("the two apps do not share style sheets", () => {
+  const imports = (file) => [...read(file).matchAll(/import\s+"([^"]+\.css)"/g)].map((m) => m[1]);
+  assert.deepEqual(imports("../src/main.tsx"), []);
+  assert.equal(imports("../src/deck.tsx").length, 10);
+  for (const sheet of imports("../src/next/main.tsx")) assert.match(sheet, /^\.\/styles\//);
+});
+
+test("today is the Taipei date, whatever the clock's own zone", () => {
+  assert.equal(taipeiToday(new Date("2026-12-22T15:59:00Z")), "2026-12-22");
+  assert.equal(taipeiToday(new Date("2026-12-22T16:00:00Z")), "2026-12-23");
+});
+
+test("昨夜 is only for the night dated today", () => {
+  assert.equal(nightWord("2026-12-23", "2026-12-23"), "昨夜");
+  assert.equal(nightWord("2026-12-22", "2026-12-23"), "当夜");
+  assert.equal(nightEnd("2026-12-23", "2026-12-23"), "昨夜");
+  assert.equal(nightEnd("2026-12-02", "2026-12-23"), "12月2日");
+  assert.equal(dayTitle("2026-12-23"), "12月23日 周三");
+});
+
+test("the arrows skip days without data and work from a day that has none", () => {
+  const days = [
+    { date: "2026-12-23", data_present: true, has_analysis: false },
+    { date: "2026-12-22", data_present: false, has_analysis: false },
+    { date: "2026-12-21", data_present: true, has_analysis: true },
+  ];
+  assert.deepEqual(neighbours(days, "2026-12-21"), { older: null, newer: "2026-12-23" });
+  assert.deepEqual(neighbours(days, "2026-12-22"), { older: "2026-12-21", newer: "2026-12-23" });
+  assert.deepEqual(neighbours([], "2026-12-22"), { older: null, newer: null });
+});
+
+const FLEET = [
+  { device_id: "dev-01", hostname: "SITE-A-Core", management_ip: "192.0.2.11", vendor: "Huawei", model: "S12700E", role: "core", device_type: "switch" },
+  { device_id: "dev-02", hostname: "SITE-A-FW", management_ip: "192.0.2.12", vendor: "Huawei", model: "USG9560", role: "border", device_type: "firewall" },
+  { device_id: "dev-03", hostname: "SITE-B-Core", management_ip: "192.0.2.13", vendor: "H3C", model: "S7506", role: "core", device_type: "switch" },
+  { device_id: "dev-04", hostname: "SITE-B-LB", management_ip: "192.0.2.14", vendor: "DPtech", model: "ADX3000", role: "adc" },
+];
+const found = (query) => findDevices(FLEET, query).rows.map((d) => d.device_id);
+
+test("the finder matches name, address, vendor, role and model", () => {
+  assert.deepEqual(found("site-b"), ["dev-03", "dev-04"]);
+  assert.deepEqual(found("2.12"), ["dev-02"]);
+  assert.deepEqual(found("华为"), ["dev-01", "dev-02"]);
+  assert.deepEqual(found("huawei"), ["dev-01", "dev-02"]);
+  assert.deepEqual(found("新华三"), ["dev-03"]);
+  assert.deepEqual(found("防火墙"), ["dev-02"]);
+  assert.deepEqual(found("边界"), ["dev-02"]);
+  assert.deepEqual(found("负载均衡"), ["dev-04"]);
+  assert.deepEqual(found("s7506"), ["dev-03"]);
+});
+
+test("several words must all match; nothing typed finds nothing", () => {
+  assert.deepEqual(found("华为 核心"), ["dev-01"]);
+  assert.deepEqual(found("迪普 核心"), []);
+  assert.deepEqual(found("   "), []);
+});
+
+test("the finder lists eight and counts the rest", () => {
+  const many = Array.from({ length: 11 }, (_, i) => ({ device_id: `dev-${i}`, vendor: "Huawei" }));
+  const { rows, more } = findDevices(many, "huawei");
+  assert.equal(rows.length, 8);
+  assert.equal(more, 3);
+});
+
+test("names shown for vendor and kind", () => {
+  assert.equal(vendorName("HUAWEI"), "华为");
+  assert.equal(vendorName("Other"), "Other");
+  assert.equal(kindName(FLEET[1]), "防火墙");
+  assert.equal(kindName(FLEET[0]), "核心");
+  assert.equal(kindName({}), "");
+});
+
+test("holds and accounts are listed for administrators only", () => {
+  assert.deepEqual(visible(OTHER, false).map((s) => s.key), ["ask", "arch"]);
+  assert.deepEqual(visible(OTHER, true).map((s) => s.key), ["ask", "arch", "holds", "accounts"]);
+});
+
+test("an address belongs to one menu entry", () => {
+  for (const section of [...MAIN, ...OTHER]) assert.equal(sectionOf(section.path), section.key);
+  assert.equal(sectionOf("/next/"), "overview");
+  assert.equal(sectionOf("/next/device/dev-01"), "overview");
+  assert.equal(sectionOf("/next/risks/dev-01"), "risks");
+  assert.equal(sectionOf("/next/nothing"), null);
+});
+
+test("the foot of the menu says who is signed in, and does not guess before it knows", () => {
+  const local = { mode: "local", sanitized: false };
+  const none = { accounts: false, me: null, admin: false, canDownload: false };
+  const me = { username: "u", display_name: "值班一", role: "viewer", source: "local", can_ask: false, totp_on: false };
+  assert.deepEqual(identity({ ...none, accounts: true, me }, "accounts", local, "done"), { name: "值班一", role: "只读" });
+  assert.deepEqual(identity(none, "", local, "loading"), { name: "账号", role: "正在读取" });
+  assert.deepEqual(identity(none, "accounts", local, "failed"), { name: "账号", role: "未取到" });
+  assert.deepEqual(identity(none, "1", { mode: "demo", sanitized: true }, "done"), { name: "演示访客", role: "脱敏数据" });
+  assert.deepEqual(identity(none, "", { mode: "demo", kind: "sample", sanitized: true }, "done").role, "示例数据");
+  assert.deepEqual(identity(none, "", local, "done"), { name: "本机", role: "未启用登录" });
+});

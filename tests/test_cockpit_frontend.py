@@ -229,6 +229,27 @@ class TestCommittedFrontendDist(unittest.TestCase):
         for needle in ("/deck/backups", "配置备份", "BACKUPS", "api/backups?month=", "export/backup/"):
             self.assertIn(needle, text, msg=needle)
 
+    def test_repo_next_routes_fall_back_to_index_html(self) -> None:
+        # LAN-243: the new cockpit is the same index.html; the page picks the app from the path.
+        index_bytes = (_ROOT / "frontend" / "dist" / "index.html").read_bytes()
+        for path in ("/next", "/next/risks", "/next/device/dev-01?date=2026-12-23"):
+            response = dispatch(_ROOT, "GET", path)
+            self.assertEqual(response.status, 200, msg=path)
+            self.assertEqual(response.body, index_bytes, msg=path)
+
+    def test_dist_keeps_next_and_deck_styles_apart(self) -> None:
+        # LAN-243: index.html loads no style sheet itself, and neither sheet holds the other's rules.
+        dist = _ROOT / "frontend" / "dist"
+        self.assertNotIn(".css", (dist / "index.html").read_text(encoding="utf-8"))
+        sheets = [p.read_text(encoding="utf-8") for p in sorted((dist / "assets").glob("*.css"))]
+        new = [text for text in sheets if "--night-gap" in text]
+        old = [text for text in sheets if ".rail-brand" in text]
+        self.assertEqual((len(new), len(old)), (1, 1))
+        self.assertNotIn(".rail-brand", new[0])
+        self.assertIn("Yexun Sans", new[0])
+        self.assertNotIn("Yexun Sans", old[0])
+        self.assertNotIn("http", new[0], "the new cockpit must not fetch anything from outside")
+
     def test_dist_favicon_is_yexun_mark(self) -> None:
         favicon = _ROOT / "frontend" / "dist" / "favicon.svg"
         self.assertTrue(favicon.is_file(), "frontend/dist/favicon.svg must ship in the repo")
@@ -244,6 +265,9 @@ class TestCommittedFrontendDist(unittest.TestCase):
             "NotoSerifSC-Black-Subset",
             "YexunMono-Regular-Subset",
             "YexunMono-Medium-Subset",
+            "YexunSans-Regular-Subset",
+            "YexunSans-Medium-Subset",
+            "YexunSans-SemiBold-Subset",
         ):
             self.assertTrue(
                 any(name.startswith(required_prefix) for name in woff2_names),
