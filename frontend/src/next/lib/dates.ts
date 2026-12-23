@@ -68,3 +68,13 @@ export function neighbours(days: readonly DayWithData[], ymd: string): { older: 
   }
   return { older, newer };
 }
+
+/** Another night on the same page, ``null`` for the newest: the span chosen there stays, what belongs to one night goes. */
+export function otherNight(search: string, day: string | null): string {
+  const next = new URLSearchParams();
+  if (day) next.set("date", day);
+  const span = new URLSearchParams(search).get("days");
+  if (span) next.set("days", span);
+  const text = next.toString();
+  return text && `?${text}`;
+}

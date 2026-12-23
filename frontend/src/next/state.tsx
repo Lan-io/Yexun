@@ -6,7 +6,7 @@ import { accessOf, type Access, type GateMode, type Me } from "../lib/access";
 import { parseYmd } from "../lib/calendar";
 import { readDataset, writeDataset } from "../lib/dataset";
 import { needsBatch, newestNight, nothingToWaitFor } from "./lib/batch";
-import { isLastNight, nightEnd, nightWord, taipeiToday } from "./lib/dates";
+import { isLastNight, nightEnd, nightWord, otherNight, taipeiToday } from "./lib/dates";
 
 interface Next {
   /** The night on screen, or null until the list of days is here. */
@@ -87,8 +87,8 @@ export function NextProvider({ children }: { children: ReactNode }) {
   // The newest night carries no date in the address, so a page left open moves on to the next one.
   const search = useCallback((day: string | null) => (day && day !== latest ? `?date=${day}` : ""), [latest]);
   const setDate = useCallback(
-    (day: string) => navigate({ pathname: location.pathname, search: search(day) }),
-    [navigate, location.pathname, search],
+    (day: string) => navigate({ pathname: location.pathname, search: otherNight(location.search, day === latest ? null : day) }),
+    [navigate, location.pathname, location.search, latest],
   );
   const link = useCallback((path: string) => `${path}${asked ? search(asked) : ""}`, [asked, search]);
   const value = useMemo<Next>(() => {
