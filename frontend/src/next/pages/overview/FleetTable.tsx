@@ -14,7 +14,7 @@ export function Age({ line, word }: { line: RiskLine; word: string }) {
     return (
       <>
         <b>{word}新增</b>
-        {line.replaced.length > 0 && <span>{replacedText(line)}</span>}
+        {line.gone.length > 0 && <span>{replacedText(line)}</span>}
       </>
     );
   }

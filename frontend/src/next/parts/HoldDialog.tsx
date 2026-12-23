@@ -3,6 +3,7 @@ import { authCall, QaError, refreshAll } from "../../api/client";
 import type { RiskHold } from "../../api/types";
 import { editProblem, explained, HOLD_REASONS, reviewBounds, suspendProblem } from "../../lib/holds";
 import { taipeiToday } from "../lib/dates";
+import { rank, type RiskLine } from "../lib/overview";
 import { Severity } from "./Severity";
 
 /** One risk of one device: a hold is always for both together. */
@@ -16,8 +17,21 @@ export interface HoldAsk {
   hold: RiskHold | null;
 }
 
+/** The hold button of one risk. P0–P2 only; ``place`` is 「设备名（管理地址）」. */
+export function HoldButton({ line, place, small, onAsk }: { line: RiskLine; place: string; small?: boolean; onAsk: (ask: HoldAsk) => void }) {
+  const { hold, row } = line;
+  if (!row.code || rank(line.level) >= 3) return null;
+  const active = hold?.state === "active";
+  const ask = { device_id: row.device_id, code: row.code, level: line.level, title: `${place}${line.text}`, hold: active ? hold : null };
+  return (
+    <button type="button" className={small ? "btn small" : "btn"} onClick={() => onAsk(ask)}>
+      {active ? "修改挂起" : line.due ? "再次挂起" : "挂起"}
+    </button>
+  );
+}
+
 /** Put a risk on hold, or change the review day and note (LAN-230). Administrators only; the server checks again. */
-export function HoldDialog({ ask, onClose }: { ask: HoldAsk; onClose: () => void }) {
+export function HoldDialog({ ask, onClose, onSaved }: { ask: HoldAsk; onClose: () => void; onSaved?: () => void }) {
   const { hold } = ask;
   const today = taipeiToday();
   const [reason, setReason] = useState("");
@@ -43,6 +57,7 @@ export function HoldDialog({ ask, onClose }: { ask: HoldAsk; onClose: () => void
     try {
       await authCall(hold ? "hold-update" : "hold-suspend", hold ? target : { ...target, reason, since: today });
       refreshAll();
+      onSaved?.();
       onClose();
     } catch (caught) {
       const failure = caught instanceof QaError ? caught.failure : null;
@@ -69,7 +84,7 @@ export function HoldDialog({ ask, onClose }: { ask: HoldAsk; onClose: () => void
       >
         <h2 id={`${id}t`}>{name}</h2>
         <p className="dialog-what">
-          <Severity level={ask.level} />
+          {ask.level && <Severity level={ask.level} />}
           <span>{ask.title}</span>
         </p>
         {hold ? (

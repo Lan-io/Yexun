@@ -1,0 +1,573 @@
+/* LAN-246: risks and the hold list. */
+.tabs {
+  display: flex;
+  gap: 22px;
+  margin: 0 -32px;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.tabs a {
+  padding: 10px 0 12px;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+.tabs a:hover {
+  color: var(--ink);
+}
+.tabs a[aria-current] {
+  border-color: var(--ink);
+  font-weight: 600;
+  color: var(--ink);
+}
+.tabs span {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+/* List and risk side by side. The list keeps its place while a long risk is read. */
+.risks {
+  display: grid;
+  grid-template-columns: 392px minmax(0, 1fr);
+  align-items: start;
+  min-height: calc(100vh - 124px);
+  margin: 0 -32px -40px;
+}
+.risk-list {
+  position: sticky;
+  top: 0;
+  min-height: 100%;
+  max-height: calc(100vh - 124px);
+  padding: 6px 12px 24px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.risk {
+  min-height: 100%;
+  padding: 30px 40px 40px;
+  border-left: 1px solid var(--line);
+}
+.risk > * {
+  max-width: 780px;
+}
+.risk-filters.filters {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+.risk-filters input {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--sheet);
+  font: inherit;
+  color: var(--ink);
+}
+.risk-filters .segments button {
+  flex: 1;
+  justify-content: center;
+}
+.risk-list section h2 {
+  margin: 0;
+  padding: 16px 12px 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.risk-list > .note {
+  padding: 28px 12px;
+}
+.risk-line {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: baseline;
+  padding: 11px 12px;
+  border-radius: 10px;
+}
+.risk-line .sev {
+  align-self: start;
+}
+.risk-line:hover {
+  background: var(--hover);
+}
+.risk-line[aria-current] {
+  background: var(--well);
+}
+.risk-line > b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.risk-line > span:not(.sev) {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.risk-line .risk-where {
+  grid-column: 2 / -1;
+  overflow-wrap: anywhere;
+}
+.risk-where b {
+  margin-left: 8px;
+  font-weight: 500;
+  color: var(--ink);
+}
+[data-group="gone"] .risk-line .sev {
+  border-color: var(--line-2);
+  background: none;
+  color: var(--ink-2);
+}
+[data-group="gone"] .risk-line > b {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+/* One risk */
+.risk-back {
+  display: none;
+}
+.risk h1 {
+  margin: 10px 0 6px;
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.risk h1:focus {
+  outline: 0;
+}
+.risk h2 {
+  margin: 24px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.risk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 28px;
+}
+.risk-nights {
+  min-height: 30px;
+}
+.risk-nights .nights {
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 4px;
+  justify-content: stretch;
+  height: 30px;
+}
+.risk-nights .nights i {
+  height: 7px;
+}
+.risk-nights .nights :is([data-night="p0"], [data-night="failed-p0"], [data-night="p1"], [data-night="failed"]) {
+  height: 30px;
+}
+.risk-nights .nights [data-night="p2"] {
+  height: 21px;
+}
+.risk-nights .nights [data-night="p3"] {
+  height: 13px;
+}
+.risk-cap {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 21px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.risk-cap span:last-child {
+  text-align: right;
+}
+.risk-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 40px;
+}
+.risk-two p,
+.risk-gone {
+  color: var(--ink-2);
+}
+.risk-gone {
+  margin-bottom: 20px;
+}
+.risk-cap + .risk-gone {
+  margin: 20px 0 0;
+}
+.risk-parts {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.risk-parts li[data-state="bad"] {
+  font-weight: 600;
+  color: var(--ink);
+}
+.risk .facts {
+  margin-top: 14px;
+}
+.risk .facts div {
+  grid-template-columns: 112px minmax(0, 1fr);
+}
+.risk .facts div:last-child {
+  border-bottom: 0;
+}
+
+/* 故障指导 */
+.guide {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.guide header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.guide header h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--ink);
+}
+.guide header span {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.guide h3 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.guide ol,
+.guide > ul:not(.commands) {
+  display: grid;
+  gap: 6px;
+}
+.guide ol {
+  counter-reset: step;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guide ol li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+.guide ol li::before {
+  counter-increment: step;
+  content: counter(step);
+  color: var(--ink-3);
+}
+.commands {
+  display: grid;
+  gap: 6px;
+}
+.commands li {
+  display: flex;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 38px;
+  padding: 4px 6px 4px 14px;
+  border-radius: 8px;
+  background: var(--well);
+}
+.commands b {
+  font-size: 13px;
+  font-weight: 500;
+}
+.commands code {
+  margin-right: auto;
+  font: 13px var(--mono);
+  overflow-wrap: anywhere;
+}
+.commands .copy:hover {
+  background: var(--line);
+}
+
+/* The three tables */
+.risk-tables {
+  padding-top: 14px;
+}
+.risk-tables section + section,
+.risk-tables .log-groups {
+  margin-top: 34px;
+}
+.risk-tables h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.risk-tables > .quiet {
+  padding-bottom: 6px;
+}
+.risk-tables .table a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.risk-tables small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.risk-tables section:not(.log-groups) .table {
+  table-layout: fixed;
+}
+.risk-tables section:not(.log-groups) .table th:nth-child(1) {
+  width: 64px;
+}
+.risk-tables section:not(.log-groups) .table th:nth-child(2) {
+  width: 42%;
+}
+.risk-tables section:not(.log-groups) .table th:nth-child(4) {
+  width: 96px;
+}
+.risk-tables td {
+  overflow-wrap: anywhere;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.alarm-text {
+  font-size: 13px;
+}
+.log-groups h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.log-groups section {
+  margin-top: 18px;
+}
+.log-groups section p {
+  margin-bottom: 8px;
+  color: var(--ink-2);
+}
+.log-groups code {
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--well);
+  font: 13px var(--mono);
+}
+
+/* Hold list */
+.holds-page h1 {
+  font-size: 28px;
+}
+.holds-page .page-head p {
+  margin-top: 6px;
+}
+.hold-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(30 * var(--night-w) + 29 * var(--night-gap)) 76px 104px 116px 172px;
+  column-gap: 18px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.hold-head {
+  padding: 8px 0;
+  border-color: var(--line-2);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.hold-what {
+  overflow-wrap: anywhere;
+}
+.hold-what b {
+  margin-right: 14px;
+  font-weight: 600;
+}
+.hold-what p:first-child span {
+  color: var(--ink-3);
+}
+.hold-what a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.hold-row[data-state="ended"] {
+  color: var(--ink-3);
+}
+.hold-row[data-state="ended"] b {
+  font-weight: 500;
+}
+.hold-nights {
+  display: grid;
+  grid-template-columns: repeat(30, var(--night-w));
+  column-gap: var(--night-gap);
+}
+.hold-nights i,
+.hold-legend i {
+  height: 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+}
+.hold-nights [data-on="yes"],
+.hold-legend [data-on="yes"] {
+  border-color: var(--ink-3);
+  background: var(--ink-3);
+}
+.hold-nights [data-on="unknown"],
+.hold-legend [data-on="unknown"] {
+  border: 0;
+  border-bottom: 1.5px dotted var(--ink-3);
+  border-radius: 0;
+}
+.hold-legend li {
+  align-items: center;
+}
+.hold-legend i {
+  display: inline-block;
+  width: 10px;
+}
+.hold-day > span,
+.hold-by > span {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.hold-by {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.hold-row[data-state="ended"] .hold-by {
+  color: inherit;
+}
+.hold-day [data-state="expired"] {
+  font-weight: 600;
+  color: var(--ink);
+}
+.hold-day [data-state="expired"]::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border: 2px solid var(--p1);
+  border-radius: 50%;
+}
+.hold-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.hold-acts [data-armed] {
+  border-color: var(--p1);
+}
+.hold-warn {
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--well);
+  font-size: 13px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.hold-warn b {
+  margin-right: 6px;
+  color: var(--ink);
+}
+.hold-said:not(:empty) {
+  padding-bottom: 10px;
+}
+
+@media (max-width: 1240px) {
+  .risks {
+    grid-template-columns: 372px minmax(0, 1fr);
+  }
+  .hold-row {
+    grid-template-columns: minmax(0, 1fr) calc(30 * var(--night-w) + 29 * var(--night-gap)) 68px 104px 92px;
+  }
+  .hold-row > :nth-child(5) {
+    display: none;
+  }
+  .hold-acts {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 900px) {
+  .tabs {
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+  .risks {
+    display: block;
+    margin: 0;
+  }
+  .risks[data-chosen] .risk-list,
+  .risks:not([data-chosen]) .risk {
+    display: none;
+  }
+  .risk-list {
+    position: static;
+    max-height: none;
+    padding: 6px 0 24px;
+    overflow: visible;
+  }
+  .risk-filters.filters,
+  .risk-list section h2 {
+    padding-right: 0;
+    padding-left: 0;
+  }
+  .risk-filters input {
+    height: 40px;
+    font-size: 16px;
+  }
+  .risk-line {
+    margin: 0 -8px;
+    padding: 11px 8px;
+  }
+  .risk-line[aria-current="true"] {
+    background: none;
+  }
+  .risk {
+    padding: 20px 0 24px;
+    border: 0;
+  }
+  .risk-back {
+    display: inline-flex;
+    margin-bottom: 14px;
+  }
+  .risk-back + .sev {
+    display: grid;
+  }
+  .risk-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .commands li {
+    flex-wrap: wrap;
+  }
+  .commands b {
+    flex-basis: 100%;
+  }
+  .hold-head {
+    display: none;
+  }
+  .hold-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+  .hold-row > :is(.hold-what, .hold-nights, .hold-acts) {
+    grid-column: 1 / -1;
+  }
+  .hold-nights {
+    order: 3;
+  }
+  .hold-day {
+    text-align: right;
+  }
+  .hold-acts {
+    order: 4;
+  }
+}

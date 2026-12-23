@@ -4,10 +4,14 @@ import { HOME } from "../lib/sections";
 import { Empty } from "../parts/Notes";
 import { useNext } from "../state";
 
+export function AdminOnly({ name }: { name: string }) {
+  return <Empty>「{name}」只给管理员看。</Empty>;
+}
+
 /** A page of the new cockpit that is not built yet: says so and opens the same night in the current one. */
 export function Building({ section }: { section: Section }) {
   const { access, currentLink } = useNext();
-  if (section.adminOnly && !access.admin) return <Empty>「{section.name}」只给管理员看。</Empty>;
+  if (section.adminOnly && !access.admin) return <AdminOnly name={section.name} />;
   return <Pending title={section.name} href={currentLink(section.current)} />;
 }
 

@@ -5,7 +5,7 @@ import { kindName, vendorName } from "../../lib/find";
 import type { Night } from "../../lib/nights";
 import { holdText, missedText, rank, valuesOf, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
 import { HOME } from "../../lib/sections";
-import type { HoldAsk } from "../../parts/HoldDialog";
+import { HoldButton, type HoldAsk } from "../../parts/HoldDialog";
 import { Icon } from "../../parts/Icon";
 import { Nights, NightsAxis } from "../../parts/Nights";
 import { Severity } from "../../parts/Severity";
@@ -111,14 +111,6 @@ export function Drawer({
 function Risk({ line, row, word, onHold }: { line: RiskLine; row: FleetRow; word: string; onHold: ((ask: HoldAsk) => void) | null }) {
   const { hold } = line;
   const active = hold?.state === "active";
-  const ask = () =>
-    onHold?.({
-      device_id: row.id,
-      code: line.row.code ?? "",
-      level: line.level,
-      title: `${row.name}（${row.card.management_ip ?? "—"}）${line.text}`,
-      hold: active ? hold : null,
-    });
   return (
     <section>
       <h3>
@@ -140,11 +132,7 @@ function Risk({ line, row, word, onHold }: { line: RiskLine; row: FleetRow; word
       )}
       {line.row.impact && <p>影响：{line.row.impact}</p>}
       {line.row.recommendation && <p>建议：{line.row.recommendation}</p>}
-      {onHold && line.row.code && rank(line.level) < 3 && (
-        <button type="button" className="btn small" onClick={ask}>
-          {active ? "修改挂起" : line.due ? "再次挂起" : "挂起"}
-        </button>
-      )}
+      {onHold && <HoldButton small line={line} place={`${row.name}（${row.card.management_ip ?? "—"}）`} onAsk={onHold} />}
     </section>
   );
 }
