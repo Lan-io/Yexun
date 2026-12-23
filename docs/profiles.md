@@ -51,7 +51,7 @@
 
 - `interfaces_sample` 保存解析到的**全部**接口行，条数等于 `total`。字段名沿用旧名；改动上线前采集的日期最多 50 行，读法相同。
 - `total` / `up` / `down` / `admin_down` / `other` 按接口表逐行计数，**含逻辑口**，口径不变。
-- `physical_total` / `physical_up` 只数以太网口（含管理网口）。VLAN 接口、LoopBack、NULL、聚合口（Eth-Trunk / BAGG / bond）、隧道、虚接口、子接口、Aux 不算。旧日期没有这两个字段，读取方按「没有」处理，不当成 0。
+- `physical_total` / `physical_up` 只数以太网口（含管理网口）。VLAN 接口、LoopBack、NULL、聚合口（Eth-Trunk / BAGG / bond）、隧道、虚接口、Reth、Bridge、子接口、Aux 不算；认不出的接口名也不算，仍计入 `total`。旧日期没有这两个字段，读取方按「没有」处理，不当成 0。
 
 | 输出 | `total` 里混入的逻辑口 |
 | --- | --- |
