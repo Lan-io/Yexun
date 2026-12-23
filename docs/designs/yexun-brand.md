@@ -4,7 +4,7 @@
 
 - 旧版视觉参考：`docs/designs/mockups/yexun-brand.html`。两份效果图为预览加载了 Google Fonts，正式驾驶舱不得这样做。
 - 标志文件：`docs/designs/assets/`。
-- 标志、配色和字体已于 2026-12-23 由负责人定稿，效果图见 `docs/designs/mockups/yexun-day.html`。线上代码还是旧版，落地前以 `frontend/src/components/YexunMark.tsx` 和 `src/aion/demo/gate.py` 为准；旧几何见 git 历史（`git show 21080ee:docs/designs/yexun-brand.md`）。
+- 标志、配色和字体已于 2026-12-23 由负责人定稿，效果图见 `docs/designs/mockups/yexun-day.html`「标志」页。线上代码还是旧版，落地前以 `frontend/src/components/YexunMark.tsx` 和 `src/aion/demo/gate.py` 为准；旧几何见 git 历史（`git show 21080ee:docs/designs/yexun-brand.md`）。
 - 色板与字体 token 的单一来源是根目录 `DESIGN.md`；本文件给出命名和用法，不重复定义数值以外的规则。
 
 ## 命名
@@ -33,7 +33,7 @@
 | 版本 | 文件（`assets/`） | 用在哪里 |
 | --- | --- | --- |
 | 大图 | `yexun-mark-hero.svg` | 只用于登录和门禁页，显示尺寸 160px 及以上。另有隐约的月亮暗面、内缘亮线和灯的光晕 |
-| 标准版 | `yexun-mark.svg` | 深色底，40px 及以上：大屏页眉、503 页 |
+| 标准版 | `yexun-mark.svg` | 深色底，40px 及以上：503 页 |
 | 小号 | `yexun-mark-small.svg` | 深色底，40px 以下：导航、手机页眉。月牙更厚、灯更大 |
 | 浅底标准版 / 小号 | `yexun-mark-light.svg`、`yexun-mark-light-small.svg` | 白底、打印件、拂晓简报抬头。纯色，月牙 `#15171B`、巡灯 `#E4551B` |
 | 标签图标 | `favicon.svg` | 浏览器标签。纯色小号，带 `#0E1116` 圆角底（`rx=14`） |
@@ -54,7 +54,7 @@
 
 - 同一页面放多枚带渐变的标志时，每枚的渐变 id 必须不同，否则隐藏其中一枚会让另一枚失色。
 - 光晕在大图文件里是 class 为 `lampg` 的圆，登录页只对它做明暗动画；系统设为减少动态时静止。
-- LAN-171 的巡轨细线和日夜时相不再使用。
+- LAN-171 的巡轨细线只用在登录和门禁页的大图上，四个时相也只用在这两页（见 `DESIGN.md`「登录」）。
 
 ### 拂晓简报子标志
 
@@ -76,7 +76,7 @@
 
 | 品牌名 | DESIGN.md token | 用途 |
 | --- | --- | --- |
-| 夜幕 | `--night` `#0E1116` | 外框、导航、大屏、登录页夜空 |
+| 夜幕 | `--night` `#0E1116` | 外框、导航、登录页夜空 |
 | 夜幕面 | `--night-2` `#171B22` | 夜色上的当前项 |
 | 白昼纸 | `--sheet` `#FFFFFF`（深色 `#15181E`） | 内容纸面 |
 | 月白 | `--moon` `#F2F1EC` | 标志、夜色上的主文字 |
@@ -88,7 +88,7 @@
 
 - 巡灯橙不做装饰色，不用于按钮、链接和选中态。白纸上的 P1 用 `DESIGN.md` 的 P1 色，不用巡灯橙。
 - P0–P3 语义色按 `DESIGN.md`「等级」使用，语义以 `docs/reporting.md` 为准，不得用品牌色替代或新造等级。
-- 工作台默认浅色，可切深色；大屏与登录页的夜空始终深色。
+- 工作台默认浅色，可切深色；登录页的夜空始终深色。
 
 ## 字体
 
@@ -104,5 +104,4 @@
 ## 用法
 
 - 标志四周留白不少于巡灯直径的 2 倍；最小 16px（小号）；横版组合最小宽度 160px。
-- 大屏（1920×1080 画布）页眉：标志 44–48px，字标 28–32px，页眉高度不超过 96px。
 - 不要旋转月牙、不要给巡灯换色、不要拉伸变形，不要在文件以外再加渐变、阴影或发光。光晕只在登录和门禁页的大图上出现。

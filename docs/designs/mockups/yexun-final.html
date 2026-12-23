@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>夜巡驾驶舱效果图（合并版）</title>
+<!-- 效果图，数据全部虚构。预览用 Google Fonts 加载 IBM Plex；正式驾驶舱必须离线打包，不得外链。 -->
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{
+  color-scheme:light;
+  --night:#0E1116;--night-2:#171B22;--night-line:#262B35;--moon:#F2F1EC;--moon-2:#A3A6AF;--lamp:#FF6A2B;
+  --sheet:#fff;--well:#F5F6F7;--hover:#F7F8F9;--line:#E6E7EA;--line-2:#D3D5DA;
+  --ink:#15171B;--ink-2:#44464D;--ink-3:#6B6D74;--tick:#D5D7DC;
+  --p0:#960F34;--p1:#C94208;--p2:#D6980F;--p3:#4A74BD;--p1-t:#FCEBE2;--p2-t:#FBF1DB;--p3-t:#E9EFF8;--p0-m:#D9A3B2;--p1-m:#EFB79C;--p2-m:#EFD49A;--p3-m:#B5C6E3;--on-p2:#15171B;
+  --sans:"IBM Plex Sans","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",Consolas,monospace;
+  --c:9px;--g:2px;--w:calc(30*var(--c) + 29*var(--g));
+}
+:root.dark{color-scheme:dark;
+  --sheet:#15181E;--well:#1C2027;--hover:#1B1F26;--line:#272C35;--line-2:#3A404C;
+  --ink:#F2F1EC;--ink-2:#C6C8CE;--ink-3:#969AA4;--tick:#3A404C;
+  --p0:#D11D5F;--p1:#F2682C;--p2:#DDBB55;--p3:#6E98E0;--p1-t:#3A2118;--p2-t:#352D18;--p3-t:#1D2838;--p0-m:#6B2340;--p1-m:#85452A;--p2-m:#7A6A3A;--p3-m:#3F5680;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--night);color:var(--ink);font:400 14px/1.5 var(--sans);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+a{color:inherit;text-decoration:none}
+h1,h2,h3,p,dl,dd,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}
+.mono{font-family:var(--mono)}.g{color:var(--ink-3)}.b{font-weight:600}
+[hidden]{display:none!important}
+
+/* ---------- 夜框与白昼纸 ---------- */
+.app{display:grid;grid-template-columns:196px minmax(0,1fr);min-height:100%}
+.rail{position:sticky;top:0;height:100vh;padding:20px 12px 16px;display:flex;flex-direction:column;color:var(--moon-2)}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 24px;color:var(--moon)}
+.nav a{display:flex;align-items:center;gap:12px;height:38px;padding:0 10px;border-radius:8px;font-size:14px}
+.nav a:hover{color:var(--moon)}.rail :focus-visible,.wall :focus-visible{outline-color:var(--moon)}.nav a[aria-current]{background:var(--night-2);color:var(--moon);font-weight:500}
+.nav a b{margin-left:auto;font-weight:500;color:var(--moon)}
+.nav svg,.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.nav+.nav{margin-top:20px}
+.me{margin-top:auto;padding:0 10px;font-size:13px;display:flex;justify-content:space-between}
+.sheet{background:var(--sheet);margin:8px 8px 8px 0;border-radius:14px;padding:0 32px 40px}
+.bar{display:flex;align-items:center;gap:8px;height:60px}
+.day{display:flex;align-items:center;gap:2px;margin-left:-8px}
+.day button,.btn{border:0;background:none;height:34px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.day button{width:30px}.day button:hover{background:var(--well)}.day strong{font-weight:600;font-size:15px;padding:0 4px}
+.find{margin-left:auto;display:flex;align-items:center;gap:8px;width:248px;height:34px;padding:0 10px;border-radius:8px;background:var(--well);color:var(--ink-3)}
+.find input{border:0;background:none;outline:0;flex:1}.find kbd{font:12px var(--mono)}
+.btn{padding:0 14px;border:1px solid var(--line-2);font-weight:500;white-space:nowrap}.btn:hover{background:var(--well)}
+.btn.main{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+
+/* ---------- 严重程度 ---------- */
+.sev{display:inline-grid;place-items:center;width:28px;height:20px;border-radius:5px;font-size:12px;font-weight:600;color:#fff;background:var(--p1);flex:none}
+.sev.P0{background:var(--p0)}.sev.P2{background:var(--p2);color:#15171B}.sev.P3{background:var(--p3)}
+.dark .sev{color:#0E1116}.dark .sev.P0{color:#fff}
+
+/* ---------- 三十夜：一列一夜 ---------- */
+.nights{display:grid;grid-template-columns:repeat(30,var(--c));column-gap:var(--g);align-items:end;height:22px}
+.nights i{display:block;height:4px;border-radius:1.5px;background:var(--tick)}
+.nights .n1{height:22px;background:var(--p1)}.nights .n0{height:22px;background:var(--p0)}
+.nights .n2{height:15px;background:var(--p2)}.nights .n3{height:9px;background:var(--p3)}
+.nights .nx{height:22px;background:none;border:1.5px solid var(--p1)}
+.nights .np{height:9px;background:none;border:1.5px solid var(--line-2)}.nights .np:last-child{border-color:var(--ink-3)}
+
+.nights i:not(:last-child),.stack span:not(:last-child) u,.big i:not(:last-child){--p0:var(--p0-m);--p1:var(--p1-m);--p2:var(--p2-m);--p3:var(--p3-m)}
+/* ---------- 总览：一张表 ---------- */
+.fleet{position:relative;--cols:minmax(0,1fr) var(--w) 54px 54px 54px 84px 76px 64px}
+.row{display:grid;grid-template-columns:var(--cols);column-gap:18px;align-items:center}
+.top{align-items:end;padding:22px 0 16px}
+.top h1{font-size:32px;line-height:1.2;font-weight:600;letter-spacing:-.01em;margin-bottom:10px}
+.top p{color:var(--ink-2);max-width:22em}
+.stack{display:grid;grid-template-columns:repeat(30,var(--c));column-gap:var(--g);align-items:end;height:66px}
+.stack span{display:flex;flex-direction:column-reverse;gap:2px;height:100%}
+.stack u{display:block;height:9px;border-radius:1.5px;background:var(--p1)}.stack .n2{background:var(--p2)}
+.stack .nx{background:none;border:1.5px solid var(--p1)}
+.fig{grid-column:3/-1;display:flex;gap:36px;align-items:end;padding-left:4px}
+.fig div{color:var(--ink-3);font-size:13px}.fig strong{display:block;font-size:40px;line-height:1.05;font-weight:500;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:normal}
+.fig small{font-size:20px;font-weight:500}
+.th{position:sticky;top:0;background:var(--sheet);z-index:2;height:34px;border-bottom:1px solid var(--line-2);font-size:12px;color:var(--ink-3)}
+.th .ax{display:flex;justify-content:space-between}
+.r{text-align:right}
+.grp{display:flex;align-items:baseline;gap:8px;padding:22px 0 6px;font-weight:600;font-size:15px}.grp span{font-weight:400;font-size:13px;color:var(--ink-3)}
+a.row{border-bottom:1px solid var(--line);position:relative}
+a.row:hover{background:var(--hover);box-shadow:-12px 0 0 var(--hover),12px 0 0 var(--hover)}
+.hot{padding:12px 0}.hot .nm{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600}
+.hot .ip{font-size:13px;font-weight:400;color:var(--ink-3)}
+.hot .why{margin:3px 0 0 38px;color:var(--ink)}.hot .why em{font-style:normal;color:var(--ink-3);margin-left:8px;white-space:nowrap}
+.cool{height:38px}.cool .nights{height:15px}.cool .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cool .nm span{color:var(--ink-3);margin-left:10px;font-size:13px}
+.v{text-align:right;color:var(--ink-3)}.hot .v{color:var(--ink-2)}
+.v mark{color:var(--ink);font-weight:600;background:var(--p1-t);padding:3px 7px;margin-right:-7px;border-radius:5px;white-space:nowrap}
+.v mark.m2{background:var(--p2-t)}.v mark.m3{background:var(--p3-t)}
+.beam{position:absolute;top:18px;bottom:0;width:calc(var(--c) + 4px);margin-left:-2px;background:var(--ink);opacity:.06;pointer-events:none;border-radius:3px;display:none}
+.nights.hd1 i:last-child,.stack .nh,.key .nh{height:22px;border:1.5px solid var(--p1);background:repeating-linear-gradient(135deg,var(--p1) 0 1.5px,transparent 1.5px 4px)}.stack .nh{height:9px}.cool .nights.hd1{height:22px}
+.aib{background:var(--well);border-radius:12px;padding:16px 20px 14px;margin-top:22px}.aib header{display:flex;align-items:center;gap:14px;margin-bottom:8px}.aib header b{font-weight:600;font-size:15px}.aib header span{color:var(--ink-3);font-size:13px;margin-right:auto}.aib .btn{background:var(--sheet)}
+.aib p{color:var(--ink);max-width:78ch}.aib ul{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px;color:var(--ink-2)}.aib li a{font-weight:500;color:var(--ink);margin-right:10px;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
+.aib details{margin-top:10px;font-size:13px;color:var(--ink-3)}.aib summary{cursor:pointer}.aib .cmd{background:var(--sheet)}
+.me button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}.list .bk .sev{background:none;color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-2)}.list .bk .b{font-weight:400;color:var(--ink-2)}
+.note{padding-top:22px;color:var(--ink-3);font-size:13px;display:flex;gap:22px;flex-wrap:wrap}
+.key{display:inline-flex;align-items:end;gap:7px}.key .nights{grid-template-columns:9px;height:22px}
+@media(min-width:1640px){:root{--c:14px;--g:3px}}
+
+/* ---------- 设备 ---------- */
+.hd{display:flex;align-items:flex-end;gap:24px;padding:14px 0 22px}
+.hd h1{font-size:32px;line-height:1.2;font-weight:600;letter-spacing:-.01em}
+.meta{display:flex;gap:6px 22px;flex-wrap:wrap;color:var(--ink-3);margin-top:8px}.meta b{font-weight:400;color:var(--ink-2)}
+.hd .btn{margin-left:auto}.hd .btn+.btn{margin-left:-14px}
+.alert{display:grid;grid-template-columns:minmax(0,1fr) var(--w);gap:32px;align-items:center;background:var(--p1-t);border-radius:12px;padding:18px 22px}
+.alert h2{font-size:18px;font-weight:600;display:flex;gap:10px;align-items:center}.alert p{margin-top:5px;color:var(--ink-2)}
+
+.alert .cap{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-2);margin-top:6px}
+.plate{margin-top:16px;background:var(--night);border-radius:12px;padding:20px 24px 16px;color:var(--moon-2);font-size:12px}
+.dark .plate{background:#0A0C10}
+.plate svg{display:block;width:100%;height:auto}.plate text{font-family:var(--sans)}
+.plate footer{display:flex;gap:24px;padding-top:12px;align-items:center}.plate footer i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:48px;padding-top:30px}
+h2.h{font-size:18px;font-weight:600;margin-bottom:14px}
+.charts{display:grid;gap:18px}.ch{display:grid;grid-template-columns:92px minmax(0,1fr);gap:16px;align-items:center}
+.ch strong{display:block;font-size:26px;font-weight:500;line-height:1.1;letter-spacing:-.01em}.ch svg{width:100%;height:76px;overflow:visible}
+dl.kv div{display:grid;grid-template-columns:88px minmax(0,1fr);padding:9px 0;border-bottom:1px solid var(--line)}dl.kv dt{color:var(--ink-3)}
+dl.kv .bad{font-weight:600}
+
+.lim{position:absolute;right:0;font-size:12px;color:var(--ink-3);line-height:18px;background:var(--sheet);padding-left:4px}
+/* ---------- 风险 ---------- */
+.md{display:grid;grid-template-columns:356px minmax(0,1fr);margin:0 -32px -40px;border-top:1px solid var(--line);min-height:calc(100vh - 76px)}
+.list{border-right:1px solid var(--line);padding:6px 12px 24px}
+.list h3{font-size:13px;font-weight:500;color:var(--ink-3);padding:16px 12px 6px}
+.list a{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:2px 12px;padding:11px 12px;border-radius:10px}
+.list a:hover{background:var(--hover)}.list a[aria-current]{background:var(--well)}
+.list a p{grid-column:2/-1;color:var(--ink-3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.list a span:last-of-type{font-size:13px;color:var(--ink-3)}
+.dt{padding:30px 40px 40px;max-width:860px}
+.dt h1{font-size:22px;line-height:1.35;font-weight:600;letter-spacing:-.01em;margin:10px 0 6px}
+.acts{display:flex;gap:10px;margin:20px 0 28px}
+.big{display:grid;grid-template-columns:repeat(30,1fr);gap:4px;align-items:end;height:30px}.big i{height:7px;border-radius:2px;background:var(--tick)}.big .n1{height:30px;background:var(--p1)}
+.cap{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-3);margin-top:8px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:28px 0;border-bottom:1px solid var(--line)}.facts h3,.ai h3{font-size:14px;font-weight:600;margin-bottom:6px}.facts p{color:var(--ink-2)}
+.fans{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:24px 0}
+.fans div{border-radius:10px;background:var(--well);padding:12px 14px}.fans .bad{background:var(--p1-t)}.fans b{display:block;font-weight:600}.fans span{font-size:13px;color:var(--ink-3)}.fans .bad span{color:var(--ink)}
+.ai{border-top:1px solid var(--line);padding-top:24px}.ai header{display:flex;gap:12px;align-items:baseline;margin-bottom:14px}.ai header h2{font-size:18px;font-weight:600}
+.ai ol{counter-reset:a;display:grid;gap:8px;color:var(--ink-2)}.ai li{counter-increment:a;display:grid;grid-template-columns:22px 1fr}.ai li::before{content:counter(a);color:var(--ink-3)}
+.cmd{display:flex;justify-content:space-between;align-items:center;background:var(--well);border-radius:8px;padding:9px 14px;margin-top:8px;font:13px var(--mono)}.cmd span{font:13px var(--sans);color:var(--ink-3)}
+
+.sw{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#15171B;color:#C6C8CE;border:1px solid #3A404C;border-radius:12px;padding:5px;display:flex;gap:2px;z-index:9;box-shadow:0 10px 30px rgba(0,0,0,.28);font-size:13px}
+.sw a,.sw button{padding:6px 12px;border-radius:8px;border:0;background:none;cursor:pointer;white-space:nowrap}.sw a[aria-current]{background:#F2F1EC;color:#15171B}.sw button{border-left:1px solid #3A404C;border-radius:0}
+
+@media(max-width:1240px){.hot .ip{display:none}:root{--c:6px}.fleet{--cols:minmax(0,1fr) var(--w) 54px 84px 76px}.top h1{font-size:28px}.row>.x{display:none}.fig{gap:22px}.fig strong{font-size:32px}}
+@media(max-width:900px){
+  :root{--c:8px}.alert{--c:7px}
+  .app{display:block}.rail{position:static;height:auto;padding:14px 12px 10px}.brand{padding-bottom:12px}.rail .nav{display:flex;overflow-x:auto;margin:0}.rail .nav+.nav,.me{display:none}.nav a{flex:none}
+  .sheet{margin:0;border-radius:14px 14px 0 0;padding:0 16px 80px}.find,.th{display:none!important}
+  .top,.hot{display:block}.top .stack{margin-top:18px}.fig{margin-top:18px;padding:0}.hot .nights{margin:10px 0 0 38px}.hot .v{display:none}
+  .cool{grid-template-columns:1fr auto}.cool>*:not(.nm):not(.pt){display:none}
+  .alert,.two,.md,.facts,.login{grid-template-columns:1fr}.fans{grid-template-columns:1fr 1fr}.hd{flex-wrap:wrap}.plate{overflow-x:auto}.plate svg{width:1080px}.plate footer{flex-wrap:wrap}.plate footer span{white-space:nowrap;margin-left:0!important}.ch{grid-template-columns:76px 1fr}
+  .md{margin:0 -16px -80px}.dt{padding:24px 16px}.list{border-right:0}.sw{max-width:94vw;overflow-x:auto}.login .sky{min-height:46vh}.login form{margin:0;padding:32px 24px}
+}
+@media(prefers-reduced-motion:no-preference){.login .lampg{animation:lamp 7s ease-in-out infinite;}@keyframes lamp{50%{opacity:.62}}}
+/* ---------- 合并版补充 ---------- */
+:root{--add:#1F7A4D;--add-t:#E3F2EA;--on:#3DBE86}
+:root.dark{--add:#6CCB9B;--add-t:#17301F}
+button.row{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;position:relative;color:inherit;font:inherit;padding-left:0;padding-right:0}
+button.row:hover,button.row[aria-expanded=true]{background:var(--hover);box-shadow:-12px 0 0 var(--hover),12px 0 0 var(--hover)}
+button.row[aria-expanded=true]{background:var(--well);box-shadow:-12px 0 0 var(--well),12px 0 0 var(--well)}
+.btn[disabled]{opacity:.45;cursor:default}.btn.sm{height:28px;padding:0 10px;font-size:13px}
+.nav a[aria-disabled]{opacity:.62;cursor:default}
+.top{padding:14px 0 18px}
+.stack{height:54px}.stack span{justify-content:flex-start}.stack u{flex:0 1 7px;min-height:2px;height:auto}
+.stack .nh{height:auto}.stack .np{background:none;border:1.5px solid var(--line-2);flex-basis:7px}
+.figline{display:none}
+.top p.figline{margin-top:4px;color:var(--ink-3);max-width:none}.figline span{white-space:nowrap;margin-right:14px}
+
+/* AI 解读：结论下面，默认展开，可收起 */
+.aib{margin:0 0 14px;padding:12px 18px;position:relative;z-index:1}
+.aib>summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none;color:var(--ink)}
+.aib>summary::-webkit-details-marker{display:none}
+.aib>summary b{font-weight:600}.aib>summary span{color:var(--ink-3);font-size:13px}
+.aib>summary::after{content:"收起";margin-left:auto;font-size:13px;color:var(--ink-3)}.aib:not([open])>summary::after{content:"展开"}
+.aib>p{margin-top:8px;font-weight:500}.aib ul{margin-top:4px;gap:2px}
+.aib li button{border:0;background:none;padding:0;margin-right:10px;cursor:pointer;font-weight:500;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
+.aib details{margin-top:8px}.aib .run{float:right;margin-top:2px;background:var(--sheet)}
+
+/* 筛选 */
+.flt{display:flex;align-items:center;gap:12px;padding:4px 0 8px;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--well);border-radius:9px;padding:3px;gap:2px;max-width:100%;overflow-x:auto}
+.seg button{border:0;background:none;height:28px;padding:0 11px;border-radius:7px;cursor:pointer;color:var(--ink-2);white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.seg button:hover{color:var(--ink)}.seg button[aria-pressed=true]{background:var(--sheet);color:var(--ink);font-weight:500;box-shadow:0 1px 2px rgba(14,17,22,.12)}
+.seg button i{font-style:normal;color:var(--ink-3);font-weight:400}
+select{font:inherit;color:inherit;height:34px;border:1px solid var(--line-2);border-radius:8px;background:var(--sheet);padding:0 8px}
+.none{padding:28px 0;color:var(--ink-3)}
+.why .lv{color:var(--ink-3);margin-right:8px;font-size:13px}.why .lv::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(--p1)}
+.why .lv.P0::before{background:var(--p0)}.why .lv.P2::before{background:var(--p2)}.why .lv.P3::before{background:var(--p3)}
+.why .tx{margin-right:8px}.hot .why em{margin-left:0}.why .new{font-weight:600;color:var(--ink)!important}
+.tagx{display:inline-grid;place-items:center;height:20px;padding:0 6px;border-radius:5px;font-size:12px;font-weight:600;border:1.5px solid var(--p1);color:var(--ink)}
+
+/* 抽屉：盖在纸面右侧，表格同时收成“设备 + 三十夜”，不压字 */
+.drawer{position:fixed;top:8px;right:8px;bottom:8px;width:412px;background:var(--sheet);border-left:1px solid var(--line);border-radius:0 14px 14px 0;padding:18px 22px 24px;overflow:auto;z-index:5;box-shadow:-18px 0 40px -24px rgba(14,17,22,.35)}
+.drawer header{display:flex;gap:8px;align-items:flex-start;margin-bottom:14px}.drawer h2{font-size:17px;font-weight:600;line-height:1.35}.drawer header>div{margin-right:auto}
+.drawer .it{padding:14px 0;border-top:1px solid var(--line)}.drawer .it h3{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;margin-bottom:4px}.drawer .it h3 span:last-child{margin-left:auto;font-weight:400;color:var(--ink-3);font-size:13px;white-space:nowrap}
+.drawer .it p{color:var(--ink-2)}.drawer .it .btn{margin-top:8px}
+.drawer .kv6{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px;padding:14px 0;border-top:1px solid var(--line);margin-top:14px}.kv6 div{color:var(--ink-3);font-size:13px}.kv6 b{display:block;font-size:17px;font-weight:500;color:var(--ink)}
+.drawer .go{display:flex;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
+.drawer .nights{grid-template-columns:repeat(30,1fr);column-gap:2px}
+.app.open .sheet .fleet{margin-right:404px;--cols:minmax(0,1fr) var(--w)}
+.app.open .fleet .v,.app.open .th .r,.app.open .fig{display:none}.app.open .figline{display:block}
+.app.open .bar{margin-right:404px}
+@media(max-width:1500px){.app.open{--c:6px;--g:2px;--w:calc(30*var(--c) + 29*var(--g))}.app.open .find{width:180px}}
+@media(max-width:1180px){.app.open .sheet .fleet,.app.open .bar{margin-right:0}.drawer{box-shadow:-24px 0 60px -10px rgba(14,17,22,.5)}}
+
+/* 设备面板 */
+.unit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 40px;align-items:center}.unit+.unit{margin-top:18px;padding-top:18px;border-top:1px solid var(--night-line)}
+.unit h3{grid-column:1/-1;font-size:13px;font-weight:500;color:var(--moon)}
+.slots{display:grid;gap:12px}.slot{display:flex;gap:22px;align-items:flex-end;flex-wrap:wrap}.slot>b{width:34px;font-weight:400;align-self:center}
+.pg{flex:0 1 auto}.pg>span{display:flex;justify-content:space-between;font-size:12px;line-height:18px;color:var(--moon-2);gap:12px}
+.pp{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,14px);gap:3px;grid-auto-columns:minmax(0,18px)}
+.pg.w .pp{grid-auto-columns:minmax(0,28px)}
+.pp i{border-radius:2.5px;border:1px solid #626A78;background:#07090C;min-width:0;width:18px;max-width:100%}.pg.w .pp i{width:28px}
+.pp .u{background:var(--on);border-color:var(--on)}.pp .s{border-style:dashed;opacity:.6}.pp .f{border:2px solid var(--lamp);background:#2E1A12}
+.pp .fu{background:var(--lamp)}
+.hw{display:flex;gap:8px;flex-wrap:wrap}.hw div{display:grid;justify-items:center;gap:5px;width:58px;font-size:12px;text-align:center;line-height:1.3}
+.hw svg{width:34px;height:34px}.hw .bad{color:#FF9A6C}.hw .off{opacity:.6}
+.plate footer{flex-wrap:wrap;gap:8px 22px}.plate footer .u{background:var(--on)}.plate footer .d{border:1px solid #6B717D}.plate footer .s{border:1px dashed #6B717D}.plate footer .f{border:2px solid var(--lamp)}
+.alert+.alert{margin-top:10px}.alert.P2{background:var(--p2-t)}.alert.P3{background:var(--p3-t)}.alert.P0{background:var(--p1-t)}
+.ch{grid-template-columns:92px minmax(0,1fr) 44px}.ch svg{height:64px}.ch .big{align-self:end}.ch .lim2{font-size:12px;color:var(--ink-3);align-self:start;line-height:18px;position:relative}
+.ch .axis{grid-column:2;display:flex;justify-content:space-between;font-size:12px;color:var(--ink-3)}
+.big .n2{height:21px;background:var(--p2)}.big .n3{height:14px;background:var(--p3)}.big .n0{height:30px;background:var(--p0)}.big .nx{height:30px;background:none;border:1.5px solid var(--p1)}.big .np{height:14px;background:none;border:1.5px solid var(--line-2)}
+
+/* 风险 */
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin:0 -32px;padding:0 32px;overflow-x:auto}
+.tabs button{border:0;background:none;padding:10px 0 12px;cursor:pointer;color:var(--ink-3);white-space:nowrap;border-bottom:2px solid transparent}.tabs button[aria-selected=true]{color:var(--ink);font-weight:600;border-color:var(--ink)}.tabs i{font-style:normal;font-weight:400;color:var(--ink-3);margin-left:6px}
+.md{border-top:0;min-height:calc(100vh - 124px)}
+.list button.li{width:100%;border:0;background:none;text-align:left;cursor:pointer;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:2px 12px;padding:11px 12px;border-radius:10px;color:inherit}
+.list button.li:hover{background:var(--hover)}.list button.li[aria-current]{background:var(--well)}
+.list .li p{grid-column:2/-1;color:var(--ink-3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.list .li>span:last-of-type{font-size:13px;color:var(--ink-3)}.list .li b{font-weight:500}
+.list .bk .sev{background:none;color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-2)}
+.src{background:var(--well);border-radius:10px;padding:12px 16px;font:13px/1.7 var(--mono);overflow-x:auto;white-space:pre}
+.dt h3{font-size:14px;font-weight:600;margin:24px 0 8px}.dt .facts h3{margin-top:0}.facts{padding:24px 0 0;border:0}.dt .hw{margin-top:4px}.dt .hw div{color:var(--ink-2)}.dt .hw .bad{color:var(--ink);font-weight:600}
+.ai{margin-top:28px}
+
+/* 通用表 */
+.pt1{display:flex;align-items:flex-end;gap:20px;padding:14px 0 18px}.pt1 h1{font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.01em}.pt1 p{color:var(--ink-2);margin-top:6px}.pt1 .btn,.pt1 .seg{margin-left:auto}
+.tb{width:100%;border-collapse:collapse}.tb th{font-weight:400;font-size:12px;color:var(--ink-3);text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line-2);white-space:nowrap}
+.tb td{padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:middle}.tb .r{text-align:right}.tb td small{font-size:13px;color:var(--ink-3)}
+.scroll{overflow-x:auto}
+h2.sec{font-size:18px;font-weight:600;margin:34px 0 6px}
+.two2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px}
+
+/* 备份：每格一夜，有备份就是实格 */
+.bks{display:grid;grid-template-columns:minmax(0,1fr) var(--w) 118px 76px 74px;column-gap:18px;align-items:center}
+.bks.hd{height:34px;padding:0;border-bottom:1px solid var(--line-2);font-size:12px;color:var(--ink-3);align-items:center}
+.bks.hd .ax{display:flex;justify-content:space-between}
+.bkr{min-height:42px;border-bottom:1px solid var(--line)}.bkr .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bkr .nm span{color:var(--ink-3);font-size:13px;margin-left:10px}
+.bc{display:grid;grid-template-columns:repeat(30,var(--c));column-gap:var(--g);height:18px}
+.bc>*{border:0;padding:0;border-radius:2px;background:var(--bk);height:18px;width:100%;display:block}
+.bc .c{background:var(--ink);cursor:pointer}.bc .m{background:none;border:1.5px solid var(--ink-3)}.bc .c[aria-pressed=true]{outline:2px solid var(--p3);outline-offset:1px}
+:root{--bk:#B9D9C8}:root.dark{--bk:#2F5B45}
+.st{font-size:13px;font-weight:400}.st.c{font-weight:600}.st.m{font-weight:600}.st.m::before,.st.c::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px;background:var(--ink)}.st.m::before{background:none;border:1.5px solid var(--ink-3)}
+.diff{background:var(--well);border-radius:12px;margin:10px 0 16px;overflow:hidden}.diff header{display:flex;gap:14px;align-items:center;padding:12px 16px;flex-wrap:wrap}.diff header span{color:var(--ink-3);font-size:13px;margin-right:auto}
+.diff pre{margin:0;padding:6px 0 12px;font:13px/1.75 var(--mono);overflow-x:auto}.diff pre div{padding:0 16px;white-space:pre}.diff .a{background:var(--add-t);color:var(--add)}.diff .x{background:var(--line);color:var(--ink-2)}.diff .h{color:var(--ink-3)}
+.lgd{display:flex;gap:20px;flex-wrap:wrap;font-size:13px;color:var(--ink-3);padding-top:16px}.lgd i{display:inline-block;width:10px;height:14px;border-radius:2px;margin-right:7px;vertical-align:-2px;background:var(--bk)}.lgd .c{background:var(--ink)}.lgd .m{background:none;border:1.5px solid var(--ink-3)}
+
+/* 历史：四张图共用一条日期轴 */
+.hist{position:relative;--l:148px}
+.hc{display:grid;grid-template-columns:var(--l) minmax(0,1fr);align-items:end;padding:16px 0;border-bottom:1px solid var(--line)}
+.hc>div:first-child{align-self:center;color:var(--ink-3);font-size:13px}.hc strong{display:block;font-size:26px;font-weight:500;line-height:1.15;color:var(--ink)}.hc strong small{font-size:15px;font-weight:500}
+.pl{display:grid;grid-template-columns:repeat(30,1fr);height:88px;align-items:end;position:relative}
+.pl span{display:flex;flex-direction:column-reverse;gap:2px;height:100%;padding:0 18%}.pl u{display:block;border-radius:2px;background:var(--p3)}.pl .n1{background:var(--p1)}.pl .n2{background:var(--p2)}.pl span:not(:last-child) .n1{background:var(--p1-m)}.pl span:not(:last-child) .n2{background:var(--p2-m)}.pl .q{background:var(--tick)}.pl .q2{background:var(--ink-3)}.pl .miss{background:none;border:1.5px solid var(--p1)}
+.pl svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.hbeam{position:absolute;top:0;bottom:24px;background:var(--ink);opacity:.07;pointer-events:none;border-radius:3px;display:none}
+.hax{display:grid;grid-template-columns:var(--l) minmax(0,1fr);font-size:12px;color:var(--ink-3);padding-top:8px}.hax div:last-child{display:flex;justify-content:space-between}
+.ytk{position:absolute;right:0;transform:translateY(-100%);font-size:12px;color:var(--ink-3)}
+
+/* 采集 */
+.stages{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border-top:2px solid var(--ink);margin-bottom:26px}
+.stages div{padding:12px 16px 0 0;color:var(--ink-3);font-size:13px;position:relative}.stages div::before{content:"";position:absolute;top:-6px;left:0;width:10px;height:10px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 3px var(--sheet)}.stages div::before{box-sizing:border-box}.stages .w::before{background:var(--sheet);border:2px solid var(--p1)}
+.stages b{display:block;color:var(--ink);font-size:15px;font-weight:600}.stages em{font-style:normal;color:var(--ink-2);display:block}
+.gt{position:relative;height:18px;background:var(--well);border-radius:4px}.gt i{position:absolute;top:4px;bottom:4px;border-radius:3px;background:var(--ink-3)}.gt i.x{background:none;border:1.5px solid var(--p1);top:3px;bottom:3px}
+.cl{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 62px minmax(0,1fr) 62px;column-gap:16px;align-items:center;min-height:40px;border-bottom:1px solid var(--line)}
+.cl.hd{min-height:34px;height:34px;padding:0;border-bottom:1px solid var(--line-2);font-size:12px;color:var(--ink-3)}.cl.hd .r{font-size:12px!important;color:var(--ink-3)!important}.cl .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cl .r{font-size:13px;color:var(--ink-2)}
+.cl.bad{padding-top:10px}.cl .er{grid-column:1/-1;padding:0 0 10px;color:var(--ink-2);font-size:13px}
+
+/* ---------- 登录：在生产机那一版上精修 ---------- */
+.gate{min-height:100vh;display:grid;grid-template-rows:1fr auto;background:#0A0C11;color:var(--moon);position:relative;overflow:hidden;
+  --sky:#151E33;--so:.72;--hz:#4A2616;--ho:.9;--hl:rgba(246,194,139,.4);--sun:.26;--halo:.65;--trk:.5;--trl:0;--arc:clamp(24px,7vh,64px)}
+.gate[data-p=night]{--sky:#131A2C;--so:.92;--ho:.12;--hl:rgba(246,194,139,.07);--sun:0;--halo:.78}
+.gate[data-p=patrol]{--sky:#131A2C;--so:.95;--ho:.24;--hl:rgba(246,194,139,.13);--sun:0;--halo:1;--trk:.92;--trl:.65}
+.gate[data-p=day]{--sky:#1A2432;--so:.9;--hz:#4B5B6B;--ho:.34;--hl:rgba(138,155,171,.24);--sun:0;--halo:.38;--trk:.36}
+.gate::before{content:"";position:absolute;inset:0;background:radial-gradient(50% 46% at 50% 30%,var(--sky),transparent);opacity:var(--so)}
+.gst{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(20px,5vh,48px) 24px calc(var(--arc) + 16px)}
+.gst .m{width:clamp(96px,19vh,168px);height:auto;overflow:visible;display:block;margin-bottom:clamp(10px,2vh,18px)}
+.gst .t1{margin-top:12px;padding-left:.3em;font-size:14px;font-weight:600;letter-spacing:.3em;color:#C7C9D1}
+.gst .t2{margin-top:4px;padding-left:.48em;font:12px var(--mono);letter-spacing:.44em;color:#8A8F9C}
+.gst .md0{margin:clamp(14px,3vh,28px) 0 12px;font-size:13px;color:#C5C7CF;display:flex;gap:8px;align-items:center;text-align:center}
+.gst .md0 b{font:12px var(--mono);letter-spacing:.14em;color:#A0A5B1;border:1px solid #3D4454;border-radius:4px;padding:1px 6px}
+.card{width:372px;max-width:100%;border:1px solid rgba(242,241,236,.14);border-radius:10px;background:#11151D;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 24px 48px -18px rgba(0,0,0,.85);overflow:hidden}
+.card.bad{border-color:rgba(255,106,43,.75)}
+.card .f{display:flex;height:46px;border-bottom:1px solid rgba(242,241,236,.09)}.card .f:focus-within{background:rgba(255,255,255,.03);box-shadow:inset 0 -2px 0 var(--moon)}
+.card label{width:92px;padding-left:16px;display:flex;align-items:center;font-size:13px;color:#A3A8B3;flex:none}
+.card input{flex:1;border:0;outline:0;background:none;color:var(--moon);font-size:16px;padding:0 14px}
+.card button{display:block;width:calc(100% - 16px);height:40px;margin:8px;border:0;border-radius:6px;background:var(--moon);color:#0E1116;font-weight:600;letter-spacing:.14em;cursor:pointer}
+.card button:hover{background:#fff}.card button:focus-visible{outline-color:var(--moon)}
+.card.strip{display:flex}.card.strip .f{flex:1;border:0}.card.strip label{width:auto;padding-right:2px}.card.strip button{width:auto;flex:none;margin:5px;height:36px;padding:0 16px;letter-spacing:.06em}
+.gst .err{margin-top:12px;font-size:13px;display:flex;gap:8px;align-items:center}.gst .err::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--lamp)}
+.gst .hint{margin-top:12px;font-size:13px;color:#969BA6;text-align:center;max-width:372px}
+/* 地平线是正文流里的一块，弧线高度 --arc 已计入上方留白，两者都不会碰到文字 */
+.gnd{position:relative;z-index:1;height:clamp(76px,14vh,136px);display:grid;place-items:center;background:linear-gradient(rgba(5,6,9,.55),rgba(5,6,9,.92));font-size:12px;letter-spacing:.2em;color:#8A8F9C}
+.gnd::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent 4%,var(--hl) 32%,var(--hl) 68%,transparent 96%)}
+.gnd::after{content:"";position:absolute;left:0;right:0;bottom:100%;height:220px;background:radial-gradient(46% 100% at 50% 100%,var(--hz),transparent);opacity:var(--ho);pointer-events:none}
+.gnd i{position:absolute;bottom:100%;left:50%;width:min(78vw,520px);height:var(--arc);transform:translateX(-50%);border:1px solid rgba(246,194,139,.6);border-bottom:0;border-radius:50% 50% 0 0/100% 100% 0 0;opacity:var(--sun)}
+@media(max-height:740px){.gst .m{width:92px}.gst{padding-top:16px}.gnd{height:64px}}
+@media(prefers-reduced-motion:no-preference){.gst .lampg{animation:lamp 7s ease-in-out infinite}@keyframes lamp{50%{opacity:.62}}}
+
+/* 切换条 */
+.sw{flex-wrap:nowrap;max-width:calc(100vw - 24px);overflow-x:auto}.sw button[aria-pressed=true]{background:#F2F1EC;color:#15171B;border-radius:8px}.sw button{border-left:0;border-radius:8px}.sw hr{border:0;border-left:1px solid #3A404C;margin:4px 4px}
+
+/* 手机底栏 */
+.tabbar{display:none}
+@media(max-width:1240px){.bks{grid-template-columns:minmax(0,1fr) var(--w) 104px 74px}.bks .x{display:none}.two2{grid-template-columns:1fr;gap:0}.unit{grid-template-columns:minmax(0,1fr)}.two{grid-template-columns:minmax(0,1fr) 300px;gap:32px}}
+@media(max-width:900px){
+  .rail{display:none}.sheet{margin:0;border-radius:0;padding:0 16px 96px;min-height:100vh}.bar{height:54px}.bar .btn{margin-left:auto}
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;background:var(--night);color:var(--moon-2);z-index:6;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .tabbar a,.tabbar summary{display:grid;justify-items:center;gap:3px;padding:6px 0;font-size:12px;border-radius:8px;list-style:none;cursor:pointer;min-height:48px}.tabbar summary::-webkit-details-marker{display:none}.tabbar a[aria-current]{color:var(--moon);background:var(--night-2)}
+  .tabbar details{position:relative}.tabbar details>div{position:absolute;right:4px;bottom:calc(100% + 12px);width:176px;background:var(--night-2);border:1px solid var(--night-line);border-radius:12px;padding:6px}.tabbar details>div a{display:flex;gap:12px;justify-items:start;min-height:44px;padding:0 12px;align-items:center;font-size:14px}
+  .top{padding-top:4px}.top h1{font-size:26px}.top .stack{margin-top:14px}.fig{margin-top:14px;gap:26px}.fig strong{font-size:30px}
+  .why{margin-left:0!important}.hot .nights{margin-left:0!important}.hot .nm{align-items:flex-start}
+  .cool{height:auto;padding:9px 0;grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.cool .nights{display:grid!important;grid-column:1/-1;order:3}
+  .flt select{height:34px}.app.open{--c:8px}.app.open .sheet .fleet{margin:0}
+  .drawer{top:auto;left:0;right:0;bottom:0;width:auto;max-height:86vh;border-radius:16px 16px 0 0;border:0;padding-bottom:90px;box-shadow:0 -30px 80px rgba(14,17,22,.5)}
+  .alert{gap:14px;padding:16px}.alert .nights{column-gap:2px;grid-template-columns:repeat(30,1fr)}.plate{overflow:visible;padding:16px}.ch{grid-template-columns:64px minmax(0,1fr) 32px;gap:10px}.ch strong{font-size:20px}.hd .btn{margin-left:0!important}
+  .two{grid-template-columns:1fr}.slot{gap:4px 14px}.slot>b{width:100%}
+  .tabs{margin:0 -16px;padding:0 16px}.md{margin:0 -16px}.md.sel .list{display:none}.md:not(.sel) .dt{display:none}
+  .bks{grid-template-columns:minmax(0,1fr) auto;padding:9px 0;row-gap:7px}.bks.hd{display:none}.bks .bc{grid-column:1/-1;order:3}.bks .sz,.bks .ac{display:none}
+  .stages{grid-template-columns:1fr;border-top:0;border-left:2px solid var(--ink);margin-left:6px}.stages div{padding:0 0 16px 18px}.stages div::before{left:-6px;top:6px}
+  .cl{grid-template-columns:minmax(0,1fr) 62px;padding:8px 0}.cl.hd{display:none}.cl .nm{grid-column:1/-1}
+  .hist{--l:92px}.hc strong{font-size:20px}.pl{height:66px}.pl span{padding:0 10%}.pt1{flex-wrap:wrap}.pt1 .btn,.pt1 .seg{margin-left:0}
+  .sw{bottom:auto;top:6px;opacity:.94}
+}
+@media(min-width:901px){.back{display:none!important}}
+
+/* ---------- 第二稿补充：整页设备、各种状态、四个新页面 ---------- */
+:root{--on:#D9D8D2}
+.plate footer .u,.pp .u{background:var(--on);border-color:var(--on)}
+.nights .nx.n0x{border-color:var(--p0);background:var(--p0)}.nights .nr{height:4px;background:none;border-bottom:1.5px dotted var(--ink-3);border-radius:0}.nights .nn{height:4px;background:none}.stack .nr{height:4px;background:none;border-bottom:1.5px dotted var(--ink-3);border-radius:0;flex:none}.stack .n0{background:var(--p0)}
+.big .n0x{background:var(--p0);border-color:var(--p0)}.big .nr{height:7px;background:none;border-bottom:2px dotted var(--ink-3);border-radius:0}.big .nn{background:none}
+.big.hd1 i:last-child{height:30px;border:1.5px solid var(--p1);background:repeating-linear-gradient(135deg,var(--p1) 0 1.5px,transparent 1.5px 5px)}
+/* 顶栏 */
+.find{position:relative;padding:0;background:none;display:block}.find label{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:8px;background:var(--well);color:var(--ink-3)}.find label:focus-within{outline:2px solid var(--ink)}
+#fres{position:absolute;top:40px;right:0;width:340px;max-width:calc(100vw - 32px);background:var(--sheet);border:1px solid var(--line-2);border-radius:10px;padding:6px;z-index:8;box-shadow:0 14px 34px -10px rgba(14,17,22,.35)}#fres a{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:7px;white-space:nowrap}#fres a:hover,#fres a:focus-visible{background:var(--well)}#fres span,#fres p{color:var(--ink-3);font-size:13px}#fres p{padding:8px 10px}
+.fb{display:none;border:0;background:none;width:40px;height:40px;place-items:center;border-radius:8px;cursor:pointer}
+.day .lat{width:auto;margin-left:8px}.demo{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2);margin-left:10px;white-space:nowrap}.demo b{font:500 12px var(--mono);letter-spacing:.08em;border:1px solid var(--ink-3);border-radius:4px;padding:0 6px}.demo i{font-style:normal}
+.ntc{display:flex;gap:14px;align-items:center;justify-content:space-between;background:var(--well);border-radius:10px;padding:9px 14px;margin:2px 0 10px;font-size:13px}.ntc a{text-decoration:underline;text-underline-offset:3px;white-space:nowrap}.ntc span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:9px;background:var(--ink-3)}.ntc.bad span::before{background:none;border:2px solid var(--p1)}.ntc.go span::before{background:var(--p3)}
+.mm{margin-top:auto;position:relative}.mm summary{list-style:none;display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer;color:var(--moon)}.mm summary::-webkit-details-marker{display:none}.mm summary:hover,.mm[open] summary{background:var(--night-2)}.mm small{display:block;color:var(--moon-2);font-size:12px;line-height:1.3}.mm summary svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5}
+.mm>div{position:absolute;left:0;right:0;bottom:calc(100% + 6px);background:var(--night-2);border:1px solid var(--night-line);border-radius:10px;padding:5px;z-index:7}.mm a,.mm button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px;cursor:pointer;color:var(--moon)}.mm a:hover,.mm>div button:hover{background:var(--night-line)}
+/* 总览 */
+.aib:not(details){display:flex;align-items:center;gap:12px;padding:10px 18px}.aib .ais{color:var(--ink-2);font-size:13px;margin-right:auto}.aib .run{float:none;margin:0}.aif{display:flex;gap:12px;align-items:flex-start;margin-top:8px}.aif details{margin:0;flex:1}.aif>span{flex:1}.aib p{max-width:92ch}.aib li{max-width:92ch}
+.aib.cut>p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.aib.cut li:nth-child(n+4){display:none}.aib.cut li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd{justify-content:flex-start;gap:14px;max-width:760px;padding:5px 6px 5px 14px}.cmd b{font:500 13px var(--sans);color:var(--ink)}.cmd code{font:13px var(--mono);margin-right:auto;color:var(--ink)}.cmd .btn{padding:0 8px;border:0}.cmd svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5}.cmd .ok{color:var(--add)}
+.why.g{margin-top:3px}.hot .why{display:flex;flex-wrap:wrap;gap:0 8px}.hot .why .tx,.hot .why .lv{margin-right:0}
+.kv6{display:grid}
+/* 输入 */
+.fi{font:inherit;color:inherit;height:34px;border:1px solid var(--line-2);border-radius:8px;background:var(--sheet);padding:0 10px;width:220px;max-width:100%}textarea.fi{height:auto;padding:8px 10px;resize:vertical}
+.tagx.q{border-color:var(--ink-3);font-weight:500;color:var(--ink-2)}
+/* 设备整页 */
+.hd1x{}.u{text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
+.cfg .mk{display:grid;grid-template-columns:repeat(30,1fr);gap:4px}.mk i{height:8px;border-radius:2px;background:none}.mk i.on{background:var(--ink)}.ch.cfg{margin-top:-8px}
+.ch strong{white-space:nowrap}
+.secs{margin-top:34px;border-top:1px solid var(--line-2)}.sc2{border-bottom:1px solid var(--line)}.sc2>summary{display:flex;align-items:baseline;gap:16px;padding:14px 0;cursor:pointer;list-style:none}.sc2>summary::-webkit-details-marker{display:none}.sc2>summary h2{font-size:16px;font-weight:600;white-space:nowrap}.sc2>summary span{color:var(--ink-3);font-size:13px}.sc2>summary::after{content:"展开";margin-left:auto;color:var(--ink-3);font-size:13px;white-space:nowrap}.sc2[open]>summary::after{content:"收起"}
+.sc2>div{padding:0 0 24px}.sc2 h3{font-size:14px;font-weight:600;margin:6px 0 8px}.sc2 .lh{display:flex;align-items:center;gap:12px;margin-top:20px}.lh .fi{margin-left:auto;height:30px;font-weight:400}.cnt{font-size:13px;margin-top:10px}.sc2 .none{padding:4px 0 6px}
+.lg div{white-space:pre}.sns{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 20px;font-size:13px;color:var(--ink-2)}
+/* 风险 */
+.rf{padding:10px 12px 0;display:grid;gap:8px}.rf .fi{width:100%}.rf2{display:grid;gap:8px}.rf .seg button{flex:1;justify-content:center;padding:0 9px}.rf select{width:100%}
+.k2{margin-top:14px}.k2 div{grid-template-columns:112px minmax(0,1fr)!important}.ai h3{margin:0 0 6px}.dt .ai header h2{margin:0}.g2{color:var(--ink-2)}
+.lgx{padding:12px 0}.lgx h3{font-size:14px;font-weight:600}.lgx p{color:var(--ink-2);margin:4px 0 8px}.lgx code{font:13px var(--mono);background:var(--well);padding:1px 6px;border-radius:4px}
+.dls{display:inline-flex;gap:8px;justify-content:flex-end;align-items:center}
+/* 采集 */
+.stages div::before{background:var(--ink)}.stages .part::before,.stages .bad::before{background:var(--sheet);border:2px solid var(--p1)}.stages .q::before{background:var(--sheet);border:2px solid var(--line-2)}.stages .go::before{background:var(--p3)}
+.stages .q b{color:var(--ink-3)}.stages .bad em{color:var(--ink);font-weight:600}.stages span{display:block}.gt.e{background:none}
+@media(prefers-reduced-motion:no-preference){.stages .go::before,.wait i{animation:pls 1.8s ease-in-out infinite}@keyframes pls{50%{opacity:.35}}}
+/* 备份 */
+.bc .s{background:repeating-linear-gradient(135deg,var(--ink) 0 2px,transparent 2px 4px);cursor:pointer;box-shadow:inset 0 0 0 1px var(--ink)}.bc .f{background:var(--bk);box-shadow:inset 0 0 0 1.5px var(--add)}.bc .n{background:none;border-bottom:1.5px dotted var(--ink-3);border-radius:0}.bc .s[aria-pressed=true]{outline:2px solid var(--p3);outline-offset:1px}
+.lgd .s{background:repeating-linear-gradient(135deg,var(--ink) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px var(--ink)}.lgd .f{box-shadow:inset 0 0 0 1.5px var(--add)}.lgd .n{background:none;border-bottom:1.5px dotted var(--ink-3);border-radius:0}.lgd .k1{background:var(--ink-3)}.lgd .k0{background:none;border:1px solid var(--line-2)}
+.bks.nd{grid-template-columns:minmax(0,1fr) var(--w) 118px 76px}
+.diff .k{color:var(--ink-3)}.diff footer{border-top:1px solid var(--line-2);padding:12px 16px}.diff footer b{font-size:13px;font-weight:600}.diff footer p{color:var(--ink-2);margin-top:2px}
+.bl{margin-top:10px;border-top:1px solid var(--line-2)}.bl details{border-bottom:1px solid var(--line)}.bl summary{display:flex;gap:14px;align-items:baseline;padding:11px 0;cursor:pointer}.bl summary b{font-weight:600}.bl summary span{color:var(--ink-3);font-size:13px}.bl summary em{font-style:normal;margin-left:auto}.bl details>div{padding:0 0 16px}.bl p{color:var(--ink-2)}.bl .aix{margin-top:12px;background:var(--well);border-radius:10px;padding:10px 14px}.aix b{color:var(--ink);margin-right:12px;font-weight:600;font-size:13px}
+/* 挂起 */
+.hl{display:grid;grid-template-columns:minmax(0,1fr) var(--w) 76px 96px 128px 150px;column-gap:18px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}.hl.hd{padding:8px 0;border-color:var(--line-2);font-size:12px;color:var(--ink-3)}.hl .ax{display:flex;justify-content:space-between}.hl b{font-weight:600}.hl.end{color:var(--ink-3)}.hl.end b{font-weight:500}
+.hh{display:grid;grid-template-columns:repeat(30,var(--c));column-gap:var(--g)}.hh i{height:14px;border-radius:2px;border:1px solid var(--line)}.hh .on{background:var(--ink-3);border-color:var(--ink-3)}.hl .ac{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.stt{font-size:13px;color:var(--ink-2)}.stt.exp,.stt.bad{color:var(--ink);font-weight:600}.stt.exp::before,.stt.bad::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;border:2px solid var(--p1);vertical-align:0}.stt.end{color:var(--ink-3)}.sure{background:var(--ink)!important;color:var(--sheet);border-color:var(--ink)}
+.ov{position:fixed;inset:0;background:rgba(14,17,22,.45);z-index:10}.dlg{position:fixed;z-index:11;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;background:var(--sheet);border-radius:14px;padding:24px 26px;box-shadow:0 30px 80px -20px rgba(0,0,0,.6)}.dlg h2{font-size:18px;font-weight:600;margin-bottom:8px}.dlg .go{display:flex;gap:8px;margin-top:18px}.dlg>.g{font-size:13px;margin-top:14px}
+.fr{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;align-items:center;padding:9px 0;border:0;margin:0}.fr>span{color:var(--ink-3)}.fr .fi,.fr select{width:100%}.fr input[type=checkbox]{width:18px;height:18px;accent-color:var(--ink)}.rds{display:flex;gap:6px 16px;flex-wrap:wrap}.rds input{accent-color:var(--ink);margin:0 6px 0 0}
+.ops{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:16px}.acct tr.on{background:var(--well)}
+/* 问答 */
+.askp{max-width:820px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ink);margin-right:8px}.dot.off{background:none;border:2px solid var(--p1)}
+.askb{border:1px solid var(--line-2);border-radius:12px;padding:12px 14px}.askb:focus-within{border-color:var(--ink)}.askb textarea{width:100%;border:0;outline:0;background:none;font:inherit;color:inherit;resize:vertical}.askb div{display:flex;justify-content:space-between;align-items:center;font-size:13px}.exs{display:flex;gap:8px;flex-wrap:wrap;padding:12px 0 6px}
+.qa{border-top:1px solid var(--line);padding:18px 0;margin-top:12px}.qa+.qa{margin-top:0}.qa header{display:flex;gap:16px;align-items:baseline;justify-content:space-between}.qa h2{font-size:16px;font-weight:600}.qa .lb{font-size:13px;margin-top:6px}.qa p{margin-top:4px}.qa ul{margin-top:4px;display:grid;gap:3px;color:var(--ink-2)}.qa details{margin-top:10px;font-size:13px;color:var(--ink-3)}.qa summary{cursor:pointer}.qa footer{font-size:13px;color:var(--ink-3);margin-top:10px}.wait{height:4px;margin-top:14px;background:var(--well);border-radius:2px}.wait i{display:block;width:34%;height:100%;border-radius:2px;background:var(--ink-3)}
+/* 架构 */
+.amap{position:relative;height:660px;margin-top:6px}.amap svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.amap path{fill:none;stroke:var(--line-2);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}.amap .mn{stroke:var(--ink);stroke-width:2.5}.amap .l,.amap .m{stroke-dasharray:4 4}.amap .hot2{stroke:var(--p3);stroke-width:2.5}.amap .dim{opacity:.18}
+.acol span{position:absolute;top:0;font-size:13px;color:var(--ink-3)}.ab{position:absolute;left:0;right:0;background:var(--well);border-radius:12px}.ab span{position:absolute;right:14px;top:8px;font-size:13px;color:var(--ink-3)}
+.an{position:absolute;border:1px solid var(--line-2);background:var(--sheet);border-radius:9px;cursor:pointer;padding:4px 10px;display:grid;align-content:center;text-align:left;overflow:hidden}.an b{font-weight:500;font-size:14px;line-height:1.3}.an span{font-size:12px;color:var(--ink-3);display:flex;gap:8px;white-space:nowrap}.an code{font:12px var(--mono);width:62px}.an:hover{border-color:var(--ink-3)}.an[aria-pressed=true]{border:2px solid var(--p3);background:var(--p3-t)}
+.ad{border-top:1px solid var(--line);margin-top:18px;padding-top:16px;max-width:92ch}.ad h2{font-size:16px;font-weight:600}.ad p{margin-top:4px;color:var(--ink-2)}.ad .g{font-size:13px;color:var(--ink-3)}.aseg{display:none}
+.as{display:grid;grid-template-columns:76px minmax(0,1fr);padding:10px 0;border-bottom:1px solid var(--line)}.as h3{font-size:13px;font-weight:400;color:var(--ink-3);padding-top:9px}.as summary{padding:8px 0;cursor:pointer;min-height:40px}.as p{color:var(--ink-2);padding-bottom:8px}
+@media(max-width:1240px){.bks.nd{grid-template-columns:minmax(0,1fr) var(--w) 104px}.hl{grid-template-columns:minmax(0,1fr) var(--w) 68px 90px 92px}.hl>:nth-child(5){display:none}.bar .dx{display:none}.demo i{display:none}.find{width:200px}.an{padding:4px 6px}.an b{font-size:13px}.an code{width:auto}}
+@media(max-width:900px){
+  .find{display:none!important}.fb{display:grid;margin-left:auto}.bar .btn{margin-left:0}.bar{gap:4px;position:relative}.bar.fo .find{display:block!important;position:absolute;inset:8px 0 auto;width:auto;margin:0;z-index:9}.bar.fo .find label{height:40px;background:var(--sheet);box-shadow:0 0 0 1.5px var(--ink)}.find input{font-size:16px}#fres{left:0;right:0;width:auto;max-width:none;top:46px}
+  .day .lat{margin-left:4px;padding:0 8px}.tabbar hr{border:0;border-top:1px solid var(--night-line);margin:6px 8px}.tabbar details>div button{display:flex;width:100%;border:0;background:none;color:inherit;min-height:44px;padding:0 12px;align-items:center;cursor:pointer}.tabbar details>div{max-height:70vh;overflow:auto}
+  .aib:not(details){flex-wrap:wrap}.aif{flex-wrap:wrap}.aib li button{min-height:28px}.cmd{flex-wrap:wrap}.aib.cut li{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .tb:not(.keep) tr:first-child{display:none}.tb:not(.keep),.tb:not(.keep) tbody,.tb:not(.keep) tr,.tb:not(.keep) td{display:block;width:100%}.tb:not(.keep) tr{padding:8px 0;border-bottom:1px solid var(--line)}.tb:not(.keep) td{border:0;padding:2px 0;display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;text-align:left;overflow-wrap:anywhere}.tb:not(.keep) td::before{content:attr(data-k);color:var(--ink-3);font-size:13px}.tb:not(.keep) td.r{text-align:left}.tb td>*{grid-column:2}.dls{justify-content:flex-start}
+  .hl{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}.hl.hd{display:none}.hl .hh{grid-column:1/-1;order:3}.hl>:first-child{grid-column:1/-1}.hl .ac{grid-column:1/-1;order:5;justify-content:flex-start}
+  .amap,.ad{display:none}.aseg{display:block}.sc2>summary{flex-wrap:wrap;gap:2px 12px}.sc2>summary span{order:3;width:100%}.lh{flex-wrap:wrap}.lh .fi{margin-left:0;width:100%}.fi,.askb textarea,select{font-size:16px}.dlg{padding:20px 18px}
+  .bks.nd{grid-template-columns:minmax(0,1fr) auto}.bc>*{height:22px}.bc{height:22px}.k2 div{grid-template-columns:112px minmax(0,1fr)!important}.drawer .fi{width:100%}
+}
+/* 看图后修正 */
+.aibw{position:relative}.aibw>.run{position:absolute;right:62px;top:8px;z-index:2;background:var(--sheet)}.aif:empty{display:none}
+.hot .why.g{color:var(--ink-3)}
+.cool.two-l{height:auto;padding:7px 0}.cool.two-l .nm span{display:block;margin:0}
+.mk i{height:3px;align-self:end;background:var(--tick)}.mk{align-items:end}.mk i.on{height:12px}
+.md{grid-template-columns:392px minmax(0,1fr)}.list{padding:6px 12px 24px 20px}.list .li p{white-space:normal;overflow-wrap:anywhere}
+.bks .ac .btn{border-color:transparent;color:var(--ink-2);padding:0 6px}.bks .ac .btn:hover{color:var(--ink)}
+@media(max-width:1240px){.v.pt mark{margin-right:0}.md{grid-template-columns:340px minmax(0,1fr)}}
+@media(max-width:900px){.md{grid-template-columns:minmax(0,1fr)}.list{padding:6px 4px 24px}.aibw>.run{right:58px}}
+.tagx{flex:none;white-space:nowrap}.hot .nm .tagx{width:28px;padding:0}.hot .nm>span:not(.sev):not(.tagx){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hot .nm .ip{flex:none}
+.tb td:last-child,.tb th:last-child{padding-right:0}.tb td.r{white-space:nowrap}.tb.fx{table-layout:fixed}.fx th:nth-child(1){width:76px}.fx th:nth-child(2){width:40%}.fx th:nth-child(4){width:120px}.tb td small{white-space:nowrap}.tabs+div>h2.sec:first-child{margin-top:14px}.tb td .mono{word-spacing:-.05em}
+.dls .btn{border-color:transparent;color:var(--ink-2);padding:0 6px}.dls .btn:hover{color:var(--ink)}.dls .btn[disabled]{color:var(--ink-3)}
+.stages .blk::before{background:var(--sheet);border:2px solid var(--ink-3)}.stages .blk em{color:var(--ink);font-weight:500}.dlg>p:first-of-type{margin-bottom:10px}
+.ab span{right:auto;left:12px;top:8px}.an span{justify-content:flex-start;gap:6px}.an code{width:60px;flex:none}
+.app.open .acw{margin-right:412px}.app.open .acct :is(th,td):nth-child(n+4):nth-child(-n+7){display:none}
+@media(max-width:1180px){.app.open .acw{margin-right:0}}
+@media(min-width:1241px) and (max-width:1420px){:root{--c:7px}}
+@media(min-width:1241px) and (max-width:1340px){:root{--c:6px}.hot .ip{display:none}.fleet{--cols:minmax(0,1fr) var(--w) 54px 84px 76px}.row>.x{display:none}.v.pt mark{margin-right:0}.top h1{font-size:28px}}
+@media(min-width:901px) and (max-width:1240px){.bar .dx{display:inline-flex}.find{width:170px}.md{grid-template-columns:372px minmax(0,1fr)}}
+.dt .k2 div:last-child{border-bottom:0}.alert p b{color:var(--ink);font-weight:600}
+@media(max-width:900px){.drawer{z-index:8;padding-bottom:24px}.md:not(.sel) .li[aria-current]{background:none}.acct td:first-child{display:flex!important;gap:10px;align-items:baseline}.acct td:first-child::before{width:84px;flex:none}}
+@media(min-width:901px) and (max-width:1340px){.an span{font-size:0;gap:0}.an code{font-size:12px;width:auto}}
+@media(min-width:1341px) and (max-width:1420px){:root{--c:6px}}
+@media(max-width:1340px){.fig{gap:22px}.fig strong{font-size:32px}.fig span,.fig small{white-space:nowrap}}
+@media(max-width:900px){.fig strong{font-size:30px}.cool .nm{white-space:normal}.cool .nm span{white-space:normal}}
+.gst p{text-wrap:balance}
+
+@media(max-width:900px){.src{white-space:pre-wrap;overflow-wrap:anywhere}}
+</style>
+</head>
+<body>
+<main id="root"></main>
+<nav class="sw" id="sw" aria-label="效果图切换"></nav>
+<script>
+{
+const D={"days":["2026-11-24","2026-11-25","2026-11-26","2026-11-27","2026-11-28","2026-11-29","2026-11-30","2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-05","2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-11","2026-12-12","2026-12-13","2026-12-14","2026-12-15","2026-12-16","2026-12-17","2026-12-18","2026-12-19","2026-12-20","2026-12-21","2026-12-22","2026-12-23"],"devs":[{"id":"dev-01","n":"SITE-A-9F-Core-S12700E","v":"Huawei","m":"S12700E","role":"core","ip":"192.0.2.11","st":"healthy","cpu":8.9,"mem":25.7,"t":41.0,"up":44,"tot":232,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-02","n":"SITE-B-1F-Core-S12708","v":"Huawei","m":"S12700E","role":"core","ip":"192.0.2.12","st":"healthy","cpu":11.2,"mem":29.4,"t":41.0,"up":44,"tot":232,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-03","n":"SITE-A-Border-USG9560","v":"Huawei","m":"USG9560","role":"firewall","ip":"192.0.2.13","st":"parse_warning","cpu":15.7,"mem":35.3,"t":61.0,"up":41,"tot":56,"nights":"pppppppppppppppppppppppppppppp","risk":null},{"id":"dev-04","n":"SITE-B-Border-USG6650","v":"Huawei","m":"USG9560","role":"firewall","ip":"192.0.2.14","st":"warning","cpu":91.0,"mem":39.9,"t":61.0,"up":41,"tot":56,"nights":"ppppppppppppppppppppppppppp222","risk":{"sev":"P2","code":"cpu_critical","p":"CPU 使用率 91%（≥90%）","i":"控制面或转发面可能已接近过载。","a":"核查异常流量、环路或进程，必要时限流或扩容。","days":3,"new":false}},{"id":"dev-05","n":"SITE-A-WLC-AC6005","v":"Huawei","m":"AC6005","role":"wlan","ip":"192.0.2.15","st":"parse_warning","cpu":20.7,"mem":44.0,"t":35.0,"up":3,"tot":12,"nights":"pppppppppppppppppppppppppppppp","risk":null},{"id":"dev-06","n":"SITE-A-Agg-LSW6600","v":"DPtech","m":"LSW6600","role":"aggregation","ip":"192.0.2.16","st":"healthy","cpu":22.8,"mem":50.5,"t":54.0,"up":24,"tot":54,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-07","n":"SITE-B-Agg-LSW6600","v":"DPtech","m":"LSW6600","role":"aggregation","ip":"192.0.2.17","st":"healthy","cpu":7.3,"mem":55.2,"t":54.0,"up":24,"tot":54,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-08","n":"SITE-A-ADX3000","v":"DPtech","m":"ADX3000","role":"adc","ip":"192.0.2.18","st":"info","cpu":7.8,"mem":59.3,"t":41.0,"up":23,"tot":37,"nights":"333333333333333333333333333333","risk":{"sev":"P3","code":"ntp_unsync","p":"NTP 未同步（unsynchronized; stratum=16）","i":"日志与告警时间不准，排障无法与其它设备对齐。","a":"核对 NTP 源地址、可达性与授时策略，确认 stratum 是否长期为 16。","days":30,"new":false}},{"id":"dev-09","n":"SITE-A-1F-Access-LSW6600","v":"DPtech","m":"LSW6600","role":"access","ip":"192.0.2.19","st":"warning","cpu":13.9,"mem":19.7,"t":54.0,"up":24,"tot":54,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhh22","risk":{"sev":"P2","code":"alarm_port_down","p":"端口近期 Down，GigabitEthernet0/0/13","i":"近期日志/告警显示端口 Down，且不是手工 shutdown。","a":"按日志核对对端与线缆；排除计划关口后处理。 涉及 GigabitEthernet0/0/13。","days":2,"new":false}},{"id":"dev-10","n":"SITE-B-2F-Access-S5721","v":"Huawei","m":"S12700E","role":"access","ip":"192.0.2.20","st":"healthy","cpu":13.6,"mem":24.4,"t":41.0,"up":44,"tot":232,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-11","n":"SITE-A-3F-Access-S5722","v":"Huawei","m":"S12700E","role":"access","ip":"192.0.2.21","st":"collect_failed","cpu":20.4,"mem":28.7,"t":41.0,"up":44,"tot":232,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhx","risk":{"sev":"P1","code":"collect_fail","p":"采集失败（basic：SSH connect timed out；standard：SSH connect timed out）","i":"该设备当日巡检未成功，相关指标缺失。","a":"尽快复核会话与命令结果，确认是否为临时不可达或命令异常。","days":1,"new":true}},{"id":"dev-12","n":"SITE-B-4F-Access-LSW6600","v":"DPtech","m":"LSW6600","role":"access","ip":"192.0.2.22","st":"healthy","cpu":20.0,"mem":33.9,"t":54.0,"up":24,"tot":54,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-13","n":"SITE-A-5F-Access-S5724","v":"Huawei","m":"S12700E","role":"access","ip":"192.0.2.23","st":"healthy","cpu":25.5,"mem":40.5,"t":41.0,"up":44,"tot":232,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-14","n":"SITE-B-6F-Access-S5725","v":"Huawei","m":"S12700E","role":"access","ip":"192.0.2.24","st":"warning","cpu":4.8,"mem":43.5,"t":41.0,"up":44,"tot":232,"nights":"111111111111111111111111111111","risk":{"sev":"P1","code":"env_fan_fault","p":"风扇故障（环境表）：1/FAN1","i":"散热能力下降，可能导致温度升高、降频或硬件损坏。","a":"现场检查风扇模块与进出风口，必要时更换风扇。","days":30,"new":false}},{"id":"dev-15","n":"SITE-A-7F-Access-LSW6600","v":"DPtech","m":"LSW6600","role":"access","ip":"192.0.2.25","st":"warning","cpu":8.2,"mem":49.0,"t":54.0,"up":24,"tot":54,"nights":"111111111111111111111111111111","risk":{"sev":"P1","code":"env_fan_fault","p":"风扇故障（环境表）：0/FAN0","i":"散热能力下降，可能导致温度升高、降频或硬件损坏。","a":"现场检查风扇模块与进出风口，必要时更换风扇。","days":30,"new":false}},{"id":"dev-16","n":"SITE-B-8F-Access-S5727","v":"Huawei","m":"S12700E","role":"access","ip":"192.0.2.26","st":"healthy","cpu":12.6,"mem":53.5,"t":41.0,"up":44,"tot":232,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-17","n":"SITE-A-1F-Access-S5728","v":"Huawei","m":"S12700E","role":"access","ip":"192.0.2.27","st":"healthy","cpu":14.6,"mem":58.6,"t":41.0,"up":44,"tot":232,"nights":"hhhhhhhhhhh22222222222222222hh","risk":null},{"id":"dev-18","n":"SITE-B-2F-Access-LSW6600","v":"DPtech","m":"LSW6600","role":"access","ip":"192.0.2.28","st":"healthy","cpu":20.9,"mem":20.2,"t":54.0,"up":24,"tot":54,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-19","n":"SITE-A-3F-Access-S5730","v":"Huawei","m":"S12700E","role":"access","ip":"192.0.2.29","st":"healthy","cpu":19.5,"mem":25.9,"t":41.0,"up":44,"tot":232,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-20","n":"SITE-B-4F-Access-S5731","v":"Huawei","m":"S12700E","role":"access","ip":"192.0.2.30","st":"warning","cpu":22.5,"mem":29.2,"t":41.0,"up":44,"tot":232,"nights":"hhhhhhhhhhhhhhhhhhhhhh22222222","risk":{"sev":"P2","code":"alarm_optical_rx_low","p":"光模块收光偏低，XGigabitEthernet0/0/1","i":"近期日志报收光过低，链路可能闪断或劣化。","a":"测量收发光并检查尾纤/对端；排除计划关口后处理。 涉及 XGigabitEthernet0/0/1。","days":8,"new":false}},{"id":"dev-21","n":"SITE-A-5F-Access-LSW6600","v":"DPtech","m":"LSW6600","role":"access","ip":"192.0.2.31","st":"healthy","cpu":8.9,"mem":35.4,"t":54.0,"up":24,"tot":54,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null},{"id":"dev-22","n":"SITE-B-6F-Access-S5733","v":"Huawei","m":"S12700E","role":"access","ip":"192.0.2.32","st":"healthy","cpu":10.7,"mem":39.3,"t":41.0,"up":44,"tot":232,"nights":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","risk":null}],"ports":[[0,0,1],[0,1,0],[0,2,0],[0,3,1],[0,4,1],[0,5,1],[0,6,1],[0,7,0],[0,8,0],[0,9,1],[0,10,1],[0,11,0],[0,12,0],[0,13,0],[0,14,0],[0,15,0],[0,16,1],[0,18,0],[0,19,0],[0,20,0],[0,21,1],[0,22,1],[0,23,1],[0,24,0],[0,25,0],[1,0,0],[1,1,1],[1,2,1],[1,3,0],[1,4,0],[1,5,0],[1,6,0],[1,7,1],[1,8,1],[1,9,0],[1,10,0],[1,11,1],[1,12,1],[1,13,0],[1,14,0],[1,16,1],[1,17,1],[1,18,0],[1,19,0],[1,20,0],[1,21,0],[1,22,1],[1,23,1],[1,24,0],[1,25,0],[0,17,1],[1,15,0]],"trend":[[7.9,49.7,54.0],[10.2,51.0,54.0],[11.5,50.3,54.0],[11.3,50.1,54.0],[10.8,49.4,54.0],[9.1,50.8,54.0],[7.6,49.3,54.0],[9.1,50.7,54.0],[7.9,49.4,54.0],[9.4,49.5,54.0],[7.5,50.5,54.0],[9.3,48.4,54.0],[8.9,49.2,54.0],[7.8,48.5,54.0],[9.9,48.0,54.0],[11.8,50.1,54.0],[10.7,51.0,54.0],[11.8,49.9,54.0],[7.5,49.5,54.0],[11.3,49.3,54.0],[10.6,48.6,54.0],[8.1,49.2,54.0],[9.6,48.2,54.0],[11.4,49.7,54.0],[10.1,49.4,54.0],[7.0,50.5,54.0],[9.2,50.2,54.0],[8.6,49.3,54.0],[7.4,50.4,54.0],[8.2,49.0,54.0]]},WM="M357.0 0.5Q436.0 -2.5 480.5 12.5Q525.0 27.5 542.5 52.5Q560.0 77.5 556.0 103.0Q552.0 128.5 532.5 147.0Q513.0 165.5 483.5 168.5Q454.0 171.5 421.0 149.5Q418.0 122.5 408.0 95.5Q398.0 68.5 383.0 45.0Q368.0 21.5 351.0 5.5ZM446.0 455.5Q480.0 554.5 549.5 623.0Q619.0 691.5 723.5 733.0Q828.0 774.5 966.0 793.5L965.0 805.5Q913.0 822.5 887.0 859.0Q861.0 895.5 853.0 952.5Q727.0 914.5 646.0 848.0Q565.0 781.5 516.5 687.0Q468.0 592.5 437.0 470.5ZM713.0 332.5 787.0 258.5 910.0 369.5Q905.0 377.5 896.0 381.5Q887.0 385.5 868.0 387.5Q841.0 487.5 797.0 576.0Q753.0 664.5 684.5 738.5Q616.0 812.5 517.0 868.0Q418.0 923.5 282.0 958.5L275.0 947.5Q410.0 885.5 502.0 792.5Q594.0 699.5 648.5 582.5Q703.0 465.5 726.0 332.5ZM637.0 247.5Q634.0 257.5 624.0 263.0Q614.0 268.5 597.0 268.5Q546.0 398.5 474.5 494.0Q403.0 589.5 311.0 654.5L300.0 647.5Q332.0 591.5 361.5 517.5Q391.0 443.5 415.0 360.5Q439.0 277.5 452.0 193.5ZM797.0 332.5V360.5H481.0L494.0 332.5ZM505.0 411.5Q569.0 425.5 602.5 447.5Q636.0 469.5 646.0 494.0Q656.0 518.5 648.5 540.0Q641.0 561.5 622.0 574.0Q603.0 586.5 578.5 584.5Q554.0 582.5 530.0 559.5Q531.0 533.5 526.5 508.0Q522.0 482.5 514.0 458.5Q506.0 434.5 496.0 416.5ZM384.0 257.5Q380.0 267.5 369.5 272.0Q359.0 276.5 342.0 275.5Q277.0 393.5 192.5 477.0Q108.0 560.5 10.0 614.5L0.0 606.5Q39.0 557.5 78.0 490.5Q117.0 423.5 151.0 345.5Q185.0 267.5 207.0 187.5ZM311.0 450.5Q306.0 464.5 280.0 470.5V920.5Q279.0 925.5 261.5 934.0Q244.0 942.5 217.5 949.5Q191.0 956.5 163.0 956.5H136.0V446.5L172.0 399.5ZM805.0 54.5Q805.0 54.5 819.0 66.0Q833.0 77.5 854.0 95.5Q875.0 113.5 898.5 133.5Q922.0 153.5 940.0 171.5Q936.0 187.5 911.0 187.5H15.0L7.0 159.5H729.0ZM2072.0 75.5Q2069.0 85.5 2059.5 91.0Q2050.0 96.5 2033.0 95.5Q2019.0 114.5 1993.0 149.0Q1967.0 183.5 1935.0 224.5Q1903.0 265.5 1870.0 306.0Q1837.0 346.5 1809.0 378.5Q1909.0 423.5 1967.5 475.5Q2026.0 527.5 2051.0 578.0Q2076.0 628.5 2075.5 671.0Q2075.0 713.5 2056.0 741.0Q2037.0 768.5 2007.5 774.0Q1978.0 779.5 1945.0 756.5Q1942.0 715.5 1929.0 664.5Q1916.0 613.5 1894.0 561.5Q1872.0 509.5 1843.5 463.0Q1815.0 416.5 1780.0 383.5Q1795.0 341.5 1811.5 290.5Q1828.0 239.5 1843.5 188.5Q1859.0 137.5 1870.0 94.0Q1881.0 50.5 1886.0 22.5ZM1885.0 72.5Q1882.0 82.5 1872.5 88.0Q1863.0 93.5 1846.0 92.5Q1833.0 112.5 1808.5 147.0Q1784.0 181.5 1753.5 223.0Q1723.0 264.5 1692.0 305.0Q1661.0 345.5 1634.0 378.5Q1729.0 425.5 1783.5 478.0Q1838.0 530.5 1860.5 581.0Q1883.0 631.5 1881.5 673.5Q1880.0 715.5 1861.0 742.0Q1842.0 768.5 1813.0 774.0Q1784.0 779.5 1753.0 755.5Q1752.0 715.5 1741.0 665.5Q1730.0 615.5 1710.5 563.0Q1691.0 510.5 1664.5 463.5Q1638.0 416.5 1606.0 382.5Q1620.0 340.5 1635.0 289.5Q1650.0 238.5 1664.0 187.5Q1678.0 136.5 1688.0 93.0Q1698.0 49.5 1702.0 22.5ZM1705.0 70.5Q1698.0 93.5 1666.0 90.5Q1653.0 110.5 1630.0 145.5Q1607.0 180.5 1578.5 222.0Q1550.0 263.5 1520.5 304.5Q1491.0 345.5 1465.0 378.5Q1555.0 426.5 1606.5 479.5Q1658.0 532.5 1678.0 583.0Q1698.0 633.5 1694.5 675.5Q1691.0 717.5 1671.0 744.0Q1651.0 770.5 1621.5 774.5Q1592.0 778.5 1562.0 754.5Q1562.0 715.5 1553.5 665.5Q1545.0 615.5 1529.0 564.0Q1513.0 512.5 1490.0 465.0Q1467.0 417.5 1438.0 382.5Q1451.0 339.5 1464.0 288.5Q1477.0 237.5 1488.0 186.5Q1499.0 135.5 1507.0 92.5Q1515.0 49.5 1518.0 22.5ZM1338.0 705.5Q1353.0 705.5 1360.5 709.0Q1368.0 712.5 1378.0 721.5Q1417.0 758.5 1469.0 780.0Q1521.0 801.5 1598.0 809.5Q1675.0 817.5 1786.0 817.5Q1868.0 817.5 1940.5 815.5Q2013.0 813.5 2095.0 809.5V820.5Q2055.0 830.5 2032.5 864.0Q2010.0 897.5 2005.0 939.5Q1974.0 939.5 1927.5 939.5Q1881.0 939.5 1832.0 939.5Q1783.0 939.5 1742.0 939.5Q1635.0 939.5 1565.5 920.5Q1496.0 901.5 1449.5 862.0Q1403.0 822.5 1364.0 760.5Q1354.0 743.5 1345.0 744.5Q1336.0 745.5 1327.0 760.5Q1318.0 778.5 1300.5 807.5Q1283.0 836.5 1263.5 869.0Q1244.0 901.5 1228.0 932.5Q1231.0 946.5 1217.0 956.5L1127.0 816.5Q1154.0 802.5 1186.5 784.0Q1219.0 765.5 1250.5 747.5Q1282.0 729.5 1305.5 717.5Q1329.0 705.5 1338.0 705.5ZM1188.0 29.5Q1271.0 45.5 1319.5 74.5Q1368.0 103.5 1388.5 136.5Q1409.0 169.5 1407.0 200.0Q1405.0 230.5 1386.5 250.5Q1368.0 270.5 1339.5 272.5Q1311.0 274.5 1278.0 250.5Q1271.0 212.5 1255.5 174.0Q1240.0 135.5 1220.5 99.5Q1201.0 63.5 1180.0 34.5ZM1385.0 730.5 1253.0 763.5V404.5H1139.0L1133.0 376.5H1237.0L1302.0 290.5L1437.0 399.5Q1431.0 406.5 1419.0 412.5Q1407.0 418.5 1385.0 422.5Z",B={"lit": "<defs><radialGradient id=\"IDm\" gradientUnits=\"userSpaceOnUse\" cx=\"53.66\" cy=\"13.74\" r=\"52\"><stop offset=\"0.4\" stop-color=\"#FFD3B6\"/><stop offset=\"0.62\" stop-color=\"#F8E9DE\"/><stop offset=\"0.76\" stop-color=\"#F2F1EC\"/><stop offset=\"1\" stop-color=\"#C9CACC\"/></radialGradient><radialGradient id=\"IDl\"><stop offset=\"0\" stop-color=\"#FFB889\"/><stop offset=\"0.42\" stop-color=\"#FF8048\"/><stop offset=\"0.8\" stop-color=\"#FF6A2B\"/><stop offset=\"1\" stop-color=\"#F05A1C\"/></radialGradient></defs><path d=\"M22.78 4.82A27.89 27.89 0 1 0 55.63 45.83A0.89 0.89 0 0 0 54.40 44.61A24.72 24.72 0 0 1 23.70 6.29A0.89 0.89 0 0 0 22.78 4.82Z\" fill=\"url(#IDm)\"/><circle cx=\"53.66\" cy=\"13.74\" r=\"6.34\" fill=\"url(#IDl)\"/>", "lits": "<defs><radialGradient id=\"IDm\" gradientUnits=\"userSpaceOnUse\" cx=\"52.56\" cy=\"14.66\" r=\"52\"><stop offset=\"0.4\" stop-color=\"#FFD3B6\"/><stop offset=\"0.62\" stop-color=\"#F8E9DE\"/><stop offset=\"0.76\" stop-color=\"#F2F1EC\"/><stop offset=\"1\" stop-color=\"#C9CACC\"/></radialGradient><radialGradient id=\"IDl\"><stop offset=\"0\" stop-color=\"#FF9460\"/><stop offset=\"0.55\" stop-color=\"#FF7238\"/><stop offset=\"1\" stop-color=\"#F8621F\"/></radialGradient></defs><path d=\"M26.12 4.93A27.28 27.28 0 1 0 56.29 42.59A1.12 1.12 0 0 0 54.62 41.23A22.07 22.07 0 0 1 27.08 6.85A1.12 1.12 0 0 0 26.12 4.93Z\" fill=\"url(#IDm)\"/><circle cx=\"52.56\" cy=\"14.66\" r=\"7.44\" fill=\"url(#IDl)\"/>", "flat": "<path d=\"M22.78 4.82A27.89 27.89 0 1 0 55.63 45.83A0.89 0.89 0 0 0 54.40 44.61A24.72 24.72 0 0 1 23.70 6.29A0.89 0.89 0 0 0 22.78 4.82Z\" fill=\"#15171B\"/><circle cx=\"53.66\" cy=\"13.74\" r=\"6.34\" fill=\"#E4551B\"/>", "flats": "<path d=\"M26.12 4.93A27.28 27.28 0 1 0 56.29 42.59A1.12 1.12 0 0 0 54.62 41.23A22.07 22.07 0 0 1 27.08 6.85A1.12 1.12 0 0 0 26.12 4.93Z\" fill=\"#15171B\"/><circle cx=\"52.56\" cy=\"14.66\" r=\"7.44\" fill=\"#E4551B\"/>", "hero": "<defs><radialGradient id=\"IDm\" gradientUnits=\"userSpaceOnUse\" cx=\"53.66\" cy=\"13.74\" r=\"52\"><stop offset=\"0.36\" stop-color=\"#FFB388\"/><stop offset=\"0.56\" stop-color=\"#FFD2B6\"/><stop offset=\"0.7\" stop-color=\"#F6EDE5\"/><stop offset=\"0.8\" stop-color=\"#E3E3E1\"/><stop offset=\"1\" stop-color=\"#8E929B\"/></radialGradient><radialGradient id=\"IDl\"><stop offset=\"0\" stop-color=\"#FFE0BF\"/><stop offset=\"0.36\" stop-color=\"#FF9A63\"/><stop offset=\"0.74\" stop-color=\"#FF6A2B\"/><stop offset=\"1\" stop-color=\"#EA5216\"/></radialGradient><radialGradient id=\"IDe\" gradientUnits=\"userSpaceOnUse\" cx=\"53.66\" cy=\"13.74\" r=\"46\"><stop offset=\".1\" stop-color=\"#FFB48A\" stop-opacity=\".12\"/><stop offset=\".6\" stop-color=\"#C9CEDA\" stop-opacity=\".07\"/><stop offset=\"1\" stop-color=\"#C9CEDA\" stop-opacity=\".045\"/></radialGradient><radialGradient id=\"IDr\" gradientUnits=\"userSpaceOnUse\" cx=\"53.66\" cy=\"13.74\" r=\"42\"><stop offset=\".4\" stop-color=\"#FFF0E2\"/><stop offset=\"1\" stop-color=\"#FFE3CC\" stop-opacity=\".25\"/></radialGradient><clipPath id=\"IDc\"><path d=\"M22.78 4.82A27.89 27.89 0 1 0 55.63 45.83A0.89 0.89 0 0 0 54.40 44.61A24.72 24.72 0 0 1 23.70 6.29A0.89 0.89 0 0 0 22.78 4.82Z\"/></clipPath><filter id=\"IDb\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\".5\"/></filter><radialGradient id=\"IDg\"><stop offset=\"0\" stop-color=\"#FF6A2B\" stop-opacity=\".62\"/><stop offset=\".22\" stop-color=\"#FF6A2B\" stop-opacity=\".34\"/><stop offset=\".5\" stop-color=\"#FF6A2B\" stop-opacity=\".1\"/><stop offset=\".75\" stop-color=\"#FF6A2B\" stop-opacity=\".025\"/><stop offset=\"1\" stop-color=\"#FF6A2B\" stop-opacity=\"0\"/></radialGradient></defs><circle cx=\"31.90\" cy=\"31.18\" r=\"27.74\" fill=\"url(#IDe)\"/><circle class=\"lampg\" cx=\"53.66\" cy=\"13.74\" r=\"27\" fill=\"url(#IDg)\"/><path d=\"M22.78 4.82A27.89 27.89 0 1 0 55.63 45.83A0.89 0.89 0 0 0 54.40 44.61A24.72 24.72 0 0 1 23.70 6.29A0.89 0.89 0 0 0 22.78 4.82Z\" fill=\"url(#IDm)\"/><g clip-path=\"url(#IDc)\"><path d=\"M54.40 44.61A24.72 24.72 0 0 1 23.70 6.29\" fill=\"none\" stroke=\"url(#IDr)\" stroke-width=\"1.700\" filter=\"url(#IDb)\"/></g><circle cx=\"53.66\" cy=\"13.74\" r=\"6.34\" fill=\"url(#IDl)\"/>", "icon": "<rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0E1116\"/><g transform=\"translate(5 5) scale(.84375)\"><path d=\"M26.12 4.93A27.28 27.28 0 1 0 56.29 42.59A1.12 1.12 0 0 0 54.62 41.23A22.07 22.07 0 0 1 27.08 6.85A1.12 1.12 0 0 0 26.12 4.93Z\" fill=\"#F2F1EC\"/><circle cx=\"52.56\" cy=\"14.66\" r=\"7.44\" fill=\"#FF6A2B\"/></g>"};let uid=0;
+const svg=(k,s,c='')=>`<svg class="${c}" viewBox="0 0 64 64" ${s?`width="${s}" height="${s}"`:''} aria-hidden="true">${B[k].replaceAll('ID','m'+(++uid))}</svg>`;
+const mark=(s,light)=>svg(light?(s<40?'flats':'flat'):(s<40?'lits':'lit'),s);
+const word=(h,c='currentColor')=>`<svg viewBox="0 0 2095 958.5" height="${h}" width="${(h*2095/958.5).toFixed(1)}" role="img" aria-label="夜巡"><path d="${WM}" fill="${c}"/></svg>`;
+const I={sum:'M3 5h14M3 10h9M3 15h6',risk:'M10 3.2 17.4 16H2.6ZM10 8v3.6M10 13.8v.1',his:'M3 16V9M7.7 16V4M12.3 16v-5M17 16V7',col:'M10 3v9m0 0 3.5-3.5M10 12 6.500 8.500M3.500 16.500h13',bak:'M4 6.500C4 5.100 6.700 4 10 4s6 1.100 6 2.500S13.300 9 10 9 4 7.900 4 6.500Zm0 0v7C4 14.900 6.700 16 10 16s6-1.100 6-2.500v-7M4 10c0 1.400 2.700 2.500 6 2.500s6-1.100 6-2.500',ask:'M4 4.500h12v8.500H9.500L6 16v-3H4Z',arch:'M7.500 3.500h5v4h-5ZM3 12.500h5v4H3ZM12 12.500h5v4h-5ZM10 7.500v2.500M5.500 12.500V10h9v2.500',hold:'M7 5v10M13 5v10',acc:'M10 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM4 16.500c.6-2.700 2.900-4 6-4s5.400 1.300 6 4',find:'M9 14.500a5.500 5.500 0 1 0 0-11 5.500 5.500 0 0 0 0 11ZM13 13l4 4',l:'M12 5l-5 5 5 5',r:'M8 5l5 5-5 5'};
+const ic=k=>`<svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="${I[k]}"/></svg>`;
+const ROLE={core:'核心',firewall:'防火墙',wlan:'无线控制器',aggregation:'汇聚',adc:'负载均衡',access:'接入'},VN={Huawei:'华为',H3C:'华三',DPtech:'迪普'};
+/* ---------- 参数只从固定清单里取，地址栏内容不进页面 ---------- */
+const Q=new URLSearchParams(location.search),ids=l=>l.map(x=>x[0]),of=(l,v)=>l.find(x=>x===v)??l[0],one=(k,l)=>of(l,Q.get(k));
+const SC=[['fault','有故障'],['calm','无故障'],['p0','核心故障'],['expired','挂起到期'],['noreport','简报未生成'],['running','日批进行中'],['past','翻看历史']];
+const AIS=[['done','已完成'],['wait','今天未跑'],['run','运行中'],['off','模型机离线'],['fail','失败'],['long','最长文字']];
+const WHO=[['admin','管理员'],['viewer','只读账号'],['demo','云端演示']];
+const COL=[['done','已完成'],['run','运行中'],['fail','失败'],['timeout','超时'],['none','未运行']];
+const AUTH=[['account','账号'],['totp','双因素'],['password','首次改密'],['error','输错'],['gate','门禁码']],PH=[['dawn','拂晓'],['day','白天'],['night','深夜'],['patrol','巡检中']];
+const RT=['risks','change','alarms','parse'],AT=['list','audit'],HD=['','add','edit'],QA=[['ready','可用'],['offline','模型机离线'],['closed','未开通']];
+const DEV=D.devs.map(d=>d.id),nul=l=>['',...l];
+const S={sc:one('sc',ids(SC)),air:one('air',ids(AIS)),who:one('who',ids(WHO)),col:one('col',ids(COL)),auth:one('auth',ids(AUTH)),ph:one('ph',ids(PH)),qa:one('qa',ids(QA)),tab:one('tab',RT),at:one('at',AT),hd:one('hd',HD),acc:one('acc',['','new','duty2']),pick:one('pick',nul(DEV)),dd:one('dd',nul(DEV)),di:+one('di',['29','28','24','17','15','12','11']),all:one('all',['','1']),sel:one('sel',['','1']),rdev:one('rdev',nul(DEV)),urg:'all',role:'all',bkf:'all',sev:'all',code:'all',risk:'',ai:true,ph7:'all',node:'storage'};
+const md=s=>{const[,m,d]=s.split('-');return `${+m}月${+d}日`},dayAt=n=>new Date(Date.UTC(2026,11,23)-n*864e5).toISOString().slice(0,10);
+const hash=(s,n)=>{let h=7;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h%n};
+const byId=Object.fromEntries(D.devs.map(d=>[d.id,d]));
+const HELD={'dev-14':'等备件，1月15日复核'},BACK={'dev-17':'XGE0/0/3 光模块收光偏低'};
+const SEV={P0:0,P1:1,P2:2,P3:3},DED={collect_fail:8,env_fan_fault:8,alarm_port_down:3,alarm_optical_rx_low:3,cpu_critical:5,ntp_unsync:2};
+const CODE={collect_fail:'采集失败',env_fan_fault:'风扇故障',alarm_port_down:'端口 Down',alarm_optical_rx_low:'光模块收光偏低',cpu_critical:'CPU 使用率高',ntp_unsync:'NTP 未同步'};
+const TXT={collect_fail:'采集失败，SSH connect timed out',cpu_critical:'CPU 使用率 91%，阈值 90%',ntp_unsync:'NTP 未同步，stratum=16'};
+const part={'dev-09':'tengige0_0_13','dev-15':'0/FAN0','dev-14':'1/FAN1','dev-20':'XGE0/0/1'};
+const mk=(sev,code,t,days,nw,i,a,src,x={})=>({sev,code,t,days,nw,i,a,src,ded:sev=='P0'?20:DED[code],...x});
+const LOGX={'dev-09':{lv:'WARNING',rep:4,at:'12-22 23:15:36'},'dev-20':{lv:'WARNING',rep:12,at:'12-22 22:08:51'},'dev-15':{lv:'WARNING',rep:3,at:'12-23 01:42:10'}};
+D.devs.forEach(d=>{const r=d.risk,f=s=>s.replace('GigabitEthernet0/0/13','tengige0_0_13');d.risks=r?[mk(r.sev,r.code,TXT[r.code]||part[d.id]+({env_fan_fault:' 风扇故障',alarm_port_down:' 端口 Down',alarm_optical_rx_low:' 光模块收光偏低'})[r.code],r.days,r.new,r.i,f(r.a),f(r.p),r.code.startsWith('alarm')?LOGX[d.id]:{})]:[]});
+const like=(id,sev,code,t,days,a,src,x)=>mk(sev,code,t,days,days==1,byId[id].risk.i,a||byId[id].risk.a,src||byId[id].risk.p,x);
+byId['dev-04'].risks.push(like('dev-08','P3','ntp_unsync',TXT.ntp_unsync,30));
+byId['dev-15'].risks.push(like('dev-09','P2','alarm_port_down','tengige1_0_9 端口 Down',1,'按日志核对对端与线缆；排除计划关口后处理。涉及 tengige1_0_9。','端口近期 Down，tengige1_0_9',LOGX['dev-15']));
+byId['dev-17'].nights='hhhhhhhhhhh222222222222222222h';byId['dev-04'].nights='3'.repeat(27)+'222';byId['dev-19'].nights='-'.repeat(10)+byId['dev-19'].nights.slice(10);
+byId['dev-04'].m='USG6650';D.devs.forEach(d=>{if(d.role=='access'&&d.v=='Huawei')d.m='S5720-52X'});
+/* 端口：从接口名生成。值 1=Up 0=Down 2=管理关闭 */
+const CH={"1/6":"000000011111","2/6":"000000011111","1/7":"210000000000000000000000000000000000110011111011","2/7":"000000000000000000000000000000000000100011111011","1/8":"000000000000000000000000000000000000000000000001","2/8":"000000000000000000000000000000000000000000000001"};
+const fill=(d,k,n,up)=>{const o=[...Array(n).keys()].sort((a,b)=>hash(d.id+k+a,997)-hash(d.id+k+b,997)).slice(0,up);return [...Array(n).keys()].map(i=>o.includes(i)?1:0)};
+const grp=(pre,st,from=0,w=0)=>({pre,st,from,w});
+const units=d=>{
+  if(d.role=='core')return[1,2].map(u=>({n:`${u} 号框`,slots:[[`${u}/6`,grp(`40GE${u}/6/0/`,[...CH[u+'/6']].map(Number),0,1)],[`${u}/7`,grp(`XGE${u}/7/0/`,[...CH[u+'/7']].map(Number))],[`${u}/8`,grp(`XGE${u}/8/0/`,[...CH[u+'/8']].map(Number))]].map(([s,g])=>({n:s.split('/')[1]+' 槽',g:[g]})),
+    pw:[['PWR1','供电'],['PWR2','供电'],['PWR3','未供电'],['PWR4','未供电']],fan:['FAN1','FAN2','FAN3','FAN4']}));
+  if(d.m=='LSW6600')return[0,1].map(u=>{const p=D.ports.filter(x=>x[0]==u),st=n=>p.find(x=>x[1]==n)?.[2]||0;return{n:`${u} 号机`,slots:[{g:[grp(`tengige${u}_0_`,[...Array(24).keys()].map(st)),grp(`hundredgige${u}_0_`,[st(24),st(25)],24,1)]}],pw:[['PWR0','供电'],['PWR1','供电']],fan:['FAN0','FAN1']}});
+  if(d.role=='access')return[0,1].map(u=>({n:`${u} 号机`,slots:[{g:[grp(`GE${u}/0/`,fill(d,'g'+u,48,u?17:23),1),grp(`XGE${u}/0/`,fill(d,'x'+u,4,2),1,1)]}],pw:[['PWR1','供电'],['PWR2','供电']],fan:['FAN1','FAN2']}));
+  if(d.role=='firewall')return[{n:'',slots:[1,2].map(s=>({n:s+' 槽',g:[grp(`GE${s}/0/`,fill(d,'s'+s,24,s>1?16:19)),...(s>1?[grp('XGE3/0/',fill(d,'x',8,6),0,1)]:[])]})),pw:[['PWR0','供电'],['PWR1','供电']],fan:['FAN0','FAN1']}];
+  if(d.role=='wlan')return[{n:'',slots:[{g:[grp('GE0/0/',fill(d,'g',12,3),1)]}],pw:[['PWR0','供电']],fan:[]}];
+  return[{n:'',slots:[{g:[grp('gige0_',fill(d,'g',32,20)),grp('tengige0_',fill(d,'x',5,3),0,1)]}],pw:[['PWR0','供电'],['PWR1','供电']],fan:['FAN0','FAN1']}]};
+D.devs.forEach(d=>{const a=units(d).flatMap(u=>u.slots.flatMap(s=>s.g.flatMap(g=>g.st)));d.tot=a.length;d.up=a.filter(x=>x==1).length});
+/* 备份 b=已备份 c=有变化 s=有变化（按大小判断） f=首次 m=缺失 n=当日未采集 */
+D.devs.forEach(d=>{const a=Array(30).fill('b'),set=(i,k)=>a[i]=k;({'dev-11':()=>set(29,'m'),'dev-20':()=>set(29,'c'),'dev-09':()=>{set(29,'c');set(17,'c')},'dev-01':()=>set(12,'c'),'dev-06':()=>set(20,'c'),'dev-17':()=>{set(11,'c');set(24,'c')},'dev-14':()=>set(8,'m'),'dev-04':()=>set(28,'c'),'dev-18':()=>set(15,'s'),'dev-19':()=>{a.fill('n',0,10);set(10,'f')}})[d.id]?.();d.bk=a;d.kb=18+hash(d.id+'k',46)});
+
+/* ---------- 场景 ---------- */
+let DY=D.days,SH=0;const END=()=>SH?md(DY[29]):'昨夜',WK=()=>md(DY[29])+' '+['周日','周一','周二','周三','周四','周五','周六'][new Date(DY[29]).getUTCDay()];
+function model(){
+  const sc=S.sc;SH=({past:7,running:1})[sc]||0;DY=D.days.map((_,i)=>dayAt(SH+29-i));
+  const devs=D.devs.map(d0=>{const d={...d0};let n=SH?d.nights[0].repeat(SH)+d.nights.slice(0,30-SH):d.nights,bk=[...Array(SH).fill(d.bk[0]),...d.bk.slice(0,30-SH)],fail=d.st=='collect_failed'&&!SH;
+    let rs=d.risks.map(r=>r.days==30?r:{...r,days:r.days-SH,nw:r.days-SH==1}).filter(r=>r.days>0);const last=k=>n=n.slice(0,29)+k;if(SH>2&&d.id=='dev-04')d.cpu=74;
+    if(SH&&BACK[d.id]&&n[29]=='2')rs.push(like('dev-20','P2','alarm_optical_rx_low',BACK[d.id],[...n].filter(k=>k=='2').length,'',BACK[d.id],LOGX['dev-20']));
+    if(sc=='noreport'){last(fail?'x':'r');rs=[]}
+    if(sc=='calm'){fail=false;if(!HELD[d.id])n=[...n].map((k,i)=>'2x'.includes(k)&&!(d.id=='dev-17'&&i<20)||k=='1'&&i>22?(d.id=='dev-04'?'3':'h'):k).join('');bk[29]='b';if(d.id=='dev-04')d.cpu=34;if(!HELD[d.id]){rs=rs.filter(r=>r.sev=='P3');last(rs.length?'3':d.st=='parse_warning'?'p':'h')}}
+    if(sc=='p0'&&d.id=='dev-01'){fail=true;last('X');bk[29]='m';rs=[{...byId['dev-11'].risks[0],sev:'P0',ded:20}]}
+    if(sc=='p0'&&d.id=='dev-15'){d.cpu=92;rs.push(like('dev-04','P2','cpu_critical','CPU 使用率 92%，阈值 90%',1),like('dev-20','P2','alarm_optical_rx_low','tengige0_0_3 光模块收光偏低',2,'','近期日志报收光过低，tengige0_0_3',LOGX['dev-20']),like('dev-08','P3','ntp_unsync',TXT.ntp_unsync,4))}
+    const h=!!HELD[d.id]&&sc!='noreport';
+    return{...d,nights:n,bk,fail,risks:[...rs].sort((a,b)=>SEV[a.sev]-SEV[b.sev]||b.nw-a.nw),held:h&&sc!='expired',exp:h&&sc=='expired',parse:d.st=='parse_warning',clk:rs.some(r=>r.code=='ntp_unsync'),score:Math.max(0,100-rs.reduce((a,r)=>a+r.ded,0))}});
+  const bad=d=>d.risks.some(r=>r.sev<'P3'),k=d=>d.risks.length?SEV[d.risks[0].sev]*100-(d.risks[0].nw?50:0)+30-Math.min(30,d.risks[0].days):d.parse?390:400;
+  devs.sort((a,b)=>k(a)-k(b)||(b.fail-a.fail));
+  const rep=sc!='noreport',G={};
+  if(rep){G.hot=devs.filter(d=>!d.held&&bad(d));G.held=devs.filter(d=>d.held);G.watch=devs.filter(d=>!d.held&&!bad(d)&&(d.risks.length||d.parse));G.ok=devs.filter(d=>!d.held&&!bad(d)&&!d.risks.length&&!d.parse)}
+  else{G.hot=devs.filter(d=>d.fail);G.held=[];G.watch=[];G.ok=devs.filter(d=>!d.fail)}
+  const fails=devs.filter(d=>d.fail).length,open=devs.filter(d=>!d.held).flatMap(d=>d.risks.map(r=>({d,r}))).sort((a,b)=>SEV[a.r.sev]-SEV[b.r.sev]);
+  return{devs,G,rep,fails,open,rate:rep?Math.floor(devs.filter(d=>!bad(d)).length*100/devs.length):null,nw:open.filter(x=>x.r.nw).length,back:rep&&!SH&&sc!='calm'?1:0,total:rep?devs.reduce((a,d)=>a+d.risks.length,0):null,chg:devs.filter(d=>'cs'.includes(d.bk[29])).length,adm:S.who=='admin',dl:S.who!='viewer',demo:S.who=='demo',by:Object.fromEntries(devs.map(d=>[d.id,d]))}}
+
+/* 日批五段：时间是实际起止，不是固定钟点（LAN-196 起一段接一段跑） */
+function stages(M){const c=S.sc=='running'?'run':S.sc=='noreport'?'norep':S.sc=='past'?'done':S.col,ok=`成功 ${22-M.fails}/22`,s=(n,st,t,dur,why='',tone='')=>({n,st,t,dur,why,tone}),A={done:['已完成','13:00:02 至 13:06:20','用时 6 分',''],long:['已完成','13:00:02 至 13:06:20','用时 6 分',''],wait:['未到点','13:00','','','q'],run:['运行中','13:00:02 开始','','','go'],off:['跳过','13:00:05','','模型机离线','bad'],fail:['失败','13:00:02 至 13:04:31','用时 5 分','模型回答未通过检查','bad']}[S.air];
+  const b=s('基础巡检',M.fails?'完成，'+ok:'完成','02:30:04 至 02:34:08','用时 4 分 4 秒','',M.fails?'part':''),q=n=>s(n,'排队中','上一段结束后','','','q'),up=(n,w,t)=>s(n,'受阻',t,'',w,'blk'),ai=(c=='run'?s('AI 解读','未到点','13:00','','','q'):c=='norep'||c=='fail'||c=='timeout'?s('AI 解读','已完成','13:00:02 至 13:00:09','','没有当夜简报，无内容可解读','q'):s('AI 解读',...A.slice(0,4),A[4]||''));
+  return{c,list:({done:()=>[b,s('标准巡检',M.fails?'完成，'+ok:'完成','02:34:12 至 02:41:05','用时 6 分 53 秒','',M.fails?'part':''),s('拂晓简报','完成','02:41:09 至 02:41:15','用时 6 秒'),s('登记表与索引','完成','02:41:19 至 02:41:28','用时 9 秒'),ai],
+   run:()=>[s('基础巡检','完成，成功 22/22','02:30:03 至 02:34:05','用时 4 分 2 秒'),s('标准巡检','运行中','02:34:09 开始','','','go'),q('拂晓简报'),q('登记表与索引'),ai],
+   norep:()=>[b,s('标准巡检','完成，'+ok,'02:34:12 至 02:41:05','用时 6 分 53 秒','','part'),s('拂晓简报','失败','02:41:09 至 02:41:12','','退出码 1','bad'),up('登记表与索引','上游简报未完成','02:41:16 至 02:41:25'),ai],
+   fail:()=>[b,s('标准巡检','失败','02:34:12 至 02:36:40','','退出码 1','bad'),up('拂晓简报','上游采集未完成','02:36:44 至 02:36:47'),up('登记表与索引','上游简报未完成','02:36:51 至 02:36:58'),ai],
+   timeout:()=>[b,s('标准巡检','超时','02:34:12 至 03:24:12','用时 50 分','已终止，锁已释放','bad'),up('拂晓简报','上游采集未完成','03:24:16 至 03:24:19'),up('登记表与索引','上游简报未完成','03:24:23 至 03:24:30'),ai],
+   none:()=>['基础巡检','标准巡检','拂晓简报','登记表与索引'].map(n=>s(n,'未运行',n=='基础巡检'?'应在 02:30 启动':'','','过点未启动',n=='基础巡检'?'bad':'blk')).concat(s('AI 解读','跳过','13:00:02 启动','','日批未结束','blk'))})[c]()}}
+/* ---------- 小件 ---------- */
+Object.assign(I,{more:'M4 10h.1M10 10h.1M16 10h.1',x:'M5 5l10 10M15 5L5 15',dl:'M10 3v9m0 0 3.5-3.500M10 12 6.500 8.500M3.500 16.500h13',copy:'M7 7V4h9v9h-3M4 7h9v9H4z'});
+const cls={h:'',0:'n0',1:'n1',2:'n2',3:'n3',x:'nx',X:'nx n0x',p:'np',r:'nr','-':'nn',H:'nh'},say={h:'正常',0:'P0',1:'P1',2:'P2',3:'P3',x:'采集失败',X:'采集失败，P0',p:'未评估',r:'没有简报','-':'没有数据'};
+const nights=(s,c='nights',h)=>`<div class="${c}${h?' hd1':''}" role="img" aria-label="近 30 夜，最近一夜${say[s.at(-1)]}${h?'，已挂起':''}">${[...s].map((k,i)=>`<i class="${cls[k]}" title="${md(DY[i])} ${say[k]}"></i>`).join('')}</div>`;
+const age=r=>r.nw?`<em class="new">${SH?'当夜':'昨夜'}新增</em>`:`<em title="已持续 ${r.days} 夜">${r.days} 夜</em>`,capx=t=>`<div class="cap"><span>${md(DY[0])}</span><span>${t||END()}</span></div>`;
+const sevb=s=>`<span class="sev ${s}">${s}</span>`,nm=d=>`${d.n}（${d.ip}）`;
+const btns=(o,cur,attr)=>`<div class="seg">${o.map(([k,t,n])=>`<button ${attr}="${k}" aria-pressed="${k==cur}">${t}${n===undefined?'':`<i>${n}</i>`}</button>`).join('')}</div>`;
+const cmdl=(h,c)=>`<div class="cmd">${h?`<b>${h}</b>`:''}<code>${c}</code><button class="btn sm" data-copy aria-label="复制命令">${ic('copy')}</button></div>`;
+const dv=d=>`${d.n}<br><small>${d.ip}</small>`;
+const table=(h,rows,c='')=>`<div class="scroll"><table class="tb ${c}"><tr>${h.map(t=>`<th${t[0]=='>'?' class="r"':''}>${t.replace('>','')}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((v,i)=>`<td${h[i][0]=='>'?' class="r"':''} data-k="${h[i].replace('>','')}">${v}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const AIT='AI 解读 · 仅供参考';
+
+const NAV=[['overview','sum','总览'],['risks','risk','风险'],['history','his','历史'],['collect','col','采集'],['backups','bak','备份']],NAV2=M=>[['ask','ask','问答'],['arch','arch','架构'],...(M.adm?[['holds','hold','挂起'],['accounts','acc','账号']]:[])];
+function notice(M,cur){if(cur=='collect'||S.sc=='past')return '';const st=stages({...M});if(S.sc!='running'&&S.sc!='noreport')return '';const b=st.list.slice(0,4).find(s=>s.tone=='bad'||s.tone=='go');
+  return b?`<div class="ntc ${b.tone}"><span>${S.sc=='running'?`今夜日批进行中：${b.n}${b.st}，${b.t}。当前显示 ${md(DY[29])}。`:`${b.n} ${b.t.split(' ')[0]} ${b.st}，${b.why}。`}</span><a href="#collect">查看采集</a></div>`:''}
+const shell=(cur,M,body,open)=>{const dark=document.documentElement.classList.contains('dark'),on=h=>h==cur||cur=='device'&&h=='overview'?'aria-current="page"':'',n=h=>h=='risks'?`<b>${M.total??'—'}</b>`:'',a=([h,i,t])=>`<a href="#${h}" ${on(h)}>${ic(i)}${t}${n(h)}</a>`,b=([h,i,t])=>`<a href="#${h}" ${on(h)}>${ic(i)}${t}</a>`,own=M.demo?'':'<a href="#login">改密码</a><a href="#login">双因素</a>',th=`<button data-th>${dark?'浅色':'深色'}</button>`;
+if(SH)body=body.replace(/昨夜/g,'当夜');
+return `<div class="app${open?' open':''}"><aside class="rail"><a class="brand" href="#overview" aria-label="夜巡">${mark(34)}${word(17)}</a>
+<nav class="nav" aria-label="主导航">${NAV.map(a).join('')}</nav><nav class="nav" aria-label="其他">${NAV2(M).map(a).join('')}</nav>
+<details class="mm" ${S.mm?'open':''}><summary>${ic('acc')}<span>${M.demo?'演示访客':M.adm?'管理员一':'值班一'}<small>${M.demo?'脱敏数据':M.adm?'管理员':'只读'}</small></span></summary><div>${own}${th}<a href="#login">退出</a></div></details></aside><section class="sheet">
+<div class="bar"><div class="day"><button aria-label="前一天">${ic('l')}</button><strong>${WK()}</strong><button aria-label="后一天" ${SH?'':'disabled style="opacity:.3"'}>${ic('r')}</button>${SH?'<button class="btn sm lat" data-s="sc:fault">回到最新</button>':''}</div>${M.demo?`<span class="demo"><b>DEMO</b><i>脱敏数据，截至 ${md(DY[29])}</i></span>`:''}
+<div class="find"><label>${ic('find')}<input id="find" placeholder="查找设备" aria-label="查找设备名或地址" autocomplete="off"><kbd>⌘K</kbd></label><div id="fres" hidden></div></div><button class="fb" data-find aria-label="查找设备">${ic('find')}</button>
+${M.dl?`<button class="btn" ${M.rep?'':'disabled title="昨夜简报未生成"'}>拂晓简报</button><button class="btn dx" ${M.demo?'disabled title="演示环境不发布登记表"':M.noreg?'disabled title="当夜没有登记表"':''}>登记表</button>`:''}</div>${notice(M,cur)}${body}</section>
+<nav class="tabbar" aria-label="底部导航">${[NAV[0],NAV[1],NAV[3],NAV[4]].map(b).join('')}<details ${S.more?'open':''}><summary>${ic('more')}更多</summary><div>${b(NAV[2])}${NAV2(M).map(b).join('')}<hr>${own}${th}<a href="#login">退出</a></div></details></nav></div>`};
+
+/* ---------- 总览 ---------- */
+const has=(d,...c)=>d.risks.find(r=>c.includes(r.code)),fans=d=>units(d).flatMap(u=>u.fan).length;
+const vals=(d,M)=>{const m=(t,r,s)=>`<mark class="${r.sev=='P2'?'m2':r.sev=='P3'?'m3':''}" title="${s||r.t}">${t}</mark>`,na='<span title="昨夜采集失败，没有数据">—</span>',b=d.bk[29],p=(v,r)=>d.fail?na:r?m(v,r):v,fb=has(d,'env_fan_fault'),f=fans(d);
+  return [p(Math.round(d.cpu)+'%',has(d,'cpu_critical')),p(Math.round(d.mem)+'%'),p(d.t+'°'),d.fail?na:fb?m(`风扇 ${f-1}/${f}`,fb,`风扇 ${f} 个，正常 ${f-1} 个`):!M.rep&&['dev-14','dev-15'].includes(d.id)?`风扇 ${f-1}/${f}`:'正常',p(`${d.up}/${d.tot}`,has(d,'alarm_port_down','alarm_optical_rx_low')),b=='m'?'缺失':'cs'.includes(b)?'有变化':b=='f'?'首次':'一致']
+  .map((t,i)=>`<div class="v ${i==1||i==2||i==5?'x':''} ${i==4?'pt':''}">${t}</div>`).join('')};
+const hotRow=(d,M)=>`<button class="row hot" data-pick="${d.id}" aria-expanded="${S.pick==d.id}"><div><div class="nm">${d.risks.length?sevb(d.risks[0].sev):'<span class="tagx" title="等级待简报评定">—</span>'}<span>${d.n}</span><span class="ip">${d.ip}</span></div>${d.risks.length?d.risks.slice(0,3).map(r=>`<p class="why">${d.risks.length>1?`<span class="lv ${r.sev}">${r.sev}</span>`:''}<span class="tx">${r.t}</span>${d.exp?'<em class="new">挂起已到期</em> ':''}${age(r)}</p>`).join('')+(d.risks.length>3?`<p class="why g">另 ${d.risks.length-3} 项</p>`:''):`<p class="why"><span class="tx">采集失败，SSH connect timed out</span></p>`}</div>${nights(d.nights)}${vals(d,M)}</button>`;
+const coolRow=(d,M)=>`<button class="row cool ${d.held?'two-l':''}" data-pick="${d.id}" aria-expanded="${S.pick==d.id}"><div class="nm">${d.n}<span>${!M.rep?VN[d.v]+ROLE[d.role]:d.held?d.risks[0].t+'，'+HELD[d.id]:M.back&&BACK[d.id]?'昨夜恢复：'+BACK[d.id]:d.risks.length?d.risks[0].t:d.parse?'1 项输出未解析':VN[d.v]+ROLE[d.role]}</span></div>${nights(d.nights,'nights',d.held)}${vals(d,M)}</button>`;
+
+function drawer(d,M){return `<aside class="drawer" aria-label="${d.n}"><header><div><h2>${d.n}</h2><span class="g">${d.ip}　${VN[d.v]} ${d.m}　${ROLE[d.role]}</span></div><button class="btn sm" data-close aria-label="关闭">${ic('x')}</button></header>
+${nights(d.nights,'nights',d.held)}${capx()}
+<div style="margin-top:14px">${d.risks.map(r=>`<div class="it"><h3>${sevb(r.sev)}<span>${r.t}</span><span>${r.nw?'昨夜新增':r.days+' 夜'}</span></h3>${d.exp?`<p>挂起已到期：${HELD[d.id].split('，')[0]}，复核日 12月23日。</p>`:''}<p>影响：${r.i}</p><p>建议：${r.a}</p>${r.sev<'P3'&&M.adm?`<button class="btn sm" data-hold="${d.id}">${d.held?'修改挂起':d.exp?'再次挂起':'挂起'}</button>`:''}</div>`).join('')||`<div class="it"><p>${d.fail?'SSH connect timed out。等级待简报评定。':!M.rep?'昨夜简报未生成，暂无风险评定。':d.parse?'1 项输出未解析，见「风险 / 解析提示」。':'昨夜无风险。'}</p></div>`}</div>
+<div class="kv6">${[['CPU',d.fail?'—':Math.round(d.cpu)+'%'],['内存',d.fail?'—':Math.round(d.mem)+'%'],['最高温度',d.fail?'—':d.t+'°C'],['在用端口',d.fail?'—':`${d.up}/${d.tot}`],['配置备份',({b:'一致',c:'有变化',s:'有变化',f:'首次',m:'缺失'})[d.bk[29]]],['采集',d.fail?'失败':'成功']].map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')}</div>
+<div class="go"><a class="btn main" href="#device/${d.id}">设备详情</a><a class="btn" href="#backups">配置备份</a></div></aside>`}
+
+/* AI 解读只讲先处理谁、为什么，不复述设备行里的故障 */
+const WHY={'dev-01':'核心设备失联，影响面最大，先确认管理口和电源。','dev-11':'首次失联，当前状态不明，先确认设备在线。','dev-14':'已到复核日，先核对备件是否到货。','dev-04':'边界设备，负载偏高会影响全部出口流量。','dev-15':'散热冗余减一，当前温度正常，安排备件更换。','dev-17':'上联链路，先核对光纤接头。','dev-20':'上联链路，先核对光纤接头。','dev-09':'先确认是否计划内关口。'},CMD={'dev-01':'display device','dev-04':'display cpu-usage','dev-15':'show environment','dev-20':'display transceiver verbose','dev-17':'display transceiver verbose','dev-09':'show interface brief','dev-14':'display fan'};
+const KD={'dev-01':'失联的核心设备','dev-11':'失联设备','dev-14':'挂起到期的设备','dev-04':'边界设备','dev-15':'风扇故障','dev-17':'上联链路','dev-20':'上联链路','dev-09':'接入端口'};
+function aiBox(M){const head=(t,x='')=>`<div class="aib"><b class="b">${AIT}</b><span class="ais">${t}</span>${x}</div>`,run=(dis)=>M.adm&&!SH?`<button class="btn sm run" ${dis?'disabled':''}>${dis?'运行中':'立即执行'}</button>`:'';
+  if(!M.rep)return head('昨夜简报未生成，没有解读。');
+  const at=SH?md(DY[29]):'今日';
+  if(!SH){if(S.air=='wait')return head(M.adm?'今日 13:00 运行，尚无结果。':'今日 13:00 后显示。',run());if(S.air=='run')return head('运行中，13:00 开始。',run(1));if(S.air=='off')return head(M.adm?'今日 13:00 跳过，模型机离线。':'今日没有解读。',run());if(S.air=='fail')return head(M.adm?'今日 13:04 失败，回答未通过检查。':'今日没有解读。',run())}
+  const O=['dev-01','dev-11','dev-14','dev-04','dev-15','dev-20','dev-17','dev-09'].filter(k=>M.G.hot.some(d=>d.id==k)),long=S.air=='long'&&!SH,X='请在维护窗口内核对现场情况、链路两端状态和近期变更记录，确认后再安排处理；处理完成后观察两夜，确认不再出现。';
+  const li=k=>`<li><button data-pick="${k}">${byId[k].n}</button>${WHY[k]}${long?X:''}</li>`,foc=O.slice(0,long?5:3),cm=foc.filter(k=>CMD[k]);
+  const sum=!O.length?'无待处理设备。关注项可在例行维护时一并处理。':`先处理${KD[O[0]]}${O[1]?`，再处理${KD[O[1]]}`:''}。`+(long?'失联设备的状态未知，其余设备仍有昨夜数据可以参考，因此排在最前；边界设备负载偏高会影响全部出口流量，排第二。风扇类故障持续时间较长，但机框温度正常，可以等备件到货后在同一个维护窗口内更换，不必单独安排。端口与光模块类问题先核对是否为计划内操作，再检查光纤接头和对端设备。以上顺序只依据昨夜简报和近 30 夜记录，没有考虑现场的施工安排；如当天有割接或搬迁，请以现场计划为准。处理完成后可以在下一夜巡检结果里核对是否恢复。':'');
+  return `<div class="aibw"><details class="aib ${long&&!S.all?'cut':''}" ${S.ai?'open':''} id="ai"><summary><b>${AIT}</b><span>${at} 13:06</span></summary><p>${sum}</p>${foc.length?`<ul>${foc.map(li).join('')}</ul>`:''}<div class="aif">${cm.length?`<details><summary>排查命令 ${cm.length} 条，人工登录执行</summary>${cm.map(k=>cmdl(byId[k].n,CMD[k])).join('')}</details>`:'<span></span>'}${long?`<button class="btn sm" data-all>${S.all?'显示部分':'显示全部'}</button>`:''}</div></details>${run()}</div>`}
+
+const V={
+overview(){const M=model(),{G}=M,f=d=>S.role=='all'||d.role==S.role,L=k=>S.urg=='all'||S.urg==k?G[k].filter(f):[],n=k=>G[k].length;
+const per=DY.map((_,i)=>M.devs.map(d=>i==29&&d.held?'H':d.nights[i]).filter(k=>'012xXH'.includes(k)).sort((a,b)=>'Xx012H'.indexOf(a)-'Xx012H'.indexOf(b)));this.per=per;
+const h1=!M.rep?'昨夜简报未生成':n('hot')?`${n('hot')} 台设备待处理`:'昨夜无待处理设备',p=!M.rep?`采集成功 ${22-M.fails}/22，风险未评定。`:[M.nw?`昨夜新增 ${M.nw} 项`:'昨夜无新增',M.back?`恢复 ${M.back} 项`:'',n('held')?`挂起 ${n('held')} 台`:'',S.sc=='expired'?'挂起到期 1 台':''].filter(Boolean).join('，')+'。';
+const fig=[[M.rate==null?'—':M.rate+'<small>%</small>','健康设备率'],[`${22-M.fails}<small>/22</small>`,'采集成功'],[M.chg+'<small> 台</small>','配置有变化']];
+const pk=S.pick&&M.by[S.pick],hot=L('hot'),held=L('held'),watch=L('watch'),ok=L('ok');
+return shell('overview',M,`<div class="fleet" id="fleet"><div class="beam" id="beam"></div>
+<div class="row top"><div><h1>${h1}</h1><p id="cap">${p}</p><p class="figline">${fig.map(([a,b])=>`<span>${b} ${a.replace(/<[^>]+>/g,'')}</span>`).join('')}</p></div>
+<div class="stack" id="stack" role="img" aria-label="近 30 夜每夜待处理设备数">${per.map((a,i)=>`<span>${a.map(k=>`<u class="${cls[k]}"></u>`).join('')}${i==29&&!M.rep?'<u class="nr"></u>':''}</span>`).join('')}</div>
+<div class="fig">${fig.map(([a,b])=>`<div><strong>${a}</strong>${b}</div>`).join('')}</div></div>
+${aiBox(M)}
+<div class="flt">${btns(M.rep?[['all','全部',22],['hot','待处理',n('hot')],['held','挂起',n('held')],['watch','关注',n('watch')],['ok','正常',n('ok')]]:[['all','全部',22],['hot','采集失败',n('hot')],['ok','已采集',n('ok')]],S.urg,'data-urg')}
+<select id="role" aria-label="设备角色"><option value="all">全部角色</option>${Object.entries(ROLE).map(([k,t])=>`<option value="${k}" ${S.role==k?'selected':''}>${t}</option>`).join('')}</select></div>
+<div class="row th"><div>设备</div><div class="ax"><span>${md(DY[0])}</span><span>${END()}</span></div><div class="r">CPU</div><div class="r x">内存</div><div class="r x">温度</div><div class="r">电源风扇</div><div class="r">在用端口</div><div class="r x">配置</div></div>
+${hot.map(d=>hotRow(d,M)).join('')}
+${held.length?`<div class="grp">已挂起 ${held.length} 台<span>健康设备率照常计算</span></div>${held.map(d=>coolRow(d,M)).join('')}`:''}
+${watch.length?`<div class="grp">关注 ${watch.length} 台<span>不影响健康设备率</span></div>${watch.map(d=>coolRow(d,M)).join('')}`:''}
+${ok.length?`<div class="grp">${M.rep?'正常':'已采集'} ${ok.length} 台</div>${ok.map(d=>coolRow(d,M)).join('')}`:''}
+${hot.length+held.length+watch.length+ok.length?'':'<p class="none">没有符合条件的设备。</p>'}
+<div class="note">${[['0','P0'],['1','P1'],['2','P2'],['3','P3'],['x','采集失败'],['H','已挂起'],['p','未评估'],['r','没有简报'],['h','正常']].map(([k,t])=>`<span class="key"><span class="nights"><i class="${cls[k]}"></i></span>${t}</span>`).join('')}<span style="margin-left:auto">效果图，数据为虚构</span></div></div>`+(pk?drawer(pk,M):''),!!pk)},
+
+/* ---------- 设备 ---------- */
+device(id){const M=model(),d=M.by[id]||M.by['dev-15'],LG=logs(d),i=M.devs.indexOf(d),nb=k=>M.devs[(i+k+22)%22].id,us=units(d),fl=k=>us.flatMap(u=>u.slots.flatMap(s=>s.g.flatMap(g=>g.st))).filter(x=>x==k).length,F=d.fail,na=F?'—':'';
+const pr=has(d,'alarm_port_down','alarm_optical_rx_low'),fb=has(d,'env_fan_fault'),nf=fans(d),dp=d.v=='DPtech',last=md(DY[28]);
+const bkt=({b:'昨夜已备份，无变化',c:'昨夜已备份，有变化',s:'昨夜已备份，有变化',f:'昨夜首次备份',m:`昨夜缺失，上次 ${last}`})[d.bk[29]];
+const kv=[['设备分',!M.rep?'—':d.score+(d.score<100?`<span class="g">　扣 ${100-d.score}</span>`:'')],['电源',na||us.map(u=>u.pw.filter(x=>x[1]=='供电').length).reduce((a,b)=>a+b)+' 个供电'],['风扇',na||(fb?`<b class="b">${nf} 个，故障 1 个</b>`:nf?nf+' 个，全部正常':'无风扇')],['时钟',na||(d.clk?'<b class="b">未同步</b>':'已同步')],['运行时长',na||'51 周 5 天'],['新日志',na||'近 24 小时 '+LG.length+' 条'],['配置备份',`<a class="u" href="#backups">${bkt}</a>`]];
+const none=`<p class="none">昨夜采集失败，没有数据。上次成功：${last}。</p>`,sec=(t,sum,open,body)=>`<details class="sc2" ${open?'open':''}><summary><h2>${t}</h2><span>${F&&t!='命令执行'&&t!='身份与资产'?'—':sum}</span></summary><div>${F&&t!='命令执行'&&t!='身份与资产'?none:body}</div></details>`;
+const un=d.parse,act=pr?[pr.src]:[];
+const T=temps(d),mm=slots(d),cm=cmds(d);
+return shell('device',M,`<div class="hd"><div><h1>${d.n}</h1><div class="meta"><b>${VN[d.v]} ${d.m}</b><b>${ROLE[d.role]}</b>${us.length>1?`<b>${us.length} 台${d.role=='core'?'集群':'堆叠'}</b>`:''}<b class="mono">${d.ip}</b></div></div><a class="btn" href="#device/${nb(-1)}">上一台</a><a class="btn" href="#device/${nb(1)}">下一台</a></div>
+${d.risks.map(r=>`<div class="alert ${r.sev}"><div><h2>${sevb(r.sev)}<span>${r.t}</span></h2><p>影响：${r.i}</p><p>建议：${r.a}</p>${d.held?`<p><b>已挂起：${HELD[d.id]}</b></p>`:''}</div><div>${nights(rn(r))}${capx(r.nw?'昨夜新增':`已持续 ${r.days} 夜`)}</div></div>`).join('')}
+${F?`<div class="plate"><p>昨夜采集失败，没有端口、电源和风扇数据。上次成功：${last}。</p></div>`:`<div class="plate">${us.map(u=>unit(u,d,pr)).join('')}<footer><span><i class="u"></i>Up ${fl(1)} 口</span><span><i class="d"></i>Down ${fl(0)} 口</span>${fl(2)?`<span><i class="s"></i>管理关闭 ${fl(2)} 口</span>`:''}${pr?`<span style="color:#FF9A6C"><i class="f"></i>${pr.t}</span>`:''}<span style="margin-left:auto">按接口名排列，不是实物位置</span></footer></div>`}
+<div class="two"><div><h2 class="h">近 30 夜</h2><div class="charts"><div class="ch"><span class="g">风险</span>${nights(d.nights,'big',d.held)}</div><div class="ch cfg"><span class="g">配置变更</span><div class="mk">${d.bk.map((k,i)=>`<i class="${'cs'.includes(k)?'on':''}" title="${md(DY[i])} ${'cs'.includes(k)?'配置有变化':'无变化'}"></i>`).join('')}</div></div>${chart(d,'CPU',0,'%',100,90)}${chart(d,'内存',1,'%',100,90)}${chart(d,'最高温度',2,'°C',90)}<div class="ch"><div class="axis"><span>${md(DY[0])}</span><span>${END()}</span></div></div></div></div>
+<div><h2 class="h">硬件与配置</h2><dl class="kv">${kv.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${F?`<p class="g" style="margin-top:12px">上次成功：${last}</p>`:''}</div></div>
+<div class="secs">
+${sec('告警与日志',un?'活跃告警未评估':act.length?`活跃告警 ${act.length} 条，近 24 小时日志 ${LG.length} 条`:`无活跃告警，近 24 小时日志 ${LG.length} 条`,1,`${un?'<div class="ntc"><span>活跃告警未评估：告警命令输出未识别，不能当作正常。</span><a href="#risks">查看解析提示</a></div>':''}<div class="two2"><div><h3>活跃告警</h3>${un?'<p class="g">未评估</p>':act.length?`<div class="src">${act[0]}</div>`:'<p class="g">无</p>'}<p class="g cnt">Trap ${un?'—':act.length?4:0}　日志缓冲 ${120+hash(d.id,380)}　近 24 小时 ${LG.length}</p></div><div><h3>简报判读</h3>${pr?`<p>${sevb(pr.sev)}　${pr.t}<span class="g">　设备告警级别 ${pr.lv}，重复 ${pr.rep} 次</span></p>`:'<p class="g">简报没有从这台设备判读出告警。</p>'}</div></div>
+<h3 class="lh">近期日志${d.clk?'<span class="tagx q">设备时间不可信</span>':''}<input class="fi" data-flt="lg" placeholder="过滤日志" aria-label="过滤日志"></h3><div class="src lg" id="lg">${LG.length?LG.map(l=>`<div>${l}</div>`).join(''):'<div>近 24 小时无日志</div>'}</div><p class="g cnt">采集账号自身的登录和命令记录也会出现在日志里。</p>`)}
+${sec('接口',`Up ${fl(1)}，Down ${fl(0)}${fl(2)?`，管理关闭 ${fl(2)}`:''}，误码 ${pr?'入 214，出 0':'0'}`,!!pr,`${table(['接口','状态','采集原文'],ifs(d,pr))}<p class="g cnt">先列有风险的端口，其余按接口名。误码是端口累计计数，只作提示，不定级、不扣分。</p>`)}
+${sec('温度与内存',`最高 ${d.t}°C，传感器 ${T.length} 个，状态正常`,0,`<div class="two2"><div><h3>温度传感器</h3>${table(['位置','传感器','>当前','>下限 / 上限','状态'],T)}</div><div><h3>各槽内存</h3>${table(['槽位','>使用率','>已用 / 总量'],mm)}</div></div>`)}
+${us.length<2?'':sec(d.role=='core'?'集群成员':'堆叠成员',`${us.length} 台`,0,table(['成员','角色','优先级','MAC','状态'],us.map((u,k)=>[u.n,k?'备':'主',k?'100':'150',`<span class="mono">00-00-5E-00-53-0${k+1}</span>`,'正常'])))}
+${sec('身份与资产',`序列号 ${sn(d,0)}`,0,`<div class="two2"><dl class="kv">${[['型号',d.m],['系统版本',dp?'S511C013D062':'V200R019C10'],['主序列号',`<span class="mono">${sn(d,0)}</span>`],['设备时间',F?'—':`<span class="mono">${DY[29]} 02:35:1${hash(d.id,9)} UTC+8</span>${d.clk?'　设备时间不可信':''}`]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><dl class="kv">${[['设备编号',`<span class="mono">${d.id}</span>`],['管理地址',`<span class="mono">${d.ip}</span>`],['站点',d.n.slice(0,6)],['标签',d.role=='core'?'critical':'无']].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div><h3>部件序列号</h3><p class="mono sns">${us.flatMap((u,k)=>[...u.pw,...u.fan.map(x=>[x])].map(([p],j)=>`<span>${u.n?u.n+' ':''}${p}　${sn(d,k*9+j+1)}</span>`)).join('')}</p>${F?`<p class="g cnt">序列号和版本取自 ${last} 的数据。</p>`:''}`)}
+${sec('命令执行',F?'两次巡检均未登录成功':`基础巡检 ${cm.b.length}/${cm.b.length}，标准巡检 ${cm.s.filter(c=>c[2]=='成功').length}/${cm.s.length}`,F,F?table(['巡检','开始','结果','原因'],[['基础巡检','<span class="mono">02:31:50</span>','失败','SSH connect timed out'],['标准巡检','<span class="mono">02:37:01</span>','失败','SSH connect timed out']]):`<div class="two2"><div><h3>基础巡检</h3>${table(['分区','命令','结果','>大小'],cm.b)}</div><div><h3>标准巡检</h3>${table(['分区','命令','结果','>大小'],cm.s)}</div></div>`)}
+</div>`)},
+
+/* ---------- 风险 ---------- */
+risks(){const M=model(),all=[...M.open,...M.G.held.flatMap(d=>d.risks.map(r=>({d,r,h:1})))],back=M.back?Object.keys(BACK).map(k=>({d:M.by[k],r:like('dev-20','P2','alarm_optical_rx_low',BACK[k],18,'昨夜未再出现，继续观察。','近期日志报收光过低，XGE0/0/3',LOGX['dev-20']),bk:1})):[],items=[...all,...back];
+const key=x=>x.d.id+'/'+x.r.code,cur=items.find(x=>key(x)==S.risk)||items.find(x=>x.d.id==S.rdev&&x.r.code.startsWith('alarm'))||items.find(x=>x.r.code=='env_fan_fault'&&!x.h)||items[0],li=x=>`<button class="li ${x.bk?'bk':''}" data-risk="${key(x)}" data-sv="${x.r.sev}" data-cd="${x.r.code}" ${x==cur?'aria-current="true"':''}>${sevb(x.r.sev)}<b>${x.r.t.split('，')[0]}</b><span>${x.bk?'昨夜恢复':x.r.nw?'新增':x.r.days+' 夜'}</span><p>${nm(x.d)}</p></button>`,sec=(t,a)=>a.length?`<section><h3>${t} ${a.length}</h3>${a.map(li).join('')}</section>`:'';
+const al=[...M.open.filter(x=>x.r.lv)],row=x=>[sevb(x.r.sev),x.r.t+(x.h?'<small>　已挂起</small>':''),nm(x.d),x.r.nw?'新增':x.r.days+' 夜'];
+const tb={alarms:()=>table(['等级','类型','设备','原文','>重复','设备时间'],al.map(({d,r})=>[sevb(r.sev)+`<br><small>${r.lv}</small>`,CODE[r.code],dv(d),`<span class="mono">${raw(d,r)}</span>`,r.rep+' 次',`<span class="mono">${r.at}</span>${d.clk?'<br><small>设备时间不可信</small>':''}`]))+`<h2 class="sec">未识别日志归类</h2><p class="g">${AIT}。告警规则没有识别的日志 6 类，下面是归类建议；确认后由人改规则，这里不改告警和风险。</p><div class="lgx"><h3>光模块温度告警</h3><p>可能与机房温度有关，建议加入告警规则。候选关键词：<code>TRANSCEIVER_TEMP</code></p><div class="src">SITE-A-Agg-LSW6600  %TRANS-5-TRANSCEIVER_TEMP: tengige0_0_22 temperature notice   3 次</div></div>`,
+change:()=>[['新增',M.open.filter(x=>x.r.nw)],['持续',all.filter(x=>!x.r.nw).sort((a,b)=>SEV[a.r.sev]-SEV[b.r.sev])],['恢复',back]].map(([t,a])=>`<h2 class="sec">${t} ${a.length}</h2>${a.length?table(['等级','风险','设备','>持续'],a.map(x=>x.bk?[...row(x).slice(0,3),'18 夜后恢复']:row(x)),'fx'):'<p class="g">无</p>'}`).join(''),
+parse:()=>`<p class="g" style="padding-bottom:6px">命令失败、输出未识别，或该型号不支持此项查询。这些项目按「未评估」处理，不能当作正常；不定级，也不影响健康设备率。</p>`+table(['设备','命令','文件','说明'],M.devs.filter(d=>d.parse).map(d=>[nm(d),'<span class="mono">display alarm active</span>','<span class="mono">alarms.txt</span>','输出未识别，已保留原文']))};
+const T=[['risks','风险条目',M.total??'—'],['change','较前日变化',M.rep?M.open.filter(x=>x.r.nw).length+back.length:'—'],['alarms','告警原文',M.rep?al.length:'—'],['parse','解析提示',M.rep?M.devs.filter(d=>d.parse).length:'—']];
+const tabs=`<div class="tabs" role="tablist">${T.map(([k,t,n])=>`<button role="tab" data-tab="${k}" aria-selected="${k==S.tab}">${t}<i>${n}</i></button>`).join('')}</div>`;
+if(!M.rep)return shell('risks',M,tabs+'<p class="none">昨夜简报未生成，暂无风险条目。</p>');
+if(S.tab!='risks')return shell('risks',M,tabs+`<div style="padding-top:14px">${(S.tab=='change'?tb.change:S.tab=='alarms'?tb.alarms:tb.parse)()}</div>`);
+if(!cur)return shell('risks',M,tabs+'<p class="none">昨夜无风险条目。</p>');
+const {d,r}=cur,fan=r.code=='env_fan_fault',cnt=c=>all.filter(x=>x.r.code==c).length,sv=['P0','P1','P2','P3'].filter(s=>all.some(x=>x.r.sev==s));
+return shell('risks',M,tabs+`<div class="md ${S.sel?'sel':''}"><div class="list"><div class="rf"><input class="fi" id="rq" placeholder="搜索设备、地址或问题" aria-label="搜索风险"><div class="rf2">${btns([['all','全部'],...sv.map(s=>[s,s])],S.sev,'data-sev')}<select id="code" aria-label="问题类型"><option value="all">全部类型</option>${Object.keys(CODE).filter(cnt).map(c=>`<option value="${c}" ${S.code==c?'selected':''}>${CODE[c]} ${cnt(c)}</option>`).join('')}</select></div></div>${sec('昨夜新增',M.open.filter(x=>x.r.nw))}${sec('持续未恢复',M.open.filter(x=>!x.r.nw))}${sec('已挂起',all.filter(x=>x.h))}${sec('昨夜恢复',back)}<p class="none" id="rnone" hidden>没有符合条件的风险。</p></div>
+<article class="dt"><button class="btn sm back" data-back style="margin-bottom:14px">${ic('l')}返回列表</button><div>${sevb(r.sev)}</div><h1>${nm(d)} ${r.t}</h1>
+<div class="acts"><a class="btn main" href="#device/${d.id}">查看设备</a>${r.sev<'P3'&&!cur.bk&&M.adm?`<button class="btn" data-hold="${d.id}">${cur.h?'修改挂起':'挂起'}</button>`:''}</div>
+${nights(cur.bk?'h'.repeat(11)+'2'.repeat(18)+'h':rn(r),'big')}${capx(cur.bk?'持续 18 夜，昨夜恢复':(r.nw?'昨夜新增':`已持续 ${r.days} 夜`)+(cur.h?'，已挂起：'+HELD[d.id]:''))}
+<div class="facts"><div><h3>影响</h3><p>${r.i}</p></div><div><h3>建议</h3><p>${r.a}</p></div></div>
+${fan?`<h3>同机风扇</h3><div class="hw">${units(d).flatMap(u=>u.fan.map(f=>{const n=(u.n[0]||'0')+'/'+f,b=r.t.startsWith(n);return `<div class="${b?'bad':''}">${fanI(b)}${n}<br>${b?'故障':'正常'}</div>`})).join('')}</div>`:''}
+<h3>判定依据</h3><div class="src">${r.lv?raw(d,r):r.src}</div>
+<dl class="kv k2">${[...(r.lv?[['设备告警级别',r.lv],['重复次数',r.rep+' 次'],['设备记录时间',`<span class="mono">${r.at}</span>${d.clk?'　<span class="tagx q">设备时间不可信</span>':''}`]]:[]),['扣分',r.ded]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
+${fan?`<section class="ai"><header><h2>故障指导</h2><span class="g">${AIT}</span></header><h3>可能原因</h3><p class="g2">风扇模块损坏，或进风口堵塞导致转速异常。</p><h3 style="margin-top:14px">排查步骤</h3><ol><li>核对同机框温度，当前最高 ${d.t}°C，状态正常。</li><li>现场检查 ${r.t.split(' ')[0]} 运转情况，确认进出风口无遮挡、无积灰。</li><li>确认模块故障后更换风扇，更换后复核风扇状态。</li></ol><p class="g" style="margin-top:16px">排查命令，人工登录执行</p>${cmdl(d.n,'show environment fan')}${cmdl(d.n,'show environment')}</section>`:''}</article></div>`)},
+
+/* ---------- 历史 ---------- */
+history(){const M=model(),H=hist(M),L=H.at(-1),mx=Math.max(...H.map(h=>h.n1+h.n2),1);
+const line=H.map((h,i)=>h.rate==null?null:[(i+.5)/30*600,88-(h.rate-50)/50*80]).filter(Boolean).map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
+const dl=(h,i)=>h.rate==null?`<span class="g">简报未生成</span>${M.dl?'<button class="btn sm">登记表</button>':''}`:M.dl?`<button class="btn sm">拂晓简报</button><button class="btn sm" ${M.demo?'disabled title="演示环境不发布登记表"':''}>登记表</button>`:'<span class="g">已生成</span>';
+return shell('history',M,`<div class="pt1"><div><h1>近 30 夜</h1><p id="hcap">${md(DY[0])}至${md(DY[29])}</p></div></div>
+<div class="hist" id="hist"><div class="hbeam" id="hb"></div>
+<div class="hc"><div><strong data-h="rate">${L.rate==null?'—':L.rate+'<small>%</small>'}</strong>健康设备率</div><div class="pl"><svg viewBox="0 0 600 88" preserveAspectRatio="none" role="img" aria-label="健康设备率近 30 夜"><path d="M0 8H600M0 88H600" stroke="var(--line)" vector-effect="non-scaling-stroke"/><path d="${line}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><span class="ytk" style="top:8px;padding:0;display:block;height:auto">100%</span><span class="ytk" style="top:88px;padding:0;display:block;height:auto">50%</span></div></div>
+<div class="hc"><div><strong data-h="risk">${M.rep?L.n1+L.n2+'<small> 台</small>':'—'}</strong>有 P0–P2 风险的设备</div><div class="pl">${H.map((h,i)=>`<span>${i==29&&!M.rep?'':`<u class="n1" style="height:${h.n1/mx*78}px"></u><u class="n2" style="height:${h.n2/mx*78}px"></u>`}</span>`).join('')}</div></div>
+<div class="hc"><div><strong data-h="ok">${L.ok}<small>/${L.n}</small></strong>采集成功</div><div class="pl" style="height:44px">${H.map(h=>`<span><u class="q" style="height:${h.ok/22*40}px"></u>${h.ok<h.n?'<u class="miss" style="height:6px"></u>':''}</span>`).join('')}</div></div>
+<div class="hc"><div><strong data-h="min">${L.min}<small> 分</small></strong>巡检用时</div><div class="pl" style="height:60px">${H.map(h=>`<span><u class="q2" style="height:${h.min/16*56}px"></u></span>`).join('')}</div></div>
+<div class="hax"><div></div><div><span>${md(DY[0])}</span><span>${md(DY[15])}</span><span>${END()}</span></div></div></div>
+<h2 class="sec">每夜记录</h2>${table(['日期','>健康设备率','>P0–P2 设备','>采集成功','>用时','>'+(M.dl?'下载':'简报')],H.map((h,i)=>[h,i]).slice(-10).reverse().map(([h,i])=>[md(DY[i]),h.rate==null?'—':h.rate+'%',h.rate==null?'—':h.n1+h.n2,h.ok+'/'+h.n,h.min+' 分',`<span class="dls">${dl(h,i)}</span>`]))}`)},
+
+/* ---------- 采集 ---------- */
+collect(){const M=model();if(S.sc=='running'){SH=0;DY=D.days}const st=stages(M),c=st.c,half=c=='fail'||c=='timeout';if(half||c=='run'||c=='none')Object.assign(M,{rep:false,total:null,noreg:true});const ds=[...M.devs].sort((a,b)=>b.fail-a.fail||a.id.localeCompare(b.id)),dn=d=>c!='run'&&d.fail,/* 逐台顺序采集：每台的起点接着上一台 */seq=k=>{const o=[...M.devs].sort((a,b)=>a.id.localeCompare(b.id)),w=o.map(d=>dn(d)?20:(k=='b'?6:9)+hash(d.id+k,k=='b'?9:18)),q=c=='fail'&&k=='s'?9:22,sum=w.slice(0,q).reduce((a,b)=>a+b),T=k=='b'?(c=='run'?242:244):c=='fail'?148:413,r={};let t=0;o.forEach((d,i)=>{if(i<q)r[d.id]={l:t/sum*100,w:w[i]/sum*100,s:Math.round(w[i]/sum*T),x:dn(d)};t+=w[i]});return r},QB=seq('b'),QS=seq('s'),bar=(d,k)=>(k=='b'?QB:QS)[d.id];
+const h1={done:M.fails?`${M.fails} 台设备采集失败`:'昨夜全部采集成功',norep:'拂晓简报失败',run:'标准巡检运行中',fail:'标准巡检失败',timeout:'标准巡检超时',none:'昨夜日批未运行'}[c],p={done:'基础巡检和标准巡检共用时 11 分。',norep:`采集成功 ${22-M.fails}/22，简报退出码 1。数据已保存，可重跑简报。`,run:'基础巡检已完成，其余各段上一段结束后自动开始。',fail:'退出码 1，后面两段受阻。已采集的数据保留。',timeout:'超过 50 分被终止，锁已释放，后面两段受阻。已采集的数据保留。',none:'02:30 应启动，没有启动记录。检查采集机和计划任务。'}[c];
+const g=x=>`<div class="gt"><i class="${x.x?'x':''}" style="left:${x.l}%;width:${x.w}%"></i></div><div class="r">${x.x?'失败':x.s+' 秒'}</div>`,no=t=>`<div class="gt e"></div><div class="r g">${t}</div>`;
+return shell('collect',M,`<div class="pt1"><div><h1>${h1}</h1><p>${p}</p></div></div>
+<div class="stages">${st.list.map(s=>`<div class="${s.tone}"><b>${s.n}</b><em>${s.st}</em>${[s.why,s.t,s.dur].filter(Boolean).map(x=>`<span>${x}</span>`).join('')}</div>`).join('')}</div>
+${c=='none'?'<p class="none">昨夜没有采集数据。</p>':`<div class="cl hd"><div>设备</div><div>基础巡检 ${st.list[0].t}</div><div class="r">用时</div><div>标准巡检 ${c=='run'?'运行中，结束后显示每台用时':st.list[1].t}</div><div class="r">用时</div></div>
+${ds.map((d,k)=>`<div class="cl${dn(d)?' bad':''}"><div class="nm">${d.n}</div>${g(bar(d,'b'))}${c=='run'?no(''):half&&(c=='fail'?!QS[d.id]:d.id>'dev-08')?no('未采集'):g(bar(d,'s'))}${dn(d)?`<div class="er">${half?'':'两次均为 '}SSH connect timed out。前 29 夜采集正常。</div>`:''}</div>`).join('')}`}
+<h2 class="sec">存档</h2><p class="g">原始输出 1.9 GB，结构化数据 410 MB，配置备份 96 MB，简报与登记表 220 MB。</p>`)},
+
+/* ---------- 备份 ---------- */
+backups(){const M=model(),C=k=>'cs'.includes(k)?'c':k=='f'?'b':k,cnt=k=>M.devs.filter(d=>C(d.bk[29])==k).length,ST={b:'已备份',c:'有变化',s:'有变化（按大小判断）',f:'首次备份',m:'缺失',n:'当日未采集'},f=S.bkf,ds=[...M.devs].sort((a,b)=>'mcb'.indexOf(C(a.bk[29]))-'mcb'.indexOf(C(b.bk[29]))||a.id.localeCompare(b.id)).filter(d=>f=='all'||C(d.bk[29])==f),can=M.dl&&!M.demo;
+const cov=M.devs.filter(d=>d.v!='DPtech').length,BL=[['VTY 未绑定 ACL','管理面','任何能到达管理地址的主机都可以尝试登录。',['dev-13','dev-19'],'user-interface vty 0 4'],['空闲超时为 0','管理面','会话不会自动断开，离开的终端可能被他人使用。',['dev-20'],'idle-timeout 0 0'],['HTTP 网管开着','服务','明文网管口可能泄露账号。',['dev-05'],'http server enable']];
+return shell('backups',M,`<div class="pt1"><div><h1>昨夜已备份 ${22-cnt('m')}/22 台</h1><p>${[cnt('c')?`配置有变化 ${cnt('c')} 台`:'配置无变化',cnt('m')?`缺失 ${cnt('m')} 台`:''].filter(Boolean).join('，')}。</p></div></div>
+<div class="flt">${btns([['all','全部',22],['m','缺失',cnt('m')],['c','有变化',cnt('c')],['b','无变化',cnt('b')]],f,'data-bkf')}<span class="g" style="font-size:13px">点深色格看当夜的配置变化${can?'':M.demo?'。演示环境不提供下载':''}</span></div>
+<div class="bks hd ${can?'':'nd'}"><div>设备</div><div class="ax"><span>${md(DY[0])}</span><span>${END()}</span></div><div>状态</div><div class="r sz x">大小</div>${can?'<div></div>':''}</div>
+${ds.map(d=>{const o=S.dd==d.id,z=d.bk[29];return `<div class="bks bkr ${can?'':'nd'}"><div class="nm">${d.n}<span>${d.ip}</span></div><div class="bc">${d.bk.map((k,i)=>'cs'.includes(k)?`<button class="${k}" data-diff="${d.id}/${i}" aria-pressed="${o&&S.di==i}" aria-label="${md(DY[i])} ${ST[k]}，查看对比" title="${md(DY[i])} ${ST[k]}"></button>`:`<i class="${k}" title="${md(DY[i])} ${ST[k]}"></i>`).join('')}</div><div class="st ${C(z)}">${ST[C(z)]}</div><div class="r sz x g">${z=='m'?'—':d.kb+' KB'}</div>${can?`<div class="r ac">${z=='m'?'':'<button class="btn sm">下载</button>'}</div>`:''}</div>${o?diff(d,S.di,can):''}`}).join('')}
+<div class="lgd">${[['b','已备份，无变化'],['c','有变化'],['s','有变化，没有简报时按文件大小判断'],['f','首次备份'],['m','缺失'],['n','当日未采集']].map(([k,t])=>`<span><i class="${k}"></i>${t}</span>`).join('')}</div>
+<h2 class="sec" id="base">基线检查</h2><p class="g">检查每台设备最近一份备份，只作提示，不定级。已检查 ${cov-1} 台，用旧备份 1 台，暂不检查 ${22-cov} 台（迪普）。</p>
+<div class="bl">${BL.map(([t,k,w,a,l],i)=>`<details ${i?'':'open'}><summary><b>${t}</b><span>${k}</span><em>${a.length} 台</em></summary><div><p>${w}</p>${table(['设备','备份日期','命中的配置行'],a.map((x,j)=>[nm(byId[x]),md(DY[29]),`<span class="mono">第 ${212+j*37} 行　${l}</span>`]))}${i?'':`<p class="aix"><b>${AIT}</b>建议先在一台接入设备上绑定管理网段 ACL，确认能登录后再推广。</p>`}</div></details>`).join('')}</div>`)},
+
+/* ---------- 挂起 ---------- */
+holds(){const M=model(),ex=S.sc=='expired',p=(a,b)=>'0'.repeat(30-a-b)+'1'.repeat(a)+'0'.repeat(b),R=[
+{id:'dev-14',c:'1/FAN1 风扇故障',re:'等备件',un:ex?'12月23日':'1月15日',no:'备件已下单，到货后更换。',by:'管理员一',at:'12月16日 09:20',st:ex?'exp':'act',h:p(30,0)},
+{id:'dev-17',c:'XGE0/0/3 光模块收光偏低',re:'已报修',un:'12月31日',no:'光模块待更换。',by:'管理员一',at:'12月10日 14:05',st:'end',h:p(18,1)},
+{id:'dev-06',c:'tengige0_0_21 端口 Down',re:'接受风险',un:'1月10日',no:'',by:'管理员二',at:'11月28日 10:42',st:'end',h:p(9,16)}],ST={exp:'已到复核日',act:'挂起中',end:'已结束'};
+return shell('holds',M,`<div class="pt1"><div><h1>${ex?'1 条挂起已到复核日':'挂起中 1 条'}</h1><p>挂起只影响显示位置，不改风险等级和健康设备率。</p></div></div>
+<div class="hl hd"><div>设备与问题</div><div class="ax"><span>${md(DY[0])}</span><span>${END()}</span></div><div>原因</div><div>复核日期</div><div>操作人</div><div></div></div>
+${R.map(r=>`<div class="hl ${r.st}"><div><b>${byId[r.id].n}</b><span class="g">　${byId[r.id].ip}</span><p>${r.c}</p>${r.no?`<p class="g">备注：${r.no}</p>`:''}</div><div class="hh">${[...r.h].map((k,i)=>`<i class="${k=='1'?'on':''}" title="${md(DY[i])} ${k=='1'?'在简报里':'不在简报里'}"></i>`).join('')}</div><div>${r.re}</div><div>${r.un}<br><span class="stt ${r.st}">${ST[r.st]}</span></div><div class="g">${r.by}<br>${r.at}</div><div class="r ac">${r.st=='end'?'':`<button class="btn sm" data-hold="${r.id}">修改</button><button class="btn sm" data-two="确认提前恢复">提前恢复</button>`}</div></div>`).join('')}
+<div class="lgd"><span><i class="k1"></i>当夜简报里有这个问题</span><span><i class="k0"></i>没有</span><span>到复核日仍未恢复的，回到「待处理」。</span></div>`)},
+
+/* ---------- 问答 ---------- */
+ask(){const M=model();if(M.demo||S.qa=='closed')return shell('ask',M,`<div class="pt1"><div><h1>问答</h1></div></div><p class="none">${M.demo?'演示环境不提供问答。':'您的账号没有开通问答，请联系管理员。'}</p>`);
+const off=S.qa=='offline',f=M.devs.filter(d=>has(d,'env_fan_fault')),T=[
+{q:'昨夜有哪些风扇故障？',s:'已回答',a:`风扇故障 ${f.length} 台。`,l:f.map(d=>`${nm(d)} ${has(d,'env_fan_fault').t}，已持续 ${has(d,'env_fan_fault').days} 夜${d.held?'，已挂起':''}`),c:f.map(d=>[d.n,CMD[d.id]]),src:['拂晓简报','挂起清单']},
+{q:'帮我把 7F 的端口打开',s:'不回答',a:'问答只回答平台、系统设计和设备运行问题，不提供配置命令。',src:[]},
+{q:'今天机房空调温度多少？',s:'无数据',a:'平台没有采集机房空调数据。',src:[]}];
+return shell('ask',M,`<div class="askp"><div class="pt1"><div><h1>问答</h1><p><span class="dot ${off?'off':''}"></span>${off?'本地模型不在线':'本地模型在线'}</p></div></div>
+<form class="askb" onsubmit="return false"><textarea rows="2" maxlength="300" aria-label="问题" placeholder="输入问题，回车发送"></textarea><div><span class="g">0 / 300</span><button class="btn main" ${off?'disabled':''}>发送</button></div></form>
+<div class="exs">${['今天哪些设备有风险？','CPU 使用率最高的是哪几台？','风险等级 P1 和 P2 有什么区别？','为什么采集只用只读账号？'].map(t=>`<button class="btn sm" data-ex>${t}</button>`).join('')}</div>
+${off?'<div class="ntc bad"><span>模型机不在线，可以查数据，暂时不能写回答。</span></div>':`<article class="qa"><header><h2>CPU 使用率最高的是哪几台？</h2><span class="stt">思考中</span></header><div class="wait"><i></i></div></article>`}
+${T.map(t=>`<article class="qa"><header><h2>${t.q}</h2><span class="stt ${t.s=='已回答'?'':'end'}">${t.s}</span></header>${t.l?`<p class="g lb">${AIT} · 本地模型</p>`:''}<p>${t.a}</p>${t.l?`<ul>${t.l.map(x=>`<li>${x}</li>`).join('')}</ul><details><summary>查看命令 ${t.c.length} 条，人工登录执行</summary>${t.c.map(([h,c])=>cmdl(h,c)).join('')}</details>`:''}${t.src.length?`<footer>数据日期 ${md(DY[29])}　出处：${t.src.join('、')}</footer>`:''}</article>`).join('')}</div>`)},
+
+/* ---------- 账号 ---------- */
+accounts(){const M=model(),A=[['admin1','管理员一','在线','管理员','本地密码',1,1,'12月23日 08:41'],['admin2','管理员二','正常','管理员','本地密码',1,1,'12月22日 17:20'],['duty1','值班一','正常','只读','本地密码',1,0,'12月23日 07:55'],['duty2','值班二','已锁定','只读','RADIUS',0,0,'12月19日 22:10'],['audit1','审计','待改密码','只读','本地密码',0,0,'—'],['duty3','值班三','已停用','只读','本地密码',0,0,'11月30日 09:12']];
+const c=A.find(a=>a[0]==S.acc),neu=S.acc=='new',opt=(l,v)=>`<select aria-label="选项">${l.map(x=>`<option ${x==v?'selected':''}>${x}</option>`).join('')}</select>`,row=(l,x)=>`<label class="fr"><span>${l}</span>${x}</label>`,sw2=(l,v)=>`<label class="fr"><span>${l}</span><input type="checkbox" ${v?'checked':''}></label>`;
+const tabs=`<div class="tabs" role="tablist">${[['list','账号',A.length],['audit','审计','近 180 天']].map(([k,t,n])=>`<button role="tab" data-at="${k}" aria-selected="${k==S.at}">${t}<i>${n}</i></button>`).join('')}</div>`;
+if(S.at=='audit')return shell('accounts',M,tabs+`<div class="flt" style="padding-top:14px"><select class="fi" aria-label="人员"><option>全部人员</option>${A.map(a=>`<option>${a[1]}（${a[0]}）</option>`).join('')}<option>不存在的用户名</option><option>本机命令行</option></select><select class="fi" aria-label="事件"><option>全部事件</option>${['登录','登录失败','账号锁定','下载','下载被拒','修改账号','挂起风险','手动运行 AI 解读'].map(x=>`<option>${x}</option>`).join('')}</select></div>`+table(['时间','事件','操作人','对象','地址','说明'],[['12-23 13:20:11','手动运行 AI 解读','admin1','—','192.0.2.201','已触发'],['12-23 08:52:40','下载','admin2','—','192.0.2.202','拂晓简报 12月23日'],['12-23 08:41:03','登录','admin1','—','192.0.2.201','—'],['12-23 08:03:27','!下载被拒','duty1','—','192.0.2.203','只读账号'],['12-22 17:25:18','修改账号','admin2','duty1','192.0.2.202','问答：开'],['12-19 22:14:09','!账号锁定','—','duty2','192.0.2.204','连续输错'],['12-16 09:20:33','挂起风险','admin1',nm(byId['dev-14']),'192.0.2.201','1/FAN1 风扇故障，等备件']].map(r=>[`<span class="mono">${r[0]}</span>`,r[1][0]=='!'?`<b>${r[1].slice(1)}</b>`:r[1],r[2],r[3],`<span class="mono">${r[4]}</span>`,r[5]]))+`<p class="g" style="padding-top:12px">保留最近 180 天。</p>`);
+return shell('accounts',M,`<div class="acw">`+tabs+`<div class="flt" style="padding-top:14px"><input class="fi" placeholder="搜索账号或姓名" aria-label="搜索账号"><button class="btn main" data-acc="new" style="margin-left:auto">新建账号</button></div>
+<div class="scroll"><table class="tb acct"><tr><th>账号</th><th>状态</th><th>角色</th><th>登录方式</th><th>问答</th><th>双因素</th><th>上次登录</th><th></th></tr>${A.map(a=>`<tr class="${a[0]==S.acc?'on':''}"><td data-k="账号"><b class="b">${a[1]}</b>　<span class="g">${a[0]}</span></td><td data-k="状态"><span class="stt ${({已锁定:'bad',待改密码:'exp',已停用:'end'})[a[2]]||''}">${a[2]}</span></td><td data-k="角色">${a[3]}</td><td data-k="登录方式">${a[4]}</td><td data-k="问答">${a[5]?'开':'关'}</td><td data-k="双因素">${a[4]=='RADIUS'?'—':a[6]?'已开启':'未开启'}</td><td data-k="上次登录">${a[7]}</td><td class="r"><button class="btn sm" data-acc="${a[0]}">管理</button></td></tr>`).join('')}</table></div></div>`+(c||neu?`<aside class="drawer" aria-label="账号"><header><div><h2>${neu?'新建账号':c[1]}</h2><span class="g">${neu?'':c[0]+'　上次登录 '+c[7]}</span></div><button class="btn sm" data-aclose aria-label="关闭">${ic('x')}</button></header>
+${neu?row('用户名','<input class="fi">'):''}${row('姓名',`<input class="fi" value="${neu?'':c[1]}">`)}${row('角色',opt(['只读','管理员'],neu?'只读':c[3]))}${row('登录方式',opt(['本地密码','RADIUS'],neu?'本地密码':c[4]))}${neu?row('初始密码','<input class="fi" type="password">')+'<p class="g cnt">至少 12 个字符，首次登录时须修改。</p>':''}${sw2('开通问答',!neu&&c[5])}${sw2('启用',neu||c[2]!='已停用')}
+<div class="go"><button class="btn main">${neu?'创建':'保存'}</button><button class="btn" data-aclose>取消</button></div>
+${neu?'':`<div class="ops">${c[2]=='已锁定'?'<button class="btn">解锁</button>':''}${c[2]=='在线'?'<button class="btn">踢下线</button>':''}${c[4]=='RADIUS'?'':'<button class="btn">重置密码</button>'}${c[6]?'<button class="btn">重置双因素</button>':''}<button class="btn" data-two="确认删除账号">删除账号</button></div>`}</aside>`:''),!!(c||neu))},
+
+/* ---------- 架构：坐标与连线取自程序现有的架构图 ---------- */
+arch(){const M=model(),F=[['all','全部'],['m','夜间日批'],['a','本地 AI'],['d','云端演示']],W=AR.w,H=AR.h,ln=Object.fromEntries(AR.N.map(n=>[n[0],n[5]])),NAME={entry:'登录 + nginx'},ROLE2={entry:'aiom 唯一对外入口：先登录，再转给只读 API 或问答服务；后面的服务都只绑本机。',qa:'先判断问题范围，查到平台数据才请本地模型写回答，查不到就回「无数据」。谁能用由管理员按账号开通。'},cur=AR.N.find(n=>n[0]==S.node)||AR.N[0],pc=(v,t)=>(v/t*100).toFixed(3)+'%',off=l=>S.ph7!='all'&&S.ph7!=l,near=new Set(AR.E.filter(e=>e[0]==cur[0]||e[1]==cur[0]).flatMap(e=>[e[0],e[1]]));
+const lay=e=>ln[e[0]]!='m'?ln[e[0]]:ln[e[1]],node=n=>`<button class="an ${n[5]} ${off(n[5])?'dim':''}" data-node="${n[0]}" aria-pressed="${n==cur}" style="left:${pc(n[6],W)};top:${pc(n[7],H)};width:${pc(n[8],W)};height:${pc(n[9],H)}"><b>${NAME[n[0]]||n[2]}</b>${n[11]?n[11].map(([a,b])=>`<span><code>${a}</code>${b}</span>`).join(''):''}</button>`;
+const seg=['m','a','d'].map((l,i)=>`<section><h2 class="sec">${F[i+1][1]}</h2>${AR.st.map(([t],c)=>{const q=AR.N.filter(n=>n[5]==l&&n[10]==c);return q.length?`<div class="as"><h3>${t}</h3><div>${q.map(n=>`<details><summary>${NAME[n[0]]||n[2]}</summary><p>${ROLE2[n[0]]||n[3]}</p></details>`).join('')}</div></div>`:''}).join('')}</section>`).join('');
+return shell('arch',M,`<div class="pt1"><div><h1>系统架构</h1><p>夜间日批从左到右，粗线是主线。</p></div>${btns(F,S.ph7,'data-ph7')}</div>
+<div class="amap"><div class="acol">${AR.st.map(([t,x])=>`<span style="left:${pc(x,W)}">${t}</span>`).join('')}</div><div class="ab" style="top:${pc(AR.ai.y,H)};height:${pc(AR.ai.h,H)}"><span>本地 AI</span></div><div class="ab" style="top:${pc(AR.demo.y,H)};height:${pc(AR.demo.h,H)}"><span>云端演示</span></div>
+<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${AR.E.map(e=>`<path class="${e[2]?'mn':''} ${e[3]} ${off(lay(e))?'dim':''} ${e[0]==cur[0]||e[1]==cur[0]?'hot2':''}" d="${e[5].map((p,i)=>(i?'L':'M')+p.join(' ')).join('')}"/>`).join('')}</svg>${AR.N.map(node).join('')}</div>
+<div class="ad"><h2>${NAME[cur[0]]||cur[2]}</h2><p>${ROLE2[cur[0]]||cur[3]}</p><p class="g">位置：<span class="mono">${cur[4]}</span>　相连：${[...near].filter(x=>x!=cur[0]).map(x=>NAME[x]||AR.N.find(n=>n[0]==x)[2]).join('、')||'无'}</p></div><div class="aseg">${seg}</div>`)},
+/* ---------- 登录 ---------- */
+login(){const a=S.auth,F=(id,l,t,v='')=>`<div class="f"><label for="${id}">${l}</label><input id="${id}" type="${t}" value="${v}" autocomplete="off"></div>`,
+X={account:['内网生产环境',F('lu','用户名','text')+F('lp','密码','password'),'登录','忘记密码或没有账号，请联系管理员。'],totp:['双因素验证',F('tc','验证码','text'),'确认','输入验证器里的 6 位验证码。<br>手机不在身边，请联系管理员重置。'],password:['首次登录，请先设置自己的密码',F('p1','新密码','password')+F('p2','再输一次','password'),'保存并进入','至少 12 个字符，不能包含用户名。改完后其他设备上的登录会退出。'],gate:['<b>DEMO</b>演示环境，数据已脱敏',F('gc','门禁码','password'),'进入','多次输错将锁定当前网络地址，需联系管理员解锁。']};X.error=[...X.account];const[m,f,b,h]=X[a];
+const hero=svg('hero',0,'m').replace('</defs>','</defs><path d="M22.78 4.82A27.89 27.89 0 0 1 45.2 7.2M57.8 22.8A27.89 27.89 0 0 1 55.63 45.83" fill="none" stroke="#555B68" stroke-width=".65" stroke-linecap="round" style="opacity:var(--trk)"/><path d="M57.8 22.8A27.89 27.89 0 0 1 58.8 35.6" fill="none" stroke="#FF6A2B" stroke-width="1.6" stroke-linecap="round" style="opacity:var(--trl)"/>');
+return `<div class="gate" data-p="${S.ph}"><main class="gst">${hero}${word(42)}<h1 class="t1">网络巡检驾驶舱</h1><div class="t2" aria-hidden="true">NIGHTWATCH</div><p class="md0">${m}</p>
+<form class="card ${a=='gate'?'strip':''} ${a=='error'?'bad':''}" onsubmit="location.hash='overview';return false">${f}<button>${b}</button></form>${a=='error'?'<div class="err" role="alert">用户名或密码不正确。</div>':''}<p class="hint">${h}</p></main><footer class="gnd"><i></i>© 夜巡</footer></div>`}
+};
+const AR={"w":1560,"h":708,"ai":{"y":416,"h":172},"demo":{"y":602,"h":94},"st":[["现场",32],["调度",287],["采集",542],["解析落盘",798],["研判",1053],["呈现",1308]],"nw":200,"N":[["devices","N01","网络设备","只读账号登录，只执行查看命令；从不下发配置、从不 save。","现场交换机 / 防火墙 / 负载均衡","m",32,60,200,62,0,0],["inventory","N02","设备清单","唯一的设备来源；采集不按主机名 / IP 猜测或硬编码。","config/device-inventory.json（只在本机，不入库）","m",32,324,200,62,0,0],["scheduler","N03","任务计划程序","一个入口按序跑 basic → standard → 简报 → 登记表；纯 Python 脚本执行，运行时不调用模型。","Windows Task Scheduler · scripts/run_nightly.ps1","m",287,148,200,62,1,0],["lock","N04","流水线锁","同一时刻只跑一段；单独运行某段时有界等锁，超时退出码 3 跳过，按手动恢复手册补。","scripts/run_nightly.ps1 · _pipeline_lock.ps1","m",287,236,200,62,1,0],["ssh","N06","SSH 会话层","自研 Paramiko 客户端：主机密钥严格校验、分页处理、超时重试。","src/aion/ssh/client.py","m",542,60,200,62,2,0],["collect","N07","采集编排","逐台顺序采集；原始输出与结构化结果同时落盘。","src/aion/collect.py · scripts/collect*.py","m",542,148,200,62,2,0],["vendors","N08","厂商插件","插件注册表：采集只查表，厂商差异不写死在流程里。","src/aion/vendors/","m",542,236,200,62,2,0],["profiles","N09","采集 Profile","命令表定义；basic 已冻结，standard 先实机点名验证再落地。","src/aion/profiles/","m",542,324,200,62,2,0],["parsers","N10","厂商解析器","三厂商 × basic / standard 输出解析，不依赖 ntc-templates。","src/aion/parsers/","m",798,148,200,62,3,0],["storage","N11","文件真源","日期优先 + 设备 id 的目录结构；原子写入，是全系统唯一真源。","src/aion/storage.py · paths.py","m",798,236,200,150,3,[["raw/","原始输出"],["data/","结构化"],["backups/","配置备份"],["reports/","简报等"]]],["report","N12","拂晓简报","只分析已落盘数据，生成正式拂晓简报 analysis.json 与 HTML。","src/aion/report/","m",1053,60,200,62,4,0],["analysis","N13","规则引擎","按 docs/reporting.md 定级、算健康设备率、给出处置建议。","src/aion/analysis/ · health.py","m",1053,148,200,62,4,0],["registration","N14","登记表","每日设备登记表；与拂晓简报同样只读落盘数据。","src/aion/registration/","m",1053,236,200,62,4,0],["index","N15","驾驶舱索引","把拂晓简报与结构化数据编入只读索引，供历史任意一天回溯。","src/aion/cockpit/index.py · read_model.py","m",1308,60,200,62,5,0],["api","N16","只读 API","只绑 127.0.0.1；不采集、不调用模型、只放行 GET。","scripts/serve_cockpit_api.py","m",1308,148,200,62,5,0],["spa","N17","驾驶舱前端","离线静态前端：无 Node 运行时、无外网依赖。","frontend/","m",1308,324,200,62,5,0],["entry","N05","门禁 + nginx","aiom 唯一对外入口：所有请求先过门禁码，再转给只读 API 或问答服务；后面的服务都只绑 127.0.0.1。","deploy/aiom/ · aion.demo.gate","m",1308,236,200,62,5,0],["demo","N18","脱敏数据集","替换主机名、IP、MAC、序列号与账号；泄漏扫描干净才写清单。","scripts/build_demo_dataset.py · aion.demo.sanitize","d",798,618,200,62,3,0],["gate","N19","云端门禁","门禁码散列存储，错 2 次锁定地址；所有路径先过门禁。","aion.demo.gate · deploy/cloud-demo/","d",1053,618,200,62,4,0],["cloud","N20","云端演示","同一套 API 与前端，数据根换成脱敏输出；不连现场、不采集。","deploy/cloud-demo/*.service","d",1308,618,200,62,5,0],["llm","N21","本地模型","OpenAI 兼容接口，令牌认证，只对 aiom 开放；只收摘要与日志级，个人设备不收配置。解读与问答共用，一次只处理一个请求。","docs/assist.md 「模型机」","a",542,456,200,62,2,0],["assist","N22","AI-OM-assist","只读已落盘的数据，化名后发给模型；回答过程序检查才落盘。不进日批：每天 13:00 跑一轮（管理员也可在首页立即执行），其余时间不调用模型。","scripts/run_assist.py · aion.assist","a",287,456,200,62,1,0],["queue","N23","离线队列","模型机不在线时排队等；同一输入只解读一次，每条最多 3 次，7 天过期。","src/aion/assist/queue.py","a",32,456,200,62,0,0],["qa","N26","问答服务","门禁之外另有口令；先按规则和本机嵌入小模型判范围，查到平台资料才请本地模型写回答，查不到就回「无数据」。问题排在旁路解读前面。","scripts/serve_qa.py · aion.assist.qa","a",1053,456,200,62,4,0],["briefing","N24","简报解读","把拂晓简报讲成人话、归类未识别日志；从不改风险等级、健康设备率与日报。","aion.assist.briefing · logs","a",1308,520,200,54,5,0],["faultcard","N25","故障指导卡片","每条风险给可能原因、排查步骤与只读命令；命令由人执行，平台不执行。","aion.assist.fault_guide","a",1308,438,200,54,5,0]],"E":[["ssh","devices",1,"d",1,[[542,91],[232,91]]],["scheduler","lock",0,"c",0,[[387,210],[387,236]]],["lock","collect",0,"c",0,[[487,267],[507,267],[507,179],[542,179]]],["inventory","collect",0,"d",0,[[232,355],[525,355],[525,196],[542,196]]],["collect","ssh",1,"d",1,[[642,148],[642,122]]],["collect","vendors",0,"l",0,[[642,210],[642,236]]],["vendors","profiles",0,"l",0,[[642,298],[642,324]]],["collect","parsers",1,"d",0,[[742,179],[798,179]]],["collect","storage",0,"d",0,[[742,196],[770,196],[770,267],[798,267]]],["parsers","storage",1,"d",0,[[898,210],[898,236]]],["storage","analysis",1,"d",0,[[998,253],[1026,253],[1026,179],[1053,179]]],["analysis","report",1,"d",0,[[1153,148],[1153,122]]],["storage","registration",0,"d",0,[[998,273],[1053,273]]],["report","index",1,"d",0,[[1253,91],[1308,91]]],["storage","index",0,"d",0,[[998,355],[1281,355],[1281,108],[1308,108]]],["index","api",1,"d",0,[[1408,122],[1408,148]]],["api","entry",1,"d",0,[[1408,210],[1408,236]]],["entry","spa",1,"d",0,[[1408,298],[1408,324]]],["storage","assist",0,"d",0,[[824,386],[824,402],[387,402],[387,456]]],["assist","queue",0,"d",1,[[287,487],[232,487]]],["assist","llm",0,"d",1,[[487,487],[542,487]]],["assist","faultcard",0,"d",0,[[387,518],[387,547],[1281,547],[1281,465],[1308,465]]],["assist","briefing",0,"d",0,[[387,518],[387,547],[1308,547]]],["faultcard","api",0,"d",0,[[1508,465],[1521,465],[1521,191],[1508,191]]],["briefing","api",0,"d",0,[[1508,547],[1521,547],[1521,191],[1508,191]]],["spa","qa",0,"d",1,[[1408,386],[1408,402],[1227,402],[1227,456]]],["storage","qa",0,"d",0,[[972,386],[972,402],[1079,402],[1079,456]]],["qa","llm",0,"d",1,[[1053,487],[742,487]]],["storage","demo",0,"d",0,[[898,386],[898,618]]],["demo","gate",0,"d",0,[[998,649],[1053,649]]],["gate","cloud",0,"d",0,[[1253,649],[1308,649]]],["api","cloud",0,"m",0,[[1508,167],[1535,167],[1535,649],[1508,649]]]]};
+
+/* ---------- 部件 ---------- */
+const rn=r=>"h".repeat(30-r.days)+(r.code=="collect_fail"?(r.sev=="P0"?"X":"x"):r.sev[1]).repeat(r.days);
+const fanI=b=>`<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="${b?'none':'none'}" stroke="${b?'#FF6A2B':'currentColor'}" stroke-width="${b?2.500:1.500}" opacity="${b?1:.6}"/>${[0,1,2,3,4].map(k=>`<path transform="rotate(${k*72} 20 20)" d="M22 18C24 11 29 7 32 10 34 14 30 19 23 21Z" fill="${b?'#FF6A2B':'currentColor'}" opacity="${b?1:.5}"/>`).join('')}<circle cx="20" cy="20" r="4" fill="${b?'#FF6A2B':'currentColor'}"/></svg>`;
+const pwI=on=>`<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="5" width="34" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.500" opacity=".6"/><path d="M14 16v8M20 13v11M26 16v8" stroke="currentColor" stroke-width="2.500" opacity=".6"/><circle cx="31" cy="30" r="2.500" fill="${on?'#3DBE86':'none'}" stroke="${on?'#3DBE86':'currentColor'}"/></svg>`;
+function unit(u,d,pr){const bad=(pre,i)=>pr&&(pr.t.startsWith(pre+i+' '));const fr=d.risks.find(r=>r.code=='env_fan_fault');
+return `<div class="unit">${u.n?`<h3>${u.n}</h3>`:''}<div class="slots">${u.slots.map(s=>`<div class="slot">${s.n?`<b>${s.n}</b>`:''}${s.g.map(g=>`<div class="pg ${g.w?'w':''}"><span><span>${g.pre}${g.from}${g.st.length>2?' 至 '+(g.from+g.st.length-1):'、'+(g.from+1)}</span></span><div class="pp">${g.st.map((x,i)=>{const n=g.from+i,f=bad(g.pre,n);return `<i class="${f?(x==1?'f fu':'f'):x==1?'u':x==2?'s':''}" title="${g.pre}${n} ${f?pr.t.split(' ')[1]:['Down','Up','管理关闭'][x]}"></i>`}).join('')}</div></div>`).join('')}</div>`).join('')}</div>
+<div class="hw">${u.pw.map(([n,t])=>`<div class="${t=='供电'?'':'off'}">${pwI(t=='供电')}${n}<br>${t}</div>`).join('')}${u.fan.map(n=>{const b=fr&&fr.t.startsWith((u.n[0]||'0')+'/'+n+' ');return `<div class="${b?'bad':''}">${fanI(b)}${n}<br>${b?'故障':'正常'}</div>`}).join('')}</div></div>`}
+function chart(d,n,k,u,max,lim){const end=[d.cpu,d.mem,d.t][k],T=D.trend.map(t=>t[k]),v=d.id=='dev-15'?T:T.map((a,i)=>Math.max(1,Math.min(max-2,end+(a-T[29])*(k==2?.5:1)*(1-i/60)))),W=600,H=64,x=i=>(i+.5)/30*W,y=a=>H-4-a/max*(H-8);if(d.fail)v.pop();
+const p=v.map((a,i)=>`${i?'L':'M'}${x(i).toFixed(1)} ${y(a).toFixed(1)}`).join('');
+return `<div class="ch"><div><span class="g">${n}</span><strong>${d.fail?'—':Math.round(v.at(-1))+`<small style="font-size:15px">${u}</small>`}</strong></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${n}近 30 夜"><path d="M0 ${y(0)}H${W}" stroke="var(--line-2)" vector-effect="non-scaling-stroke"/>${lim?`<path d="M0 ${y(lim)}H${W}" stroke="var(--ink-3)" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>`:''}<path d="${p}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><span class="lim2">${lim?lim+u:''}</span></div>`}
+function hist(M){return DY.map((_,i)=>{const c=k=>M.devs.filter(d=>d.nights[i]==k).length,x=c('x')+c('X'),n=22-c('-'),no=i==29&&!M.rep,n1=c('1')+c('0')+x,n2=c('2');return{rate:no?null:Math.floor((n-n1-n2)*100/n),n1,n2,n,ok:n-x,min:i==29?11:10+hash('m'+i,4)}})}
+function diff(d,i,can){const dp=d.v=='DPtech',ex=d.bk[i]=='s';return `<div class="diff"><header><b class="b">${d.n}　${md(DY[i])}</b><span>与 ${md(DY[i-1])} 相比：增加 2 行，删除 1 行${ex?'。当天没有简报，按文件大小判断有变化':''}</span>${can?'<button class="btn sm">下载两份</button>':''}<button class="btn sm" data-dclose>关闭</button></header><pre><div class="h">  interface ${dp?'tengige0_0_13':'XGigabitEthernet0/0/1'}</div><div class="x">-  description TO-SITE-A-3F</div><div class="a">+  description TO-SITE-A-3F-NEW</div><div class="a">+  port trunk allow-pass vlan 120</div><div>   undo shutdown</div><div class="h">  local-user netops</div><div class="k">   （敏感行已隐藏 1 行）</div></pre><footer><b>${AIT}</b><p>上联口改了描述，并放通 VLAN 120。如不是计划内变更，请核对对端端口是否同步放通。</p></footer></div>`}
+/* 设备页各段的虚构数据 */
+const sn=(d,k)=>'DEMO'+String(hash(d.id+'sn'+k,9e7)+1e7);
+const raw=(d,r)=>{const p=r.t.split(' ')[0];return d.v=='DPtech'?r.code=='alarm_port_down'?`%IFM-4-LINKDOWN: ${p} link status is DOWN`:`%OPT-4-RXPOWER_LOW: ${p} RX power is below the warning threshold`:`%%01SRM/4/OPTPWRLOW: Optical power is low. (Port=${p}, Direction=Rx)`};
+const logs=d=>{const a=d.risks.filter(r=>r.lv).map(r=>`${r.at}  ${raw(d,r)}`),u=d.v=='DPtech'?['12-23 02:35:02  %SSH-6-LOGIN: user netops login from 192.0.2.200 via SSH','12-23 02:35:41  %SSH-6-LOGOUT: user netops logout']:['12-23 02:35:02  %%01SSH/5/SSH_USER_LOGIN: The SSH user succeeded in logging in. (UserName=netops)','12-23 02:35:41  %%01SSH/5/SSH_USER_LOGOFF: The SSH user logged off. (UserName=netops)'];return[...u.reverse(),...a]};
+const LOGN=d=>logs(d).length;
+const temps=d=>units(d).flatMap((u,k)=>[[0,d.t],[1,d.t-6],[2,d.t-11]].map(([j,t])=>[u.n||'机框',['主控','交换芯片','进风口'][j],`${t}°C`,`0 / ${[90,95,65][j]}°C`,'正常']));
+const slots=d=>units(d).map((u,k)=>[u.n||'机框',Math.round(Math.max(1,d.mem-k*2))+'%',`${Math.round(Math.max(1,d.mem-k*2)*20.48)} / 2048 MB`]);
+const ifs=(d,pr)=>{const a=units(d).flatMap(u=>u.slots.flatMap(s=>s.g.flatMap(g=>g.st.map((x,i)=>[g.pre+(g.from+i),x])))),b=pr&&pr.t.split(' ')[0],o=a.filter(x=>x[0]==b).concat(a.filter(x=>x[0]!=b&&x[1]==1).slice(0,5),a.filter(x=>x[0]!=b&&x[1]!=1).slice(0,2));return o.map(([n,x])=>[`<span class="mono">${n}</span>`+(n==b?'　'+sevb(pr.sev):''),['Down','Up','管理关闭'][x],`<span class="mono g">${n}  ${['down  down','up  up','*down  down'][x]}  ${n==b?'214':'0'}  0</span>`])};
+const cmds=d=>{const dp=d.v=='DPtech',s=(a,c,k,ok)=>[a,`<span class="mono">${c}</span>`,ok||'成功',ok?'—':k];return dp?{b:[s('版本','show version','2.1 KB'),s('序列号','show device manuinfo','1.8 KB'),s('CPU','show cpu-usage','0.9 KB'),s('内存','show memory','0.7 KB'),s('接口','show interface status','6.4 KB'),s('配置','show running-config',d.kb+' KB')],s:[s('电源','show environment power','0.6 KB'),s('风扇','show environment fan','0.6 KB'),s('温度','show environment','1.4 KB'),s('日志','show logging syslog recent 50','5.2 KB'),s('时钟','show clock','0.1 KB'),s('NTP','show ntp status','0.4 KB')]}:{b:[s('版本','display version','3.3 KB'),s('序列号','display esn','0.2 KB'),s('CPU','display cpu-usage','4.1 KB'),s('内存','display memory-usage','0.5 KB'),s('接口','display interface brief','11.6 KB'),s('配置','display current-configuration',d.kb+' KB')],s:[s('电源','display power','0.8 KB'),s('风扇','display fan','0.7 KB'),s('温度','display temperature all','1.9 KB'),s('告警','display alarm active','0.4 KB',d.parse?'输出未识别':''),s('日志','display logbuffer size 50','6.8 KB'),s('NTP','display ntp status','0.6 KB')]}};
+/* 挂起填写窗口 */
+function dialog(M){if(!S.hd)return '';const d=M.by[S.hf]||M.by['dev-15'],r=d.risks.find(x=>x.sev<'P3')||d.risks[0],ed=S.hd=='edit';if(!r)return '';return `<div class="ov" data-hclose></div><form class="dlg" role="dialog" aria-modal="true" aria-label="${ed?'修改挂起':'挂起这条风险'}" onsubmit="return false"><h2>${ed?'修改挂起':'挂起这条风险'}</h2><p>${sevb(r.sev)}　${nm(d)} ${r.t}</p>
+${ed?'<div class="fr"><span>原因</span><b>等备件</b></div>':`<fieldset class="fr"><span>原因</span><div class="rds">${['等备件','已报修','接受风险','其他'].map((t,i)=>`<label><input type="radio" name="re" ${i?'':'checked'}>${t}</label>`).join('')}</div></fieldset>`}
+<label class="fr"><span>复核日期</span><input class="fi" type="date" value="2027-01-15" min="2026-12-24" max="2027-12-23"></label><label class="fr"><span>备注</span><textarea class="fi" rows="3" maxlength="200" placeholder="选填，最多 200 字">${ed?'备件已下单，到货后更换。':''}</textarea></label>
+<p class="g">挂起后不再计入「待处理」；风险等级和健康设备率不变。到复核日仍未恢复的，会重新列出。</p><div class="go"><button class="btn main" data-hclose>${ed?'保存':'挂起'}</button><button class="btn" data-hclose>取消</button></div></form>`}
+
+/* ---------- 路由与交互 ---------- */
+const root=document.getElementById('root'),sw=document.getElementById('sw');
+Object.assign(S,{mm:one('mm',['','1']),more:one('more',['','1']),hf:one('hf',nul(DEV))});
+if(Q.has('dark'))document.documentElement.classList.add('dark');
+const TABS=[['overview','总览'],['device','设备'],['risks','风险'],['history','历史'],['collect','采集'],['backups','备份'],['ask','问答'],['arch','架构'],['holds','挂起'],['accounts','账号'],['login','登录']];
+function go(keep){const [k0,arg]=location.hash.slice(1).split('/'),k=(TABS.find(([h])=>h==k0)||TABS[0])[0],y=scrollY;
+  switch(k){case'device':root.innerHTML=V.device(of(['dev-15',...DEV],arg));break;case'risks':root.innerHTML=V.risks();break;case'history':root.innerHTML=V.history();break;case'collect':root.innerHTML=V.collect();break;case'backups':root.innerHTML=V.backups();break;case'ask':root.innerHTML=V.ask();break;case'arch':root.innerHTML=V.arch();break;case'holds':root.innerHTML=V.holds();break;case'accounts':root.innerHTML=V.accounts();break;case'login':root.innerHTML=V.login();break;default:root.innerHTML=V.overview()}
+  if(k!='login')root.insertAdjacentHTML('beforeend',dialog(model()));
+  scrollTo(0,keep===true?y:0);
+  const b=(a,o)=>o.map(([v,t])=>`<button data-s="${a}:${v}" aria-pressed="${v==S[a]}">${t}</button>`).join('');
+  sw.innerHTML=TABS.map(([h,t])=>`<a href="#${h}" ${h==k?'aria-current="page"':''}>${t}</a>`).join('')+'<hr>'+(k=='login'?b('auth',AUTH)+'<hr>'+b('ph',PH):b('sc',SC)+'<hr>'+b('who',WHO)+(k=='overview'?'<hr>'+b('air',AIS):k=='collect'?'<hr>'+b('col',COL):k=='ask'?'<hr>'+b('qa',QA):''));sw.hidden=Q.has('shot');
+  const $=q=>document.querySelector(q),on=(q,f)=>document.querySelectorAll(q).forEach(e=>e.onclick=ev=>f(e,ev)),set=(q,k,d)=>on(`[data-${q}]`,e=>{S[k]=e.dataset[d||q];go(true)});
+  on('[data-th]',()=>{document.documentElement.classList.toggle('dark');go(true)});
+  on('[data-s]',e=>{const[a,v]=e.dataset.s.split(':');S[a]=v;if(a=='sc'){S.urg='all';S.pick='';S.dd='';S.risk='';S.sev=S.code='all'}go(true)});
+  set('urg','urg');set('bkf','bkf');set('sev','sev');set('ph7','ph7');set('node','node');set('acc','acc');set('at','at');
+  on('[data-tab]',e=>{S.tab=e.dataset.tab;S.sel='';go()});on('[data-aclose]',()=>{S.acc='';go(true)});on('[data-all]',()=>{S.all=S.all?'':'1';go(true)});
+  on('[data-pick]',e=>{S.pick=S.pick==e.dataset.pick?'':e.dataset.pick;go(true);$('.drawer [data-close]')?.focus({preventScroll:true})});
+  on('[data-close]',()=>{const p=S.pick;S.pick='';go(true);$(`button.row[data-pick="${p}"]`)?.focus({preventScroll:true})});
+  on('[data-risk]',e=>{S.risk=e.dataset.risk;S.sel='1';go(innerWidth>900)});on('[data-back]',()=>{S.sel='';go()});
+  on('[data-diff]',e=>{const[d,i]=e.dataset.diff.split('/'),o=S.dd==d&&S.di==+i;S.dd=o?'':d;S.di=+i;go(true)});on('[data-dclose]',()=>{S.dd='';go(true)});
+  on('[data-hold]',e=>{const M=model();S.hf=e.dataset.hold;S.hd=M.by[S.hf].held||k=='holds'?'edit':'add';go(true);$('.dlg input,.dlg textarea')?.focus({preventScroll:true})});on('[data-hclose]',()=>{S.hd='';go(true)});
+  on('[data-two]',e=>{const t=e.textContent;if(t==e.dataset.two)return;e.textContent=e.dataset.two;e.classList.add('sure');setTimeout(()=>{e.textContent=t;e.classList.remove('sure')},4000)});
+  on('[data-copy]',e=>{navigator.clipboard?.writeText(e.parentElement.querySelector('code').textContent).catch(()=>{});e.classList.add('ok');e.setAttribute('aria-label','已复制');setTimeout(()=>e.classList.remove('ok'),1500)});
+  on('[data-ex]',e=>{const t=$('.askb textarea');t.value=e.textContent;t.focus()});on('[data-find]',()=>{$('.bar').classList.toggle('fo');$('#find').focus()});
+  const pickv=(id,key)=>{const e=$('#'+id);if(e)e.onchange=()=>{S[key]=e.value;go(true)}};pickv('role','role');pickv('code','code');
+  /* 风险列表：文字、等级、类型一起过滤 */
+  const rq=$('#rq'),rf=()=>{const q=rq.value.trim().toLowerCase();let n=0;document.querySelectorAll('.list .li').forEach(a=>{const h=!(a.textContent.toLowerCase().includes(q)&&(S.sev=='all'||a.dataset.sv==S.sev)&&(S.code=='all'||a.dataset.cd==S.code));a.hidden=h;n+=!h});document.querySelectorAll('.list section').forEach(s=>s.hidden=!s.querySelector('.li:not([hidden])'));$('#rnone').hidden=n>0};if(rq){rq.oninput=rf;rf()}
+  document.querySelectorAll('[data-flt]').forEach(e=>e.oninput=()=>[...document.getElementById(e.dataset.flt).children].forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(e.value.toLowerCase())));
+  const ai=$('#ai');if(ai)ai.ontoggle=()=>S.ai=ai.open;
+  /* 查找：任何页面都能跳到设备 */
+  const fi=$('#find'),fr=$('#fres');if(fi){const ds=()=>{const q=fi.value.trim().toLowerCase();return q?D.devs.filter(d=>(d.n+d.ip).toLowerCase().includes(q)).slice(0,8):[]};
+    fi.oninput=()=>{const l=ds();fr.hidden=!fi.value.trim();fr.innerHTML=l.map(d=>`<a href="#device/${d.id}">${d.n}<span>${d.ip}</span></a>`).join('')||'<p>没有匹配的设备。</p>'};fi.onkeydown=e=>{if(e.key=='Enter'&&ds()[0])location.hash='device/'+ds()[0].id;if(e.key=='Escape'){fi.value='';fr.hidden=true;$('.bar').classList.remove('fo')}}}
+  const hs=$('#hist');if(hs){const H=hist(model()),hb=$('#hb'),cp=$('#hcap'),t0=cp.textContent,pl=hs.querySelector('.pl'),put=i=>{const h=H[i];for(const[k,v]of[['rate',h.rate==null?'—':h.rate+'<small>%</small>'],['risk',h.rate==null?'—':h.n1+h.n2+'<small> 台</small>'],['ok',h.ok+`<small>/${h.n}</small>`],['min',h.min+'<small> 分</small>']])hs.querySelector(`[data-h=${k}]`).innerHTML=v};
+    hs.onmousemove=e=>{const r=pl.getBoundingClientRect(),i=Math.floor((e.clientX-r.left)/r.width*30);if(i<0||i>29)return hs.onmouseleave();hb.style.cssText=`display:block;left:${r.left-hs.getBoundingClientRect().left+i*r.width/30}px;width:${r.width/30}px`;cp.textContent=md(DY[i]);put(i)};hs.onmouseleave=()=>{hb.style.display='none';cp.textContent=t0;put(29)}}
+  const fl=$('#fleet');if(!fl)return;
+  const st=$('#stack'),bm=$('#beam'),cap=$('#cap'),t0=cap.textContent;
+  fl.onmousemove=e=>{const r=st.getBoundingClientRect(),p=st.children[1].getBoundingClientRect().left-r.left,i=Math.floor((e.clientX-r.left)/p);if(i<0||i>29||e.clientX<r.left||innerWidth<901){bm.style.display='none';cap.textContent=t0;return}
+    bm.style.cssText=`display:block;left:${r.left-fl.getBoundingClientRect().left+i*p}px`;cap.textContent=i==29&&S.sc=='noreport'?t0:`${md(DY[i])}待处理设备 ${V.per[i].filter(k=>k!='H').length} 台。`};
+  fl.onmouseleave=()=>{bm.style.display='none';cap.textContent=t0}}
+addEventListener('hashchange',()=>{S.pick=S.sel=S.hd=S.acc='';go()});
+addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key=='k'){e.preventDefault();document.querySelector('.bar')?.classList.add('fo');document.getElementById('find')?.focus()}if(e.key=='Escape')(document.querySelector('.dlg [data-hclose]')||document.querySelector('.drawer [data-close],.drawer [data-aclose]'))?.click()});go();
+}
+</script>
+</body>
+</html>
