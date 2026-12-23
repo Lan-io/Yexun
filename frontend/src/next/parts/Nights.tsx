@@ -1,4 +1,4 @@
-import { bandText, NIGHT_TEXT, type Night } from "../lib/nights";
+import { bandText, nightText, type Night } from "../lib/nights";
 import { monthDay } from "../lib/dates";
 
 /** 30-night band: one column per night, the newest on the right. Colour and height both carry the level. */
@@ -7,6 +7,7 @@ export function Nights({
   dates,
   end,
   held = false,
+  single = false,
 }: {
   nights: readonly Night[];
   dates: readonly string[];
@@ -14,11 +15,13 @@ export function Nights({
   end: string;
   /** All P0–P2 risks of the device are on hold: the newest column is hatched. */
   held?: boolean;
+  /** The band is about one risk, not the device: a night without it is not 「正常」. */
+  single?: boolean;
 }) {
   return (
-    <div className="nights" role="img" aria-label={bandText(nights, end, held)} data-held={held || undefined}>
+    <div className="nights" role="img" aria-label={bandText(nights, end, held, single)} data-held={held || undefined}>
       {nights.map((night, i) => (
-        <i key={dates[i]} data-night={night} title={`${monthDay(dates[i])} ${NIGHT_TEXT[night]}`} />
+        <i key={dates[i]} data-night={night} title={`${monthDay(dates[i])} ${nightText(night, single)}`} />
       ))}
     </div>
   );

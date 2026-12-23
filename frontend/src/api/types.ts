@@ -435,6 +435,22 @@ export interface DeviceTrendPayload {
   points: TrendPoint[];
 }
 
+/** LAN-253: GET /api/device/{id}/risks. */
+export interface RiskNight {
+  date: string;
+  /** absent: collected and not on the report. The last two: nobody knows. */
+  state: "present" | "absent" | "not_collected" | "no_report";
+  severity: string | null;
+  /** The ports it was about that night, spelled one way. Empty for a risk that is not about a port. */
+  ports: string[];
+}
+
+export interface RiskNightsPayload {
+  end: string;
+  device_id: string;
+  risks: { code: string; nights: RiskNight[] }[];
+}
+
 export interface TimelinePoint {
   date: string;
   data_present: boolean;

@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-245: Device page of the new cockpit under /next (2026-12-24)
+
+- **Added**: `/next/device/<id>`: every current problem once, with impact, advice and its own 30 nights (LAN-253); a panel with every physical port, power supply and fan; levels, configuration changes, CPU, memory and temperature over one date axis; hardware and configuration; six sections (alarms and logs, interfaces, heat and memory, members, identity, commands) whose title line says whether something is wrong. 上一台 / 下一台 follow the order of the overview.
+- **Added**: the panel is built from interface names only (`frontend/src/next/lib/panel.ts`), one set of rules for the three vendors: a block per member or chassis, a line per slot, a group per kind. Only a port named by a risk is lit. A night that kept 50 rows is not drawn as if it were whole.
+- **Added**: what was not collected reads as such: 「活跃告警未评估」, 「—」 with the date of the last success, half a night with what is missing. DPtech has no active alarm command, so the page says that instead of 「无」. A night on which a port problem was about another port does not count for this one, and a night without the risk reads 「没有这条风险」, not 「正常」.
+- **Changed**: a new port risk in place of another port reads 「昨夜新增，前一夜是 …」 on the overview and here, because the band of the device is already coloured.
+- **Fixed**: a night with no record of a good basic pass (report status `data` or `—`) counted as collected, so a CPU or memory hold could end early (follow-up to LAN-253).
+- **Kept**: everything the current device page shows, except that score, ports, alarms, logs and configuration size over time are folded under 更多趋势.
+- **Boundary**: the page has no thresholds. Apart from that fix nothing outside the frontend changes: no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (183; the port pattern is compared with the parser's), full pytest, pyright, Markdown lint; about 35 browser views (light, dark, 390 to 1920 px) compared with the mockup; 139 browser checks, port counts of all 22 sample devices equal to the overview, five device models through the real API; `/deck` pixel-compared at 28 views. Not checked: production data, Windows with 微软雅黑, a screen reader.
+
 ### LAN-253: Nights of one risk as a read-only query (2026-12-24)
 
 - **Added**: `GET /api/device/{id}/risks?date=&days=&code=`: per risk code and night `present` with that night's level, `absent`, `not_collected` or `no_report`. Without `code` it returns every code seen on the device in those nights, last night's first. 30 nights by default. A night without a report is never `absent`. `ports` names the ports of a port risk that night: the report keeps one row per device and code, so another port going down is the same risk here.

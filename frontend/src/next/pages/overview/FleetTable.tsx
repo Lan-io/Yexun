@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { ParseWarning } from "../../../api/types";
 import type { Night } from "../../lib/nights";
-import { GROUPS, groupName, heldMark, valuesOf, type FleetRow, type Group, type Overview, type RiskLine, type Value } from "../../lib/overview";
+import { GROUPS, groupName, heldMark, replacedText, valuesOf, type FleetRow, type Group, type Overview, type RiskLine, type Value } from "../../lib/overview";
 import { Nights, NightsAxis } from "../../parts/Nights";
 import { Severity } from "../../parts/Severity";
 
@@ -10,7 +10,14 @@ const REMARK: Partial<Record<Group, string>> = { held: "健康设备率照常计
 
 /** 「昨夜新增」, 「30 夜」, or what else is new about a risk. */
 export function Age({ line, word }: { line: RiskLine; word: string }) {
-  if (line.fresh && !line.held) return <b>{word}新增</b>;
+  if (line.fresh && !line.held) {
+    return (
+      <>
+        <b>{word}新增</b>
+        {line.replaced.length > 0 && <span>{replacedText(line)}</span>}
+      </>
+    );
+  }
   return (
     <>
       {line.days !== null && <span title={`已持续 ${line.days} 夜`}>{line.days} 夜</span>}
