@@ -39,6 +39,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Also**: a reload, and coming back from a page outside `/next`, return to the place too (session storage of the tab, 50 places; without it they start at the top).
 - **Boundary**: `/next` only (`lib/scroll.ts`, `parts/useScrollPlace.ts`); the current cockpit keeps the browser's behaviour. Not deployed.
 - **Verified**: frontend tests (220), Markdown lint; 18 browser checks each at 1440 and 390 px, 11 and 12 of them passed before; the earlier page checks still pass.
+- **Known**: a long list opened before leaving is closed again on the way back; if the page is then too short for the place, its top is shown.
+
+### LAN-243: Another night in the new cockpit stays where the reader is (2026-12-24)
+
+- **Fixed**: another night, or 30/90 nights on the history page, shortened the page while its data loaded, and it then stayed at its top. `/next` now returns to the position once the page is long enough; a shorter night stops at the lowest position it has.
+- **Also**: the same when the newest night moves on by itself in a page left open, and for several nights in a row while the first still loads.
+- **Kept**: scrolling of the reader, the scroll bar included, ends it. A failed load shows its message; retry moves nothing.
+- **Boundary**: `/next` only (`lib/scroll.ts`, `parts/useScrollPlace.ts`); the current cockpit is unchanged. The device page has no 90 nights. Not deployed.
+- **Verified**: frontend tests (224), Markdown lint; 51 browser checks each at 1440 and 390 px over all pages, 14 and 13 of them passed before; the earlier page checks still pass.
 
 ### LAN-245: Device page of the new cockpit under /next (2026-12-24)
 

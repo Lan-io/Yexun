@@ -11,8 +11,10 @@ export interface View {
   scrollTo: (top: number) => void;
   /** Calls back whenever the page gets longer or shorter. Returns the way to stop. */
   onResize: (heard: () => void) => () => void;
-  /** Calls back when the reader scrolls, presses or types a scroll key. */
-  onReader: (heard: () => void) => () => void;
+  /** Calls back whenever the position changes, whoever moved it. */
+  onScroll: (heard: () => void) => () => void;
+  /** Calls back when the reader scrolls or presses something, and says which of the two. */
+  onReader: (heard: (act: "scroll" | "press") => void) => () => void;
   after: (ms: number, then: () => void) => () => void;
 }
 
@@ -22,32 +24,52 @@ export const QUIET_MS = 3_000;
 export const PATIENCE_MS = 20_000;
 
 /**
- * Brings the page back to ``target`` and holds it there while it is still being filled. Until the page is long
- * enough its top is shown, so a page that fails to load shows what it has to say. Ends for good when the reader
- * does something, when the page has come to rest, or when patience runs out. Returns the way to end it early.
+ * Brings the page back to ``target`` and holds it there while it is still being filled. While the page is too short
+ * for that, ``short`` says what to show: its top, so a page that fails to load shows what it has to say, or the
+ * lowest it reaches. Ends for good when the reader does something, when the page has come to rest, or when patience
+ * runs out; ``ended`` hears whether the reader scrolled. Returns the way to end it early.
  */
-export function returnTo(view: View, target: number, ended: () => void = () => undefined): () => void {
+export function returnTo(
+  view: View,
+  target: number,
+  ended: (scrolled: boolean) => void = () => undefined,
+  short: "top" | "lowest" = "top",
+): () => void {
   let over = false;
+  let placed = { top: 0, limit: 0 };
   let quiet = () => undefined as void;
   const stops: (() => void)[] = [];
-  const end = () => {
+  const end = (scrolled = false) => {
     if (over) return;
     over = true;
     quiet();
     for (const stop of stops) stop();
-    ended();
+    ended(scrolled);
   };
   const place = () => {
     if (over) return;
     quiet();
-    const there = view.limit() >= target - 1;
-    const top = there ? target : 0;
+    const limit = view.limit();
+    const there = limit >= target - 1;
+    const top = there ? target : short === "lowest" ? limit : 0;
     if (Math.abs(view.top() - top) > 1) view.scrollTo(top);
-    if (there) quiet = view.after(QUIET_MS, end);
+    placed = { top, limit };
+    if (there) quiet = view.after(QUIET_MS, () => end());
   };
-  stops.push(view.onResize(place), view.onReader(end), view.after(PATIENCE_MS, end));
+  // The scroll bar or a search on the page: it moved, and not because it got longer or shorter.
+  const moved = () => {
+    if (view.limit() === placed.limit && Math.abs(view.top() - placed.top) > 1) end(true);
+  };
+  // Placed again a moment later: what has just come up may have scrolled to itself.
+  stops.push(
+    view.onResize(place),
+    view.onScroll(moved),
+    view.onReader((act) => end(act === "scroll")),
+    view.after(PATIENCE_MS, () => end()),
+    view.after(0, place),
+  );
   place();
-  return end;
+  return () => end();
 }
 
 /** One entry of the browser's history: the same address opened twice has two places. */
