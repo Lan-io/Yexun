@@ -16,6 +16,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Boundary**: the answer format, its limits and every check are unchanged; repeating a fault is a matter of style and never drops an answer. No other use case, no permission, schedule or page change. Local model only.
 - **Verified**: full pytest, pyright, Markdown lint; hold states, new ports and a broken hold list have tests; answers off the format end as 「失败」 and a stored answer of any shape still opens. Not verified: the wording of a real model, which needs the dev Mac.
 
+### LAN-253: Nights of one risk as a read-only query (2026-12-24)
+
+- **Added**: `GET /api/device/{id}/risks?date=&days=&code=`: per risk code and night `present` with that night's level, `absent`, `not_collected` or `no_report`. Without `code` it returns every code seen on the device in those nights, last night's first. 30 nights by default. A night without a report is never `absent`. `ports` names the ports of a port risk that night: the report keeps one row per device and code, so another port going down is the same risk here.
+- **Changed**: the hold list and this query share one reader (`RiskReports` in `src/aion/cockpit/risk_nights.py`), so a gap reads the same in both.
+- **Fixed**: a night whose basic pass failed while standard went through counted as collected, so a CPU or memory hold ended for good although nobody knew the value. Such a night is now unknown in both places.
+- **Boundary**: reads the stored `analysis.json` files only. No collection, risk rule, permission or page change; the pages that draw it are LAN-245 and LAN-246. Not deployed.
+- **Verified**: 15 new tests: a gap, a missing or damaged report, a failed collection, dates before all reports, an unknown code, and agreement with the risk list of each night on the sample data; the older hold list tests are unchanged and pass. Full pytest, pyright, Markdown lint. Not verified: production data.
+
 ### LAN-244: Overview of the new cockpit under /next (2026-12-24)
 
 - **Added**: `/next` opens on the overview: how many devices need handling, what is new, recovered and on hold, one block per device and night over the 30-night bands, and one table with every device once (待处理, 已挂起, 关注, 正常) with CPU, memory, temperature, power and fans, ports and backup. Filters by group and role, a side drawer per device, hold / edit hold for administrators, AI 解读 open by default with 立即执行.
