@@ -321,6 +321,19 @@ class TestFleet(DeckTestCase):
         self.assertEqual(card["collect"]["standard"]["commands_total"], 2)
         self.assertEqual(card["uptime_minutes"], uptime_minutes("62 weeks, 6 days, 3 hours, 55 minutes"))
 
+    def test_physical_ports_reach_the_page(self) -> None:
+        # Nights collected before LAN-242 have no physical counts: absent, never 0.
+        old = assemble_fleet(self.root, TODAY)["devices"][0]["interfaces"]
+        self.assertIsNone(old.get("physical_total"))
+        self.assertIsNone(old.get("physical_up"))
+
+        path = self.root / "data" / DAY / "dev-01" / "interfaces.json"
+        ports = json.loads(path.read_text(encoding="utf-8"))
+        _write(path, {**ports, "physical_total": 3, "physical_up": 1})
+        new = assemble_fleet(self.root, TODAY)["devices"][0]["interfaces"]
+        self.assertEqual((new["physical_total"], new["physical_up"]), (3, 1))
+        self.assertEqual((new["total"], new["up"]), (4, 2))
+
     def test_analysis_and_runs(self) -> None:
         fleet = assemble_fleet(self.root, TODAY)
         self.assertEqual(fleet["analysis"]["healthy_devices"], 1)

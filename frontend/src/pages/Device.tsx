@@ -850,7 +850,9 @@ function IfBlock({ d }: { d: DevicePayload }) {
           </table>
         </div>
         <div className="label" style={{ padding: "6px 14px", borderTop: "1px solid var(--line)" }}>
-          采集端每台最多保留 50 行样本；总数以左侧统计为准
+          {typeof t.total === "number" && d.interfaces.sample.length < t.total
+            ? `当夜只保存了前 ${d.interfaces.sample.length} 行，总数以左侧统计为准`
+            : `共 ${d.interfaces.sample.length} 行，当夜解析到的接口都在这里`}
         </div>
       </Panel>
     </div>

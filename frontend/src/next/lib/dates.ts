@@ -14,6 +14,12 @@ export function taipeiToday(now: Date = new Date()): string {
   return formatYmd(part.year, part.month, part.day);
 }
 
+/** Minutes since midnight in Taipei. */
+export function taipeiMinutes(now: Date = new Date()): number {
+  const taipei = new Date(now.getTime() + 8 * 3600_000);
+  return taipei.getUTCHours() * 60 + taipei.getUTCMinutes();
+}
+
 export function monthDay(ymd: string): string {
   const p = parseYmd(ymd);
   return p ? `${p.month}月${p.day}日` : ymd;

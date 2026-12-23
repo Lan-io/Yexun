@@ -5,6 +5,7 @@ import { applyTheme, readTheme } from "./lib/theme";
 import "./styles/base.css";
 import "./styles/shell.css";
 import "./styles/parts.css";
+import "./styles/overview.css";
 
 /** LAN-243: the new cockpit under /next. Shares the API client and `src/lib` with /deck, no styles. */
 export function mount(root: HTMLElement): void {

@@ -39,10 +39,14 @@ const SKIP_REASON: Record<string, string> = {
   disabled: "未启用",
 };
 
+/** Why a pass was skipped, in words. */
+export function skipReason(reason: string | null): string {
+  if (reason?.startsWith("stopped")) return "已停止";
+  return SKIP_REASON[reason ?? ""] ?? "其他原因";
+}
+
 function skipText(reason: string | null): string {
-  if (!reason) return "跳过";
-  if (reason.startsWith("stopped")) return "跳过（已停止）";
-  return `跳过（${SKIP_REASON[reason] ?? "其他原因"}）`;
+  return reason ? `跳过（${skipReason(reason)}）` : "跳过";
 }
 
 /** "2026-12-21T13:05:09" → "12-21 13:05". The server writes its own clock; no zone is guessed. */

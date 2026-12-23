@@ -216,6 +216,9 @@ export interface DeviceCard {
     other?: number;
     error_in_sum?: number | null;
     error_out_sum?: number | null;
+    /** LAN-242: Ethernet ports only. Nights collected before it do not have them. */
+    physical_total?: number | null;
+    physical_up?: number | null;
   } | null;
   alarms?: {
     active_count?: number | null;

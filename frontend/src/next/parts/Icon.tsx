@@ -13,6 +13,8 @@ const PATHS = {
   find: "M9 14.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11ZM13 13l4 4",
   left: "M12 5l-5 5 5 5",
   right: "M8 5l5 5-5 5",
+  close: "M5 5l10 10M15 5L5 15",
+  copy: "M7 7V4h9v9h-3M4 7h9v9H4z",
   more: "M4 10h.1M10 10h.1M16 10h.1",
 } as const;
 

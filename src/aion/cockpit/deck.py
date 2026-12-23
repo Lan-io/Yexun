@@ -471,7 +471,17 @@ def _card(
         else None,
         "interfaces": _pick(
             iface,
-            ("total", "up", "down", "admin_down", "other", "error_in_sum", "error_out_sum"),
+            (
+                "total",
+                "up",
+                "down",
+                "admin_down",
+                "other",
+                "error_in_sum",
+                "error_out_sum",
+                "physical_total",
+                "physical_up",
+            ),
         )
         if iface
         else None,
