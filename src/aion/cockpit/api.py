@@ -47,6 +47,7 @@ from aion.cockpit.deck import (
 from aion.cockpit.index import parse_iso_date
 from aion.cockpit.pipeline import assemble_pipeline
 from aion.cockpit.read_model import clamp_history_days, load_inventory_meta
+from aion.cockpit.risk_nights import RISK_CODE_RE, RISK_NIGHTS_DEFAULT_DAYS, assemble_risk_nights
 from aion.paths import (
     daily_inspection_html_file,
     is_demo_root,
@@ -56,6 +57,7 @@ from aion.paths import (
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8766
+_RISKS_PATH_RE = re.compile(r"^/api/device/([A-Za-z0-9_-]+)/risks$")
 _DEVICE_PATH_RE = re.compile(r"^/api/device/([A-Za-z0-9_-]+)(/trend)?$")
 _BACKUP_EXPORT_PREFIX = "/export/backup/"
 _BACKUP_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -410,6 +412,22 @@ def _dispatch_api(
         if isinstance(days, ApiResponse):
             return days
         return _json_body(assemble_timeline(root, day, days, program_root=program_root))
+
+    match = _RISKS_PATH_RE.fullmatch(path)
+    if match:
+        # LAN-253: which nights one risk was on the report. Same readers as /api/fleet.
+        device_id = match.group(1)
+        code = _first(query, "code") or None
+        if code is not None and not RISK_CODE_RE.fullmatch(code):
+            return _error(400, "invalid_code", "code must be a risk code")
+        raw_days = _first(query, "days")
+        days = _parse_days(raw_days) if raw_days else RISK_NIGHTS_DEFAULT_DAYS
+        if isinstance(days, ApiResponse):
+            return days
+        nights = assemble_risk_nights(root, day, device_id, days, code=code, program_root=program_root)
+        if nights is None:
+            return _error(404, "unknown_device", "device is not in inventory or on a report", device_id=device_id)
+        return _json_body(nights)
 
     match = _DEVICE_PATH_RE.fullmatch(path)
     if match:

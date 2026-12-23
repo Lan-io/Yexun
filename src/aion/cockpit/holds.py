@@ -30,7 +30,7 @@ from typing import Any
 
 import yaml
 
-from aion.cockpit.read_model import load_analysis
+from aion.cockpit.risk_nights import NIGHT_ABSENT, NIGHT_PRESENT, RISK_CODE_RE, RiskReports
 from aion.inventory import InventoryError, inventory_file, load_inventory
 from aion.paths import is_demo_root
 
@@ -46,7 +46,6 @@ _REPLACE_RETRIES = 3
 UI_REASONS = ("等备件", "已报修", "接受风险", "其他")
 LEGACY_REASONS = ("待备件", "待割接", "计划内", "其它")
 REASONS = UI_REASONS + LEGACY_REASONS
-_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 _WRITE_LOCK = threading.Lock()
 HISTORY_DAYS = 30
@@ -198,45 +197,16 @@ def load_holds(
     return parse_holds(raw, known_devices)
 
 
-class _Reports:
-    """Each day's report is read at most once per request."""
-
-    def __init__(self, root: Path) -> None:
-        self._root = root
-        self._days: dict[date, tuple[set[str], set[tuple[str, str]]] | None] = {}
-
-    def present(self, day: date, hold: Hold) -> bool | None:
-        """Was the problem on that day's report? None: no report, or device not collected."""
-        if day not in self._days:
-            self._days[day] = self._read(day)
-        found = self._days[day]
-        if found is None:
-            return None
-        collected, risks = found
-        if (hold.device_id, hold.code) in risks:
-            return True
-        return False if hold.device_id in collected else None
-
-    def _read(self, day: date) -> tuple[set[str], set[tuple[str, str]]] | None:
-        analysis = load_analysis(self._root, day)
-        if analysis is None:
-            return None
-
-        def rows(key: str) -> list[dict[str, Any]]:
-            value = analysis.get(key)
-            return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
-
-        return (
-            # "inspected" also lists devices whose collection failed.
-            {str(r.get("device_id")) for r in rows("inspected") if r.get("standard_status") == "ok"},
-            {(str(r.get("device_id")), str(r.get("code"))) for r in rows("risks")},
-        )
+def _on_report(reports: RiskReports, day: date, hold: Hold) -> bool | None:
+    """Was the problem on that day's report? None: no report, or device not collected."""
+    state, _ = reports.night(day, hold.device_id, hold.code)
+    return {NIGHT_PRESENT: True, NIGHT_ABSENT: False}.get(state)
 
 
-def _state(hold: Hold, day: date, reports: _Reports) -> str:
+def _state(hold: Hold, day: date, reports: RiskReports) -> str:
     start = max(hold.since, day - timedelta(days=LOOKBACK_DAYS))
     for back in range((day - start).days + 1):
-        if reports.present(day - timedelta(days=back), hold) is False:
+        if _on_report(reports, day - timedelta(days=back), hold) is False:
             return STATE_ENDED
     return STATE_EXPIRED if day >= hold.until else STATE_ACTIVE
 
@@ -246,7 +216,7 @@ def assemble_holds(
 ) -> dict[str, Any]:
     """Holds registered on or before ``day``, each with its state on that day."""
     holds, errors = load_holds(root, program_root, known_devices)
-    reports = _Reports(root)
+    reports = RiskReports(root)
     items = []
     for hold in holds:
         if hold.since > day:
@@ -263,7 +233,7 @@ def assemble_holds(
                 "state": _state(hold, day, reports),
                 # Oldest first: true = on the report, false = not, null = unknown.
                 "history": [
-                    reports.present(day - timedelta(days=back), hold) for back in range(HISTORY_DAYS - 1, -1, -1)
+                    _on_report(reports, day - timedelta(days=back), hold) for back in range(HISTORY_DAYS - 1, -1, -1)
                 ],
             }
         )
@@ -490,7 +460,7 @@ def catalog_holds(
     """Every structurally valid row, for the administrator's list. Not filtered by ``since``."""
     store = _read_store(root, program_root)
     names = _hostnames(root, program_root)
-    reports = _Reports(root)
+    reports = RiskReports(root)
     items = []
     for hold in store.holds:
         items.append(
@@ -626,7 +596,7 @@ def apply_hold(
     today = today or date.today()
     device_id, code = device_id.strip(), code.strip()
     target = f"{device_id} {code}"[:80]
-    if not _DEVICE_RE.fullmatch(device_id) or not _CODE_RE.fullmatch(code):
+    if not _DEVICE_RE.fullmatch(device_id) or not RISK_CODE_RE.fullmatch(code):
         return _fail(400, "bad_value", "设备或问题代码不正确")
     with _WRITE_LOCK:
         store = _read_store(root, program_root)
