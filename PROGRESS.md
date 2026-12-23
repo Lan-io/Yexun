@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 **Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -13,6 +13,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
+- **All ports kept** (LAN-242, not on aiom): `interfaces_sample` holds every parsed port, new `physical_total` / `physical_up`; port data is complete only from the night after it is deployed, which needs the owner's OK. The demo sanitizer now also drops port descriptions inside recorded rows: republish the online demo after merge.
 - **AI-OM-assist daily 13:00 + run button** (LAN-237, on aiom since 2026-12-21, `1a1a532`, rollback `98da247`; the grant check that falsely failed is fixed there since 2026-12-23, `98906ab`): the model pass runs once a day at 13:00 (was 03:00; LAN-228 is on aiom) and an administrator can start it from the overview (`立即执行` → `schtasks /run`, `aionweb` holds the run right on that one task only). Offline = 「跳过」, nothing retried that day, queue kept. Deploy and rollback: `docs/ops-migrate-gw-to-vm.md`「LAN-237」; redeploy re-registers tasks (one `aiomsvc` password rotation). Review follow-ups LAN-233–LAN-236 wait on the owner.
 - **Overview redesign** (LAN-220–LAN-227): live on aiom since 2026-12-19 (`258e7f1`; rollback `d85a34c`, before the redesign `884cfb1`). Rules: `docs/reporting.md`「风险挂起清单」.
 - **Hold from the cockpit** (LAN-230, on aiom since 2026-12-21 with `1a1a532`): an administrator suspends a P0–P2 risk on the overview and manages it on 09 挂起清单. Writes go to `config/holds/risk-holds.yaml` (`aionweb` may write that directory only). A `#` inside a note is kept; comments in the old file do not block the first save. Display only; nightly and scores do not read it.

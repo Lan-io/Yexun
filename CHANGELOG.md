@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-242: Keep every parsed port, count physical ports separately (2026-12-24)
+
+- **Changed**: `interfaces_sample` in `interfaces.json` keeps every parsed row for Huawei, H3C and DPtech (was the first 50), so its length equals `total`. The field name stays; days collected earlier keep their 50 rows and are read the same way.
+- **Added**: `physical_total` and `physical_up` count Ethernet ports, management port included (`src/aion/parsers/_ports.py`). VLAN, loopback, NULL, aggregation, tunnel, virtual, sub-interfaces and Aux are left out. `total`, `up`, `down`, `admin_down` and `other` keep their values and still include logical interfaces; the table per vendor is in `docs/profiles.md`. No reader uses the new fields yet.
+- **Fixed**: the demo sanitizer dropped `description` keys but kept the description column inside a port's recorded row (`line`); DPtech and H3C descriptions such as carrier names went into the demo data. Rows now stop before that column, and an unknown layout keeps the interface name only.
+- **Boundary**: no device command, collection, risk, score, report or register change; no frontend change (the current device page still says 最多保留 50 行). Not deployed; the online demo changes with its next publish.
+- **Verified**: three sample days built from the same raw output before and after: `analysis.json`, report HTML and register identical byte for byte. S12700E sample opens with 232 rows. Full pytest, pyright, Markdown lint.
+
 ### LAN-239: Revert cockpit v2 (2026-12-23)
 
 - **Changed**: `d6226e1` (LAN-238) is reverted: pages, wall, sign-in and gate pages, styles, fonts, `frontend/dist`, tests and documents are back to `98906ab`. The owner used v2 on aiom and found it cluttered and too thin; a new redesign plan follows.

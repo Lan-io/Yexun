@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from aion.parsers._ports import physical_port_counts
+
 
 def parse_huawei_basic(raw_outputs: dict[str, str]) -> dict[str, Any]:
     """
@@ -225,6 +227,8 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
         "other": 0,
         "error_in_sum": None,
         "error_out_sum": None,
+        "physical_total": 0,
+        "physical_up": 0,
         "interfaces_sample": [],
     }
     if not text.strip():
@@ -305,8 +309,7 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
             if err_out is not None:
                 err_out_sum += err_out
 
-        if len(sample) < 50:
-            sample.append({"name": name, "state": state, "line": line})
+        sample.append({"name": name, "state": state, "line": line})
 
     total = up + down + admin_down + other
     result.update(
@@ -318,6 +321,7 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
             "other": other,
             "error_in_sum": err_in_sum if err_found else None,
             "error_out_sum": err_out_sum if err_found else None,
+            **physical_port_counts(sample),
             "interfaces_sample": sample,
         }
     )
