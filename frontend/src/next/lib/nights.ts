@@ -3,7 +3,7 @@
  * A night that was not judged is never drawn as normal: the API answers "healthy" for a collected
  * night without a report, because it only knows that the collection worked.
  */
-import type { MatrixCell, TimelinePayload } from "../../api/types";
+import type { MatrixCell, RiskNight, TimelinePayload } from "../../api/types";
 
 export type Night =
   | "p0"
@@ -84,6 +84,23 @@ export function bandsOf(timeline: TimelinePayload, firstDay: string | null): Dev
     hostname: device.hostname ?? device.device_id,
     nights: deviceNights(device.cells, timeline.series, firstDay),
   }));
+}
+
+/**
+ * The band of one risk (LAN-245). A night on which the device was not collected follows the band of
+ * the device itself: failed, not yet managed, or not judged; never 「没有这条风险」.
+ * The report has one row per device and code. A night on which the row was about other ports than
+ * on the last night is not a night of this problem, and the report calls the last one 新增.
+ */
+export function riskBand(nights: readonly RiskNight[], device: readonly Night[], code: string): Night[] {
+  const now = nights[nights.length - 1]?.ports ?? [];
+  return nights.map(({ state, severity, ports }, i) => {
+    if (state === "no_report") return device[i] === "absent" ? "absent" : "no-report";
+    if (state === "absent" || (now.length && ports.length && !ports.some((port) => now.includes(port)))) return "ok";
+    if (state === "not_collected") return device[i] === "failed" || device[i] === "failed-p0" ? "failed" : device[i] === "absent" ? "absent" : "unrated";
+    if (code === "collect_fail") return severity === "P0" ? "failed-p0" : "failed";
+    return LEVEL[severity ?? ""] ?? "unrated";
+  });
 }
 
 /** The text a screen reader gets instead of the columns. ``when`` is 「昨夜」 or a date. */

@@ -1,4 +1,4 @@
-import { Link, useParams } from "react-router";
+import { Link } from "react-router";
 import type { Section } from "../lib/sections";
 import { HOME } from "../lib/sections";
 import { Empty } from "../parts/Notes";
@@ -9,13 +9,6 @@ export function Building({ section }: { section: Section }) {
   const { access, currentLink } = useNext();
   if (section.adminOnly && !access.admin) return <Empty>「{section.name}」只给管理员看。</Empty>;
   return <Pending title={section.name} href={currentLink(section.current)} />;
-}
-
-export function DevicePlaceholder() {
-  const { id = "" } = useParams();
-  const { currentLink, fleet } = useNext();
-  const name = fleet.data?.devices.find((device) => device.device_id === id)?.hostname ?? id;
-  return <Pending title={name} href={currentLink(`/deck/device/${encodeURIComponent(id)}`)} />;
 }
 
 function Pending({ title, href }: { title: string; href: string }) {

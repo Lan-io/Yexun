@@ -216,6 +216,8 @@ export const api = {
     `${BASE}api/device/${encodeURIComponent(id)}?date=${encodeURIComponent(date)}`,
   deviceTrend: (id: string, date: string, days: number) =>
     `${BASE}api/device/${encodeURIComponent(id)}/trend?date=${encodeURIComponent(date)}&days=${days}`,
+  deviceRisks: (id: string, date: string, days: number) =>
+    `${BASE}api/device/${encodeURIComponent(id)}/risks?date=${encodeURIComponent(date)}&days=${days}`,
   export: (name: string, date: string) => `${BASE}export/${name}?date=${encodeURIComponent(date)}`,
   pipeline: () => `${BASE}api/pipeline`,
   assist: (date: string) => `${BASE}api/assist?date=${encodeURIComponent(date)}`,
