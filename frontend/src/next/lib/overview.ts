@@ -189,6 +189,10 @@ function noteOf(row: Omit<FleetRow, "note">, fleet: FleetPayload, hasReport: boo
   return kind;
 }
 
+/** A device without data that night. Without a report its note only says what it is. */
+export const missedText = (row: Pick<FleetRow, "note" | "card">, hasReport: boolean): string =>
+  hasReport || row.card.enabled === false ? `${row.note}。` : "当夜没有巡检这台设备，风险未评定。";
+
 export function buildOverview(fleet: FleetPayload, word: string): Overview {
   const analysis = fleet.analysis;
   const hasReport = analysis !== null;

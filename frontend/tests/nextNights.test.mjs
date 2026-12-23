@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bandsOf, bandText, deviceNights } from "../src/next/lib/nights.ts";
+import { bandsOf, bandText, deviceNights, nightText } from "../src/next/lib/nights.ts";
 
 const DAYS = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"];
 const night = (date, has_analysis = true, data_present = true) => ({ date, has_analysis, data_present });
@@ -78,6 +78,13 @@ test("bandsOf keeps the device order and falls back to the id for a name", () =>
     { device_id: "dev-02", hostname: "dev-02", nights: ["ok"] },
     { device_id: "dev-01", hostname: "SITE-A", nights: ["p3"] },
   ]);
+});
+
+test("a quiet night of one risk says that the risk was not there, not that the device was fine", () => {
+  assert.equal(nightText("ok", true), "没有这条风险");
+  assert.equal(nightText("ok"), "正常");
+  assert.equal(bandText(["p1", "ok"], "昨夜", false, true), "近 2 夜，昨夜没有这条风险");
+  for (const night of ["p1", "failed", "unrated", "no-report", "absent"]) assert.equal(nightText(night, true), nightText(night), night);
 });
 
 test("the text alternative names the newest night", () => {

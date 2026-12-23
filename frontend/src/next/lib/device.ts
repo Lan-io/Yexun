@@ -1,6 +1,7 @@
 /** LAN-245: the words and figures of the device page. Pure; every value is the night's own, never an older one. */
 import type { BackupCell, DevicePayload, MetaDetail, ParseWarning, TempItem, TrendPoint } from "../../api/types";
 import { monthDay } from "./dates.ts";
+import { missedText, type FleetRow } from "./overview.ts";
 import { buildPanel, comparePorts, partState } from "./panel.ts";
 
 /** Newest night before the one on screen on which the device was collected; null within the 30 nights. */
@@ -153,6 +154,18 @@ export function otherWarnings(warnings: readonly ParseWarning[]): ParseWarning[]
 }
 
 // ------------------------------------------------------------------ tables
+
+type QuietRow = Pick<FleetRow, "card" | "lines" | "failed" | "measured" | "note" | "unparsed" | "group">;
+
+/** Said only when there is no box above it, so that an empty top is never read as normal by mistake. */
+export function quietNote(row: QuietRow | undefined, hasReport: boolean, word: string, unparsed: boolean): string {
+  if (!row || row.lines.length || row.failed) return "";
+  if (!row.measured) return missedText(row, hasReport);
+  if (!hasReport) return "没有简报，暂无风险评定。";
+  if (unparsed) return "";
+  if (row.unparsed) return `${word}没有风险条目，但有 ${row.unparsed} 项输出未解析，按「未评估」处理。`;
+  return row.group === "ok" ? `${word}无风险。` : `${row.note}。`;
+}
 
 export interface PortRow {
   name: string;

@@ -1,5 +1,5 @@
 import type { DevicePayload } from "../../../api/types";
-import { otherWarnings } from "../../lib/device";
+import { otherWarnings, quietNote } from "../../lib/device";
 import type { Night } from "../../lib/nights";
 import { holdText, rank, replacedText, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
 import { Nights } from "../../parts/Nights";
@@ -26,7 +26,7 @@ export function Problems({
   const warnings = otherWarnings(device.analysis.parse_warnings ?? []);
   const lines = row?.lines ?? [];
   const recovered = row?.recovered ?? [];
-  const note = quietNote(row, view, word, warnings.length > 0);
+  const note = quietNote(row, view.hasReport, word, warnings.length > 0);
   return (
     <div className="problems">
       {lines.map((line) => (
@@ -56,16 +56,6 @@ export function Problems({
   );
 }
 
-/** Said only when there is no box above it, so that an empty top is never read as normal by mistake. */
-function quietNote(row: FleetRow | undefined, view: Overview, word: string, unparsed: boolean): string {
-  if (!row || row.lines.length || row.failed) return "";
-  if (!row.measured) return `${row.note}。`;
-  if (!view.hasReport) return "没有简报，暂无风险评定。";
-  if (unparsed) return "";
-  if (row.unparsed) return `${word}没有风险条目，但有 ${row.unparsed} 项输出未解析，按「未评估」处理。`;
-  return row.group === "ok" ? `${word}无风险。` : `${row.note}。`;
-}
-
 function Problem({ line, nights, dates, word }: { line: RiskLine; nights: Night[] | undefined; dates: readonly string[]; word: string }) {
   const { hold } = line;
   const age = line.fresh && !line.held ? `${word}新增` : line.days !== null ? `已持续 ${line.days} 夜` : "";
@@ -88,7 +78,7 @@ function Problem({ line, nights, dates, word }: { line: RiskLine; nights: Night[
         )}
       </div>
       <div>
-        {nights && <Nights nights={nights} dates={dates} end={age || word} held={line.held} />}
+        {nights && <Nights nights={nights} dates={dates} end={age || word} held={line.held} single />}
         <p className="problem-cap">
           <span>{nights && dates.length ? monthDay(dates[0]) : ""}</span>
           <span>{[age, added].filter(Boolean).join("，")}</span>

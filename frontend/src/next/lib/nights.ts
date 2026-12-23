@@ -30,6 +30,9 @@ export const NIGHT_TEXT: Record<Night, string> = {
   ok: "正常",
 };
 
+/** On the band of one risk a quiet night says nothing about the rest of the device. */
+export const nightText = (night: Night, single = false): string => (single && night === "ok" ? "没有这条风险" : NIGHT_TEXT[night]);
+
 const LEVEL: Record<string, Night> = { P0: "p0", P1: "p1", P2: "p2", P3: "p3" };
 
 function hasRecord(cell: MatrixCell | undefined): cell is MatrixCell {
@@ -104,8 +107,8 @@ export function riskBand(nights: readonly RiskNight[], device: readonly Night[],
 }
 
 /** The text a screen reader gets instead of the columns. ``when`` is 「昨夜」 or a date. */
-export function bandText(nights: readonly Night[], when: string, held = false): string {
+export function bandText(nights: readonly Night[], when: string, held = false, single = false): string {
   const last = nights[nights.length - 1];
   if (!last) return "没有数据";
-  return `近 ${nights.length} 夜，${when}${NIGHT_TEXT[last]}${held ? "，已挂起" : ""}`;
+  return `近 ${nights.length} 夜，${when}${nightText(last, single)}${held ? "，已挂起" : ""}`;
 }

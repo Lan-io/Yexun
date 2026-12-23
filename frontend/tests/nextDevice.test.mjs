@@ -17,6 +17,7 @@ import {
   portRows,
   portsCut,
   portsSummary,
+  quietNote,
   runsSummary,
   temperatureSummary,
   uptimeText,
@@ -185,4 +186,15 @@ test("the band of one risk never turns an unknown night into a quiet one", () =>
   // One row per device and code: another port last week is not this port's problem.
   const down = [night("present", "P2", ["ge1/0/1"]), night("present", "P2", ["ge1/0/1", "ge1/0/9"]), night("present", "P2"), night("present", "P2", ["ge1/0/9"])];
   assert.deepEqual(band("alarm_port_down", down, ["p2", "p2", "p2", "p2"]), ["ok", "p2", "p2", "p2"]);
+});
+
+test("a night with nothing to say about the device says so, and not what the device is", () => {
+  const row = { card: {}, lines: [], failed: false, measured: false, note: "华为核心", unparsed: 0, group: "none" };
+  assert.equal(quietNote(row, false, "昨夜", false), "当夜没有巡检这台设备，风险未评定。");
+  assert.equal(quietNote({ ...row, card: { enabled: false }, note: "已停用巡检" }, false, "昨夜", false), "已停用巡检。");
+  assert.equal(quietNote({ ...row, note: "昨夜未巡检" }, true, "昨夜", false), "昨夜未巡检。");
+  assert.equal(quietNote({ ...row, measured: true }, false, "昨夜", false), "没有简报，暂无风险评定。");
+  assert.equal(quietNote({ ...row, measured: true, group: "ok" }, true, "昨夜", false), "昨夜无风险。");
+  assert.equal(quietNote({ ...row, failed: true }, false, "昨夜", false), "");
+  assert.equal(quietNote(undefined, false, "昨夜", false), "");
 });
