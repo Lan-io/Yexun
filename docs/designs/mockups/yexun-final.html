@@ -345,7 +345,7 @@ h2.sec{font-size:18px;font-weight:600;margin:34px 0 6px}
 .big.hd1 i:last-child{height:30px;border:1.5px solid var(--p1);background:repeating-linear-gradient(135deg,var(--p1) 0 1.5px,transparent 1.5px 5px)}
 /* 顶栏 */
 .find{position:relative;padding:0;background:none;display:block}.find label{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:8px;background:var(--well);color:var(--ink-3)}.find label:focus-within{outline:2px solid var(--ink)}
-#fres{position:absolute;top:40px;right:0;width:340px;max-width:calc(100vw - 32px);background:var(--sheet);border:1px solid var(--line-2);border-radius:10px;padding:6px;z-index:8;box-shadow:0 14px 34px -10px rgba(14,17,22,.35)}#fres a{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:7px;white-space:nowrap}#fres a:hover,#fres a:focus-visible{background:var(--well)}#fres span,#fres p{color:var(--ink-3);font-size:13px}#fres p{padding:8px 10px}
+#fres{position:absolute;top:40px;right:0;width:340px;max-width:calc(100vw - 32px);background:var(--sheet);border:1px solid var(--line-2);border-radius:10px;padding:6px;z-index:8;box-shadow:0 14px 34px -10px rgba(14,17,22,.35)}#fres a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;padding:6px 10px;border-radius:7px;white-space:nowrap}#fres b{font-weight:500;color:var(--ink)}#fres small{grid-column:1/-1;font-size:12px;color:var(--ink-3)}#fres a:hover,#fres a:focus-visible{background:var(--well)}#fres span,#fres p{color:var(--ink-3);font-size:13px}#fres p{padding:8px 10px}
 .fb{display:none;border:0;background:none;width:40px;height:40px;place-items:center;border-radius:8px;cursor:pointer}
 .day .lat{width:auto;margin-left:8px}.demo{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2);margin-left:10px;white-space:nowrap}.demo b{font:500 12px var(--mono);letter-spacing:.08em;border:1px solid var(--ink-3);border-radius:4px;padding:0 6px}.demo i{font-style:normal}
 .ntc{display:flex;gap:14px;align-items:center;justify-content:space-between;background:var(--well);border-radius:10px;padding:9px 14px;margin:2px 0 10px;font-size:13px}.ntc a{text-decoration:underline;text-underline-offset:3px;white-space:nowrap}.ntc span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:9px;background:var(--ink-3)}.ntc.bad span::before{background:none;border:2px solid var(--p1)}.ntc.go span::before{background:var(--p3)}
@@ -426,7 +426,7 @@ h2.sec{font-size:18px;font-weight:600;margin:34px 0 6px}
 .app.open .acw{margin-right:412px}.app.open .acct :is(th,td):nth-child(n+4):nth-child(-n+7){display:none}
 @media(max-width:1180px){.app.open .acw{margin-right:0}}
 @media(min-width:1241px) and (max-width:1420px){:root{--c:7px}}
-@media(min-width:1241px) and (max-width:1340px){:root{--c:6px}.hot .ip{display:none}.fleet{--cols:minmax(0,1fr) var(--w) 54px 84px 76px}.row>.x{display:none}.v.pt mark{margin-right:0}.top h1{font-size:28px}}
+@media(min-width:1241px) and (max-width:1340px){:root{--c:6px}.fleet{--cols:minmax(0,1fr) var(--w) 54px 84px 76px}.row>.x{display:none}.v.pt mark{margin-right:0}.top h1{font-size:28px}}
 @media(min-width:901px) and (max-width:1240px){.bar .dx{display:inline-flex}.find{width:170px}.md{grid-template-columns:372px minmax(0,1fr)}}
 .dt .k2 div:last-child{border-bottom:0}.alert p b{color:var(--ink);font-weight:600}
 @media(max-width:900px){.drawer{z-index:8;padding-bottom:24px}.md:not(.sel) .li[aria-current]{background:none}.acct td:first-child{display:flex!important;gap:10px;align-items:baseline}.acct td:first-child::before{width:84px;flex:none}}
@@ -437,6 +437,15 @@ h2.sec{font-size:18px;font-weight:600;margin:34px 0 6px}
 .gst p{text-wrap:balance}
 
 @media(max-width:900px){.src{white-space:pre-wrap;overflow-wrap:anywhere}}
+
+/* 窄屏：管理地址放不下，换到设备名下面一行 */
+@media(max-width:1340px){.hot .nm{flex-wrap:wrap;row-gap:0}.hot .nm>span:not(.sev):not(.tagx):not(.ip){flex:1 1 0;min-width:0}.hot .nm .ip{display:block;flex:0 0 100%;margin-left:38px}}
+@media(max-width:900px){.hot .nm .ip{margin-left:0}}
+/* 历史：30 或 90 夜 */
+.pl{grid-template-columns:repeat(var(--n,30),1fr)}.pl .nr{height:0;background:none;border-bottom:1.5px dotted var(--ink-3);border-radius:0}.n90 .pl span{padding:0 14%}.n90 .pl u{border-radius:1px}.n90 .pl .miss{border-width:1px}
+.hot .why{flex-wrap:nowrap}.hot .why .lv{flex:none}.wt{display:flex;flex-wrap:wrap;gap:0 8px;min-width:0}
+/* 查找框窄时收起快捷键提示，保证提示文字写全 */
+.app.open .find kbd{display:none}@media(max-width:1240px){.find{width:180px}.find kbd{display:none}}
 </style>
 </head>
 <body>
@@ -453,20 +462,22 @@ const ic=k=>`<svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="${I
 const ROLE={core:'核心',firewall:'防火墙',wlan:'无线控制器',aggregation:'汇聚',adc:'负载均衡',access:'接入'},VN={Huawei:'华为',H3C:'华三',DPtech:'迪普'};
 /* ---------- 参数只从固定清单里取，地址栏内容不进页面 ---------- */
 const Q=new URLSearchParams(location.search),ids=l=>l.map(x=>x[0]),of=(l,v)=>l.find(x=>x===v)??l[0],one=(k,l)=>of(l,Q.get(k));
-const SC=[['fault','有故障'],['calm','无故障'],['p0','核心故障'],['expired','挂起到期'],['noreport','简报未生成'],['running','日批进行中'],['past','翻看历史']];
+const SC=[['fault','有故障'],['calm','无故障'],['p0','核心故障'],['partial','两条里挂起一条'],['expired','挂起到期'],['noreport','简报未生成'],['running','日批进行中'],['past','翻看历史']];
 const AIS=[['done','已完成'],['wait','今天未跑'],['run','运行中'],['off','模型机离线'],['fail','失败'],['long','最长文字']];
 const WHO=[['admin','管理员'],['viewer','只读账号'],['demo','云端演示']];
 const COL=[['done','已完成'],['run','运行中'],['fail','失败'],['timeout','超时'],['none','未运行']];
 const AUTH=[['account','账号'],['totp','双因素'],['password','首次改密'],['error','输错'],['gate','门禁码']],PH=[['dawn','拂晓'],['day','白天'],['night','深夜'],['patrol','巡检中']];
 const RT=['risks','change','alarms','parse'],AT=['list','audit'],HD=['','add','edit'],QA=[['ready','可用'],['offline','模型机离线'],['closed','未开通']];
 const DEV=D.devs.map(d=>d.id),nul=l=>['',...l];
-const S={sc:one('sc',ids(SC)),air:one('air',ids(AIS)),who:one('who',ids(WHO)),col:one('col',ids(COL)),auth:one('auth',ids(AUTH)),ph:one('ph',ids(PH)),qa:one('qa',ids(QA)),tab:one('tab',RT),at:one('at',AT),hd:one('hd',HD),acc:one('acc',['','new','duty2']),pick:one('pick',nul(DEV)),dd:one('dd',nul(DEV)),di:+one('di',['29','28','24','17','15','12','11']),all:one('all',['','1']),sel:one('sel',['','1']),rdev:one('rdev',nul(DEV)),urg:'all',role:'all',bkf:'all',sev:'all',code:'all',risk:'',ai:true,ph7:'all',node:'storage'};
+const S={sc:one('sc',ids(SC)),air:one('air',ids(AIS)),who:one('who',ids(WHO)),col:one('col',ids(COL)),auth:one('auth',ids(AUTH)),ph:one('ph',ids(PH)),qa:one('qa',ids(QA)),tab:one('tab',RT),at:one('at',AT),hd:one('hd',HD),acc:one('acc',['','new','duty2']),pick:one('pick',nul(DEV)),dd:one('dd',nul(DEV)),di:+one('di',['29','28','24','17','15','12','11']),all:one('all',['','1']),sel:one('sel',['','1']),rdev:one('rdev',nul(DEV)),urg:'all',role:'all',bkf:'all',sev:'all',code:'all',risk:'',ai:true,ph7:'all',node:'storage',hn:one('hn',['30','90']),ha:''};
 const md=s=>{const[,m,d]=s.split('-');return `${+m}月${+d}日`},dayAt=n=>new Date(Date.UTC(2026,11,23)-n*864e5).toISOString().slice(0,10);
 const hash=(s,n)=>{let h=7;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h%n};
 const byId=Object.fromEntries(D.devs.map(d=>[d.id,d]));
-const HELD={'dev-14':'等备件，1月15日复核'},BACK={'dev-17':'XGE0/0/3 光模块收光偏低'};
+/* 挂起按「设备 + 风险代码」记，一台设备可以只挂起其中一条；登记时间只有日期 */
+const HOLDS={'dev-14/env_fan_fault':{re:'等备件',un:'1月15日',iso:'2027-01-15',no:'备件已下单，到货后更换。',by:'管理员一',at:'12月16日'},'dev-15/alarm_port_down':{re:'已报修',un:'12月30日',iso:'2026-12-30',no:'线缆待更换。',by:'管理员一',at:'12月23日',only:'partial'}},holdOf=(id,c)=>{const h=HOLDS[id+'/'+c];return h&&(!h.only||h.only==S.sc)?h:null},holdT=h=>`${h.re}，${h.un}复核`,BACK={'dev-17':'XGE0/0/3 光模块收光偏低'};
 const SEV={P0:0,P1:1,P2:2,P3:3},DED={collect_fail:8,env_fan_fault:8,alarm_port_down:3,alarm_optical_rx_low:3,cpu_critical:5,ntp_unsync:2};
 const CODE={collect_fail:'采集失败',env_fan_fault:'风扇故障',alarm_port_down:'端口 Down',alarm_optical_rx_low:'光模块收光偏低',cpu_critical:'CPU 使用率高',ntp_unsync:'NTP 未同步'};
+const HK=DEV.flatMap(id=>Object.keys(CODE).map(c=>id+'/'+c));
 const TXT={collect_fail:'采集失败，SSH connect timed out',cpu_critical:'CPU 使用率 91%，阈值 90%',ntp_unsync:'NTP 未同步，stratum=16'};
 const part={'dev-09':'tengige0_0_13','dev-15':'0/FAN0','dev-14':'1/FAN1','dev-20':'XGE0/0/1'};
 const mk=(sev,code,t,days,nw,i,a,src,x={})=>({sev,code,t,days,nw,i,a,src,ded:sev=='P0'?20:DED[code],...x});
@@ -501,22 +512,24 @@ function model(){
     let rs=d.risks.map(r=>r.days==30?r:{...r,days:r.days-SH,nw:r.days-SH==1}).filter(r=>r.days>0);const last=k=>n=n.slice(0,29)+k;if(SH>2&&d.id=='dev-04')d.cpu=74;
     if(SH&&BACK[d.id]&&n[29]=='2')rs.push(like('dev-20','P2','alarm_optical_rx_low',BACK[d.id],[...n].filter(k=>k=='2').length,'',BACK[d.id],LOGX['dev-20']));
     if(sc=='noreport'){last(fail?'x':'r');rs=[]}
-    if(sc=='calm'){fail=false;if(!HELD[d.id])n=[...n].map((k,i)=>'2x'.includes(k)&&!(d.id=='dev-17'&&i<20)||k=='1'&&i>22?(d.id=='dev-04'?'3':'h'):k).join('');bk[29]='b';if(d.id=='dev-04')d.cpu=34;if(!HELD[d.id]){rs=rs.filter(r=>r.sev=='P3');last(rs.length?'3':d.st=='parse_warning'?'p':'h')}}
+    if(sc=='calm'){fail=false;const kept=!!holdOf(d.id,'env_fan_fault');if(!kept)n=[...n].map((k,i)=>'2x'.includes(k)&&!(d.id=='dev-17'&&i<20)||k=='1'&&i>22?(d.id=='dev-04'?'3':'h'):k).join('');bk[29]='b';if(d.id=='dev-04')d.cpu=34;if(!kept){rs=rs.filter(r=>r.sev=='P3');last(rs.length?'3':d.st=='parse_warning'?'p':'h')}}
     if(sc=='p0'&&d.id=='dev-01'){fail=true;last('X');bk[29]='m';rs=[{...byId['dev-11'].risks[0],sev:'P0',ded:20}]}
     if(sc=='p0'&&d.id=='dev-15'){d.cpu=92;rs.push(like('dev-04','P2','cpu_critical','CPU 使用率 92%，阈值 90%',1),like('dev-20','P2','alarm_optical_rx_low','tengige0_0_3 光模块收光偏低',2,'','近期日志报收光过低，tengige0_0_3',LOGX['dev-20']),like('dev-08','P3','ntp_unsync',TXT.ntp_unsync,4))}
-    const h=!!HELD[d.id]&&sc!='noreport';
-    return{...d,nights:n,bk,fail,risks:[...rs].sort((a,b)=>SEV[a.sev]-SEV[b.sev]||b.nw-a.nw),held:h&&sc!='expired',exp:h&&sc=='expired',parse:d.st=='parse_warning',clk:rs.some(r=>r.code=='ntp_unsync'),score:Math.max(0,100-rs.reduce((a,r)=>a+r.ded,0))}});
+    rs=rs.map(r=>{const h=r.sev<'P3'&&holdOf(d.id,r.code);return h?{...r,hold:h,held:sc!='expired',exp:sc=='expired'}:r});
+    return{...d,nights:n,bk,fail,risks:[...rs].sort((a,b)=>!!a.held-!!b.held||SEV[a.sev]-SEV[b.sev]||b.nw-a.nw),held:rs.some(r=>r.held)&&!rs.some(r=>r.sev<'P3'&&!r.held),parse:d.st=='parse_warning',clk:rs.some(r=>r.code=='ntp_unsync'),score:Math.max(0,100-rs.reduce((a,r)=>a+r.ded,0))}});
   const bad=d=>d.risks.some(r=>r.sev<'P3'),k=d=>d.risks.length?SEV[d.risks[0].sev]*100-(d.risks[0].nw?50:0)+30-Math.min(30,d.risks[0].days):d.parse?390:400;
   devs.sort((a,b)=>k(a)-k(b)||(b.fail-a.fail));
   const rep=sc!='noreport',G={};
   if(rep){G.hot=devs.filter(d=>!d.held&&bad(d));G.held=devs.filter(d=>d.held);G.watch=devs.filter(d=>!d.held&&!bad(d)&&(d.risks.length||d.parse));G.ok=devs.filter(d=>!d.held&&!bad(d)&&!d.risks.length&&!d.parse)}
   else{G.hot=devs.filter(d=>d.fail);G.held=[];G.watch=[];G.ok=devs.filter(d=>!d.fail)}
-  const fails=devs.filter(d=>d.fail).length,open=devs.filter(d=>!d.held).flatMap(d=>d.risks.map(r=>({d,r}))).sort((a,b)=>SEV[a.r.sev]-SEV[b.r.sev]);
-  return{devs,G,rep,fails,open,rate:rep?Math.floor(devs.filter(d=>!bad(d)).length*100/devs.length):null,nw:open.filter(x=>x.r.nw).length,back:rep&&!SH&&sc!='calm'?1:0,total:rep?devs.reduce((a,d)=>a+d.risks.length,0):null,chg:devs.filter(d=>'cs'.includes(d.bk[29])).length,adm:S.who=='admin',dl:S.who!='viewer',demo:S.who=='demo',by:Object.fromEntries(devs.map(d=>[d.id,d]))}}
+  const fails=devs.filter(d=>d.fail).length,all=devs.flatMap(d=>d.risks.map(r=>({d,r,h:r.held}))).sort((a,b)=>SEV[a.r.sev]-SEV[b.r.sev]),open=all.filter(x=>!x.h);
+  return{devs,G,rep,fails,all,open,rate:rep?Math.floor(devs.filter(d=>!bad(d)).length*100/devs.length):null,nw:open.filter(x=>x.r.nw).length,back:rep&&!SH&&sc!='calm'?1:0,total:rep?devs.reduce((a,d)=>a+d.risks.length,0):null,chg:devs.filter(d=>'cs'.includes(d.bk[29])).length,adm:S.who=='admin',dl:S.who!='viewer',demo:S.who=='demo',by:Object.fromEntries(devs.map(d=>[d.id,d]))}}
 
 /* 日批五段：时间是实际起止，不是固定钟点（LAN-196 起一段接一段跑） */
 function stages(M){const c=S.sc=='running'?'run':S.sc=='noreport'?'norep':S.sc=='past'?'done':S.col,ok=`成功 ${22-M.fails}/22`,s=(n,st,t,dur,why='',tone='')=>({n,st,t,dur,why,tone}),A={done:['已完成','13:00:02 至 13:06:20','用时 6 分',''],long:['已完成','13:00:02 至 13:06:20','用时 6 分',''],wait:['未到点','13:00','','','q'],run:['运行中','13:00:02 开始','','','go'],off:['跳过','13:00:05','','模型机离线','bad'],fail:['失败','13:00:02 至 13:04:31','用时 5 分','模型回答未通过检查','bad']}[S.air];
   const b=s('基础巡检',M.fails?'完成，'+ok:'完成','02:30:04 至 02:34:08','用时 4 分 4 秒','',M.fails?'part':''),q=n=>s(n,'排队中','上一段结束后','','','q'),up=(n,w,t)=>s(n,'受阻',t,'',w,'blk'),ai=(c=='run'?s('AI 解读','未到点','13:00','','','q'):c=='norep'||c=='fail'||c=='timeout'?s('AI 解读','已完成','13:00:02 至 13:00:09','','没有当夜简报，无内容可解读','q'):s('AI 解读',...A.slice(0,4),A[4]||''));
+  /* 历史日期：巡检的起止在简报里，简报只有生成时间，登记表只有有没有，AI 解读只有完成时间 */
+  if(S.sc=='past')return{c,list:[b,s('标准巡检','完成','02:34:12 至 02:41:05','用时 6 分 53 秒'),s('拂晓简报','已生成','02:41:15'),s('登记表','已生成',''),s('AI 解读','已完成','13:06:20')]};
   return{c,list:({done:()=>[b,s('标准巡检',M.fails?'完成，'+ok:'完成','02:34:12 至 02:41:05','用时 6 分 53 秒','',M.fails?'part':''),s('拂晓简报','完成','02:41:09 至 02:41:15','用时 6 秒'),s('登记表与索引','完成','02:41:19 至 02:41:28','用时 9 秒'),ai],
    run:()=>[s('基础巡检','完成，成功 22/22','02:30:03 至 02:34:05','用时 4 分 2 秒'),s('标准巡检','运行中','02:34:09 开始','','','go'),q('拂晓简报'),q('登记表与索引'),ai],
    norep:()=>[b,s('标准巡检','完成，'+ok,'02:34:12 至 02:41:05','用时 6 分 53 秒','','part'),s('拂晓简报','失败','02:41:09 至 02:41:12','','退出码 1','bad'),up('登记表与索引','上游简报未完成','02:41:16 至 02:41:25'),ai],
@@ -527,7 +540,7 @@ function stages(M){const c=S.sc=='running'?'run':S.sc=='noreport'?'norep':S.sc==
 Object.assign(I,{more:'M4 10h.1M10 10h.1M16 10h.1',x:'M5 5l10 10M15 5L5 15',dl:'M10 3v9m0 0 3.5-3.500M10 12 6.500 8.500M3.500 16.500h13',copy:'M7 7V4h9v9h-3M4 7h9v9H4z'});
 const cls={h:'',0:'n0',1:'n1',2:'n2',3:'n3',x:'nx',X:'nx n0x',p:'np',r:'nr','-':'nn',H:'nh'},say={h:'正常',0:'P0',1:'P1',2:'P2',3:'P3',x:'采集失败',X:'采集失败，P0',p:'未评估',r:'没有简报','-':'没有数据'};
 const nights=(s,c='nights',h)=>`<div class="${c}${h?' hd1':''}" role="img" aria-label="近 30 夜，最近一夜${say[s.at(-1)]}${h?'，已挂起':''}">${[...s].map((k,i)=>`<i class="${cls[k]}" title="${md(DY[i])} ${say[k]}"></i>`).join('')}</div>`;
-const age=r=>r.nw?`<em class="new">${SH?'当夜':'昨夜'}新增</em>`:`<em title="已持续 ${r.days} 夜">${r.days} 夜</em>`,capx=t=>`<div class="cap"><span>${md(DY[0])}</span><span>${t||END()}</span></div>`;
+const age=r=>r.nw&&!r.held?`<em class="new">${SH?'当夜':'昨夜'}新增</em>`:`<em title="已持续 ${r.days} 夜">${r.days} 夜</em>`,capx=t=>`<div class="cap"><span>${md(DY[0])}</span><span>${t||END()}</span></div>`;
 const sevb=s=>`<span class="sev ${s}">${s}</span>`,nm=d=>`${d.n}（${d.ip}）`;
 const btns=(o,cur,attr)=>`<div class="seg">${o.map(([k,t,n])=>`<button ${attr}="${k}" aria-pressed="${k==cur}">${t}${n===undefined?'':`<i>${n}</i>`}</button>`).join('')}</div>`;
 const cmdl=(h,c)=>`<div class="cmd">${h?`<b>${h}</b>`:''}<code>${c}</code><button class="btn sm" data-copy aria-label="复制命令">${ic('copy')}</button></div>`;
@@ -545,7 +558,7 @@ return `<div class="app${open?' open':''}"><aside class="rail"><a class="brand" 
 <nav class="nav" aria-label="主导航">${NAV.map(a).join('')}</nav><nav class="nav" aria-label="其他">${NAV2(M).map(a).join('')}</nav>
 <details class="mm" ${S.mm?'open':''}><summary>${ic('acc')}<span>${M.demo?'演示访客':M.adm?'管理员一':'值班一'}<small>${M.demo?'脱敏数据':M.adm?'管理员':'只读'}</small></span></summary><div>${own}${th}<a href="#login">退出</a></div></details></aside><section class="sheet">
 <div class="bar"><div class="day"><button aria-label="前一天">${ic('l')}</button><strong>${WK()}</strong><button aria-label="后一天" ${SH?'':'disabled style="opacity:.3"'}>${ic('r')}</button>${SH?'<button class="btn sm lat" data-s="sc:fault">回到最新</button>':''}</div>${M.demo?`<span class="demo"><b>DEMO</b><i>脱敏数据，截至 ${md(DY[29])}</i></span>`:''}
-<div class="find"><label>${ic('find')}<input id="find" placeholder="查找设备" aria-label="查找设备名或地址" autocomplete="off"><kbd>⌘K</kbd></label><div id="fres" hidden></div></div><button class="fb" data-find aria-label="查找设备">${ic('find')}</button>
+<div class="find"><label>${ic('find')}<input id="find" placeholder="设备名、地址、厂商" aria-label="按设备名、地址、厂商、角色或型号查找" autocomplete="off"><kbd>⌘K</kbd></label><div id="fres" hidden></div></div><button class="fb" data-find aria-label="查找设备">${ic('find')}</button>
 ${M.dl?`<button class="btn" ${M.rep?'':'disabled title="昨夜简报未生成"'}>拂晓简报</button><button class="btn dx" ${M.demo?'disabled title="演示环境不发布登记表"':M.noreg?'disabled title="当夜没有登记表"':''}>登记表</button>`:''}</div>${notice(M,cur)}${body}</section>
 <nav class="tabbar" aria-label="底部导航">${[NAV[0],NAV[1],NAV[3],NAV[4]].map(b).join('')}<details ${S.more?'open':''}><summary>${ic('more')}更多</summary><div>${b(NAV[2])}${NAV2(M).map(b).join('')}<hr>${own}${th}<a href="#login">退出</a></div></details></nav></div>`};
 
@@ -554,12 +567,12 @@ const has=(d,...c)=>d.risks.find(r=>c.includes(r.code)),fans=d=>units(d).flatMap
 const vals=(d,M)=>{const m=(t,r,s)=>`<mark class="${r.sev=='P2'?'m2':r.sev=='P3'?'m3':''}" title="${s||r.t}">${t}</mark>`,na='<span title="昨夜采集失败，没有数据">—</span>',b=d.bk[29],p=(v,r)=>d.fail?na:r?m(v,r):v,fb=has(d,'env_fan_fault'),f=fans(d);
   return [p(Math.round(d.cpu)+'%',has(d,'cpu_critical')),p(Math.round(d.mem)+'%'),p(d.t+'°'),d.fail?na:fb?m(`风扇 ${f-1}/${f}`,fb,`风扇 ${f} 个，正常 ${f-1} 个`):!M.rep&&['dev-14','dev-15'].includes(d.id)?`风扇 ${f-1}/${f}`:'正常',p(`${d.up}/${d.tot}`,has(d,'alarm_port_down','alarm_optical_rx_low')),b=='m'?'缺失':'cs'.includes(b)?'有变化':b=='f'?'首次':'一致']
   .map((t,i)=>`<div class="v ${i==1||i==2||i==5?'x':''} ${i==4?'pt':''}">${t}</div>`).join('')};
-const hotRow=(d,M)=>`<button class="row hot" data-pick="${d.id}" aria-expanded="${S.pick==d.id}"><div><div class="nm">${d.risks.length?sevb(d.risks[0].sev):'<span class="tagx" title="等级待简报评定">—</span>'}<span>${d.n}</span><span class="ip">${d.ip}</span></div>${d.risks.length?d.risks.slice(0,3).map(r=>`<p class="why">${d.risks.length>1?`<span class="lv ${r.sev}">${r.sev}</span>`:''}<span class="tx">${r.t}</span>${d.exp?'<em class="new">挂起已到期</em> ':''}${age(r)}</p>`).join('')+(d.risks.length>3?`<p class="why g">另 ${d.risks.length-3} 项</p>`:''):`<p class="why"><span class="tx">采集失败，SSH connect timed out</span></p>`}</div>${nights(d.nights)}${vals(d,M)}</button>`;
-const coolRow=(d,M)=>`<button class="row cool ${d.held?'two-l':''}" data-pick="${d.id}" aria-expanded="${S.pick==d.id}"><div class="nm">${d.n}<span>${!M.rep?VN[d.v]+ROLE[d.role]:d.held?d.risks[0].t+'，'+HELD[d.id]:M.back&&BACK[d.id]?'昨夜恢复：'+BACK[d.id]:d.risks.length?d.risks[0].t:d.parse?'1 项输出未解析':VN[d.v]+ROLE[d.role]}</span></div>${nights(d.nights,'nights',d.held)}${vals(d,M)}</button>`;
+const hotRow=(d,M)=>`<button class="row hot" data-pick="${d.id}" aria-expanded="${S.pick==d.id}"><div><div class="nm">${d.risks.length?sevb(d.risks[0].sev):'<span class="tagx" title="等级待简报评定">—</span>'}<span>${d.n}</span><span class="ip">${d.ip}</span></div>${d.risks.length?d.risks.slice(0,3).map(r=>`<p class="why">${d.risks.length>1?`<span class="lv ${r.sev}">${r.sev}</span>`:''}<span class="wt"><span class="tx">${r.t}</span>${r.exp?'<em class="new">挂起已到期</em> ':''}${age(r)}${r.held?`<em class="hld">已挂起，${r.hold.un}复核</em>`:''}</span></p>`).join('')+(d.risks.length>3?`<p class="why g">另 ${d.risks.length-3} 项</p>`:''):`<p class="why"><span class="tx">采集失败，SSH connect timed out</span></p>`}</div>${nights(d.nights)}${vals(d,M)}</button>`;
+const coolRow=(d,M)=>`<button class="row cool ${d.held?'two-l':''}" data-pick="${d.id}" aria-expanded="${S.pick==d.id}"><div class="nm">${d.n}<span>${!M.rep?VN[d.v]+ROLE[d.role]:d.held?d.risks[0].t+'，'+holdT(d.risks[0].hold):M.back&&BACK[d.id]?'昨夜恢复：'+BACK[d.id]:d.risks.length?d.risks[0].t:d.parse?'1 项输出未解析':VN[d.v]+ROLE[d.role]}</span></div>${nights(d.nights,'nights',d.held)}${vals(d,M)}</button>`;
 
 function drawer(d,M){return `<aside class="drawer" aria-label="${d.n}"><header><div><h2>${d.n}</h2><span class="g">${d.ip}　${VN[d.v]} ${d.m}　${ROLE[d.role]}</span></div><button class="btn sm" data-close aria-label="关闭">${ic('x')}</button></header>
 ${nights(d.nights,'nights',d.held)}${capx()}
-<div style="margin-top:14px">${d.risks.map(r=>`<div class="it"><h3>${sevb(r.sev)}<span>${r.t}</span><span>${r.nw?'昨夜新增':r.days+' 夜'}</span></h3>${d.exp?`<p>挂起已到期：${HELD[d.id].split('，')[0]}，复核日 12月23日。</p>`:''}<p>影响：${r.i}</p><p>建议：${r.a}</p>${r.sev<'P3'&&M.adm?`<button class="btn sm" data-hold="${d.id}">${d.held?'修改挂起':d.exp?'再次挂起':'挂起'}</button>`:''}</div>`).join('')||`<div class="it"><p>${d.fail?'SSH connect timed out。等级待简报评定。':!M.rep?'昨夜简报未生成，暂无风险评定。':d.parse?'1 项输出未解析，见「风险 / 解析提示」。':'昨夜无风险。'}</p></div>`}</div>
+<div style="margin-top:14px">${d.risks.map(r=>`<div class="it"><h3>${sevb(r.sev)}<span>${r.t}</span><span>${r.nw&&!r.held?'昨夜新增':r.days+' 夜'}</span></h3>${r.exp?`<p>挂起已到期：${r.hold.re}，复核日 12月23日。</p>`:r.held?`<p><b class="b">已挂起：${holdT(r.hold)}</b></p>`:''}<p>影响：${r.i}</p><p>建议：${r.a}</p>${r.sev<'P3'&&M.adm?`<button class="btn sm" data-hold="${d.id}/${r.code}">${r.held?'修改挂起':r.exp?'再次挂起':'挂起'}</button>`:''}</div>`).join('')||`<div class="it"><p>${d.fail?'SSH connect timed out。等级待简报评定。':!M.rep?'昨夜简报未生成，暂无风险评定。':d.parse?'1 项输出未解析，见「风险 / 解析提示」。':'昨夜无风险。'}</p></div>`}</div>
 <div class="kv6">${[['CPU',d.fail?'—':Math.round(d.cpu)+'%'],['内存',d.fail?'—':Math.round(d.mem)+'%'],['最高温度',d.fail?'—':d.t+'°C'],['在用端口',d.fail?'—':`${d.up}/${d.tot}`],['配置备份',({b:'一致',c:'有变化',s:'有变化',f:'首次',m:'缺失'})[d.bk[29]]],['采集',d.fail?'失败':'成功']].map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')}</div>
 <div class="go"><a class="btn main" href="#device/${d.id}">设备详情</a><a class="btn" href="#backups">配置备份</a></div></aside>`}
 
@@ -605,7 +618,7 @@ const none=`<p class="none">昨夜采集失败，没有数据。上次成功：$
 const un=d.parse,act=pr?[pr.src]:[];
 const T=temps(d),mm=slots(d),cm=cmds(d);
 return shell('device',M,`<div class="hd"><div><h1>${d.n}</h1><div class="meta"><b>${VN[d.v]} ${d.m}</b><b>${ROLE[d.role]}</b>${us.length>1?`<b>${us.length} 台${d.role=='core'?'集群':'堆叠'}</b>`:''}<b class="mono">${d.ip}</b></div></div><a class="btn" href="#device/${nb(-1)}">上一台</a><a class="btn" href="#device/${nb(1)}">下一台</a></div>
-${d.risks.map(r=>`<div class="alert ${r.sev}"><div><h2>${sevb(r.sev)}<span>${r.t}</span></h2><p>影响：${r.i}</p><p>建议：${r.a}</p>${d.held?`<p><b>已挂起：${HELD[d.id]}</b></p>`:''}</div><div>${nights(rn(r))}${capx(r.nw?'昨夜新增':`已持续 ${r.days} 夜`)}</div></div>`).join('')}
+${d.risks.map(r=>`<div class="alert ${r.sev}"><div><h2>${sevb(r.sev)}<span>${r.t}</span></h2><p>影响：${r.i}</p><p>建议：${r.a}</p>${r.held?`<p><b>已挂起：${holdT(r.hold)}</b></p>`:''}</div><div>${nights(rn(r))}${capx(r.nw?'昨夜新增':`已持续 ${r.days} 夜`)}</div></div>`).join('')}
 ${F?`<div class="plate"><p>昨夜采集失败，没有端口、电源和风扇数据。上次成功：${last}。</p></div>`:`<div class="plate">${us.map(u=>unit(u,d,pr)).join('')}<footer><span><i class="u"></i>Up ${fl(1)} 口</span><span><i class="d"></i>Down ${fl(0)} 口</span>${fl(2)?`<span><i class="s"></i>管理关闭 ${fl(2)} 口</span>`:''}${pr?`<span style="color:#FF9A6C"><i class="f"></i>${pr.t}</span>`:''}<span style="margin-left:auto">按接口名排列，不是实物位置</span></footer></div>`}
 <div class="two"><div><h2 class="h">近 30 夜</h2><div class="charts"><div class="ch"><span class="g">风险</span>${nights(d.nights,'big',d.held)}</div><div class="ch cfg"><span class="g">配置变更</span><div class="mk">${d.bk.map((k,i)=>`<i class="${'cs'.includes(k)?'on':''}" title="${md(DY[i])} ${'cs'.includes(k)?'配置有变化':'无变化'}"></i>`).join('')}</div></div>${chart(d,'CPU',0,'%',100,90)}${chart(d,'内存',1,'%',100,90)}${chart(d,'最高温度',2,'°C',90)}<div class="ch"><div class="axis"><span>${md(DY[0])}</span><span>${END()}</span></div></div></div></div>
 <div><h2 class="h">硬件与配置</h2><dl class="kv">${kv.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${F?`<p class="g" style="margin-top:12px">上次成功：${last}</p>`:''}</div></div>
@@ -620,13 +633,13 @@ ${sec('命令执行',F?'两次巡检均未登录成功':`基础巡检 ${cm.b.len
 </div>`)},
 
 /* ---------- 风险 ---------- */
-risks(){const M=model(),all=[...M.open,...M.G.held.flatMap(d=>d.risks.map(r=>({d,r,h:1})))],back=M.back?Object.keys(BACK).map(k=>({d:M.by[k],r:like('dev-20','P2','alarm_optical_rx_low',BACK[k],18,'昨夜未再出现，继续观察。','近期日志报收光过低，XGE0/0/3',LOGX['dev-20']),bk:1})):[],items=[...all,...back];
-const key=x=>x.d.id+'/'+x.r.code,cur=items.find(x=>key(x)==S.risk)||items.find(x=>x.d.id==S.rdev&&x.r.code.startsWith('alarm'))||items.find(x=>x.r.code=='env_fan_fault'&&!x.h)||items[0],li=x=>`<button class="li ${x.bk?'bk':''}" data-risk="${key(x)}" data-sv="${x.r.sev}" data-cd="${x.r.code}" ${x==cur?'aria-current="true"':''}>${sevb(x.r.sev)}<b>${x.r.t.split('，')[0]}</b><span>${x.bk?'昨夜恢复':x.r.nw?'新增':x.r.days+' 夜'}</span><p>${nm(x.d)}</p></button>`,sec=(t,a)=>a.length?`<section><h3>${t} ${a.length}</h3>${a.map(li).join('')}</section>`:'';
-const al=[...M.open.filter(x=>x.r.lv)],row=x=>[sevb(x.r.sev),x.r.t+(x.h?'<small>　已挂起</small>':''),nm(x.d),x.r.nw?'新增':x.r.days+' 夜'];
+risks(){const M=model(),all=M.all,back=M.back?Object.keys(BACK).map(k=>({d:M.by[k],r:like('dev-20','P2','alarm_optical_rx_low',BACK[k],18,'昨夜未再出现，继续观察。','近期日志报收光过低，XGE0/0/3',LOGX['dev-20']),bk:1})):[],items=[...all,...back];
+const key=x=>x.d.id+'/'+x.r.code,cur=items.find(x=>key(x)==S.risk)||items.find(x=>x.d.id==S.rdev&&x.r.code.startsWith('alarm'))||items.find(x=>x.r.code=='env_fan_fault'&&!x.h)||items[0],li=x=>`<button class="li ${x.bk?'bk':''}" data-risk="${key(x)}" data-sv="${x.r.sev}" data-cd="${x.r.code}" ${x==cur?'aria-current="true"':''}>${sevb(x.r.sev)}<b>${x.r.t.split('，')[0]}</b><span>${x.bk?'昨夜恢复':x.r.nw&&!x.h?'新增':x.r.days+' 夜'}</span><p>${nm(x.d)}</p></button>`,sec=(t,a)=>a.length?`<section><h3>${t} ${a.length}</h3>${a.map(li).join('')}</section>`:'';
+const al=all.filter(x=>x.r.lv),row=x=>[sevb(x.r.sev),x.r.t+(x.h?'<small>　已挂起</small>':''),nm(x.d),x.r.nw?'新增':x.r.days+' 夜'];
 const tb={alarms:()=>table(['等级','类型','设备','原文','>重复','设备时间'],al.map(({d,r})=>[sevb(r.sev)+`<br><small>${r.lv}</small>`,CODE[r.code],dv(d),`<span class="mono">${raw(d,r)}</span>`,r.rep+' 次',`<span class="mono">${r.at}</span>${d.clk?'<br><small>设备时间不可信</small>':''}`]))+`<h2 class="sec">未识别日志归类</h2><p class="g">${AIT}。告警规则没有识别的日志 6 类，下面是归类建议；确认后由人改规则，这里不改告警和风险。</p><div class="lgx"><h3>光模块温度告警</h3><p>可能与机房温度有关，建议加入告警规则。候选关键词：<code>TRANSCEIVER_TEMP</code></p><div class="src">SITE-A-Agg-LSW6600  %TRANS-5-TRANSCEIVER_TEMP: tengige0_0_22 temperature notice   3 次</div></div>`,
-change:()=>[['新增',M.open.filter(x=>x.r.nw)],['持续',all.filter(x=>!x.r.nw).sort((a,b)=>SEV[a.r.sev]-SEV[b.r.sev])],['恢复',back]].map(([t,a])=>`<h2 class="sec">${t} ${a.length}</h2>${a.length?table(['等级','风险','设备','>持续'],a.map(x=>x.bk?[...row(x).slice(0,3),'18 夜后恢复']:row(x)),'fx'):'<p class="g">无</p>'}`).join(''),
+change:()=>[['新增',all.filter(x=>x.r.nw)],['持续',all.filter(x=>!x.r.nw).sort((a,b)=>SEV[a.r.sev]-SEV[b.r.sev])],['恢复',back]].map(([t,a])=>`<h2 class="sec">${t} ${a.length}</h2>${a.length?table(['等级','风险','设备','>持续'],a.map(x=>x.bk?[...row(x).slice(0,3),'18 夜后恢复']:row(x)),'fx'):'<p class="g">无</p>'}`).join(''),
 parse:()=>`<p class="g" style="padding-bottom:6px">命令失败、输出未识别，或该型号不支持此项查询。这些项目按「未评估」处理，不能当作正常；不定级，也不影响健康设备率。</p>`+table(['设备','命令','文件','说明'],M.devs.filter(d=>d.parse).map(d=>[nm(d),'<span class="mono">display alarm active</span>','<span class="mono">alarms.txt</span>','输出未识别，已保留原文']))};
-const T=[['risks','风险条目',M.total??'—'],['change','较前日变化',M.rep?M.open.filter(x=>x.r.nw).length+back.length:'—'],['alarms','告警原文',M.rep?al.length:'—'],['parse','解析提示',M.rep?M.devs.filter(d=>d.parse).length:'—']];
+const T=[['risks','风险条目',M.total??'—'],['change','较前日变化',M.rep?all.filter(x=>x.r.nw).length+back.length:'—'],['alarms','告警原文',M.rep?al.length:'—'],['parse','解析提示',M.rep?M.devs.filter(d=>d.parse).length:'—']];
 const tabs=`<div class="tabs" role="tablist">${T.map(([k,t,n])=>`<button role="tab" data-tab="${k}" aria-selected="${k==S.tab}">${t}<i>${n}</i></button>`).join('')}</div>`;
 if(!M.rep)return shell('risks',M,tabs+'<p class="none">昨夜简报未生成，暂无风险条目。</p>');
 if(S.tab!='risks')return shell('risks',M,tabs+`<div style="padding-top:14px">${(S.tab=='change'?tb.change:S.tab=='alarms'?tb.alarms:tb.parse)()}</div>`);
@@ -634,8 +647,8 @@ if(!cur)return shell('risks',M,tabs+'<p class="none">昨夜无风险条目。</p
 const {d,r}=cur,fan=r.code=='env_fan_fault',cnt=c=>all.filter(x=>x.r.code==c).length,sv=['P0','P1','P2','P3'].filter(s=>all.some(x=>x.r.sev==s));
 return shell('risks',M,tabs+`<div class="md ${S.sel?'sel':''}"><div class="list"><div class="rf"><input class="fi" id="rq" placeholder="搜索设备、地址或问题" aria-label="搜索风险"><div class="rf2">${btns([['all','全部'],...sv.map(s=>[s,s])],S.sev,'data-sev')}<select id="code" aria-label="问题类型"><option value="all">全部类型</option>${Object.keys(CODE).filter(cnt).map(c=>`<option value="${c}" ${S.code==c?'selected':''}>${CODE[c]} ${cnt(c)}</option>`).join('')}</select></div></div>${sec('昨夜新增',M.open.filter(x=>x.r.nw))}${sec('持续未恢复',M.open.filter(x=>!x.r.nw))}${sec('已挂起',all.filter(x=>x.h))}${sec('昨夜恢复',back)}<p class="none" id="rnone" hidden>没有符合条件的风险。</p></div>
 <article class="dt"><button class="btn sm back" data-back style="margin-bottom:14px">${ic('l')}返回列表</button><div>${sevb(r.sev)}</div><h1>${nm(d)} ${r.t}</h1>
-<div class="acts"><a class="btn main" href="#device/${d.id}">查看设备</a>${r.sev<'P3'&&!cur.bk&&M.adm?`<button class="btn" data-hold="${d.id}">${cur.h?'修改挂起':'挂起'}</button>`:''}</div>
-${nights(cur.bk?'h'.repeat(11)+'2'.repeat(18)+'h':rn(r),'big')}${capx(cur.bk?'持续 18 夜，昨夜恢复':(r.nw?'昨夜新增':`已持续 ${r.days} 夜`)+(cur.h?'，已挂起：'+HELD[d.id]:''))}
+<div class="acts"><a class="btn main" href="#device/${d.id}">查看设备</a>${r.sev<'P3'&&!cur.bk&&M.adm?`<button class="btn" data-hold="${key(cur)}">${cur.h?'修改挂起':r.exp?'再次挂起':'挂起'}</button>`:''}</div>
+${nights(cur.bk?'h'.repeat(11)+'2'.repeat(18)+'h':rn(r),'big')}${capx(cur.bk?'持续 18 夜，昨夜恢复':(r.nw&&!cur.h?'昨夜新增':`已持续 ${r.days} 夜`)+(cur.h?'，已挂起：'+holdT(r.hold):''))}
 <div class="facts"><div><h3>影响</h3><p>${r.i}</p></div><div><h3>建议</h3><p>${r.a}</p></div></div>
 ${fan?`<h3>同机风扇</h3><div class="hw">${units(d).flatMap(u=>u.fan.map(f=>{const n=(u.n[0]||'0')+'/'+f,b=r.t.startsWith(n);return `<div class="${b?'bad':''}">${fanI(b)}${n}<br>${b?'故障':'正常'}</div>`})).join('')}</div>`:''}
 <h3>判定依据</h3><div class="src">${r.lv?raw(d,r):r.src}</div>
@@ -643,27 +656,29 @@ ${fan?`<h3>同机风扇</h3><div class="hw">${units(d).flatMap(u=>u.fan.map(f=>{
 ${fan?`<section class="ai"><header><h2>故障指导</h2><span class="g">${AIT}</span></header><h3>可能原因</h3><p class="g2">风扇模块损坏，或进风口堵塞导致转速异常。</p><h3 style="margin-top:14px">排查步骤</h3><ol><li>核对同机框温度，当前最高 ${d.t}°C，状态正常。</li><li>现场检查 ${r.t.split(' ')[0]} 运转情况，确认进出风口无遮挡、无积灰。</li><li>确认模块故障后更换风扇，更换后复核风扇状态。</li></ol><p class="g" style="margin-top:16px">排查命令，人工登录执行</p>${cmdl(d.n,'show environment fan')}${cmdl(d.n,'show environment')}</section>`:''}</article></div>`)},
 
 /* ---------- 历史 ---------- */
-history(){const M=model(),H=hist(M),L=H.at(-1),mx=Math.max(...H.map(h=>h.n1+h.n2),1);
-const line=H.map((h,i)=>h.rate==null?null:[(i+.5)/30*600,88-(h.rate-50)/50*80]).filter(Boolean).map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
-const dl=(h,i)=>h.rate==null?`<span class="g">简报未生成</span>${M.dl?'<button class="btn sm">登记表</button>':''}`:M.dl?`<button class="btn sm">拂晓简报</button><button class="btn sm" ${M.demo?'disabled title="演示环境不发布登记表"':''}>登记表</button>`:'<span class="g">已生成</span>';
-return shell('history',M,`<div class="pt1"><div><h1>近 30 夜</h1><p id="hcap">${md(DY[0])}至${md(DY[29])}</p></div></div>
-<div class="hist" id="hist"><div class="hbeam" id="hb"></div>
-<div class="hc"><div><strong data-h="rate">${L.rate==null?'—':L.rate+'<small>%</small>'}</strong>健康设备率</div><div class="pl"><svg viewBox="0 0 600 88" preserveAspectRatio="none" role="img" aria-label="健康设备率近 30 夜"><path d="M0 8H600M0 88H600" stroke="var(--line)" vector-effect="non-scaling-stroke"/><path d="${line}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><span class="ytk" style="top:8px;padding:0;display:block;height:auto">100%</span><span class="ytk" style="top:88px;padding:0;display:block;height:auto">50%</span></div></div>
-<div class="hc"><div><strong data-h="risk">${M.rep?L.n1+L.n2+'<small> 台</small>':'—'}</strong>有 P0–P2 风险的设备</div><div class="pl">${H.map((h,i)=>`<span>${i==29&&!M.rep?'':`<u class="n1" style="height:${h.n1/mx*78}px"></u><u class="n2" style="height:${h.n2/mx*78}px"></u>`}</span>`).join('')}</div></div>
+history(){const M=model(),N=+S.hn,H=hist(M,N),L=H.at(-1),mx=Math.max(...H.map(h=>h.n1+h.n2),1);
+let pen='M';const line=H.map((h,i)=>{if(h.rate==null){pen='M';return ''}const p=`${pen}${((i+.5)/N*600).toFixed(1)} ${(88-(h.rate-50)/50*80).toFixed(1)}`;pen='L';return p}).join('');
+const dl=h=>h.rate==null?`<span class="g">简报未生成</span>${M.dl?`<button class="btn sm" ${M.demo?'disabled title="演示环境不发布登记表"':''}>登记表</button>`:''}`:M.dl?`<button class="btn sm">拂晓简报</button><button class="btn sm" ${M.demo?'disabled title="演示环境不发布登记表"':''}>登记表</button>`:'<span class="g">已生成</span>';
+return shell('history',M,`<div class="pt1"><div><h1>近 ${N} 夜</h1><p id="hcap">${md(H[0].day)}至${md(L.day)}</p></div>${btns([['30','30 夜'],['90','90 夜']],S.hn,'data-hn')}</div>
+<div class="hist n${N}" id="hist" style="--n:${N}"><div class="hbeam" id="hb"></div>
+<div class="hc"><div><strong data-h="rate">${L.rate==null?'—':L.rate+'<small>%</small>'}</strong>健康设备率</div><div class="pl"><svg viewBox="0 0 600 88" preserveAspectRatio="none" role="img" aria-label="健康设备率近 ${N} 夜"><path d="M0 8H600M0 88H600" stroke="var(--line)" vector-effect="non-scaling-stroke"/><path d="${line}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><span class="ytk" style="top:8px;padding:0;display:block;height:auto">100%</span><span class="ytk" style="top:88px;padding:0;display:block;height:auto">50%</span></div></div>
+<div class="hc"><div><strong data-h="risk">${L.rate==null?'—':L.n1+L.n2+'<small> 台</small>'}</strong>有 P0–P2 风险的设备</div><div class="pl">${H.map(h=>`<span>${h.rate==null?'<u class="nr"></u>':`<u class="n1" style="height:${h.n1/mx*78}px"></u><u class="n2" style="height:${h.n2/mx*78}px"></u>`}</span>`).join('')}</div></div>
 <div class="hc"><div><strong data-h="ok">${L.ok}<small>/${L.n}</small></strong>采集成功</div><div class="pl" style="height:44px">${H.map(h=>`<span><u class="q" style="height:${h.ok/22*40}px"></u>${h.ok<h.n?'<u class="miss" style="height:6px"></u>':''}</span>`).join('')}</div></div>
 <div class="hc"><div><strong data-h="min">${L.min}<small> 分</small></strong>巡检用时</div><div class="pl" style="height:60px">${H.map(h=>`<span><u class="q2" style="height:${h.min/16*56}px"></u></span>`).join('')}</div></div>
-<div class="hax"><div></div><div><span>${md(DY[0])}</span><span>${md(DY[15])}</span><span>${END()}</span></div></div></div>
-<h2 class="sec">每夜记录</h2>${table(['日期','>健康设备率','>P0–P2 设备','>采集成功','>用时','>'+(M.dl?'下载':'简报')],H.map((h,i)=>[h,i]).slice(-10).reverse().map(([h,i])=>[md(DY[i]),h.rate==null?'—':h.rate+'%',h.rate==null?'—':h.n1+h.n2,h.ok+'/'+h.n,h.min+' 分',`<span class="dls">${dl(h,i)}</span>`]))}`)},
+<div class="hax"><div></div><div><span>${md(H[0].day)}</span><span>${md(H[N/2].day)}</span><span>${END()}</span></div></div></div>
+<h2 class="sec">每夜记录</h2>${table(['日期','>健康设备率','>P0–P2 设备','>采集成功','>用时','>'+(M.dl?'下载':'简报')],H.slice(S.ha?0:-10).reverse().map(h=>[md(h.day),h.rate==null?'—':h.rate+'%',h.rate==null?'—':h.n1+h.n2,h.ok+'/'+h.n,h.min+' 分',`<span class="dls">${dl(h)}</span>`]))}${S.ha?'':`<p style="padding-top:12px"><button class="btn" data-ha>显示全部 ${N} 夜</button></p>`}`)},
 
 /* ---------- 采集 ---------- */
 collect(){const M=model();if(S.sc=='running'){SH=0;DY=D.days}const st=stages(M),c=st.c,half=c=='fail'||c=='timeout';if(half||c=='run'||c=='none')Object.assign(M,{rep:false,total:null,noreg:true});const ds=[...M.devs].sort((a,b)=>b.fail-a.fail||a.id.localeCompare(b.id)),dn=d=>c!='run'&&d.fail,/* 逐台顺序采集：每台的起点接着上一台 */seq=k=>{const o=[...M.devs].sort((a,b)=>a.id.localeCompare(b.id)),w=o.map(d=>dn(d)?20:(k=='b'?6:9)+hash(d.id+k,k=='b'?9:18)),q=c=='fail'&&k=='s'?9:22,sum=w.slice(0,q).reduce((a,b)=>a+b),T=k=='b'?(c=='run'?242:244):c=='fail'?148:413,r={};let t=0;o.forEach((d,i)=>{if(i<q)r[d.id]={l:t/sum*100,w:w[i]/sum*100,s:Math.round(w[i]/sum*T),x:dn(d)};t+=w[i]});return r},QB=seq('b'),QS=seq('s'),bar=(d,k)=>(k=='b'?QB:QS)[d.id];
 const h1={done:M.fails?`${M.fails} 台设备采集失败`:'昨夜全部采集成功',norep:'拂晓简报失败',run:'标准巡检运行中',fail:'标准巡检失败',timeout:'标准巡检超时',none:'昨夜日批未运行'}[c],p={done:'基础巡检和标准巡检共用时 11 分。',norep:`采集成功 ${22-M.fails}/22，简报退出码 1。数据已保存，可重跑简报。`,run:'基础巡检已完成，其余各段上一段结束后自动开始。',fail:'退出码 1，后面两段受阻。已采集的数据保留。',timeout:'超过 50 分被终止，锁已释放，后面两段受阻。已采集的数据保留。',none:'02:30 应启动，没有启动记录。检查采集机和计划任务。'}[c];
 const g=x=>`<div class="gt"><i class="${x.x?'x':''}" style="left:${x.l}%;width:${x.w}%"></i></div><div class="r">${x.x?'失败':x.s+' 秒'}</div>`,no=t=>`<div class="gt e"></div><div class="r g">${t}</div>`;
+/* 只列当夜落盘的大小：原始输出按命令字节数相加，备份按文件大小相加；没有就写「—」 */
+const size=k=>!k?'—':k<1024?k.toFixed(1)+' KB':(k/1024).toFixed(2)+' MB',ran=d=>c!='none'&&!dn(d),std=d=>c!='run'&&(c=='fail'?!!QS[d.id]:c=='timeout'?d.id<='dev-08':true),rawK=ds.filter(ran).reduce((a,d)=>a+d.kb+26.4+hash(d.id+'r',14)+(std(d)?15.2+hash(d.id+'q',9):0),0),bakK=ds.filter(ran).reduce((a,d)=>a+d.kb,0);
 return shell('collect',M,`<div class="pt1"><div><h1>${h1}</h1><p>${p}</p></div></div>
 <div class="stages">${st.list.map(s=>`<div class="${s.tone}"><b>${s.n}</b><em>${s.st}</em>${[s.why,s.t,s.dur].filter(Boolean).map(x=>`<span>${x}</span>`).join('')}</div>`).join('')}</div>
 ${c=='none'?'<p class="none">昨夜没有采集数据。</p>':`<div class="cl hd"><div>设备</div><div>基础巡检 ${st.list[0].t}</div><div class="r">用时</div><div>标准巡检 ${c=='run'?'运行中，结束后显示每台用时':st.list[1].t}</div><div class="r">用时</div></div>
 ${ds.map((d,k)=>`<div class="cl${dn(d)?' bad':''}"><div class="nm">${d.n}</div>${g(bar(d,'b'))}${c=='run'?no(''):half&&(c=='fail'?!QS[d.id]:d.id>'dev-08')?no('未采集'):g(bar(d,'s'))}${dn(d)?`<div class="er">${half?'':'两次均为 '}SSH connect timed out。前 29 夜采集正常。</div>`:''}</div>`).join('')}`}
-<h2 class="sec">存档</h2><p class="g">原始输出 1.9 GB，结构化数据 410 MB，配置备份 96 MB，简报与登记表 220 MB。</p>`)},
+<h2 class="sec">存档</h2><p class="g">${c=='run'?'今夜':'昨夜'}原始输出 ${size(rawK)}，配置备份 ${size(bakK)}。</p>`)},
 
 /* ---------- 备份 ---------- */
 backups(){const M=model(),C=k=>'cs'.includes(k)?'c':k=='f'?'b':k,cnt=k=>M.devs.filter(d=>C(d.bk[29])==k).length,ST={b:'已备份',c:'有变化',s:'有变化（按大小判断）',f:'首次备份',m:'缺失',n:'当日未采集'},f=S.bkf,ds=[...M.devs].sort((a,b)=>'mcb'.indexOf(C(a.bk[29]))-'mcb'.indexOf(C(b.bk[29]))||a.id.localeCompare(b.id)).filter(d=>f=='all'||C(d.bk[29])==f),can=M.dl&&!M.demo;
@@ -678,12 +693,13 @@ ${ds.map(d=>{const o=S.dd==d.id,z=d.bk[29];return `<div class="bks bkr ${can?'':
 
 /* ---------- 挂起 ---------- */
 holds(){const M=model(),ex=S.sc=='expired',p=(a,b)=>'0'.repeat(30-a-b)+'1'.repeat(a)+'0'.repeat(b),R=[
-{id:'dev-14',c:'1/FAN1 风扇故障',re:'等备件',un:ex?'12月23日':'1月15日',no:'备件已下单，到货后更换。',by:'管理员一',at:'12月16日 09:20',st:ex?'exp':'act',h:p(30,0)},
-{id:'dev-17',c:'XGE0/0/3 光模块收光偏低',re:'已报修',un:'12月31日',no:'光模块待更换。',by:'管理员一',at:'12月10日 14:05',st:'end',h:p(18,1)},
-{id:'dev-06',c:'tengige0_0_21 端口 Down',re:'接受风险',un:'1月10日',no:'',by:'管理员二',at:'11月28日 10:42',st:'end',h:p(9,16)}],ST={exp:'已到复核日',act:'挂起中',end:'已结束'};
-return shell('holds',M,`<div class="pt1"><div><h1>${ex?'1 条挂起已到复核日':'挂起中 1 条'}</h1><p>挂起只影响显示位置，不改风险等级和健康设备率。</p></div></div>
+...(S.sc=='partial'?[{id:'dev-15',k:'alarm_port_down',c:'tengige1_0_9 端口 Down',...HOLDS['dev-15/alarm_port_down'],st:'act',h:p(1,0)}]:[]),
+{id:'dev-14',k:'env_fan_fault',c:'1/FAN1 风扇故障',...HOLDS['dev-14/env_fan_fault'],...(ex?{un:'12月23日'}:{}),st:ex?'exp':'act',h:p(30,0)},
+{id:'dev-17',k:'alarm_optical_rx_low',c:'XGE0/0/3 光模块收光偏低',re:'已报修',un:'12月31日',no:'光模块待更换。',by:'管理员一',at:'12月10日',st:'end',h:p(18,1)},
+{id:'dev-06',k:'alarm_port_down',c:'tengige0_0_21 端口 Down',re:'接受风险',un:'1月10日',no:'',by:'管理员二',at:'11月28日',st:'end',h:p(9,16)}],ST={exp:'已到复核日',act:'挂起中',end:'已结束'};
+return shell('holds',M,`<div class="pt1"><div><h1>${ex?'1 条挂起已到复核日':`挂起中 ${R.filter(r=>r.st=='act').length} 条`}</h1><p>挂起只影响显示位置，不改风险等级和健康设备率。</p></div></div>
 <div class="hl hd"><div>设备与问题</div><div class="ax"><span>${md(DY[0])}</span><span>${END()}</span></div><div>原因</div><div>复核日期</div><div>操作人</div><div></div></div>
-${R.map(r=>`<div class="hl ${r.st}"><div><b>${byId[r.id].n}</b><span class="g">　${byId[r.id].ip}</span><p>${r.c}</p>${r.no?`<p class="g">备注：${r.no}</p>`:''}</div><div class="hh">${[...r.h].map((k,i)=>`<i class="${k=='1'?'on':''}" title="${md(DY[i])} ${k=='1'?'在简报里':'不在简报里'}"></i>`).join('')}</div><div>${r.re}</div><div>${r.un}<br><span class="stt ${r.st}">${ST[r.st]}</span></div><div class="g">${r.by}<br>${r.at}</div><div class="r ac">${r.st=='end'?'':`<button class="btn sm" data-hold="${r.id}">修改</button><button class="btn sm" data-two="确认提前恢复">提前恢复</button>`}</div></div>`).join('')}
+${R.map(r=>`<div class="hl ${r.st}"><div><b>${byId[r.id].n}</b><span class="g">　${byId[r.id].ip}</span><p>${r.c}</p>${r.no?`<p class="g">备注：${r.no}</p>`:''}</div><div class="hh">${[...r.h].map((k,i)=>`<i class="${k=='1'?'on':''}" title="${md(DY[i])} ${k=='1'?'在简报里':'不在简报里'}"></i>`).join('')}</div><div>${r.re}</div><div>${r.un}<br><span class="stt ${r.st}">${ST[r.st]}</span></div><div class="g">${r.by}<br>${r.at}</div><div class="r ac">${r.st=='end'?'':`<button class="btn sm" data-hold="${r.id}/${r.k}">修改</button><button class="btn sm" data-two="确认提前恢复">提前恢复</button>`}</div></div>`).join('')}
 <div class="lgd"><span><i class="k1"></i>当夜简报里有这个问题</span><span><i class="k0"></i>没有</span><span>到复核日仍未恢复的，回到「待处理」。</span></div>`)},
 
 /* ---------- 问答 ---------- */
@@ -736,7 +752,9 @@ return `<div class="unit">${u.n?`<h3>${u.n}</h3>`:''}<div class="slots">${u.slot
 function chart(d,n,k,u,max,lim){const end=[d.cpu,d.mem,d.t][k],T=D.trend.map(t=>t[k]),v=d.id=='dev-15'?T:T.map((a,i)=>Math.max(1,Math.min(max-2,end+(a-T[29])*(k==2?.5:1)*(1-i/60)))),W=600,H=64,x=i=>(i+.5)/30*W,y=a=>H-4-a/max*(H-8);if(d.fail)v.pop();
 const p=v.map((a,i)=>`${i?'L':'M'}${x(i).toFixed(1)} ${y(a).toFixed(1)}`).join('');
 return `<div class="ch"><div><span class="g">${n}</span><strong>${d.fail?'—':Math.round(v.at(-1))+`<small style="font-size:15px">${u}</small>`}</strong></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${n}近 30 夜"><path d="M0 ${y(0)}H${W}" stroke="var(--line-2)" vector-effect="non-scaling-stroke"/>${lim?`<path d="M0 ${y(lim)}H${W}" stroke="var(--ink-3)" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>`:''}<path d="${p}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><span class="lim2">${lim?lim+u:''}</span></div>`}
-function hist(M){return DY.map((_,i)=>{const c=k=>M.devs.filter(d=>d.nights[i]==k).length,x=c('x')+c('X'),n=22-c('-'),no=i==29&&!M.rep,n1=c('1')+c('0')+x,n2=c('2');return{rate:no?null:Math.floor((n-n1-n2)*100/n),n1,n2,n,ok:n-x,min:i==29?11:10+hash('m'+i,4)}})}
+/* 近 N 夜的每夜合计。30 夜以前没有逐台数据，按虚构规律补；其中一夜没有简报 */
+function hist(M,N=30){const own=DY.map((day,i)=>{const c=k=>M.devs.filter(d=>d.nights[i]==k).length,x=c('x')+c('X'),n=22-c('-'),no=i==29&&!M.rep,n1=c('1')+c('0')+x,n2=c('2');return{day,rate:no?null:Math.floor((n-n1-n2)*100/n),n1,n2,n,ok:n-x,min:i==29?11:10+hash('m'+i,4)}}),o=own[0];
+  return[...Array(N-30)].map((_,k)=>{const w=k/9|0,x=+(hash('x'+k,17)==3),n1=Math.max(1,o.n1+hash('p'+w,3)-1)+x,n2=Math.max(0,o.n2+hash('q'+w,3)-1);return{day:dayAt(SH+N-1-k),rate:k==26?null:Math.floor((o.n-n1-n2)*100/o.n),n1,n2,n:o.n,ok:o.n-x,min:10+hash('m-'+k,4)}}).concat(own)}
 function diff(d,i,can){const dp=d.v=='DPtech',ex=d.bk[i]=='s';return `<div class="diff"><header><b class="b">${d.n}　${md(DY[i])}</b><span>与 ${md(DY[i-1])} 相比：增加 2 行，删除 1 行${ex?'。当天没有简报，按文件大小判断有变化':''}</span>${can?'<button class="btn sm">下载两份</button>':''}<button class="btn sm" data-dclose>关闭</button></header><pre><div class="h">  interface ${dp?'tengige0_0_13':'XGigabitEthernet0/0/1'}</div><div class="x">-  description TO-SITE-A-3F</div><div class="a">+  description TO-SITE-A-3F-NEW</div><div class="a">+  port trunk allow-pass vlan 120</div><div>   undo shutdown</div><div class="h">  local-user netops</div><div class="k">   （敏感行已隐藏 1 行）</div></pre><footer><b>${AIT}</b><p>上联口改了描述，并放通 VLAN 120。如不是计划内变更，请核对对端端口是否同步放通。</p></footer></div>`}
 /* 设备页各段的虚构数据 */
 const sn=(d,k)=>'DEMO'+String(hash(d.id+'sn'+k,9e7)+1e7);
@@ -748,14 +766,14 @@ const slots=d=>units(d).map((u,k)=>[u.n||'机框',Math.round(Math.max(1,d.mem-k*
 const ifs=(d,pr)=>{const a=units(d).flatMap(u=>u.slots.flatMap(s=>s.g.flatMap(g=>g.st.map((x,i)=>[g.pre+(g.from+i),x])))),b=pr&&pr.t.split(' ')[0],o=a.filter(x=>x[0]==b).concat(a.filter(x=>x[0]!=b&&x[1]==1).slice(0,5),a.filter(x=>x[0]!=b&&x[1]!=1).slice(0,2));return o.map(([n,x])=>[`<span class="mono">${n}</span>`+(n==b?'　'+sevb(pr.sev):''),['Down','Up','管理关闭'][x],`<span class="mono g">${n}  ${['down  down','up  up','*down  down'][x]}  ${n==b?'214':'0'}  0</span>`])};
 const cmds=d=>{const dp=d.v=='DPtech',s=(a,c,k,ok)=>[a,`<span class="mono">${c}</span>`,ok||'成功',ok?'—':k];return dp?{b:[s('版本','show version','2.1 KB'),s('序列号','show device manuinfo','1.8 KB'),s('CPU','show cpu-usage','0.9 KB'),s('内存','show memory','0.7 KB'),s('接口','show interface status','6.4 KB'),s('配置','show running-config',d.kb+' KB')],s:[s('电源','show environment power','0.6 KB'),s('风扇','show environment fan','0.6 KB'),s('温度','show environment','1.4 KB'),s('日志','show logging syslog recent 50','5.2 KB'),s('时钟','show clock','0.1 KB'),s('NTP','show ntp status','0.4 KB')]}:{b:[s('版本','display version','3.3 KB'),s('序列号','display esn','0.2 KB'),s('CPU','display cpu-usage','4.1 KB'),s('内存','display memory-usage','0.5 KB'),s('接口','display interface brief','11.6 KB'),s('配置','display current-configuration',d.kb+' KB')],s:[s('电源','display power','0.8 KB'),s('风扇','display fan','0.7 KB'),s('温度','display temperature all','1.9 KB'),s('告警','display alarm active','0.4 KB',d.parse?'输出未识别':''),s('日志','display logbuffer size 50','6.8 KB'),s('NTP','display ntp status','0.6 KB')]}};
 /* 挂起填写窗口 */
-function dialog(M){if(!S.hd)return '';const d=M.by[S.hf]||M.by['dev-15'],r=d.risks.find(x=>x.sev<'P3')||d.risks[0],ed=S.hd=='edit';if(!r)return '';return `<div class="ov" data-hclose></div><form class="dlg" role="dialog" aria-modal="true" aria-label="${ed?'修改挂起':'挂起这条风险'}" onsubmit="return false"><h2>${ed?'修改挂起':'挂起这条风险'}</h2><p>${sevb(r.sev)}　${nm(d)} ${r.t}</p>
-${ed?'<div class="fr"><span>原因</span><b>等备件</b></div>':`<fieldset class="fr"><span>原因</span><div class="rds">${['等备件','已报修','接受风险','其他'].map((t,i)=>`<label><input type="radio" name="re" ${i?'':'checked'}>${t}</label>`).join('')}</div></fieldset>`}
-<label class="fr"><span>复核日期</span><input class="fi" type="date" value="2027-01-15" min="2026-12-24" max="2027-12-23"></label><label class="fr"><span>备注</span><textarea class="fi" rows="3" maxlength="200" placeholder="选填，最多 200 字">${ed?'备件已下单，到货后更换。':''}</textarea></label>
+function dialog(M){if(!S.hd)return '';const[id,c]=(S.hf||'dev-15/env_fan_fault').split('/'),f=x=>x.code==c,d=M.by[id],r=d.risks.find(f)||byId[id].risks.find(f),ed=S.hd=='edit',h=HOLDS[id+'/'+c]||{};if(!r)return '';return `<div class="ov" data-hclose></div><form class="dlg" role="dialog" aria-modal="true" aria-label="${ed?'修改挂起':'挂起这条风险'}" onsubmit="return false"><h2>${ed?'修改挂起':'挂起这条风险'}</h2><p>${sevb(r.sev)}　${nm(d)} ${r.t}</p>
+${ed?`<div class="fr"><span>原因</span><b>${h.re||'等备件'}</b></div>`:`<fieldset class="fr"><span>原因</span><div class="rds">${['等备件','已报修','接受风险','其他'].map((t,i)=>`<label><input type="radio" name="re" ${i?'':'checked'}>${t}</label>`).join('')}</div></fieldset>`}
+<label class="fr"><span>复核日期</span><input class="fi" type="date" value="${ed?S.sc=='expired'&&id=='dev-14'?'2026-12-23':h.iso||'2027-01-15':'2027-01-15'}" min="2026-12-24" max="2027-12-23"></label><label class="fr"><span>备注</span><textarea class="fi" rows="3" maxlength="200" placeholder="选填，最多 200 字">${ed?h.no||'':''}</textarea></label>
 <p class="g">挂起后不再计入「待处理」；风险等级和健康设备率不变。到复核日仍未恢复的，会重新列出。</p><div class="go"><button class="btn main" data-hclose>${ed?'保存':'挂起'}</button><button class="btn" data-hclose>取消</button></div></form>`}
 
 /* ---------- 路由与交互 ---------- */
 const root=document.getElementById('root'),sw=document.getElementById('sw');
-Object.assign(S,{mm:one('mm',['','1']),more:one('more',['','1']),hf:one('hf',nul(DEV))});
+Object.assign(S,{mm:one('mm',['','1']),more:one('more',['','1']),hf:one('hf',nul(HK))});
 if(Q.has('dark'))document.documentElement.classList.add('dark');
 const TABS=[['overview','总览'],['device','设备'],['risks','风险'],['history','历史'],['collect','采集'],['backups','备份'],['ask','问答'],['arch','架构'],['holds','挂起'],['accounts','账号'],['login','登录']];
 /* 页面上取到的值只用来在固定清单里挑选，不直接写进 HTML */
@@ -766,29 +784,29 @@ function go(keep){const [k0,arg]=location.hash.slice(1).split('/'),k=(TABS.find(
   scrollTo(0,keep===true?y:0);
   const b=(a,o)=>o.map(([v,t])=>`<button data-s="${a}:${v}" aria-pressed="${v==S[a]}">${t}</button>`).join('');
   sw.innerHTML=TABS.map(([h,t])=>`<a href="#${h}" ${h==k?'aria-current="page"':''}>${t}</a>`).join('')+'<hr>'+(k=='login'?b('auth',AUTH)+'<hr>'+b('ph',PH):b('sc',SC)+'<hr>'+b('who',WHO)+(k=='overview'?'<hr>'+b('air',AIS):k=='collect'?'<hr>'+b('col',COL):k=='ask'?'<hr>'+b('qa',QA):''));sw.hidden=Q.has('shot');
-  const $=q=>document.querySelector(q),on=(q,f)=>document.querySelectorAll(q).forEach(e=>e.onclick=ev=>f(e,ev)),set=(q,k,d)=>on(`[data-${q}]`,e=>{S[k]=e.dataset[d||q];go(true)});
+  const $=q=>document.querySelector(q),on=(q,f)=>document.querySelectorAll(q).forEach(e=>e.onclick=ev=>f(e,ev)),set=(q,l)=>on(`[data-${q}]`,e=>{S[q]=of(l,e.dataset[q]);go(true)});
   on('[data-th]',()=>{document.documentElement.classList.toggle('dark');go(true)});
   on('[data-s]',e=>{const[a,v]=e.dataset.s.split(':'),l=LISTS.get(a);if(!l)return;S[a]=of(ids(l),v);if(a=='sc'){S.urg='all';S.pick='';S.dd='';S.risk='';S.sev=S.code='all'}go(true)});
-  set('urg','urg');set('bkf','bkf');set('sev','sev');set('ph7','ph7');set('node','node');set('acc','acc');set('at','at');
-  on('[data-tab]',e=>{S.tab=e.dataset.tab;S.sel='';go()});on('[data-aclose]',()=>{S.acc='';go(true)});on('[data-all]',()=>{S.all=S.all?'':'1';go(true)});
-  on('[data-pick]',e=>{S.pick=S.pick==e.dataset.pick?'':e.dataset.pick;go(true);$('.drawer [data-close]')?.focus({preventScroll:true})});
+  set('urg',['all','hot','held','watch','ok']);set('bkf',['all','m','c','b']);set('sev',['all','P0','P1','P2','P3']);set('ph7',['all','m','a','d']);set('node',AR.N.map(n=>n[0]));set('acc',['','new','admin1','admin2','duty1','duty2','audit1','duty3']);set('at',AT);set('hn',['30','90']);on('[data-ha]',()=>{S.ha='1';go(true)});
+  on('[data-tab]',e=>{S.tab=of(RT,e.dataset.tab);S.sel='';go()});on('[data-aclose]',()=>{S.acc='';go(true)});on('[data-all]',()=>{S.all=S.all?'':'1';go(true)});
+  on('[data-pick]',e=>{S.pick=S.pick==e.dataset.pick?'':of(DEV,e.dataset.pick);go(true);$('.drawer [data-close]')?.focus({preventScroll:true})});
   on('[data-close]',()=>{const p=S.pick;S.pick='';go(true);$(`button.row[data-pick="${p}"]`)?.focus({preventScroll:true})});
   on('[data-risk]',e=>{S.risk=e.dataset.risk;S.sel='1';go(innerWidth>900)});on('[data-back]',()=>{S.sel='';go()});
-  on('[data-diff]',e=>{const[d,i]=e.dataset.diff.split('/'),o=S.dd==d&&S.di==+i;S.dd=o?'':d;S.di=+i;go(true)});on('[data-dclose]',()=>{S.dd='';go(true)});
-  on('[data-hold]',e=>{const M=model();S.hf=e.dataset.hold;S.hd=M.by[S.hf].held||k=='holds'?'edit':'add';go(true);$('.dlg input,.dlg textarea')?.focus({preventScroll:true})});on('[data-hclose]',()=>{S.hd='';go(true)});
+  on('[data-diff]',e=>{const[d,i]=e.dataset.diff.split('/'),o=S.dd==d&&S.di==+i;S.dd=o?'':of(DEV,d);S.di=+i;go(true)});on('[data-dclose]',()=>{S.dd='';go(true)});
+  on('[data-hold]',e=>{S.hf=of(HK,e.dataset.hold);const[id,c]=S.hf.split('/');S.hd=k=='holds'||model().by[id].risks.some(r=>r.code==c&&r.held)?'edit':'add';go(true);$('.dlg input,.dlg textarea')?.focus({preventScroll:true})});on('[data-hclose]',()=>{S.hd='';go(true)});
   on('[data-two]',e=>{const t=e.textContent;if(t==e.dataset.two)return;e.textContent=e.dataset.two;e.classList.add('sure');setTimeout(()=>{e.textContent=t;e.classList.remove('sure')},4000)});
   on('[data-copy]',e=>{navigator.clipboard?.writeText(e.parentElement.querySelector('code').textContent).catch(()=>{});e.classList.add('ok');e.setAttribute('aria-label','已复制');setTimeout(()=>e.classList.remove('ok'),1500)});
   on('[data-ex]',e=>{const t=$('.askb textarea');t.value=e.textContent;t.focus()});on('[data-find]',()=>{$('.bar').classList.toggle('fo');$('#find').focus()});
-  const pickv=(id,key)=>{const e=$('#'+id);if(e)e.onchange=()=>{S[key]=e.value;go(true)}};pickv('role','role');pickv('code','code');
+  const pickv=(id,l)=>{const e=$('#'+id);if(e)e.onchange=()=>{S[id]=of(['all',...Object.keys(l)],e.value);go(true)}};pickv('role',ROLE);pickv('code',CODE);
   /* 风险列表：文字、等级、类型一起过滤 */
   const rq=$('#rq'),rf=()=>{const q=rq.value.trim().toLowerCase();let n=0;document.querySelectorAll('.list .li').forEach(a=>{const h=!(a.textContent.toLowerCase().includes(q)&&(S.sev=='all'||a.dataset.sv==S.sev)&&(S.code=='all'||a.dataset.cd==S.code));a.hidden=h;n+=!h});document.querySelectorAll('.list section').forEach(s=>s.hidden=!s.querySelector('.li:not([hidden])'));$('#rnone').hidden=n>0};if(rq){rq.oninput=rf;rf()}
   document.querySelectorAll('[data-flt]').forEach(e=>e.oninput=()=>[...document.getElementById(e.dataset.flt).children].forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(e.value.toLowerCase())));
   const ai=$('#ai');if(ai)ai.ontoggle=()=>S.ai=ai.open;
   /* 查找：任何页面都能跳到设备 */
-  const fi=$('#find'),fr=$('#fres');if(fi){const ds=()=>{const q=fi.value.trim().toLowerCase();return q?D.devs.filter(d=>(d.n+d.ip).toLowerCase().includes(q)).slice(0,8):[]};
-    fi.oninput=()=>{const l=ds();fr.hidden=!fi.value.trim();fr.innerHTML=l.map(d=>`<a href="#device/${d.id}">${d.n}<span>${d.ip}</span></a>`).join('')||'<p>没有匹配的设备。</p>'};fi.onkeydown=e=>{if(e.key=='Enter'&&ds()[0])location.hash='device/'+ds()[0].id;if(e.key=='Escape'){fi.value='';fr.hidden=true;$('.bar').classList.remove('fo')}}}
-  const hs=$('#hist');if(hs){const H=hist(model()),hb=$('#hb'),cp=$('#hcap'),t0=cp.textContent,pl=hs.querySelector('.pl'),put=i=>{const h=H[i];for(const[k,v]of[['rate',h.rate==null?'—':h.rate+'<small>%</small>'],['risk',h.rate==null?'—':h.n1+h.n2+'<small> 台</small>'],['ok',h.ok+`<small>/${h.n}</small>`],['min',h.min+'<small> 分</small>']])hs.querySelector(`[data-h=${k}]`).innerHTML=v};
-    hs.onmousemove=e=>{const r=pl.getBoundingClientRect(),i=Math.floor((e.clientX-r.left)/r.width*30);if(i<0||i>29)return hs.onmouseleave();hb.style.cssText=`display:block;left:${r.left-hs.getBoundingClientRect().left+i*r.width/30}px;width:${r.width/30}px`;cp.textContent=md(DY[i]);put(i)};hs.onmouseleave=()=>{hb.style.display='none';cp.textContent=t0;put(29)}}
+  const fi=$('#find'),fr=$('#fres');if(fi){const ds=()=>{const w=fi.value.trim().toLowerCase().split(/\s+/).filter(Boolean);return w.length?D.devs.filter(d=>{const t=[d.n,d.ip,d.v,VN[d.v],ROLE[d.role],d.m].join(' ').toLowerCase();return w.every(x=>t.includes(x))}):[]};
+    fi.oninput=()=>{const l=ds();fr.hidden=!fi.value.trim();fr.innerHTML=l.slice(0,8).map(d=>`<a href="#device/${d.id}"><b>${d.n}</b><span>${d.ip}</span><small>${VN[d.v]} ${d.m}　${ROLE[d.role]}</small></a>`).join('')+(l.length>8?`<p>另 ${l.length-8} 台</p>`:'')||'<p>没有匹配的设备。</p>'};fi.onkeydown=e=>{if(e.key=='Enter'&&ds()[0])location.hash='device/'+ds()[0].id;if(e.key=='Escape'){fi.value='';fr.hidden=true;$('.bar').classList.remove('fo')}}}
+  const hs=$('#hist');if(hs){const H=hist(model(),+S.hn),N=H.length,hb=$('#hb'),cp=$('#hcap'),t0=cp.textContent,pl=hs.querySelector('.pl'),put=i=>{const h=H[i];for(const[k,v]of[['rate',h.rate==null?'—':h.rate+'<small>%</small>'],['risk',h.rate==null?'—':h.n1+h.n2+'<small> 台</small>'],['ok',h.ok+`<small>/${h.n}</small>`],['min',h.min+'<small> 分</small>']])hs.querySelector(`[data-h=${k}]`).innerHTML=v};
+    hs.onmousemove=e=>{const r=pl.getBoundingClientRect(),i=Math.floor((e.clientX-r.left)/r.width*N);if(i<0||i>=N)return hs.onmouseleave();hb.style.cssText=`display:block;left:${r.left-hs.getBoundingClientRect().left+i*r.width/N}px;width:${r.width/N}px`;cp.textContent=md(H[i].day);put(i)};hs.onmouseleave=()=>{hb.style.display='none';cp.textContent=t0;put(N-1)}}
   const fl=$('#fleet');if(!fl)return;
   const st=$('#stack'),bm=$('#beam'),cap=$('#cap'),t0=cap.textContent;
   fl.onmousemove=e=>{const r=st.getBoundingClientRect(),p=st.children[1].getBoundingClientRect().left-r.left,i=Math.floor((e.clientX-r.left)/p);if(i<0||i>29||e.clientX<r.left||innerWidth<901){bm.style.display='none';cap.textContent=t0;return}
