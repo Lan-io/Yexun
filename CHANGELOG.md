@@ -19,6 +19,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Boundary**: frontend only: scope and refusals of the Q&A, passcode, permissions, account operations and audit are unchanged, no API or dependency change. Not deployed.
 - **Verified**: frontend tests (221), Markdown lint; 38 browser views (light, dark, 390 to 1920 px) in two rounds against the mockup; 171 browser checks; every account operation and each state of a question against the real services on this machine with test accounts and a made-up model. Not checked: aiom, the real model, Windows with 微软雅黑, a screen reader.
 
+### LAN-243: A page of the new cockpit starts at its top (2026-12-24)
+
+- **Fixed**: opening another page or device from further down kept the old scroll position, so the new page began in its middle. It starts at its top now. Another night, risk or tab does not count as another page, and going back is left to the browser.
+- **Boundary**: `/next` only. Not deployed.
+- **Verified**: frontend tests (212), Markdown lint; before and after in a browser at 1440 and 390 px.
+
 ### LAN-247: History, collection and backups of the new cockpit under /next (2026-12-24)
 
 - **Added**: `/next/history`: healthy rate, devices with P0–P2, collection success and length of the rounds over one date axis, for 30 or 90 nights. Pointing at a night changes all four figures, a click opens it. Below, one line per night with its report and registration (administrators only), ten first, then all. The line breaks where a night has no report.

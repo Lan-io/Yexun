@@ -48,6 +48,12 @@ export function sectionOf(pathname: string): SectionKey | null {
   return [...MAIN, ...OTHER].find((s) => s.key !== "overview" && (path === s.path || path.startsWith(`${s.path}/`)))?.key ?? null;
 }
 
+/** The same for every address inside one page: a chosen risk or a tab is not another page, another device is. */
+export function pageOf(pathname: string): string {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  return path.startsWith(`${HOME}/device/`) ? path : (sectionOf(path) ?? path);
+}
+
 /** What a demo shows: sanitized field data, or replayed test samples (LAN-178). */
 export function demoData(dataset: Dataset): string {
   return dataset.kind === "sample" ? "示例数据" : "脱敏数据";
