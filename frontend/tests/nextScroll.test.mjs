@@ -5,7 +5,7 @@ import { entryOf, PATIENCE_MS, placeFor, QUIET_MS, readPlaces, returnTo, savePla
 
 /** A page that grows on command, with a clock of its own. */
 function stage(limit) {
-  const heard = { resize: new Set(), reader: new Set() };
+  const heard = { resize: new Set(), scroll: new Set(), reader: new Set() };
   const timers = new Map();
   let now = 0;
   let top = 0;
@@ -16,16 +16,21 @@ function stage(limit) {
       return top;
     },
     get listeners() {
-      return heard.resize.size + heard.reader.size + timers.size;
+      return heard.resize.size + heard.scroll.size + heard.reader.size + timers.size;
     },
     grow(to, shift = 0) {
       limit = to;
       top = Math.min(top + shift, limit);
       for (const call of [...heard.resize]) call();
     },
-    read(to) {
-      for (const call of [...heard.reader]) call();
+    read(to, act = "scroll") {
+      for (const call of [...heard.reader]) call(act);
       top = to;
+    },
+    /** The scroll bar: the page moves, and nothing else is heard. */
+    drag(to) {
+      top = to;
+      for (const call of [...heard.scroll]) call();
     },
     wait(ms) {
       now += ms;
@@ -38,6 +43,7 @@ function stage(limit) {
         top = Math.min(to, limit);
       },
       onResize: on(heard.resize),
+      onScroll: on(heard.scroll),
       onReader: on(heard.reader),
       after: (ms, then) => {
         const key = ++id;
@@ -102,6 +108,52 @@ test("it lets go once the page is quiet, and gives up on data that never comes",
   assert.equal(failed.listeners, 0);
   failed.grow(1800);
   assert.equal(failed.top, 0);
+});
+
+test("another night: back to the place once its data is there, the lowest position if that night is shorter", () => {
+  for (const [length, top] of [[1800, 430], [260, 260]]) {
+    const page = stage(900);
+    page.read(430);
+    returnTo(page.view, 430, undefined, "lowest");
+    page.grow(0);
+    page.wait(1500);
+    page.grow(length);
+    assert.equal(page.top, top);
+  }
+});
+
+test("what comes up and scrolls to itself is put back", () => {
+  const page = stage(900);
+  returnTo(page.view, 430);
+  page.view.scrollTo(80);
+  page.wait(0);
+  assert.equal(page.top, 430);
+});
+
+test("the scroll bar counts as scrolling, a page that changes its length does not", () => {
+  const page = stage(900);
+  const heard = [];
+  returnTo(page.view, 430, (scrolled) => heard.push(scrolled));
+  page.drag(430);
+  page.grow(1800, 340);
+  page.drag(430);
+  assert.deepEqual(heard, []);
+  page.drag(600);
+  page.grow(2000);
+  assert.deepEqual(heard, [true]);
+  assert.equal(page.top, 600);
+});
+
+test("a press is told from scrolling, and both end it", () => {
+  for (const act of ["press", "scroll"]) {
+    const page = stage(0);
+    const heard = [];
+    returnTo(page.view, 430, (scrolled) => heard.push(scrolled), "lowest");
+    page.read(0, act);
+    page.grow(1800);
+    assert.deepEqual(heard, [act === "scroll"]);
+    assert.equal(page.top, 0);
+  }
 });
 
 test("another page opened meanwhile ends it", () => {
