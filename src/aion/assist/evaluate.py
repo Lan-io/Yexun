@@ -109,6 +109,7 @@ def _eval_one(
             row.update(_row_text(result.answer))
             if name == briefing.NAME:
                 row["repeats"] = briefing.repeats(result.answer, model_input)
+                row["strangers"] = briefing.strangers(result.answer, model_input, inventory)
             if whole:
                 row["answer"] = result.answer
     row["seconds"] = round(monotonic() - started, 2)
@@ -212,8 +213,11 @@ def _print_cases(rows: list[dict[str, Any]]) -> None:
             print(f"   $ {item.get('device_id')}: {item.get('command')}")
         for words in row.get("repeats") or []:
             print(f"   repeats the risk: {words}")
+        for device in row.get("strangers") or []:
+            print(f"   names a device without a risk to handle: {device}")
     passed = sum(1 for row in rows if row["status"] == "ok")
-    print(f"[ok] {briefing.PROMPT_VERSION}: {passed}/{len(rows)} passed the checks, {sum(1 for r in rows if r.get('repeats'))} repeat a risk")
+    repeat, strange = (sum(1 for r in rows if r.get(key)) for key in ("repeats", "strangers"))
+    print(f"[ok] {briefing.PROMPT_VERSION}: {passed}/{len(rows)} passed the checks, {repeat} repeat a risk, {strange} name another device")
 
 
 def _summary_line(report: dict[str, Any]) -> str:

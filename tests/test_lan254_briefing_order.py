@@ -25,6 +25,7 @@ if str(_ROOT / "tests") not in sys.path:
 
 from test_lan192_briefing import _settings  # noqa: E402
 
+from aion.analysis.risk_engine import _risk_level  # noqa: E402  # the rule engine's own words
 from aion.assist import briefing, evaluate  # noqa: E402
 from aion.assist.briefing_cases import CASE_HOLDS, CASE_INVENTORY, CASES  # noqa: E402
 from aion.assist.run import run_use_case  # noqa: E402
@@ -123,6 +124,46 @@ class HoldTests(unittest.TestCase):
         data = self._input({"device_id": "dev-04", "code": "env_fan_fault", "state": "active"}, night="one-fault")
         self.assertEqual((data["risks"], data["on_hold"]), ([], 1))
 
+    def test_nothing_else_tells_of_a_risk_on_hold(self) -> None:
+        # Busiest devices, level, rate and counts are worked out with every risk of the night.
+        data = briefing.briefing_input(CASES["held-busy"], CASE_HOLDS["held-busy"])
+        self.assertEqual(CASES["held-busy"]["top_cpu"][0]["device_id"], "dev-04")
+        text = json.dumps(data, ensure_ascii=False)
+        for word in ("dev-04", "SITE-A-7F-Access-LSW6600", "88"):
+            self.assertNotIn(word, text)
+        self.assertEqual([r["device_id"] for r in data["top_cpu_percent"]], ["dev-02", "dev-05", "dev-01"])
+        self.assertEqual((data["risk_level"], data["risk_total"], data["on_hold"]), ("HIGH", 1, 1))
+
+        data = briefing.briefing_input(CASES["all-held"], CASE_HOLDS["all-held"])
+        self.assertEqual((data["risk_level"], data["risk_total"], data["risks"], data["on_hold"]), ("LOW", 0, [], 2))
+        self.assertFalse({"healthy_devices", "healthy_rate_percent", "trend"} & set(data))
+        self.assertEqual(set(data["counts"]), {"inspected", "backup_changed"})
+
+    def test_the_other_risk_of_a_device_on_hold_is_still_sent(self) -> None:
+        fan, cpu = CASES["one-fault"]["risks"][0], CASES["one-held"]["risks"][1]
+        both = [fan, {**cpu, "device_id": "dev-04", "hostname": fan["hostname"]}]
+        data = self._input({"device_id": "dev-04", "code": "env_fan_fault", "state": "active"}, night="held-busy", risks=both)
+        self.assertEqual([(r["device_id"], r["severity"]) for r in data["risks"]], [("dev-04", "P2")])
+        self.assertEqual((data["risk_level"], data["on_hold"]), ("MEDIUM", 1))
+
+    def test_a_held_failure_or_backup_takes_its_figures_along(self) -> None:
+        lost = {"device_id": "dev-03", "code": "collect_fail", "state": "active"}
+        self.assertNotIn("collection", self._input(lost, night="collect-failed"))
+        row = {"device_id": "dev-03", "code": "backup_missing", "severity": "P2", "problem": "配置备份未采集"}
+        self.assertNotIn("backup_summary", self._input({**lost, "code": "backup_missing"}, risks=[row]))
+
+    def test_without_a_hold_the_figures_are_the_reports(self) -> None:
+        data = self._input()
+        night = CASES["several-faults"]
+        self.assertEqual((data["risk_level"], data["counts"], data["risk_total"]), (night["risk_level"], night["counts"], 4))
+        self.assertEqual((data["healthy_devices"], data["trend"]), (night["healthy_devices"], night["trend"]["counts"]))
+
+    def test_the_level_words_are_the_rule_engines(self) -> None:
+        for level in ("P0", "P1", "P2", "P3"):
+            self.assertEqual(briefing._LEVEL_WORD.get(level, "LOW"), _risk_level([{"severity": level}]))
+        for name, night in CASES.items():
+            self.assertEqual(night["risk_level"], _risk_level(night["risks"]), name)
+
     def test_the_queue_builder_reads_the_list_on_disk(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -156,7 +197,20 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(levels("one-fault"), ["P1"])
         self.assertEqual(levels("several-faults"), ["P1", "P1", "P2", "P3"])
         self.assertEqual(levels("one-held"), ["P2"])
+        self.assertEqual(levels("all-held"), [])
+        self.assertEqual(levels("held-busy"), ["P1"])
         self.assertEqual(levels("collect-failed"), ["P0", "P1", "P1"])
+
+    def test_cases_use_the_codes_of_the_rule_engine(self) -> None:
+        source = (_SRC / "aion" / "analysis" / "risk_engine.py").read_text(encoding="utf-8")
+        for code in {r["code"] for night in CASES.values() for r in night["risks"]}:
+            self.assertIn(f'code="{code}"', source)
+
+    def test_a_device_nobody_asked_about_is_pointed_out(self) -> None:
+        data = briefing.briefing_input(CASES["held-busy"], CASE_HOLDS["held-busy"])
+        named = {"summary": "先处理汇聚设备。", "focus": [{"device_id": "dev-05", "note": "SITE-A-7F-Access-LSW6600 也要看。"}]}
+        self.assertEqual(briefing.strangers(named, data, CASE_INVENTORY), ["dev-04"])
+        self.assertEqual(briefing.strangers({"summary": "先处理 SITE-B-Agg-S7506。", "focus": []}, data, CASE_INVENTORY), [])
 
     def test_cases_hold_no_real_address(self) -> None:
         text = json.dumps([CASE_INVENTORY, CASES], ensure_ascii=False)
@@ -196,8 +250,9 @@ class CaseTests(unittest.TestCase):
             self.assertEqual(code, 0, out.getvalue())
             self.assertIn("== collect-failed: ok", out.getvalue())
             self.assertIn("repeats the risk: dev-04", out.getvalue())
-            # The figure in 「0/FAN0」 is not in the two nights without that fault: refused there.
-            self.assertIn("4/6 passed the checks", out.getvalue())
+            # On the nights with that fan on hold its device was not sent, so naming it is refused.
+            self.assertIn("5/8 passed the checks, 3 repeat a risk, 4 name another device", out.getvalue())
+            self.assertIn("names a device without a risk to handle: dev-01", out.getvalue())
             rows = json.loads(report.read_text(encoding="utf-8"))["rows"]
             self.assertEqual([row["day"] for row in rows], list(CASES))
             self.assertEqual(rows[0]["answer"]["focus"][0]["device_id"], "dev-04")
