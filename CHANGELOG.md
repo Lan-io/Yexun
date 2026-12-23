@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-243: Page frame of the new cockpit under /next (2026-12-24)
+
+- **Added**: `/next`, a second app in the same `index.html` (`frontend/src/next/`): menu, top bar with date picker, month calendar, `[` / `]`, back to the newest night, device finder (`Ctrl+K`; name, address, vendor and role in Chinese or English, model), report downloads for those who may, account menu, light and dark theme, bottom bar on phones. Shared parts: mark, level tag, 30-night band with legend, table, empty / loading / not-available notes.
+- **Added**: `next/lib/nights.ts` decides each column of the band. A collected night without a report is 「没有简报」, never 正常, although the API calls it `healthy`; failed, unrated and not-yet-managed nights are told apart too.
+- **Added**: Yexun Sans 400 / 500 / 600 (renamed IBM Plex Sans Latin subset, SIL OFL 1.1, 60 KiB together); `build_yexun_fonts.py` builds it on its own.
+- **Changed**: `main.tsx` loads one of the two apps by path; the old entry is `deck.tsx` and the old style sheets load with it only.
+- **For now**: `/next` itself lists every device with its 30 nights; the other pages say they are not built yet and open the same night in the current cockpit. The current cockpit shows no link to `/next`.
+- **Boundary**: no change to the API, server, permissions, risk levels or nightly batch, and no new dependency. Not deployed.
+- **Verified**: frontend tests (123), full pytest, pyright, Markdown lint, `npm run build`; 14 addresses of the current cockpit pixel-compared before and after at two widths; 58 browser checks on `/next` with the production CSP, a sub-path build, viewer / administrator / gate / local sign-in. Not checked: real data, Windows with 微软雅黑, a screen reader.
+
 ### LAN-239: Revert cockpit v2 (2026-12-23)
 
 - **Changed**: `d6226e1` (LAN-238) is reverted: pages, wall, sign-in and gate pages, styles, fonts, `frontend/dist`, tests and documents are back to `98906ab`. The owner used v2 on aiom and found it cluttered and too thin; a new redesign plan follows.

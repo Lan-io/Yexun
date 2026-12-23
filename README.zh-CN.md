@@ -240,4 +240,4 @@ tests/           pytest 测试集；fixtures 来自真实设备回显
 ## 许可证
 
 本项目以 [MIT 许可证](LICENSE) 发布。`frontend/src/assets/fonts/` 中随附的字体（Noto Serif SC 子集，以及由
-IBM Plex Mono 子集更名而来的 Yexun Mono）采用 SIL Open Font License 1.1，许可文件位于同一目录。
+IBM Plex Mono、IBM Plex Sans 子集更名而来的 Yexun Mono、Yexun Sans）采用 SIL Open Font License 1.1，许可文件位于同一目录。

@@ -1,0 +1,60 @@
+/** LAN-243: how the new cockpit names nights. Pure; every date is a plain YYYY-MM-DD in Taipei time. */
+import { formatYmd, parseYmd, weekdayShortZh } from "../../lib/calendar.ts";
+
+const TAIPEI = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Taipei",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+});
+
+/** Today in Taipei, whatever time zone the viewing computer is set to. */
+export function taipeiToday(now: Date = new Date()): string {
+  const part = Object.fromEntries(TAIPEI.formatToParts(now).map((p) => [p.type, Number(p.value)]));
+  return formatYmd(part.year, part.month, part.day);
+}
+
+export function monthDay(ymd: string): string {
+  const p = parseYmd(ymd);
+  return p ? `${p.month}月${p.day}日` : ymd;
+}
+
+export function dayTitle(ymd: string): string {
+  return `${monthDay(ymd)} ${weekdayShortZh(ymd)}`.trim();
+}
+
+/**
+ * The night run is dated by the morning it runs in, so only today's date is 「昨夜」. Any other date is
+ * 「当夜」 with its date written out: an older one, and yesterday's while tonight's run is not done yet.
+ * ``newest`` is today, or the last day of a demo dataset, which stands still.
+ */
+export function isLastNight(ymd: string, newest: string): boolean {
+  return ymd === newest;
+}
+
+export function nightWord(ymd: string, newest: string): "昨夜" | "当夜" {
+  return isLastNight(ymd, newest) ? "昨夜" : "当夜";
+}
+
+/** Right end of a 30-night band: 「昨夜」, or the date of that night. */
+export function nightEnd(ymd: string, newest: string): string {
+  return isLastNight(ymd, newest) ? "昨夜" : monthDay(ymd);
+}
+
+interface DayWithData {
+  date: string;
+  data_present?: boolean;
+  has_analysis?: boolean;
+}
+
+/** The nearest days with data before and after ``ymd``, which itself may have none (an old link). */
+export function neighbours(days: readonly DayWithData[], ymd: string): { older: string | null; newer: string | null } {
+  let older: string | null = null;
+  let newer: string | null = null;
+  for (const day of days) {
+    if (!day.data_present && !day.has_analysis) continue;
+    if (day.date < ymd && (older === null || day.date > older)) older = day.date;
+    if (day.date > ymd && (newer === null || day.date < newer)) newer = day.date;
+  }
+  return { older, newer };
+}

@@ -1,0 +1,507 @@
+/* LAN-243: night-dark frame, white sheet, top bar, phone bar. */
+.app {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  min-height: 100vh;
+}
+.skip {
+  position: fixed;
+  left: 12px;
+  top: -60px;
+  z-index: 20;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--moon);
+  color: var(--night);
+}
+.skip:focus {
+  top: 12px;
+}
+.icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Menu */
+.rail {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  padding: 20px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  color: var(--moon-2);
+}
+.rail :focus-visible,
+.tabbar :focus-visible {
+  outline-color: var(--moon);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+  padding: 0 8px;
+  color: var(--moon);
+}
+.menu + .menu {
+  margin-top: 20px;
+}
+.menu a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+.menu a:hover {
+  color: var(--moon);
+}
+.menu a[aria-current] {
+  background: var(--night-2);
+  color: var(--moon);
+  font-weight: 500;
+}
+.menu b {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--moon);
+}
+.account {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding-top: 16px;
+  background: var(--night);
+}
+.account > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--moon);
+  text-align: left;
+}
+.account > button:hover,
+.account > button[aria-expanded="true"] {
+  background: var(--night-2);
+}
+.account > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--moon-2);
+}
+.night-pop {
+  position: absolute;
+  z-index: 7;
+  padding: 5px;
+  border: 1px solid var(--night-line);
+  border-radius: 10px;
+  background: var(--night-2);
+  color: var(--moon);
+}
+.night-pop > a,
+.night-pop > button,
+.night-pop > form > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+}
+.night-pop > a:hover,
+.night-pop button:hover {
+  background: var(--night-line);
+}
+.account .night-pop {
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 10px);
+}
+
+/* Sheet */
+.sheet {
+  margin: 8px 8px 8px 0;
+  padding: 0 32px 40px;
+  border-radius: 14px;
+  background: var(--sheet);
+}
+.sheet:focus {
+  outline: 0;
+}
+
+/* Top bar */
+.bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 60px;
+}
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+.icon-btn:hover:enabled {
+  background: var(--well);
+}
+.icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.day {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -8px;
+}
+.day-now {
+  height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.day-now:hover,
+.day-now[aria-expanded="true"] {
+  background: var(--well);
+}
+.day-latest {
+  margin-left: 8px;
+}
+.demo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 10px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.demo b {
+  padding: 0 6px;
+  border: 1px solid var(--ink-3);
+  border-radius: 4px;
+  font: 500 12px/1.5 var(--mono);
+}
+.find-btn {
+  display: none;
+}
+
+/* Finder */
+.finder {
+  position: relative;
+  width: 248px;
+  margin-left: auto;
+}
+.finder label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--ink-3);
+}
+.finder label:focus-within {
+  outline: 2px solid var(--ink);
+}
+.finder input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+}
+.finder input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+.finder kbd {
+  font: 12px var(--mono);
+  white-space: nowrap;
+}
+.pop {
+  position: absolute;
+  z-index: 8;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--sheet);
+  box-shadow: var(--float);
+}
+.finder-list {
+  top: 40px;
+  right: 0;
+  width: 340px;
+}
+.finder-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 12px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.finder-list li[aria-selected="true"] {
+  background: var(--well);
+}
+.finder-list b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.finder-list span,
+.finder-list p {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.finder-list small {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 14px;
+}
+.finder-list small span {
+  font-size: 12px;
+}
+.finder-list p {
+  padding: 8px 10px;
+}
+
+/* Month calendar */
+.month {
+  top: 40px;
+  left: 0;
+  width: 284px;
+  padding: 10px 12px 12px;
+}
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.month-grid > * {
+  display: grid;
+  place-items: center;
+  height: 34px;
+}
+.month-grid[aria-hidden] > * {
+  height: 26px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.month-grid button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+.month-grid button:hover {
+  background: var(--well);
+}
+.month-grid button[aria-disabled="true"] {
+  background: none;
+  color: var(--ink-3);
+  opacity: 0.55;
+  cursor: default;
+}
+.month-grid button[aria-current] {
+  background: var(--ink);
+  color: var(--sheet);
+  font-weight: 600;
+}
+/* A night that ran without a report: the same dotted line as in the band. */
+.month-grid button[data-state="no_report"]::after,
+.month-note i {
+  content: "";
+  width: 14px;
+  border-bottom: 1.5px dotted currentColor;
+}
+.month-grid button[data-state="no_report"]::after {
+  position: absolute;
+  bottom: 5px;
+}
+.month-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.tabbar {
+  display: none;
+}
+
+@media (max-width: 1240px) {
+  .finder {
+    width: 180px;
+  }
+  .finder kbd,
+  .demo span {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .app {
+    display: block;
+  }
+  .rail {
+    display: none;
+  }
+  .sheet {
+    min-height: 100vh;
+    margin: 0;
+    padding: 0 16px calc(96px + env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+  .bar {
+    gap: 4px;
+    height: 54px;
+  }
+  .bar .wide-only {
+    display: none;
+  }
+  .bar .icon-btn {
+    width: 34px;
+    height: 40px;
+  }
+  .day-latest {
+    margin-left: 4px;
+    padding: 0 8px;
+  }
+  .find-btn {
+    display: grid;
+    margin-left: auto;
+  }
+  .finder {
+    display: none;
+  }
+  .bar[data-finding] .finder {
+    display: block;
+    position: absolute;
+    inset: 7px 0 auto;
+    z-index: 9;
+    width: auto;
+  }
+  .bar[data-finding] .finder label {
+    height: 40px;
+    background: var(--sheet);
+    box-shadow: 0 0 0 1.5px var(--ink);
+  }
+  /* 16px keeps iOS from zooming in on focus. */
+  .finder input {
+    font-size: 16px;
+  }
+  .finder-list {
+    top: 46px;
+    left: 0;
+    width: auto;
+  }
+  .month {
+    top: 44px;
+    left: 8px;
+    width: min(316px, calc(100vw - 32px));
+  }
+  .month-grid > * {
+    height: 40px;
+  }
+
+  .tabbar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 6;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    background: var(--night);
+    color: var(--moon-2);
+  }
+  .tabbar > a,
+  .more > button {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    width: 100%;
+    min-height: 48px;
+    padding: 6px 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font-size: 12px;
+  }
+  .tabbar > a[aria-current],
+  .more > button[data-active] {
+    background: var(--night-2);
+    color: var(--moon);
+  }
+  .more {
+    position: relative;
+  }
+  .more .night-pop {
+    right: 4px;
+    bottom: calc(100% + 12px);
+    width: 176px;
+    max-height: 70vh;
+    padding: 6px;
+    border-radius: 12px;
+    overflow: auto;
+    color: var(--moon-2);
+  }
+  .more .night-pop > a,
+  .more .night-pop button {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .more .night-pop > a[aria-current] {
+    color: var(--moon);
+  }
+  .more hr {
+    margin: 6px 8px;
+    border: 0;
+    border-top: 1px solid var(--night-line);
+  }
+}

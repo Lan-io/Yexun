@@ -247,6 +247,13 @@ npm run build
 
 源码为 React + Vite（LAN-155 重构），自绘 SVG 图表，字体随包离线；运行时只有 stdlib HTTP 托管 dist。
 响应式规则集中在 `frontend/src/styles/responsive.css`（内容限宽、2K/4K 等比放大、≤ 900 px 手机布局）。
+
+改版期间（LAN-240）同一个 `index.html` 里有两套界面，`src/main.tsx` 按路径只加载其中一套（LAN-243）：
+
+- `/next`：新界面，代码与样式都在 `frontend/src/next/`，纯函数在 `next/lib/` 并有 `tests/next*.test.mjs`。
+- 其余路径：旧界面，入口 `frontend/src/deck.tsx`，旧样式只在这里引入。
+- 两套共用 `src/api/` 和 `src/lib/`，不共用样式；互相跳转用普通链接（整页加载）。旧界面不放新界面的入口。
+
 提交的 dist 以 `/` 为根；云端挂子路径时用 `AION_BASE=/aion/ npm run build` 另行构建，不提交该产物。
 
 根目录 `.gitignore` 用 `/dist/` 只忽略仓库根 Python 打包产物，不误伤 `frontend/dist`。`node_modules/` 仍不入库。本机之后只跑 Python：
