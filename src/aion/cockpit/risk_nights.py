@@ -1,0 +1,107 @@
+"""The nights of one risk (LAN-253): on the report, gone, or not known. Read only.
+
+A device's band shows its worst level per night; it cannot show that one of its problems
+was away for a few nights in between. This reads the same ``analysis.json`` files, by
+device and risk code. The hold list uses the same reader. It works out no level and
+changes none.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+from aion.cockpit.read_model import load_analysis, load_inventory_meta
+
+RISK_NIGHTS_DEFAULT_DAYS = 30
+RISK_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+# One night of one risk. Only ``absent`` says the problem was gone that night.
+NIGHT_PRESENT = "present"
+NIGHT_ABSENT = "absent"
+NIGHT_NO_REPORT = "no_report"
+NIGHT_NOT_COLLECTED = "not_collected"
+
+
+class RiskReports:
+    """What each night's report says about a risk. Each report is read at most once per instance.
+
+    Shared by the hold list and the nights of one risk (LAN-253), so both tell the same story.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+        self._days: dict[date, tuple[set[str], dict[tuple[str, str], str]] | None] = {}
+
+    def night(self, day: date, device_id: str, code: str) -> tuple[str, str | None]:
+        """State of one risk on one night, with its level when it was on the report."""
+        found = self._load(day)
+        if found is None:
+            return NIGHT_NO_REPORT, None
+        collected, risks = found
+        if (device_id, code) in risks:
+            return NIGHT_PRESENT, risks[(device_id, code)]
+        # A device that was not collected cannot show that the problem is gone.
+        return (NIGHT_ABSENT if device_id in collected else NIGHT_NOT_COLLECTED), None
+
+    def codes(self, day: date, device_id: str) -> set[str]:
+        found = self._load(day)
+        return {code for device, code in found[1] if device == device_id} if found else set()
+
+    def _load(self, day: date) -> tuple[set[str], dict[tuple[str, str], str]] | None:
+        if day not in self._days:
+            self._days[day] = self._read(day)
+        return self._days[day]
+
+    def _read(self, day: date) -> tuple[set[str], dict[tuple[str, str], str]] | None:
+        analysis = load_analysis(self._root, day)
+        if analysis is None:
+            return None
+
+        def rows(key: str) -> list[dict[str, Any]]:
+            value = analysis.get(key)
+            return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
+
+        risks: dict[tuple[str, str], str] = {}
+        for row in rows("risks"):
+            key = (str(row.get("device_id")), str(row.get("code")))
+            level = str(row.get("severity"))  # P0..P3: load_analysis refuses a report with any other
+            risks[key] = min(level, risks.get(key, level))  # the worst of several rows
+        return (
+            # "inspected" also lists devices whose collection failed.
+            {str(r.get("device_id")) for r in rows("inspected") if r.get("standard_status") == "ok"},
+            risks,
+        )
+
+
+def assemble_risk_nights(
+    root: Path,
+    day: date,
+    device_id: str,
+    days: int,
+    *,
+    code: str | None = None,
+    program_root: Path | None = None,
+) -> dict[str, Any] | None:
+    """``days`` nights up to ``day``, oldest first, for one code or for every code seen in them.
+
+    None: the device is neither in the inventory nor on any of these reports. A code that
+    was never seen is not an error: its nights say ``absent`` where the device was collected.
+    """
+    window = [day - timedelta(days=back) for back in range(days - 1, -1, -1)]
+    reports = RiskReports(root)
+    seen = {found for night in window for found in reports.codes(night, device_id)}
+    if not seen and device_id not in {str(row["id"]) for row in load_inventory_meta(root, program_root=program_root)}:
+        return None
+
+    risks = []
+    for name in [code] if code else sorted(seen):
+        nights = []
+        for night in window:
+            state, severity = reports.night(night, device_id, name)
+            nights.append({"date": night.isoformat(), "state": state, "severity": severity})
+        risks.append({"code": name, "nights": nights})
+    # What is on the newest report first, the worst first.
+    risks.sort(key=lambda risk: (risk["nights"][-1]["state"] != NIGHT_PRESENT, risk["nights"][-1]["severity"] or "P9"))
+    return {"end": day.isoformat(), "device_id": device_id, "risks": risks}
