@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from aion.analysis.day_trends import risk_keys
+from aion.analysis.load_day import SECTION_LABELS
 from aion.cockpit.read_model import load_analysis, load_inventory_meta
 
 RISK_NIGHTS_DEFAULT_DAYS = 30
@@ -23,6 +24,32 @@ NIGHT_PRESENT = "present"
 NIGHT_ABSENT = "absent"
 NIGHT_NO_REPORT = "no_report"
 NIGHT_NOT_COLLECTED = "not_collected"
+# The device answered, but the one thing this risk is judged by could not be read that night.
+NIGHT_NOT_EVALUATED = "not_evaluated"
+
+# What each risk is judged by (``risk_engine.collect_risks``). ``collect_fail`` and
+# ``backup_missing`` need nothing more: both are on the report whenever they are not known to be fine.
+_NEEDS = {
+    "env_fan_fault": {"fans"},
+    "env_power_fault": {"power"},
+    "temperature_abnormal": {"temperature"},
+    "ntp_unsync": {"ntp"},
+    "cpu_critical": {"cpu"},
+    "cpu_high": {"cpu"},
+    "mem_critical": {"memory"},
+    "mem_high": {"memory"},
+}
+_ALARM_NEEDS = {"alarms", "logs"}
+# A file that is broken or missing takes everything in it along.
+_FILE_SECTIONS = {
+    "environment.json": {"fans", "power", "temperature"},
+    "alarms.json": _ALARM_NEEDS,
+    "clock.json": {"ntp"},
+    "resources.json": {"cpu", "memory"},
+}
+_FILE_CODES = {"json_invalid", "json_unexpected_type", "missing_file"}
+_VALUES = {"cpu": "cpu_percent", "memory": "memory_percent", "ntp": "ntp_synchronized"}
+_SEEN_BEFORE_DAYS = 30
 
 
 class _OnReport(NamedTuple):
@@ -30,7 +57,23 @@ class _OnReport(NamedTuple):
     ports: tuple[str, ...]
 
 
-_Night = tuple[set[str], dict[tuple[str, str], _OnReport]]
+class _Night(NamedTuple):
+    collected: set[str]
+    risks: dict[tuple[str, str], _OnReport]
+    # Device: the sections nobody could read that night.
+    unread: dict[str, set[str]]
+
+
+def _unread(warning: dict[str, Any]) -> set[str]:
+    """The sections one 解析提示 is about. The report says 「状态未评估，不得当作正常」 for them."""
+    code, file = warning.get("code"), str(warning.get("file"))
+    if code in _FILE_CODES:
+        return _FILE_SECTIONS.get(file, set())
+    if code == "log_timestamps_unparsed":
+        return {"logs"}
+    # The warning names its section only in its text, which always starts with the label.
+    text = str(warning.get("message"))
+    return {key for key, label in SECTION_LABELS.items() if text.startswith(label)}
 
 
 def _collected(row: dict[str, Any]) -> bool:
@@ -55,21 +98,42 @@ class RiskReports:
         found = self._load(day)
         if found is None:
             return NIGHT_NO_REPORT, None
-        collected, risks = found
-        if (device_id, code) in risks:
-            return NIGHT_PRESENT, risks[(device_id, code)].severity
-        # A device that was not collected cannot show that the problem is gone.
-        return (NIGHT_ABSENT if device_id in collected else NIGHT_NOT_COLLECTED), None
+        if (device_id, code) in found.risks:
+            return NIGHT_PRESENT, found.risks[(device_id, code)].severity
+        # A device that was not collected cannot show that the problem is gone, and neither can
+        # one whose fans were not read say that the fan is fine.
+        if device_id not in found.collected:
+            return NIGHT_NOT_COLLECTED, None
+        return (NIGHT_ABSENT if self._evaluated(day, device_id, code) else NIGHT_NOT_EVALUATED), None
+
+    def _evaluated(self, day: date, device_id: str, code: str) -> bool:
+        found = self._load(day)
+        if found is None:
+            return False
+        # The report drops the environment row while a power alarm says the same (``collect_risks``).
+        if code == "env_power_fault" and (device_id, "alarm_power_fault") in found.risks:
+            return False
+        needs = _ALARM_NEEDS if code.startswith("alarm_") else _NEEDS.get(code, set())
+        missing = needs & found.unread.get(device_id, set())
+        if not missing:
+            return True
+        # Some models never answer one of the two alarm sources. A risk that was seen without that
+        # source came from the other one, which was read tonight. Else no hold there would ever end.
+        for back in range(1, _SEEN_BEFORE_DAYS + 1):
+            before = self._load(day - timedelta(days=back))
+            if before is not None and (device_id, code) in before.risks:
+                return missing <= before.unread.get(device_id, set())
+        return False
 
     def ports(self, day: date, device_id: str, code: str) -> list[str]:
         """The ports a port problem was about that night, spelled one way. Empty for any other risk."""
         found = self._load(day)
-        row = found[1].get((device_id, code)) if found else None
+        row = found.risks.get((device_id, code)) if found else None
         return list(row.ports) if row else []
 
     def codes(self, day: date, device_id: str) -> set[str]:
         found = self._load(day)
-        return {code for device, code in found[1] if device == device_id} if found else set()
+        return {code for device, code in found.risks if device == device_id} if found else set()
 
     def _load(self, day: date) -> _Night | None:
         if day not in self._days:
@@ -93,10 +157,14 @@ class RiskReports:
             ports = (port for _, _, port in risk_keys(row) if port)
             # Several rows of one code: the worst level, all ports.
             risks[key] = _OnReport(min(level, before.severity), tuple(sorted({*before.ports, *ports})))
-        return (
-            {str(r.get("device_id")) for r in rows("inspected") if _collected(r)},
-            risks,
-        )
+        unread: dict[str, set[str]] = {}
+        for row in rows("parse_warnings"):
+            unread.setdefault(str(row.get("device_id")), set()).update(_unread(row))
+        for row in rows("inspected"):
+            # An empty value is a pass that did not bring it. A report without the field says nothing.
+            gone = {key for key, name in _VALUES.items() if row.get(name, 0) is None}
+            unread.setdefault(str(row.get("device_id")), set()).update(gone)
+        return _Night({str(r.get("device_id")) for r in rows("inspected") if _collected(r)}, risks, unread)
 
 
 def assemble_risk_nights(

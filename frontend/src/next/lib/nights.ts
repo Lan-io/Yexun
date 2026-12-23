@@ -101,6 +101,7 @@ export function riskBand(nights: readonly RiskNight[], device: readonly Night[],
     if (state === "no_report") return device[i] === "absent" ? "absent" : "no-report";
     if (state === "absent" || (now.length && ports.length && !ports.some((port) => now.includes(port)))) return "ok";
     if (state === "not_collected") return device[i] === "failed" || device[i] === "failed-p0" ? "failed" : device[i] === "absent" ? "absent" : "unrated";
+    if (state === "not_evaluated") return "unrated";
     if (code === "collect_fail") return severity === "P0" ? "failed-p0" : "failed";
     return LEVEL[severity ?? ""] ?? "unrated";
   });

@@ -7,6 +7,7 @@ import "./styles/shell.css";
 import "./styles/parts.css";
 import "./styles/overview.css";
 import "./styles/device.css";
+import "./styles/risks.css";
 
 /** LAN-243: the new cockpit under /next. Shares the API client and `src/lib` with /deck, no styles. */
 export function mount(root: HTMLElement): void {

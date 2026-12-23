@@ -208,7 +208,7 @@ python scripts/serve_cockpit_api.py --port 8766
   密文显示为 `<CIPHER>`，可能含凭据的行整行换成「敏感配置行已隐藏」，超 400 行截断），不返回正文；`GET /api/backups/baseline?date=YYYY-MM-DD`（LAN-194）对每台设备所选日及之前最近一份备份（最多回看 31 天）跑 `config/baseline-rules.yaml`，只返回规则 id、行号与遮挡后的命中行（见 `docs/reporting.md`「配置基线检查」）；其余接口不读 `.cfg` 正文。
   JSON（LAN-155 起）：`GET /api/days|fleet|timeline`、`GET /api/device/{id}`、`GET /api/device/{id}/trend`
   （`src/aion/cockpit/deck.py`），`GET /api/device/{id}/risks?date=YYYY-MM-DD&days=30[&code=<风险代码>]`（LAN-253，单条风险逐夜状态，`src/aion/cockpit/risk_nights.py`：
-  只读每夜 `analysis.json`，与挂起清单同一判断；`present` 在简报上并带当夜等级，`absent` 已采集而没有，`not_collected` 当夜没采到，`no_report` 没有简报；基础巡检失败的夜也算 `not_collected`，因为 CPU 和内存来自基础巡检；`ports` 是当夜这条端口类风险涉及的端口，换了端口的夜靠它区分；不写 `code` 时返回这段日期内出现过的全部代码），`GET /api/backups?month=YYYY-MM`（配置备份月历，`src/aion/cockpit/backups.py`，只用
+  只读每夜 `analysis.json`，与挂起清单同一判断；`present` 在简报上并带当夜等级，`absent` 已采集而没有，`not_collected` 当夜没采到，`not_evaluated` 设备采到了但判断这条风险要用的那一项没有读出来（LAN-246），`no_report` 没有简报；基础巡检失败的夜也算 `not_collected`，因为 CPU 和内存来自基础巡检；`ports` 是当夜这条端口类风险涉及的端口，换了端口的夜靠它区分；不写 `code` 时返回这段日期内出现过的全部代码），`GET /api/backups?month=YYYY-MM`（配置备份月历，`src/aion/cockpit/backups.py`，只用
   `analysis.json` 的备份状态与字节数），`GET /api/pipeline`（LAN-110，今晚四段日批状态，`src/aion/cockpit/pipeline.py`：
   每次请求现算，只读 `logs/` 阶段日志与落盘产物，不拿锁、不写文件、不进索引）；`GET /api/assist?date=YYYY-MM-DD`（LAN-192 / LAN-193 / LAN-195，模型旁路解读的简报摘要、日志归类建议、各设备配置变更解读与基线不合规解释，或各自的队列状态，`src/aion/cockpit/assist_view.py`：只读 `reports/<日>/assist/` 与 `assist/status.json`，不调用模型）；导出仅已有 `GET /export/daily_inspection.html`、`GET
   /export/registration.xlsx` 与上面的单个配置备份。为了消费全部采集结果，驾驶舱读取 `data/YYYY-MM-DD/<id>/*.json` 结构化文件与

@@ -23,6 +23,7 @@ from aion.cockpit.read_model import (
     clamp_history_days,
     load_analysis,
 )
+from aion.cockpit.risk_nights import RiskReports
 from aion.health import analysis_fleet_health
 from aion.inventory import InventoryError, inventory_file, load_inventory
 from aion.paths import (
@@ -556,10 +557,20 @@ def assemble_fleet(
         item = device.to_dict()
         files = _device_files(root, day, device.device_id)
         cards.append(_card(device.device_id, files, inv_by_id.get(device.device_id), item))
+    view = _analysis_view(analysis)
+    trend = _obj(view.get("trend")) if view else {}
+    if isinstance(trend.get("resolved"), list):
+        # LAN-246: the report says 恢复 for all that is gone from it. ``night`` tells whether anybody looked.
+        reports = RiskReports(root)
+        trend["resolved"] = [
+            {**row, "night": reports.night(day, str(row.get("device_id")), str(row.get("code")))[0]}
+            for row in trend["resolved"]
+            if isinstance(row, dict)
+        ]
     return {
         "date": day.isoformat(),
         "day": summary.to_dict(include_devices=False),
-        "analysis": _analysis_view(analysis),
+        "analysis": view,
         "runs": {
             "basic": _summary_detail(root, day, "basic"),
             "standard": _summary_detail(root, day, "standard"),

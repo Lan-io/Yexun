@@ -48,6 +48,8 @@ export interface RiskRow {
   role?: string;
   severity?: string;
   code?: string;
+  /** LAN-246, on a resolved row of /api/fleet: whether the problem was looked at that night. */
+  night?: RiskNight["state"];
   problem?: string;
   impact?: string;
   recommendation?: string;
@@ -438,8 +440,8 @@ export interface DeviceTrendPayload {
 /** LAN-253: GET /api/device/{id}/risks. */
 export interface RiskNight {
   date: string;
-  /** absent: collected and not on the report. The last two: nobody knows. */
-  state: "present" | "absent" | "not_collected" | "no_report";
+  /** absent: collected and not on the report. The last three: nobody knows. */
+  state: "present" | "absent" | "not_collected" | "not_evaluated" | "no_report";
   severity: string | null;
   /** The ports it was about that night, spelled one way. Empty for a risk that is not about a port. */
   ports: string[];
