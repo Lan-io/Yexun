@@ -144,7 +144,7 @@ class TestPhysicalPortNames(unittest.TestCase):
             "Virtual-Ethernet1/0/0", "Tunnel0/0/1", "Aux0/0/1", "Stack-Port0/1", "Cellular0/0/0",
             "GE1/0/1.100", "GigabitEthernet0/0/1.10", "Vlan-interface15", "Vlan15", "InLoop0", "InLoopBack0",
             "BAGG1", "Bridge-Aggregation1", "RAGG1", "Route-Aggregation1", "REG0", "Register-Tunnel0",
-            "bond1", "vlan-if1", "ppp1", "veth0", "gige0_12.5",
+            "bond1", "vlan-if1", "ppp1", "veth0", "gige0_12.5", "Reth1", "Bridge1",
         ):  # fmt: skip
             self.assertFalse(is_physical_port(name), name)
 

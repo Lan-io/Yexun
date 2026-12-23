@@ -9,9 +9,10 @@ from typing import Any
 # Ethernet port names of all three vendors, short and long form: GE1/0/1, XGigabitEthernet1/0/0/1,
 # 40GE1/6/0/0, Ten-GigabitEthernet1/0/1, FGE1/0/49, M-GigabitEthernet0/0/0, MEth0/0/1, tengige0_0_1,
 # meth0_0, with an optional speed note such as "(10G)". The number must end the name, so a
-# sub-interface (GE1/0/1.100) does not match. veth and Virtual-Ethernet are software interfaces.
+# sub-interface (GE1/0/1.100) does not match. veth, Virtual-Ethernet, Reth (a redundant pair) and
+# Bridge are software interfaces.
 _ETHERNET_PORT_RE = re.compile(
-    r"(?!veth|virtual)(?:\d+|[a-z-]*)(?:ethernet|gige|ge|eth)\d+(?:[/_:]\d+)*(?:\([^()]*\))?",
+    r"(?!veth|virtual|reth|bridge)(?:\d+|[a-z-]*)(?:ethernet|gige|ge|eth)\d+(?:[/_:]\d+)*(?:\([^()]*\))?",
     re.IGNORECASE,
 )
 
