@@ -32,6 +32,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Boundary**: no change to risk levels, scores, healthy rate, report text, permissions, nightly order or dependencies; `/deck` pages are unchanged, but their hold list follows the same fix. Not deployed.
 - **Verified**: 34 new tests write the reports with the real report code; frontend tests (193), full pytest, pyright, Markdown lint; about 40 browser views (light, dark, 390 to 1920 px) compared with the mockup; 156 browser checks, among them the body of every hold request and what a viewer sees; the sample data through the real API; `/deck` pixel-compared at 28 views. Not checked: production data, Windows with 微软雅黑, a screen reader.
 
+### LAN-243: Back and forward in the new cockpit return to where a page was left (2026-12-24)
+
+- **Fixed**: going back to a page whose data was still loading ended at its top, because the browser restores the position while the page is short. `/next` keeps the position per history entry itself, waits until the page is long enough (20 s at most) and holds it there for 3 s, so a part above that comes late does not push it down.
+- **Kept**: a link starts at the top; another night, risk or tab moves nothing. Any scrolling, press or scroll key of the reader ends the wait. A page that fails to load shows its top.
+- **Also**: a reload, and coming back from a page outside `/next`, return to the place too (session storage of the tab, 50 places; without it they start at the top).
+- **Boundary**: `/next` only (`lib/scroll.ts`, `parts/useScrollPlace.ts`); the current cockpit keeps the browser's behaviour. Not deployed.
+- **Verified**: frontend tests (220), Markdown lint; 18 browser checks each at 1440 and 390 px, 11 and 12 of them passed before; the earlier page checks still pass.
+
 ### LAN-245: Device page of the new cockpit under /next (2026-12-24)
 
 - **Added**: `/next/device/<id>`: every current problem once, with impact, advice and its own 30 nights (LAN-253); a panel with every physical port, power supply and fan; levels, configuration changes, CPU, memory and temperature over one date axis; hardware and configuration; six sections (alarms and logs, interfaces, heat and memory, members, identity, commands) whose title line says whether something is wrong. 上一台 / 下一台 follow the order of the overview.

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, Outlet, useLocation, useNavigationType } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, Outlet, useLocation } from "react-router";
 import { api } from "../api/client";
 import { YexunWordmark } from "../components/YexunWordmark";
 import { batchNotice } from "./lib/batch";
 import { neighbours, monthDay } from "./lib/dates";
-import { demoData, HOME, identity, MAIN, OTHER, pageOf, sectionOf, visible, type Section, type SectionKey } from "./lib/sections";
+import { demoData, HOME, identity, MAIN, OTHER, sectionOf, visible, type Section, type SectionKey } from "./lib/sections";
 import { readTheme, saveTheme, type Theme } from "./lib/theme";
 import { DayPicker } from "./parts/DayPicker";
 import { Finder } from "./parts/Finder";
@@ -13,6 +13,7 @@ import { Icon } from "./parts/Icon";
 import { Mark } from "./parts/Mark";
 import { Empty, Loading, Missing } from "./parts/Notes";
 import { useDismiss } from "./parts/useDismiss";
+import { useScrollPlace } from "./parts/useScrollPlace";
 import { useNext } from "./state";
 
 /** On a phone these four sit in the bottom bar; the rest is under 更多. */
@@ -39,15 +40,7 @@ export function Shell() {
     document.title = name ? `${name} - 夜巡` : "夜巡";
   }, [name]);
 
-  // Another page starts at its top. Going back is left to the browser, which knows where it was,
-  // and so is a change inside a page: another night, risk or tab.
-  const page = pageOf(pathname);
-  const back = useNavigationType() === "POP";
-  const shown = useRef(page);
-  useLayoutEffect(() => {
-    if (shown.current !== page && !back) window.scrollTo(0, 0);
-    shown.current = page;
-  }, [page, back]);
+  useScrollPlace();
 
   // [ and ] step through the nights, as in the current cockpit.
   const { older, newer } = useMemo(() => neighbours(days, date ?? ""), [days, date]);
