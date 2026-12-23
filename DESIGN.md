@@ -1,174 +1,225 @@
-# Design System: 夜巡 Network Operations Cockpit (Calibrated Obsidian)
+# 夜巡驾驶舱设计规范：夜框白昼纸
 
-> [!NOTE]
-> This document defines the ratified **Calibrated Obsidian** design system for `LAN-162` (`夜巡`, revised 2026-12-02) under `Operate` mode (`Noto Serif SC` subset + `IBM Plex Mono` + system CJK sans, dark-only WCAG AA palette, `56px` / `216px` telemetry rail, and no model call in the nightly or the read-only API (daytime commentary and Q&A use local models only) Phase 6 honesty). Brand rules: `docs/designs/yexun-brand.md`. Presentation mode: `docs/designs/yexun-wall.md`. Structured tokens are synced in `.impeccable/design.json`.
+> [!IMPORTANT]
+> 状态：**已定稿（负责人 2026-12-23）。** 驾驶舱代码还没有按本文件改，线上仍是旧版「Calibrated Obsidian」深色界面，旧规范见 git 历史（`git show 21080ee:DESIGN.md`）。
+> 新界面切换上线前，修线上旧界面仍以 `frontend/src/styles/tokens.css` 为准。
 
-## Ratified Token Snapshot (YAML)
+- 效果图：`docs/designs/mockups/yexun-day.html`，浏览器直接打开，底部可切换页面和深浅色；成图在 `docs/designs/mockups/yexun-day/`。
+- 效果图里的数据全部虚构。它为预览加载了 Google Fonts，正式驾驶舱必须离线打包字体，不得外链。
+- 命名与标志用法见 `docs/designs/yexun-brand.md`，大屏场次见 `docs/designs/yexun-wall.md`。
 
-```yaml
-name: 夜巡 Network Operations Cockpit (Calibrated Obsidian)
-description: Precision offline network operations cockpit; Operate mode; ratified in TASK-B0.
-colors:
-  obsidian-sunk: "#040507"
-  obsidian-bg: "#08090c"
-  obsidian-rail: "#0c0e13"
-  obsidian-panel: "#101217"
-  obsidian-panel-2: "#161920"
-  ink-primary: "#f2f1ec"
-  ink-secondary: "#c5c3ba"
-  ink-muted: "#92918a"
-  ink-decorative: "#4b4f59"
-  border-hairline: "#21252d"
-  border-mid: "#313744"
-  border-strong: "#4b5366"
-  signal-orange: "#ff6a2b"
-  dawn: "#f6c28b"
-  # LAN-171 gate page time phases (ratified 2026-12-04, direction A)
-  ambient-night: "#131a2c"
-  ambient-dawn: "#4a2616"
-  ambient-day: "#1a2430"
-  skyline-day: "#8a9bab"
-  status-critical: "#ff453a"
-  status-failed: "#e64d8c"
-  status-warning: "#ff6a2b"
-  status-medium: "#f0b429"
-  status-parse: "#a389f4"
-  status-info: "#5494f7"
-  status-healthy: "#2d8a61"
-  status-notrun: "#686d78"
-  status-nodata: "#313640"
-typography:
-  wordmark:
-    fontFamily: "Noto Serif SC, Songti SC, SimSun, serif"
-    note: "Shipped as SVG paths for 夜巡 / 拂晓简报; the font subset covers display titles only"
-    fontWeight: 900
-    letterSpacing: "0.14em"
-  display:
-    fontFamily: "Noto Serif SC, Songti SC, SimSun, serif"
-    fontSize: "clamp(1.75rem, 1.4rem + 1vw, 2.25rem)"
-    fontWeight: 600
-    lineHeight: 1.2
-    letterSpacing: "0.04em"
-  headline:
-    fontFamily: "Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Hiragino Sans GB, system-ui, sans-serif"
-    fontSize: "1.125rem"
-    fontWeight: 700
-    lineHeight: 1.3
-  title:
-    fontFamily: "Microsoft YaHei UI, Microsoft YaHei, PingFang SC, system-ui, sans-serif"
-    fontSize: "0.8125rem"
-    fontWeight: 600
-    lineHeight: 1.4
-  body:
-    fontFamily: "Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Hiragino Sans GB, system-ui, sans-serif"
-    fontSize: "0.8125rem"
-    fontWeight: 400
-    lineHeight: 1.55
-  label:
-    fontFamily: "IBM Plex Mono, Cascadia Mono, Consolas, monospace"
-    fontSize: "0.6875rem"
-    fontWeight: 400
-    lineHeight: 1.2
-    letterSpacing: "0.08em"
-  num:
-    fontFamily: "IBM Plex Mono, Cascadia Mono, Consolas, monospace"
-    fontSize: "1.75rem"
-    fontWeight: 500
-    lineHeight: 1.05
-    letterSpacing: "-0.02em"
-rounded:
-  none: "0px"
-  xs: "2px"
-spacing:
-  xs: "4px"
-  sm: "8px"
-  md: "14px"
-  lg: "18px"
-  xl: "22px"
-```
+## 一句话
 
-## Overview
+夜里它巡，拂晓你看。外框是夜，里面那张白纸是早上要看的东西。
 
-### Creative North Star: "Calibrated Obsidian Telemetry Console"
+## 三条原则
 
-`夜巡` pairs a deep calibrated obsidian canvas (`#08090c`) and silent low-chroma healthy states (`#2d8a61`) with crisp `1px` tungsten borders (`#21252d`), WCAG AA verified ink hierarchy (`--ink-3: #92918a` >= `5.5:1`), a collapsible `56px` / `216px` telemetry rail, and the 夜巡 crescent-and-patrol-light mark. It operates strictly in **Operate mode**: offline, read-only (`GET`-only `127.0.0.1:8766`), zero external assets, and no model call in the nightly or the read-only API (daytime commentary and Q&A use local models only).
+1. **先答问题，再给数据。** 打开总览，第一行就是「几台设备待处理」。其它数字都排在它后面。
+2. **一台设备只出现一次。** 总览是一张表，按紧急程度排序。不再用卡片、排行、热力图把同一台设备重复讲三遍。
+3. **正常的安静，变化的醒目。** 正常值用灰字，只有异常值加底色。昨夜用实色，过去用淡色。
 
-Key characteristics:
+## 标志性元素：一列就是一夜
 
-- **Pure Dark Control-Room Consolidation**: Single `:root` dark palette (`color-scheme: dark`) with Forced Colors Mode (`@media (forced-colors: active)`) fallbacks.
-- **Two-Font Offline Stack**: Strictly capped at **2 SIL OFL local families** (`Noto Serif SC` 600/900 subset for display titles + `IBM Plex Mono` 400/500 for numerics) plus system CJK sans for body text, eliminating `Geist`, `Geist Mono`, `AionDisplay`, `Oxanium`, `Atkinson Hyperlegible` and `B612 Mono`.
-- **Anti-Clip Slim Rail (`56px` / `216px`)**: Collapsible rail reclaims `176px` horizontal viewport on `1440×900` laptops (`1384px` main area) and expands via non-reflow overlay on hover/focus or pinned toggle (`216px`).
-- **Fluid Document Flow (Zero CSS `zoom`)**: Removes wide-screen CSS `zoom` and replaces nested scroll boxes with natural document flow supporting `Ctrl+F` and Windows DPI scaling.
+全站用同一种图形表示历史：横向 30 列，一列一夜，最右是昨夜。总览每行一条，表头上方那组方块与它逐列对齐，一块代表当夜一台待处理的设备。
+鼠标移到某一列，整张表同一夜一起亮起，标题下的说明换成那一夜的情况。
 
-## Colors
+颜色和高度同时表示等级，看不清颜色也能读：
 
-### Primary & Signal
+| 当夜状态 | 高度（22px 行） | 画法 |
+| --- | --- | --- |
+| P0、P1 | 22px | 实心 |
+| P2 | 15px | 实心 |
+| P3 | 9px | 实心 |
+| 采集失败 | 22px | 空心，P1 色描边 |
+| 已挂起（只看昨夜） | 同原等级 | 原等级色斜纹 |
+| 未评估 | 9px | 空心，灰色描边 |
+| 正常 | 4px | 灰色短横 |
 
-- **Signal Orange / 巡灯** (`#ff6a2b`): The one accent. Means "look here": the patrol light in the mark, active navigation, the single focal element per screen, and `P1` warning states. Never decorative.
-- **Dawn / 晓光** (`#f6c28b`): Only for 拂晓简报 surfaces and the last `/wall` scene. Not used in the daily workbench.
+- 列宽 9px、间隔 2px；宽屏（≥ 1640px）14px 和 3px；窄屏（≤ 1240px）6px 和 2px；手机 8px 和 2px。
+- 采集失败和未评估绝不画成正常。没有数据的日期留空，不补。
+- 每条都有文字替代，写明最近一夜的状态。图例固定放在表尾。
+- 点标题旁方块的某一列，整页切到那一夜。键盘用左右方向键选列，回车切换。
 
-### Ambient Time Phases (LAN-171, gate page only)
+## 色彩
 
-Large, low-opacity radial light behind the gate page content; never used for text, borders, or data. Text stays on near-black. Phases and usage: `docs/designs/yexun-login.md`.
+### 框与纸
 
-- **Ambient Night** (`#131a2c`): cold indigo sky behind the mark (night and patrol phases).
-- **Ambient Dawn** (`#4a2616`): warm horizon glow in the dawn phase; paired with Dawn `#f6c28b` hairlines.
-- **Ambient Day** (`#1a2430`): cold, pale sky in the day phase.
-- **Skyline Day** (`#8a9bab`): day-phase horizon hairline, used at ≤ 20% opacity only.
+| Token | 浅色（默认） | 深色 | 用途 |
+| --- | --- | --- | --- |
+| `--night` | `#0E1116` | `#0E1116` | 外框、导航、大屏、设备面板的底 |
+| `--night-2` | `#171B22` | `#171B22` | 导航当前项 |
+| `--moon` | `#F2F1EC` | `#F2F1EC` | 夜色上的主文字、标志 |
+| `--moon-2` | `#A3A6AF` | `#A3A6AF` | 夜色上的次文字 |
+| `--lamp` | `#FF6A2B` | `#FF6A2B` | 巡灯。只用于标志和夜色面上的故障件 |
+| `--sheet` | `#FFFFFF` | `#15181E` | 内容纸面 |
+| `--well` | `#F5F6F7` | `#1C2027` | 搜索框、选中行、命令行 |
+| `--hover` | `#F7F8F9` | `#1B1F26` | 行悬停 |
+| `--line` / `--line-2` | `#E6E7EA` / `#D3D5DA` | `#272C35` / `#3A404C` | 行线 / 表头线、控件边框 |
+| `--ink` / `--ink-2` / `--ink-3` | `#15171B` / `#44464D` / `#6B6D74` | `#F2F1EC` / `#C6C8CE` / `#969AA4` | 主文字 / 正文 / 说明 |
+| `--tick` | `#D5D7DC` | `#3A404C` | 正常的短横 |
 
-### Neutral
+### 等级
 
-- **Obsidian Sunk** (`#040507`): Recessed meter wells, rail chain dock, and status tracks.
-- **Obsidian Void** (`#08090c`): Primary viewport canvas background.
-- **Obsidian Rail** (`#0c0e13`): Slim navigation rail and command surface.
-- **Obsidian Panel** (`#101217`): Container cards and primary table surfaces.
-- **Obsidian Raised** (`#161920`): Sticky table headers, active hover states, and secondary inset surfaces.
-- **Ink Primary** (`#f2f1ec`): Warm off-white primary readings and headlines (`>16:1`).
-- **Ink Secondary** (`#c5c3ba`): Body text, secondary metadata, and hardware states (`~10.2:1`).
-- **Ink Muted** (`#92918a`): Monospace labels, table headers, and micro-units (`>5.5:1`, WCAG AA compliant).
-- **Hairline / Strong Borders** (`#21252d` / `#313744` / `#4b5366`): Crisp structural framing without ambient clutter.
+P0–P3 的含义以 `docs/reporting.md` 为准，界面不得自造或改写等级。
 
-### Semantic Status Roles
+| 等级 | 浅色实色 | 浅色淡色（过去） | 浅色底色（异常值） | 深色实色 | 深色淡色 | 深色底色 |
+| --- | --- | --- | --- | --- | --- | --- |
+| P0 | `#960F34` | `#D9A3B2` | 同 P1 | `#D11D5F` | `#6B2340` | 同 P1 |
+| P1 | `#C94208` | `#EFB79C` | `#FCEBE2` | `#F2682C` | `#85452A` | `#3A2118` |
+| P2 | `#D6980F` | `#EFD49A` | `#FBF1DB` | `#DDBB55` | `#7A6A3A` | `#352D18` |
+| P3 | `#4A74BD` | `#B5C6E3` | `#E9EFF8` | `#6E98E0` | `#3F5680` | `#1D2838` |
 
-- **Critical / P0** (`#ff453a`): Blocking faults and critical severity badges (`#08090c` dark ink on solid badge, `5.84:1`).
-- **Collection Failed** (`#e64d8c`): SSH or collection-stage failure distinct from device health faults (`#08090c` dark ink on solid badge, `5.50:1`).
-- **Warning / P1** (`#ff6a2b`): Hardware/environmental faults (`#08090c` dark ink on solid orange badge, `6.97:1`).
-- **Medium / P2** (`#f0b429`): Resource or link degradations (`#08090c` dark ink on solid amber badge, `10.68:1`).
-- **Parse Warning / Unevaluated** (`#a389f4`): Unsupported or failed parser outputs (never conflated with healthy; `#08090c` dark ink on solid badge, `7.06:1`).
-- **Info / P3** (`#5494f7`): Advisory notices such as `ntp_unsync` (`#08090c` dark ink on solid badge, `6.60:1`).
-- **Silent Healthy** (`#2d8a61`): Low-glare nominal state so faults immediately dominate visual salience (`#08090c` dark ink on solid badge, `4.66:1` — smallest AA margin, do not darken `#2d8a61`).
-- **Not Run / No Data / Neutral Fallback** (`#686d78` / `#313640` / `--ink-4` `#4b4f59`): Unexecuted devices, missing collection dates, or `.sev` without `data-s`; low-luminance neutral solid badges keep `#f2f1ec` light ink (`not_run` `4.59:1`, `no_data`/`none` `10.72:1`, `--ink-4` `7.25:1`).
+- 等级标签一律写出 `P0`–`P3`。浅色下 P2 用深字，其余用白字；深色下 P0 用白字，其余用深字。
+- 等级色只表示等级。按钮、链接、焦点框、选中态都用 `--ink`，不用橙色。
+- 绿色 `#3DBE86` 只用在设备面板上，表示端口在用、指示灯正常。纸面上不用绿色表示「正常」。
+- 趋势线用 P3 的蓝，阈值画虚线并写出数值。
+- 默认浅色。导航底部可切深色，选择记在本机浏览器，不跟随系统。原来的玻璃效果开关取消。
 
-## Typography
+### 已核对的数值
 
-- **Wordmark & Display (`--font-display`)**: Local SIL OFL `Noto Serif SC` (`600`, `900`), subset to about 3,500 common characters plus fixed UI strings. The 夜巡 / 拂晓简报 wordmarks ship as SVG paths.
-- **UI & Body (`--font-sans`)**: System CJK sans, `"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif`. Not bundled.
-- **Monospace & Telemetry Numerics (`--font-mono` / `--font-num`)**: Local SIL OFL `IBM Plex Mono` (`400`, `500`), Latin subset, paired with universal `font-variant-numeric: tabular-nums`.
+- 浅色：说明文字 `--ink-3` 在白纸上 5.17:1，在 `--well` 上 4.77:1；标签文字最低 4.64:1（P3）。
+- 深色：说明文字 6.31:1；标签文字最低 5.18:1（P0）。
+- 色觉障碍下相邻等级的色差：浅色最小 15.1，深色最小 8.9，目标是不低于 8。
+- 两处例外，都靠标签文字和高度补足：浅色 P2 对白纸只有 2.5:1，低于图形的 3:1；深色 P2 的亮度超出校验区间。
 
-## Layout & Signature Elements
+## 字体
 
-- **Shell Architecture**: `56px` default slim rail (`--rail-w: 56px`, expands to `216px` overlay on hover/focus or pinned grid toggle), `48px` sticky top utility bar, `2px` solid divider strip (replacing decorative gradient `.ruler`), and mobile bottom tab dock (`<= 900px`).
-- **夜巡 `BrandMark`**: Crescent (C1 r22 cut by C2 r20) with a `#ff6a2b` patrol light (r4) on the C1 orbit; a thicker small variant below 40px and for `favicon.svg`. Geometry and SVG paths: `docs/designs/yexun-brand.md`. Replaces the Option B1 `AxionCore`.
-- **Glass (LAN-222, floating layers only)**: top bar, tooltip, device drawer and the hold-list detail use `--glass` (`#161920` at 78%), `--glass-filter` (14px blur) and `--glass-line`. Tooltip, drawer and hold detail have an 8px radius; content cards keep 2px and stay solid. Muted text on glass steps up to `--ink-2`. Opaque `#161920` when switched off, with reduced transparency, in forced colours, or without `backdrop-filter`.
-- **Risk cards (LAN-227, overview brief)**: one small solid card per risk row, grouped by change; the group title is the legend. `--panel-2`, 1px hairline, 4px radius, a 1px light top edge; hover lifts it slightly. Severity is a 7px dot plus its `P` text, never a filled block or an edge stripe. New cards add an 11% severity tint and a 48% severity border; rows of 14 days or more, held and resolved ones are transparent with a hollow dot or a tick. An administrator's 「挂起」 sits beside the card (hover, keyboard focus, or a touch screen) and is not nested inside it; the dialog is solid, with no blur (LAN-230).
-- **Presentation Stage (`/wall` only)**: Fixed 1920×1080 stage scaled with `transform: scale()` and letterboxed; 60px safe area; 24px minimum type; no ellipsis. Rules: `docs/designs/yexun-wall.md`.
+| 角色 | 字体 | 说明 |
+| --- | --- | --- |
+| 界面、标题、数字 | IBM Plex Sans 400 / 500 / 600 | 只管拉丁字母和数字，SIL OFL，需新增离线子集 |
+| 中文 | 系统黑体 | `PingFang SC`、`Microsoft YaHei UI`，不打包 |
+| 地址、命令 | IBM Plex Mono 400 / 500 | 已在仓库 |
+| 「夜巡」「拂晓简报」字标 | SVG 路径 | 沿用现有粗宋字形，不再为大标题加载宋体字库 |
 
-## Do's and Don'ts
+- 字号只用 12、13、14、15、18、22、28、32、40。风险详情标题含设备名和地址，用 22。正文 14，页面标题 32，关键数字 40。大屏另算。
+- 最小 12px，端口号也一样。
+- 表格里的数字用 `tabular-nums`，右对齐。40px 以上的大数字用比例数字。
+- 不用全大写加宽字距的小标签，不用「·」串起一排说明，用间距分开。唯一例外是固定标注「AI 解读 · 仅供参考」。
 
-### Do
+## 布局
 
-- **Do** compile every font, SVG mark, and style locally into `frontend/dist/` with `assetsInlineLimit: 0` under `CSP: default-src 'self'`.
-- **Do** enforce `font-variant-numeric: tabular-nums` and `min-width: 0` / `ellipsis` on all device hostnames, IPs, scores, and deltas.
-- **Do** pair every semantic color with explicit `P0`–`P3` / status text and Forced Colors Mode (`@media (forced-colors: active)`) boundaries.
-- **Do** preserve `NO MODEL AT RUNTIME` accuracy in Phase 6 UI and keep `ErrorNote` actionable with an explicit Retry action.
-- **Do** spend severity colour on change (LAN-220): on the overview's list only new P0–P2 rows have a filled badge; continuing rows use an outline badge in `--ink-3`, and age is small text plus four neutral ticks. Age never turns red and is never drawn as a long bar.
-- **Do** use `--heat-1` to `--heat-5` only for the 30-day health calendar (LAN-221); the date on every cell and the legend carry the meaning, not the colour alone.
+- **外框**：左侧导航 196px，内容纸面离窗口 8px，圆角 14px。手机上导航移到顶部横排，深浅色和退出放在导航末尾，纸面贴底。
+- **导航**：第一组总览、风险、历史、采集、备份；第二组问答、架构、挂起、账号。挂起和账号只给管理员看。「风险」后的数字是风险条数，含 P3 和已挂起。
+- **顶栏**：前一天、日期（点开是月历）、后一天、查找设备（⌘K / Ctrl+K）、拂晓简报。
+- **纸面**：左右留白 32px。用线和间距分区，不用卡片套卡片。
+- **圆角**：标签 5px，控件 8px，面板 12px，纸面 14px。
+- **阴影**：纸面上没有阴影、渐变和毛玻璃。浮层（查找、对话框）可以有一层阴影。
+- **滚动**：整页自然滚动，表头吸顶。不锁 `100dvh`，不用 CSS `zoom`；唯一例外是 `/wall`。
 
-### Don't
+## 页面
 
-- **Don't** put glass, gradients or ambient light on the deck background or on content cards; don't blur more than 16px, show more than three blurred layers at once, or animate a blur. The ambient colours above stay on the gate page.
-- **Don't** apply CSS `zoom`, `Geist`/`Geist Mono`, decorative CSS grid-line backgrounds on non-canvas containers, or left-edge stripe accents flagged by `impeccable detect`.
-- **Don't** fabricate `P0`–`P3` risk grades or score deductions on client-side telemetry (e.g., `error_in_sum`).
-- **Don't** lock desktop pages in global `100dvh; overflow: hidden` scroll traps that break `Ctrl+F` or Windows DPI scaling. The only exception is the `/wall` presentation stage.
-- **Don't** put `will-change: transform` on the `/wall` stage or its ancestors (it rasterizes at 1080 and blurs on 4K), and don't use bitmaps there.
-- **Don't** bring back the archived LAN-162 tactical draft elements (`?hud=1` / `W` mode, tactical icons, radar or dial decorations).
+### 总览
+
+顶部一行：结论、30 夜方块、三个数字（健康设备率、采集成功、巡检用时）。结论下一行写昨夜新增、恢复和已挂起的台数。下面一张表，从上到下：
+
+1. **待处理**：昨夜有 P0–P2 或采集失败，且没有全部挂起。两行高，写明设备名、管理地址、部位、故障和持续时间。新出现的排在同级最前。一台设备有多条风险时写最高级的一条，后面加「另 N 条」。
+2. **已挂起**：该设备的 P0–P2 都已挂起。单行，写明原因，组标题写最近的复核日。不计入「N 台设备待处理」，但健康设备率和风险条数照常计算。到期后回到待处理，并标「挂起已到期」。规则见 `docs/reporting.md`「风险挂起清单」。
+3. **AI 解读 · 仅供参考**：摘要、值得关注的设备、折叠的排查命令。写明上次运行时间和结果；管理员有「立即执行」。没有当日结果时只显示一行状态，例如「今日 13:00 运行」「模型机离线」。
+4. **关注**：P3，或有项目未评估。单行，写明不影响健康设备率。
+5. **正常**：单行，灰字。昨夜恢复的设备写「昨夜恢复：部位 + 故障」。
+
+没有内容的组整组不显示。待处理为 0 时，结论写「无待处理设备」。
+
+- 采集失败的设备，指标列一律显示「—」，不显示旧值。
+- **当夜没有简报**：结论写「简报未生成，风险未评估」，所有设备按未评估画，不显示成正常；健康设备率显示「—」，并给「查看采集」。
+- **日批未完成或某段失败**：顶栏下出现一行提示，写明哪一段、几点失败，链接到采集页。正常时不显示。
+- 原来的「设备群」页并入总览，按厂商、角色筛选改用查找框，输入「防火墙」「华三」即可。旧地址 `/deck/fleet` 转到总览。原来的设备抽屉取消，点一行直接进设备页。
+
+### 设备
+
+顺序固定：名称与型号，当前问题，设备面板，近 30 夜趋势，硬件与配置。
+
+- 设备面板按堆叠成员画正面端口和背面电源风扇，故障部件用巡灯橙点亮并标注「故障」。
+- 面板只画采集到的端口和部件，注明「位置示意，不是实物比例」。型号没有版式时退回端口清单，不猜。
+- 窄屏时背面移到正面下方；手机上面板可以左右滑动，端口号不缩到 12px 以下。
+- 近 30 夜趋势含 CPU、内存、最高温度。下方依次是告警、日志、端口误码、配置备份，按现有页面的内容保留，不删项。
+- 时钟未同步的设备，日志时间旁注明「设备时间不可信」。
+
+### 风险
+
+左列表、右详情。列表分「昨夜新增」「持续未恢复」「已挂起」「昨夜恢复」四组，恢复的一组标签用描边。详情依次是持续时间、影响、建议、证据、故障指导。
+
+- 故障指导固定标注「AI 解读 · 仅供参考」，按纯文本显示，命令旁写「人工登录执行」。
+- 「挂起」只给管理员，规则沿用 LAN-230。
+- 日志归类建议放在列表末尾，单独一组，标注「AI 解读 · 仅供参考」。
+
+### 历史、采集、备份
+
+这三页没有单独的效果图，用同一套纸面、表格和色带。做到这一页时先截图给负责人看，再合并。
+
+- **历史**：四张小图上下对齐同一条日期轴：健康设备率、各级风险条数、新增与恢复、巡检用时。可选 30 或 90 夜。不再放设备 × 日期矩阵，总览的色带已经是它。
+- **采集**：上面是当夜四段（基础巡检、深度巡检、简报、登记表）的起止时间和结果；下面每台设备一行，横条画出会话起止，失败的写明原因。存档大小放表尾。
+- **备份**：每台设备一行 30 列，有变更的那一夜用 `--ink` 实色，未变更是短横，缺失是空心。点变更的一夜看差异。基线检查在下方单独一张表。下载只给管理员。
+
+### 问答、架构、挂起、账号
+
+- **问答**：单列，回答在上、出处在下，标注「AI 解读 · 仅供参考」。拒答写明原因。边界见 `docs/assist.md`。
+- **架构**：保留 LAN-211 的从左到右结构和窄屏分段，只换颜色、字体和线条。
+- **挂起**：一张表，已到期的排最前。编辑和提前恢复用对话框。
+- **账号**：账号与审计两个标签页，各一张表。
+
+### 大屏 `/wall`
+
+固定 1920×1080，整体缩放，始终深色。左边一个大数字和一句结论，右边 22 台设备的 30 夜。最小字号 24px，不截断；设备名用短名。
+五屏的内容、安全区和翻页规则沿用 `docs/designs/yexun-wall.md`，只有第一屏有效果图；其余四屏用同一套颜色和字号，合并前给负责人看截图。
+已挂起的设备排在待处理之后，用灰字和斜纹。
+
+### 登录
+
+左边夜空里一枚大标志，右边白纸上只有登录表单。灯的光晕缓慢明暗；系统设为减少动态时静止。这是全站唯一允许发光的地方。
+
+- 同一版式用于：账号登录、两步验证码、首次改密、云端演示和退回模式的门禁码。右边只换表单。
+- 密码错误、账号锁定、服务连不上，都在表单上方用一行字写明，不弹窗。
+- 不再按时间变换日夜（原 LAN-171 的日夜时相取消）。503 页用同一底色和标准版标志。
+
+## 标志
+
+负责人 2026-12-23 定稿：保留原标志的形，改由巡灯照亮。效果图见「标志」页。几何、文件和用法见 `docs/designs/yexun-brand.md`。
+
+- **形**：月牙朝右上方开口，橙灯悬在缺口一侧，圆心落在月牙外圆上。比原标志略厚，尖端磨圆，灯放大。
+- **光**：明暗只来自这盏灯。月牙内侧受光偏暖，外侧背光偏冷；灯芯最亮，边缘变深。
+- **暗面**：大图上隐约看到月亮没被照亮的部分，取自真实月相中的地照。
+- 登录页用大图，光晕和暗面只在这里出现；其他深色底 40px 及以上用标准版，以下用小号；白底、打印和标签图标用纯色版。
+
+## 文案
+
+用运维通用写法：对象、部位、状态，不用口语，不拟人，不评论。
+
+- **风险标题**：`设备名（管理地址）部位 + 故障`，例如「SITE-A-7F-Access-LSW6600（192.0.2.25）0/FAN0 风扇故障」。
+  列表里设备名与地址已单独成行时，标题只写后半段「0/FAN0 风扇故障」。
+- **用词跟程序一致**：标题、影响、建议直接用 `src/aion/analysis/` 的输出，前端不改写、不另起说法。
+- **固定用词**：采集失败、未评估、已挂起、昨夜恢复、风扇故障、端口 Down、光模块收光偏低、NTP 未同步、昨夜新增、已持续 N 夜、持续未恢复、配置无变化。
+- **数值带阈值**：「CPU 使用率 91%，超过阈值 90%」。
+- **持续时间**：直接用简报给出的连续天数，可以超过 30。色带只画最近 30 夜，两者不一致时以数字为准。
+
+| 不写 | 改写 |
+| --- | --- |
+| 0 号机的 FAN0 风扇坏了 | 设备名（管理地址）0/FAN0 风扇故障 |
+| 没有采到，SSH 连接超时 | 采集失败，SSH 连接超时 |
+| 2 台风扇坏了 30 夜，还没更换 | 风扇故障 2 台，已持续 30 夜 |
+| 有一项没解析出来 | 1 项输出未解析 |
+
+- 空、加载、出错三种状态都要写。出错时写明哪项数据未取到，并给「重试」；未取到的数据不显示成 0 或正常。
+- 按钮写动作：「查看设备」「挂起」。
+
+## 必须做到
+
+- 所有字体、图标、样式打包进 `frontend/dist/`，符合 `default-src 'self'`。
+- 正文对比度不低于 4.5:1，图形和控件不低于 3:1；上文列出的例外除外。
+- 全程可用键盘操作，焦点框清楚可见。强制高对比度模式下，标签和格子仍有边界。
+- 总览的列宽在 1100、1440、1920 和手机宽度下都不折断设备名。
+
+## 不要做
+
+- 不要卡片墙、环形图、雷达、仪表盘、网格背景、发光边框，不要给卡片左侧加彩条。
+- 不要把持续时间画成越来越红的长条。旧问题是淡色，颜色留给昨夜（沿用 LAN-220）。
+- 不要在前端自行推算 P0–P3 或扣分。
+- 不要恢复 LAN-162 草稿里的战术元素，也不要沿用已回退的 v2 插图。
+
+## 落地方式
+
+- **新旧并存**：新界面先放在 `/next` 下，旧界面 `/deck` 不动。两套代码和样式各自打包，互不影响。每做完一页就能在真实数据上看。
+- **看过再合并**：每一页先给负责人看截图，同意后才合并。v2（LAN-238）一次全换、上线当天退回，这次不重复。
+- **最后切换**：全部页面看过后，`/deck` 换成新界面，旧地址跳转，再删旧代码。
+- **端口数据**：解析器目前只保存前 50 个端口（`interfaces_sample`），画不全面板。要改成全部保存；不需要新增设备命令，原始输出里已经有。改之前的日期没有全部端口，面板退回端口清单。
+- **字体**：新增 IBM Plex Sans 子集，附许可证文本。

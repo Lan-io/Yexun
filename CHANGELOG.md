@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-241: Cockpit design rules, mockups and the refined mark (2026-12-23)
+
+- **Changed**: `DESIGN.md` is rewritten for the redesign (LAN-240): a night-coloured frame around a white content sheet, a dark variant, one column per night for 30 nights, one overview table with each device once, a device panel with ports and fans, and operations wording for every fault. The old rules are in git history (`21080ee`).
+- **Added**: mockups with fictional data: `docs/designs/mockups/yexun-day.html` and eight pictures in `docs/designs/mockups/yexun-day/` (overview light and dark, device, risks, wall, sign-in, phone, mark).
+- **Changed**: the mark keeps the moon and the lamp, is thicker with rounded tips, and is lit by the lamp. Six files in `docs/designs/assets/`: hero, standard, small, light, light small and tab icon.
+- **Docs**: `PRODUCT.md` D8 (theme) and D9 (fonts) and the brand, wall and sign-in documents say what the new design replaces and that it is not built yet.
+- **Boundary**: documents and pictures only. No change to `frontend/`, `src/`, `deploy/` or `frontend/public/favicon.svg`; the live cockpit looks the same.
+- **Verified**: no address outside the documentation range and no real device name, address or note in the files (checked against the local inventory) or the pictures (looked at one by one); full pytest (1502 passed, 37 skipped on macOS), pyright, Markdown lint.
+
 ### LAN-239: Revert cockpit v2 (2026-12-23)
 
 - **Changed**: `d6226e1` (LAN-238) is reverted: pages, wall, sign-in and gate pages, styles, fonts, `frontend/dist`, tests and documents are back to `98906ab`. The owner used v2 on aiom and found it cluttered and too thin; a new redesign plan follows.

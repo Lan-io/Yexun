@@ -43,12 +43,12 @@ Unlike live SNMP/agent pollers (e.g., Zabbix) or SaaS AIOps dashboards, **夜巡
 - **Ratified Product Decisions (`TASK-B0` D1–D5, revised 2026-12-02)**: Lean A+B Fusion (Calibrated Obsidian dark-only + `56px` slim rail + full-width `Fleet` + `DeviceDrawer`); `/` & `/home` redirect to `/deck` (removing `Gate.tsx`/`Landing.tsx`); single-page reordered `Device.tsx`; gate/sanitizer alignment split to `LAN-163`.
   - **D6 Name**: display name `夜巡` (full `夜巡 · 网络巡检驾驶舱`, English `NIGHTWATCH` as small label only); daily report display name `拂晓简报`. Replaces `AXION · 枢轴`. Spec: `docs/designs/yexun-brand.md`.
   - **D7 Presentation mode**: a separate `/wall` route on a fixed 1920×1080 stage with five manually paged scenes (presenter clicker PgDn/PgUp, `?scene=&lock=1` for multi-screen). Still no `W` watch mode, no `?hud=1`, no auto-rotation. Spec: `docs/designs/yexun-wall.md`.
-  - **D8 Theme**: dark only; no light theme.
-  - **D9 Fonts** (supersedes D5): `Noto Serif SC` subset (wordmark and display titles) + `IBM Plex Mono` (numerics), both SIL OFL and bundled offline; body text uses system CJK sans. Drops `Atkinson Hyperlegible` and `B612 Mono`.
+  - **D8 Theme**: dark only; no light theme. *Changed by the owner on 2026-12-23, not built yet*: light content sheet inside a night-coloured frame by default, with a dark variant; `/wall` stays dark. Spec: `DESIGN.md`.
+  - **D9 Fonts** (supersedes D5): `Noto Serif SC` subset (wordmark and display titles) + `IBM Plex Mono` (numerics), both SIL OFL and bundled offline; body text uses system CJK sans. Drops `Atkinson Hyperlegible` and `B612 Mono`. *Changed by the owner on 2026-12-23, not built yet*: `IBM Plex Sans` for UI Latin and numerals, `IBM Plex Mono` for addresses and commands only, `Noto Serif SC` only as the SVG wordmark.
 
 ## Brand Commitments
 
-- **Brand (`LAN-162`, D6)**: **夜巡** — a crescent moon with an orange patrol light on its orbit (`docs/designs/yexun-brand.md`, assets in `docs/designs/assets/`). Story: the patrol starts at 02:30 and the 拂晓简报 is ready at 04:00 ("夜里它巡，拂晓你看。"). Pure dark palette; keep honest Phase 6 runtime status (`NO MODEL AT RUNTIME` until Phase 7 lands). The `AXION · 枢轴` direction is superseded.
+- **Brand (`LAN-162`, D6)**: **夜巡** — a crescent moon with an orange patrol light on its orbit (`docs/designs/yexun-brand.md`, assets in `docs/designs/assets/`). Story: the patrol starts at 02:30 and the 拂晓简报 is ready at 04:00 ("夜里它巡，拂晓你看。"). Mark refined on 2026-12-23: same moon and lamp, lit by the lamp, thicker, rounded tips. Pure dark palette until the D8 change is built; keep honest Phase 6 runtime status (`NO MODEL AT RUNTIME` until Phase 7 lands). The `AXION · 枢轴` direction is superseded.
 - **Protected Runtime Identifiers**: Internal Python package `src/aion/`, `AION_DATA_ROOT`, cookie `aion_gate`, and systemd/Task Scheduler unit names (`AION-web-*`, `aion-cockpit.service`) remain unchanged.
 
 ## Evidence on Hand

@@ -4,6 +4,7 @@
 
 - 可交互样稿：`docs/designs/mockups/yexun-wall.html`（本地浏览器打开；←/→ 翻页，B 显示信息预算，H 显示说明）。样稿数字为演示化名与示意值，字段来源以本文件为准。
 - 品牌与色彩：`docs/designs/yexun-brand.md`、`DESIGN.md`。
+- 改版（2026-12-23 定稿，未落地）：第一屏和整体颜色、字号按 `DESIGN.md`「大屏」与 `docs/designs/mockups/yexun-day.html` 重做。内容、参数、按键、安全区和验收仍以本文件为准。
 
 ## 边界
 
