@@ -7,14 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-### LAN-254: AI commentary says whom to handle first and why (2026-12-24)
+### LAN-243: A page of the new cockpit starts at its top (2026-12-24)
 
-- **Changed**: briefing prompt `briefing-v2`. One or two sentences with the order, then per device why it comes there and what to check first. Fault names, ports, days and figures are already in the device rows and are not to be repeated. A quiet night gets one fixed sentence.
-- **Changed**: the briefing input carries the rule engine's `impact` sentence of each risk, so a reason has something to stand on. Still summary level.
-- **Changed**: risks on hold are left out of the input and only counted, by the rule of the overview, so the model cannot put a device that waits for a spare part first. The level of the night is that of the risks still to handle, a device on hold is not among the busiest devices, and figures that count it (health rate, counts, trend) are left out that night. Another risk of the same device is still sent. The hold list is read, never written.
-- **Added**: `eval_assist.py --briefing-cases` runs the prompt over eight made-up nights (one fault, none, hints only, several, one on hold, all on hold, the device on hold with the highest CPU, failed collections), prints whole answers and points out a risk that is said again and a device nobody asked about. No data root needed.
-- **Boundary**: the answer format, its limits and every check are unchanged; repeating a fault is a matter of style and never drops an answer. No other use case, no permission, schedule or page change. Local model only.
-- **Verified**: full pytest, pyright, Markdown lint; hold states, new ports and a broken hold list have tests; answers off the format end as 「失败」 and a stored answer of any shape still opens. Not verified: the wording of a real model, which needs the dev Mac.
+- **Fixed**: opening another page or device from further down kept the old scroll position, so the new page began in its middle. It starts at its top now. Another night, risk or tab does not count as another page, and going back is left to the browser.
+- **Boundary**: `/next` only. Not deployed.
+- **Verified**: frontend tests (212), Markdown lint; before and after in a browser at 1440 and 390 px.
 
 ### LAN-247: History, collection and backups of the new cockpit under /next (2026-12-24)
 
@@ -25,6 +22,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Changed**: collection success per night counts a device from its first night on, and one that left the inventory only while it has records, so an old night does not read 21/22 for a device that did not exist.
 - **Boundary**: frontend only: no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
 - **Verified**: frontend tests (211), Markdown lint; about 35 browser views (light, dark, 390 to 1920 px) in two rounds against the mockup; 205 browser checks, among them all batch states, viewer without files, and figures equal to the real API on sample data; `/deck` pixel-compared at 28 views. Not checked: production data, Windows with 微软雅黑, a screen reader.
+
+### LAN-254: AI commentary says whom to handle first and why (2026-12-24)
+
+- **Changed**: briefing prompt `briefing-v2`. One or two sentences with the order, then per device why it comes there and what to check first. Fault names, ports, days and figures are already in the device rows and are not to be repeated. A quiet night gets one fixed sentence.
+- **Changed**: the briefing input carries the rule engine's `impact` sentence of each risk, so a reason has something to stand on. Still summary level.
+- **Changed**: risks on hold are left out of the input and only counted, by the rule of the overview, so the model cannot put a device that waits for a spare part first. The level of the night is that of the risks still to handle, a device on hold is not among the busiest devices, and figures that count it (health rate, counts, trend) are left out that night. Another risk of the same device is still sent. The hold list is read, never written.
+- **Added**: `eval_assist.py --briefing-cases` runs the prompt over eight made-up nights (one fault, none, hints only, several, one on hold, all on hold, the device on hold with the highest CPU, failed collections), prints whole answers and points out a risk that is said again and a device nobody asked about. No data root needed.
+- **Boundary**: the answer format, its limits and every check are unchanged; repeating a fault is a matter of style and never drops an answer. No other use case, no permission, schedule or page change. Local model only.
+- **Verified**: full pytest, pyright, Markdown lint; hold states, new ports and a broken hold list have tests; answers off the format end as 「失败」 and a stored answer of any shape still opens. Not verified: the wording of a real model, which needs the dev Mac.
 
 ### LAN-246: Risks and hold list of the new cockpit under /next (2026-12-24)
 

@@ -4,7 +4,7 @@ import test from "node:test";
 import { isNextPath } from "../src/lib/entry.ts";
 import { dayTitle, neighbours, nightEnd, nightWord, taipeiToday } from "../src/next/lib/dates.ts";
 import { findDevices, kindName, vendorName } from "../src/next/lib/find.ts";
-import { identity, MAIN, OTHER, sectionOf, visible } from "../src/next/lib/sections.ts";
+import { identity, MAIN, OTHER, pageOf, sectionOf, visible } from "../src/next/lib/sections.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -112,4 +112,9 @@ test("the foot of the menu says who is signed in, and does not guess before it k
   assert.deepEqual(identity(none, "1", { mode: "demo", sanitized: true }, "done"), { name: "演示访客", role: "脱敏数据" });
   assert.deepEqual(identity(none, "", { mode: "demo", kind: "sample", sanitized: true }, "done").role, "示例数据");
   assert.deepEqual(identity(none, "", local, "done"), { name: "本机", role: "未启用登录" });
+});
+
+test("another device or section is another page, a chosen risk or a tab is not", () => {
+  const pages = ["/next", "/next/", "/next/device/dev-01", "/next/device/dev-02/", "/next/risks", "/next/risks/dev-01/fan", "/next/accounts/audit", "/next/nowhere"].map(pageOf);
+  assert.deepEqual(pages, ["overview", "overview", "/next/device/dev-01", "/next/device/dev-02", "risks", "risks", "accounts", "/next/nowhere"]);
 });
