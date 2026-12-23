@@ -299,8 +299,9 @@ return `<div class="ch" style="position:relative"><div><span class="g">${n}</spa
 
 const root=document.getElementById('root'),sw=document.getElementById('sw'),Q=new URLSearchParams(location.search);
 if(Q.has('dark'))document.documentElement.classList.add('dark');
-function go(){const k=V[location.hash.slice(1)]?location.hash.slice(1):'overview';root.innerHTML=V[k]();scrollTo(0,0);
-  sw.innerHTML=[['overview','总览'],['device','设备'],['risks','风险'],['wall','大屏'],['login','登录'],['logo','标志']].map(([h,t])=>`<a href="#${h}" ${h==k?'aria-current="page"':''}>${t}</a>`).join('')+'<button id="th">浅色 / 深色</button>';
+const TABS=[['overview','总览'],['device','设备'],['risks','风险'],['wall','大屏'],['login','登录'],['logo','标志']];
+function go(){const k=(TABS.find(([h])=>'#'+h===location.hash)||TABS[0])[0];root.innerHTML=V[k]();scrollTo(0,0);
+  sw.innerHTML=TABS.map(([h,t])=>`<a href="#${h}" ${h==k?'aria-current="page"':''}>${t}</a>`).join('')+'<button id="th">浅色 / 深色</button>';
   const flip=()=>{document.documentElement.classList.toggle('dark');go()};document.getElementById('th').onclick=flip;root.querySelectorAll('[data-th]').forEach(b=>b.onclick=flip);sw.hidden=Q.has('shot');
   if(k=='wall'&&!Q.has('shot')){const w=root.firstElementChild,z=Math.min(innerWidth/1920,innerHeight/1080);w.style.transformOrigin='0 0';w.style.transform=`scale(${z})`;root.style.cssText=`height:${1080*z}px;overflow:hidden`}else root.style.cssText='';
   const fl=document.getElementById('fleet');if(!fl)return;
