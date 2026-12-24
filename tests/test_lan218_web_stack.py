@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import ssl
 import subprocess
 import sys
@@ -336,6 +337,29 @@ def test_accounts_questions_follow_the_account(stack: Callable[[str], int], tmp_
     assert code == 202 and bob.get(f"/api/qa/answer?id={asked['id']}") == 200
     rows = Store(tmp_path / "auth" / "auth.db").read_audit(kind="ask")
     assert [row["actor"] for row in rows] == ["bob"]
+
+
+def test_accounts_an_open_page_is_nothing_done(stack: Callable[[str], int], tmp_path: Path) -> None:
+    """LAN-235: what the page says of the last thing done gets through nginx and the Q&A service."""
+    port = stack("accounts")
+    boss, ann = Visitor(port).login("boss"), Visitor(port).login("ann")
+    db = sqlite3.connect(tmp_path / "auth" / "auth.db", isolation_level=None)
+
+    def seen(user: str) -> float:
+        return db.execute("SELECT MAX(seen_at) FROM sessions WHERE username = ?", (user,)).fetchone()[0]
+
+    db.execute("UPDATE sessions SET seen_at = seen_at - 3600")
+    before = seen("boss"), seen("ann")
+    for path in ("/deck", "/api/days", "/api/auth/me", "/api/auth/accounts", "/api/qa/status"):
+        assert boss.call("GET", path, X_Aion_Idle="7000")[0] == 200, path
+        assert seen("boss") == before[0], path
+    assert ann.call("GET", "/api/days", X_Aion_Idle="7000")[0] == 200
+    assert seen("ann") > before[1] + 3000  # a viewer's page may stay open
+    for path in ("/api/auth/me", "/api/qa/status", "/api/days"):
+        db.execute("UPDATE sessions SET seen_at = ?", (before[0],))
+        assert boss.call("GET", path, X_Aion_Idle="1")[0] == 200
+        assert seen("boss") > before[0] + 3000, path
+    db.close()
 
 
 def test_accounts_without_an_account_file_lets_nobody_in(stack: Callable[[str], int], tmp_path: Path) -> None:

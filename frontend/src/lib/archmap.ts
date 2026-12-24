@@ -102,7 +102,7 @@ export const NODES: ArchNode[] = [
   { id: "index", no: "N15", c: 5, r: 0, title: "驾驶舱索引", sub: "cockpit.sqlite", src: "src/aion/cockpit/index.py · read_model.py", role: "把拂晓简报与结构化数据编入只读索引，供历史任意一天回溯。", phases: ["registry", "serve"] },
   { id: "api", no: "N16", c: 5, r: 1, title: "只读 API", sub: "STDLIB HTTP · :8766", src: "scripts/serve_cockpit_api.py", role: "只绑 127.0.0.1；不采集、不调用模型、只放行 GET。", phases: ["serve", "demo"] },
   { id: "spa", no: "N17", c: 5, r: 3, title: "驾驶舱前端", sub: "REACT · frontend/dist", src: "frontend/", role: "离线静态前端：无 Node 运行时、无外网依赖。", phases: ["serve"] },
-  { id: "entry", no: "N05", c: 5, r: 2, title: "登录 + nginx", sub: "HTTPS 443 · 个人账号", src: "deploy/aiom/ · src/aion/auth/", role: "aiom 唯一对外入口。每个请求先问登录服务（:8770）：1 小时内连错 5 次锁 15 分钟；登录最长 8 小时，2 小时没有操作就要重新登录。通过了才转给只读 API 或问答服务，这些服务都只绑 127.0.0.1。", phases: ["serve"] },
+  { id: "entry", no: "N05", c: 5, r: 2, title: "登录 + nginx", sub: "HTTPS 443 · 个人账号", src: "deploy/aiom/ · src/aion/auth/", role: "aiom 唯一对外入口。每个请求先问登录服务（:8770）：1 小时内连错 5 次锁 15 分钟；管理员登录最长 8 小时，2 小时没有操作就要重新登录；只读账号开着页面就不掉线。通过了才转给只读 API 或问答服务，这些服务都只绑 127.0.0.1。", phases: ["serve"] },
   { id: "demo", no: "N18", c: 3, r: "demo", title: "脱敏数据集", sub: "SANITIZE · LEAK SCAN", src: "scripts/build_demo_dataset.py · aion.demo.sanitize", role: "替换主机名、IP、MAC、序列号与账号；泄漏扫描干净才写清单。", phases: ["demo"] },
   { id: "gate", no: "N19", c: 4, r: "demo", title: "云端门禁", sub: "NGINX · TLS · 门禁码", src: "aion.demo.gate · deploy/cloud-demo/", role: "门禁码散列存储，错 2 次锁定地址；所有路径先过门禁。", phases: ["demo"] },
   { id: "cloud", no: "N20", c: 5, r: "demo", title: "云端演示", sub: "SAME API · SAME UI", src: "deploy/cloud-demo/*.service", role: "同一套 API 与前端，数据根换成脱敏输出；不连现场、不采集。", phases: ["demo"] },

@@ -1,4 +1,5 @@
 import type { DisplayStatus } from "../api/types";
+import { words } from "./words.ts";
 
 // Display status comes from the backend read model (read_model.assemble_day). Labels name
 // the P level directly so nothing re-maps report severity (see PROGRESS §5 F-9).
@@ -80,20 +81,20 @@ export function dayRiskTone(level: string | null | undefined): string {
   }
 }
 
-export const ROLE_LABEL: Record<string, string> = {
+export const ROLE_LABEL = words({
   core: "核心",
   aggregation: "汇聚",
   access: "接入",
   border: "边界",
   management: "管理",
-};
+});
 
-export const TYPE_LABEL: Record<string, string> = {
+export const TYPE_LABEL = words({
   switch: "交换机",
   firewall: "防火墙",
   loadbalancer: "负载均衡",
   wlc: "无线控制器",
-};
+});
 
 export function typeLabel(value: string | null | undefined): string {
   if (!value) return "—";
@@ -112,7 +113,7 @@ export const TREND_LABEL: Record<string, string> = {
 };
 
 // Readable names for analysis risk codes. Unknown codes fall back to the raw code.
-export const CODE_LABEL: Record<string, string> = {
+export const CODE_LABEL = words({
   env_fan_fault: "风扇故障",
   env_power_fault: "电源故障",
   alarm_power_fault: "电源告警",
@@ -143,7 +144,7 @@ export const CODE_LABEL: Record<string, string> = {
   command_failed: "命令失败",
   capability_unsupported: "已确认不支持",
   log_timestamps_unparsed: "日志时间戳未解析",
-};
+});
 
 export function codeLabel(code: string | null | undefined): string {
   if (!code) return "—";

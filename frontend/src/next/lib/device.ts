@@ -4,6 +4,7 @@ import { monthDay } from "./dates.ts";
 import type { Night } from "./nights.ts";
 import { missedText, rank, type FleetRow } from "./overview.ts";
 import { buildPanel, comparePorts, partState } from "./panel.ts";
+import { words } from "../../lib/words.ts";
 
 /** Newest night before the one on screen on which the device was collected; null within the 30 nights. */
 export function lastCollected(points: readonly TrendPoint[], date: string): string | null {
@@ -220,14 +221,14 @@ export function errorText(totals: { error_in_sum?: number | null; error_out_sum?
   return into === 0 && out === 0 ? "误码 0" : `误码 入 ${say(into)}，出 ${say(out)}`;
 }
 
-const STATUS: Record<string, string> = {
+const STATUS = words({
   normal: "正常",
   ok: "正常",
   aboveupper: "超过上限",
   belowlower: "低于下限",
   abnormal: "异常",
   fault: "故障",
-};
+});
 export const sensorStatus = (status: string | null | undefined): string => (status ? (STATUS[status.toLowerCase()] ?? status) : "—");
 
 export function placeText(item: Pick<TempItem, "chassis" | "slot">): string {
@@ -252,7 +253,7 @@ export function amount(text: string | null | undefined): string {
 }
 export const megabytes = (kb: number | null | undefined): string => (typeof kb === "number" ? `${Math.round(kb / 1024).toLocaleString("zh-CN")} MB` : "—");
 
-const COMMAND: Record<string, string> = {
+const COMMAND = words({
   version: "版本",
   esn: "序列号",
   device_manuinfo: "序列号",
@@ -283,7 +284,7 @@ const COMMAND: Record<string, string> = {
   clock: "时钟",
   ntp: "NTP",
   ntp_service: "NTP",
-};
+});
 export const commandName = (name: string | undefined): string => COMMAND[name ?? ""] ?? name ?? "—";
 
 /** 「6/6」, 「失败」 or 「没有记录」. */
@@ -299,7 +300,7 @@ export function runsSummary(commands: DevicePayload["commands"]): string {
   return `基础巡检 ${runText(commands.basic)}，标准巡检 ${runText(commands.standard)}`;
 }
 
-const MEMBER: Record<string, string> = {
+const MEMBER = words({
   chassis_id: "成员",
   role: "角色",
   priority: "优先级",
@@ -317,8 +318,8 @@ const MEMBER: Record<string, string> = {
   neighbor_priority: "对端优先级",
   heartbeat_if: "心跳口",
   sync_port: "同步口",
-};
-const ROLE: Record<string, string> = { master: "主", standby: "备", slave: "备", backup: "备" };
+});
+const ROLE = words({ master: "主", standby: "备", slave: "备", backup: "备" });
 
 export interface Members {
   title: string;

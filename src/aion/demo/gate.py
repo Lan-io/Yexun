@@ -52,6 +52,7 @@ DEFAULT_MODE = "demo"
 VALID_MODES = ("prod", "demo")
 COOKIE_NAME = "aion_gate"
 GATE_PREFIX = "/_gate"
+IDLE_HEADER = "X-Aion-Idle"  # seconds since the person last did something, from the page (LAN-235); read by aion.auth
 
 PBKDF2_ITERATIONS = 300_000
 MIN_CODE_LENGTH = 6
