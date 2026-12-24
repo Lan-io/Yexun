@@ -172,7 +172,8 @@ export class ArchScene {
     const elsewhere = view.scope !== this.view.scope;
     this.view = view;
     this.relight();
-    if (elsewhere || (!view.picked && !this.own)) this.aim();
+    // Left as it stood, the whole picture makes room for the details; a distance set by hand stays.
+    if (elsewhere || !this.own) this.aim();
     else if (view.picked) this.nudge(view.picked);
   }
   setHover(id: string | null): void {

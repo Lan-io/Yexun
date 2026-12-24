@@ -160,7 +160,9 @@
 .nights [data-night="absent"] {
   background: none;
 }
+/* On hold is not waiting to be handled: no orange. */
 .nights[data-held] i:last-child {
+  --fill: var(--ink);
   border: 1.5px solid var(--fill);
   background: repeating-linear-gradient(135deg, var(--fill) 0 1.5px, transparent 1.5px 4px);
 }

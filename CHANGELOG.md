@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-258: Device page of the new cockpit on the board (2026-12-24)
+
+- **Changed**: `/next/device/<id>` leads with the device itself, drawn as on the overview with the two most urgent risks pointed at; the risks with their own nights and the hardware stand beside it. Below: score, CPU, memory, highest temperature and nights with a risk, each with 30 nights on one axis; alarms and logs always open; the other sections as a row of buttons, one open at a time.
+- **Changed**: a night without data shows the dashed outline of the last collected night with its date instead of no panel. Where no front can be drawn (part of the ports kept, no port data) one line says why and the page closes up.
+- **Fixed**: a failed read of the 30 nights is said once, and only for what is missing: the figures keep their nights when only the risks could not be read, and the other way round.
+- **Moved**: `Figure`, `Curve`, the light on the edges and the picking of a night from the overview to `parts/`; `device/Panel.tsx` and `device/Trends.tsx` are gone.
+- **Changed**: on the architecture page the picture makes room for the details again while nobody has moved it; a distance set by hand stays.
+- **Boundary**: frontend and documents only; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (255), Markdown lint; 164 browser checks of the device page (every device, missing data, viewer, keyboard, touch, 320 to 2560 px), those of the overview and the risks, no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
+
 ### LAN-257: The architecture of the new cockpit in space (2026-12-24)
 
 - **Added**: `/next/arch` shows the platform on three plates in space (`pages/arch/`, three.js): bodies for every component, lines that carry light where data runs, a lamp that walks from the devices to the cockpit. A component lights up with its neighbours and says what it does; one part or one step of the night can be shown alone.

@@ -5,7 +5,7 @@ import type { DevicePayload, ParseWarning } from "../../../api/types";
 import { isHot, type Trend } from "../../lib/board";
 import { frontOf, NOTED } from "../../lib/chassis";
 import { monthDay } from "../../lib/dates";
-import { panelNote, portFaults, portsCut } from "../../lib/device";
+import { noFront, portFaults, portsCut } from "../../lib/device";
 import { kindName, vendorName } from "../../lib/find";
 import type { Night } from "../../lib/nights";
 import { missedText, readingsOf, remarksOf, type FleetRow, type Overview, type Reading, type RiskLine } from "../../lib/overview";
@@ -195,8 +195,4 @@ function Front({
       {!waiting && <RiskLines lines={rest} active={active} onPick={onPick} />}
     </div>
   );
-}
-
-function noFront(device: DevicePayload, word: string, last: string | null): string {
-  return panelNote(device, word, last) || (portsCut(device) ? "这一夜只存了部分接口，面板画不全。" : "没有认出物理端口，画不出面板。");
 }
