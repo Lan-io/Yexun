@@ -443,7 +443,7 @@ test("collection: while the batch log is read or lost, no sentence says that the
   assert.equal(all(bare, "lost").text, "昨夜的采集情况未取到  未取到 未取到");
   assert.equal(all(basicOnly, "reading").head.title, "正在读取昨夜的标准巡检情况");
   assert.equal(all(basicOnly, "lost").head.title, "昨夜的标准巡检情况未取到");
-  assert.deepEqual(all(basicOnly, "lost").figure, { value: 1, total: 1, label: "采集成功" }, "the title does not say what is counted");
+  assert.deepEqual(all(basicOnly, "lost").figure, { value: 1, total: 1, label: "基础巡检成功" }, "the title does not say what is counted");
   assert.deepEqual(all(failedOnly, "lost").head, { title: "1 台设备采集失败", text: "" });
   // The log is there and has nothing more to say: then the missing end is a fact.
   assert.deepEqual(all(basicOnly, "").head, { title: "昨夜全部采集成功", text: "没有标准巡检的结束记录。" });
