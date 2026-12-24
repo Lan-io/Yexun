@@ -29,6 +29,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-250 | `ed08fe2` | #278 | A refused sign-in form is taken in before the connection closes (WinError 10053 in CI); not deployed |
+| LAN-255 | `f5a6ea2` | #277 | The browser keeps fonts and scripts between visits; not deployed |
 | LAN-259 | `31ab1ca` | #275 | The dot-matrix moon as the mark of `/next`; not deployed |
 | LAN-255 | `7c062c3` | #274 | Dark look, fonts and icon rail of the new cockpit under `/next`; `DESIGN.md` fixes the look; not deployed |
 | LAN-247 | `3e6cbcc` | #268 | History, collection and backups of the new cockpit under `/next`; not deployed |

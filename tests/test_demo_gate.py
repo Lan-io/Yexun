@@ -6,6 +6,7 @@ import http.client
 import io
 import json
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -46,6 +47,28 @@ from aion.demo.gate import (  # noqa: E402
 )
 
 CODE = "Demo-7Q4K-M2"
+
+
+def late_body(port: int, path: str, headers: str, size: int) -> tuple[int, bytes]:
+    """POST with a body that only leaves after the answer is in: (status, what the connection gives last).
+
+    The service has to be there still when the body arrives. Closing first is what made the system reset
+    the connection now and then on Windows (WinError 10053) and lose the answer.
+    """
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as conn:
+        head = f"POST {path} HTTP/1.1\r\nHost: x\r\nX-Real-IP: 203.0.113.7\r\n{headers}Content-Length: {size}\r\n\r\n"
+        conn.sendall(head.encode("ascii"))
+        reply = http.client.HTTPResponse(conn, method="POST")
+        reply.begin()
+        reply.read()
+        conn.settimeout(0.3)
+        try:
+            raise AssertionError(f"closed before the body came: {conn.recv(1)!r}")
+        except TimeoutError:
+            pass  # still open
+        conn.settimeout(5)
+        conn.sendall(b"x" * size)
+        return reply.status, conn.recv(1)
 
 
 class Clock:
@@ -255,6 +278,38 @@ class TestHttp(GateCase):
         )
         self.assertEqual(self._req("GET", "/api/days")[0], 404)
         self.assertEqual(GateState.load(self.state).fails, {})
+
+    def test_a_refused_form_is_taken_in_before_the_connection_closes(self) -> None:
+        for path in ("/_gate/login", "/_gate/logout", "/api/days"):
+            with self.subTest(path):
+                status, rest = late_body(self.port, path, "Content-Type: application/x-www-form-urlencoded\r\n", 4096)
+                self.assertEqual((status, rest), ({"/_gate/login": 400, "/_gate/logout": 303}.get(path, 404), b""))
+
+    def test_a_body_that_never_comes_does_not_hold_the_gate(self) -> None:
+        with patch("aion.demo.gate.LEFTOVER_TIMEOUT_S", 0.2), socket.create_connection(("127.0.0.1", self.port)) as conn:
+            conn.sendall(b"POST /_gate/logout HTTP/1.1\r\nContent-Length: 999999999\r\n\r\n")
+            self.assertEqual(self._req("GET", "/_gate/auth")[0], 401)
+
+    def test_a_body_that_drips_does_not_hold_the_gate(self) -> None:
+        # Each byte would start a socket timeout anew: 8 KB could then block every sign-in for hours.
+        stop = threading.Event()
+
+        def drip(conn: socket.socket) -> None:
+            while not stop.wait(0.05):
+                try:
+                    conn.sendall(b"x")
+                except OSError:
+                    return
+
+        with patch("aion.demo.gate.LEFTOVER_TIMEOUT_S", 0.3), socket.create_connection(("127.0.0.1", self.port)) as conn:
+            conn.sendall(b"POST /_gate/logout HTTP/1.1\r\nContent-Length: 8000\r\n\r\n")
+            dripping = threading.Thread(target=drip, args=(conn,), daemon=True)
+            dripping.start()
+            try:
+                self.assertEqual(self._req("GET", "/_gate/auth")[0], 401)
+            finally:
+                stop.set()
+                dripping.join()
 
     def test_malformed_requests_get_an_answer(self) -> None:
         """LAN-172: a non-ASCII cookie and a 5-field form used to drop the connection (nginx 502)."""

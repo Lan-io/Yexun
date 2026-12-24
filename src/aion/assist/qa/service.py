@@ -49,7 +49,7 @@ from aion.assist.qa.rules import redact
 from aion.assist.run import AssistRefused
 from aion.assist.settings import AssistSettings, parse_assist
 from aion.config import PROJECT_ROOT, ConfigError, inventory_path, load_settings, resolve_data_root
-from aion.demo.gate import Gate, GateError, LoginResult, Policy, client_ip, read_cookie, session_valid
+from aion.demo.gate import FormHandler, Gate, GateError, LoginResult, Policy, client_ip, read_cookie, session_valid
 from aion.inventory import InventoryError, load_inventory
 from aion.license import enforce_license
 
@@ -301,7 +301,7 @@ def make_handler(
 ) -> type[BaseHTTPRequestHandler]:
     login_codes = {"wrong": 403, "locked": 403, "paused": 503, "invalid": 400}
 
-    class QaHandler(BaseHTTPRequestHandler):
+    class QaHandler(FormHandler):
         server_version = "aion-qa"
         sys_version = ""
         timeout = SOCKET_TIMEOUT_S
@@ -398,7 +398,7 @@ def make_handler(
             value: Any = None
             if 0 < length <= MAX_BODY_BYTES and ctype == "application/json":
                 try:
-                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    payload = json.loads(self.take_body(length).decode("utf-8"))
                     value = payload.get(key) if isinstance(payload, dict) else None
                 except (ValueError, RecursionError):
                     value = None
