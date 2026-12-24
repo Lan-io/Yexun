@@ -32,6 +32,8 @@ export interface Stage {
   fault?: boolean;
   /** Why, as in ``lines``. */
   why?: string;
+  /** Waits for the step before it: nothing to say but that. */
+  queued?: boolean;
 }
 
 const span = (start: string | null | undefined, end: string | null | undefined): string[] => {
@@ -44,12 +46,28 @@ const span = (start: string | null | undefined, end: string | null | undefined):
   return from ? [`${from} 开始`] : to ? [`${to} 结束`] : [];
 };
 
-const successOf = (run: RunSummary | null): { text: string; full: boolean } | null => {
+/** What became of the devices of a round that did not all answer; nothing when all did, the figure of the page has that. */
+function shortfall(run: RunSummary | null): string[] {
   const total = run?.eligible_count;
   const ok = run?.succeeded_count;
-  if (typeof total !== "number" || typeof ok !== "number" || !total) return null;
-  return { text: `，成功 ${ok}/${total}`, full: ok >= total };
-};
+  if (typeof total !== "number" || typeof ok !== "number" || ok >= total) return [];
+  const skipped = run?.skipped_count ?? 0;
+  const left = run?.not_attempted_count ?? 0;
+  return parts([
+    ["失败", run?.failed_count ?? total - ok - skipped - left],
+    ["跳过", skipped],
+    ["未采集", left],
+  ]);
+}
+
+const parts = (counts: [string, number][]): string[] => counts.filter(([, count]) => count > 0).map(([name, count]) => `${name} ${count} 台`);
+
+/** A round that broke off wrote no summary: count its sessions. */
+function sessionCounts(rows: readonly DeviceRow[], round: Round): string {
+  const count = (...states: Session["state"][]) => rows.filter((row) => states.includes(row.sessions[round].state)).length;
+  if (count("none") === rows.length) return "";
+  return parts([["成功", count("ok")], ["失败", count("failed")], ["跳过", count("skipped")], ["未采集", count("none")]]).join("，");
+}
 
 const DOT: Record<PipelineStage["state"], Dot> = {
   complete: "done",
@@ -63,29 +81,31 @@ const DOT: Record<PipelineStage["state"], Dot> = {
   ambiguous: "bad",
 };
 
-function tonightStage(p: PipelinePayload, row: PipelineStage, run: RunSummary | null): Stage {
+function tonightStage(p: PipelinePayload, row: PipelineStage, run: RunSummary | null, sessions: string): Stage {
   const name = STAGE_NAME[row.stage];
   const why = stageReason(row);
   if (row.state === "complete") {
-    const success = successOf(run);
+    const short = shortfall(run);
     return {
       name,
-      state: `完成${success?.text ?? ""}`,
-      dot: success && !success.full ? "part" : "done",
+      state: ["完成", ...short].join("，"),
+      dot: short.length ? "part" : "done",
       lines: [...span(row.started_at, row.finished_at), ...(row.lock_wait_s ? [`等锁 ${waitMinutes(row.lock_wait_s)} 分`] : [])],
     };
   }
   const stage: Stage = { name, state: stageLabel(row), dot: DOT[row.state] ?? "bad", lines: [], why };
   if (row.state === "pending") {
+    // Only the first one starts by the clock; the others follow it.
     const due = stageDue(p, row);
-    stage.lines = [due === "随后" ? "上一段结束后" : due];
+    stage.queued = !/^\d/.test(due);
+    stage.lines = stage.queued ? [] : [due];
   } else if (row.state === "running") stage.lines = [...(clock(row.started_at) ? [`${clock(row.started_at)} 开始`] : [])];
   else if (row.state === "waiting") stage.lines = [...(clock(row.wait_started_at) ? [`${clock(row.wait_started_at)} 起等上一段释放锁`] : ["等上一段释放锁"])];
   else {
     stage.fault = true;
     const times = row.state === "skipped" && !row.finished_at && row.last_skip_at ? [`${clock(row.last_skip_at)} 跳过`] : span(row.started_at, row.finished_at);
     const due = row.state === "missing" && row.stage === "basic" ? [`应在 ${row.due} 启动`] : [];
-    stage.lines = [...(why ? [why] : []), ...times, ...due];
+    stage.lines = [...(sessions ? [sessions] : []), ...(why ? [why] : []), ...times, ...due];
   }
   return stage;
 }
@@ -93,9 +113,9 @@ function tonightStage(p: PipelinePayload, row: PipelineStage, run: RunSummary | 
 function pastRound(round: Round, run: RunSummary | null): Stage {
   const name = ROUND_NAME[round];
   if (!run) return { name, state: "没有记录", dot: "wait", lines: [] };
-  const success = successOf(run);
+  const short = shortfall(run);
   if (!run.finished_at) return { name, state: "没有结束记录", dot: "part", lines: span(run.started_at, null) };
-  return { name, state: `完成${success?.text ?? ""}`, dot: success && !success.full ? "part" : "done", lines: span(run.started_at, run.finished_at) };
+  return { name, state: ["完成", ...short].join("，"), dot: short.length ? "part" : "done", lines: span(run.started_at, run.finished_at) };
 }
 
 export interface AiInput {
@@ -131,13 +151,14 @@ export function aiStage({ date, lastNight, hasReport, assist, run, today, minute
       if (run.result === "skipped") return { name, state: "跳过", dot: "blocked", lines: [skipReason(run.reason), ...times.slice(0, 1)] };
       if (run.result === "failed") return { name, state: "失败", dot: "bad", lines: [run.reason === "interrupted" ? "运行中断" : "没有结果", ...times] };
       if (briefing?.state === "failed") return { name, state: "失败", dot: "bad", lines: ["回答未通过检查", ...times] };
-      if (!hasReport) return { name, state: "已完成", dot: "wait", lines: ["没有当夜简报，无内容可解读", ...times] };
-      return { name, state: run.reason === "partial" ? "完成一部分" : "已完成", dot: run.reason === "partial" ? "part" : "done", lines: times };
+      // The pass ran and found nothing: that is not an interpretation that is done.
+      if (!hasReport) return { name, state: "没有内容可解读", dot: "wait", lines: [] };
+      return { name, state: run.reason === "partial" ? "完成一部分" : "完成", dot: run.reason === "partial" ? "part" : "done", lines: times };
     }
     if (minutes < AI_START + 10) return { name, state: "未到点", dot: "wait", lines: ["13:00"] };
     return { name, state: "未运行", dot: "bad", lines: ["过点未启动", "应在 13:00 启动"] };
   }
-  if (briefing?.state === "done") return { name, state: "已完成", dot: "done", lines: at(briefing.finished_at) ? [at(briefing.finished_at)] : [] };
+  if (briefing?.state === "done") return { name, state: "完成", dot: "done", lines: at(briefing.finished_at) ? [at(briefing.finished_at)] : [] };
   if (briefing?.state === "failed") return { name, state: "失败", dot: "bad", lines: ["没有结果"] };
   if (assist === null) return { name, state: "未取到", dot: "wait", lines: [] };
   if (lastNight && minutes < AI_SETTLED) return { name, state: "未到点", dot: "wait", lines: ["13:00"] };
@@ -149,7 +170,15 @@ export const isTonight = (p: PipelinePayload | null, date: string): boolean => B
 
 export function stagesOf(fleet: FleetPayload, p: PipelinePayload | null, ai: AiInput): Stage[] {
   if (p && isTonight(p, fleet.date)) {
-    return [...p.stages.map((row) => tonightStage(p, row, row.stage === "basic" || row.stage === "standard" ? fleet.runs[row.stage] : null)), aiStage(ai)];
+    const rows = deviceRows(fleet, p);
+    const round = (stage: PipelineStage["stage"]): Round | null => (stage === "basic" || stage === "standard" ? stage : null);
+    return [
+      ...p.stages.map((row) => {
+        const one = round(row.stage);
+        return tonightStage(p, row, one && fleet.runs[one], one && !fleet.runs[one] ? sessionCounts(rows, one) : "");
+      }),
+      aiStage(ai),
+    ];
   }
   const made = fleet.analysis?.generated_at;
   return [
@@ -288,7 +317,6 @@ export function collectHead({
 }): { title: string; text: string } {
   const failed = rows.filter((row) => row.failed).length;
   const missed = rows.filter((row) => row.missed).length;
-  const ok = `采集成功 ${rows.length - failed - missed}/${rows.length}。`;
   const ran = ROUNDS.some((round) => runs[round]) || rows.some((row) => ROUNDS.some((round) => row.sessions[round].state !== "none"));
   const at = stages.findIndex((stage) => stage.fault);
   if (at >= 0) {
@@ -296,21 +324,33 @@ export function collectHead({
     const blocked = stages.slice(at + 1).filter((next) => next.fault).length;
     const why = [stage.why, blocked ? `后面 ${blocked} 段${stages.slice(at + 1).some((next) => next.state === "受阻") ? "受阻" : "没有完成"}` : ""].filter(Boolean).join("，");
     const title = at === 0 && stage.state === "未运行" ? `${word}日批未运行` : stage.state === "含糊" ? `${stage.name}状态含糊` : `${stage.name}${stage.state}`;
-    return { title, text: `${why ? `${why}。` : ""}${ran ? ok : ""}` };
+    return { title, text: why ? `${why}。` : "" };
   }
   const live = stages.slice(0, 4).find((stage) => stage.dot === "go");
-  if (live) return { title: `${live.name}${live.state}`, text: "其余各段在上一段结束后自动开始。" };
-  if (!ran) return notStarted ? { title: "今夜日批尚未开始", text: `${notStarted} 启动。` } : { title: `${word}没有采集记录`, text: "" };
+  if (live) return { title: `${live.name}${live.state}`, text: "" };
+  if (!ran) return notStarted ? { title: "今夜日批尚未开始", text: "" } : { title: `${word}没有采集记录`, text: "" };
   const lengths = ROUNDS.map((round) => runs[round]?.duration_s ?? null);
   const time =
     lengths[0] !== null && lengths[1] !== null
       ? `基础巡检和标准巡检共用时 ${roundDuration(lengths[0] + lengths[1]).join(" ")}。`
-      : ROUNDS.filter((_, i) => lengths[i] === null)
+      : ROUNDS.filter((_, i) => lengths[i] === null && !stages[i]?.state.startsWith("完成"))
           .map((round) => `没有${ROUND_NAME[round]}的结束记录。`)
           .join("");
   if (failed) return { title: `${failed} 台设备采集失败`, text: `${missed ? `另有 ${missed} 台未采集。` : ""}${time}` };
   if (missed) return { title: `${missed} 台设备未采集`, text: time };
   return { title: `${word}全部采集成功`, text: time };
+}
+
+/**
+ * The large figure: 「采集成功」 as the overview and the history have it for this night. Only a round that is
+ * still running is counted by itself. ``label`` where the title does not say what is counted.
+ */
+export function collectFigure(stages: readonly Stage[], rows: readonly DeviceRow[]): { value: number; total: number; label: string } | null {
+  if (!rows.some((row) => ROUNDS.some((round) => row.sessions[round].state !== "none"))) return null;
+  const live = ROUNDS[stages.findIndex((stage) => stage.dot === "go")];
+  if (live) return { value: rows.filter((row) => row.sessions[live].state === "ok").length, total: rows.length, label: `${ROUND_NAME[live]}成功` };
+  const told = !stages.slice(0, 4).some((stage) => stage.fault || stage.dot === "go");
+  return { value: rows.filter((row) => !row.failed && !row.missed).length, total: rows.length, label: told ? "" : "采集成功" };
 }
 
 const sum = (values: (number | null | undefined)[]): number | null => {
@@ -333,16 +373,18 @@ export function commandsText(fleet: FleetPayload): string {
   return total ? `命令成功 ${ok}/${total}${total > ok ? `，失败 ${total - ok} 条，多为机型不支持的候选命令` : ""}。` : "";
 }
 
-export function countsText(round: Round, run: RunSummary | null): string {
-  if (!run) return `${ROUND_NAME[round]}没有批次记录。`;
-  const parts: [string, number | undefined][] = [
-    ["应采", run.eligible_count],
-    ["尝试", run.attempted_count],
-    ["成功", run.succeeded_count],
-    ["失败", run.failed_count],
-    ["跳过", run.skipped_count],
-    ["未尝试", run.not_attempted_count],
-  ];
-  const known = parts.filter(([, value]) => typeof value === "number").map(([name, value]) => `${name} ${value}`);
-  return `${ROUND_NAME[round]}：${known.join("，")} 台。`;
+const STEPS_S = [60, 120, 300, 600, 900, 1800, 3600];
+
+/** Full minutes of a round, at most six of them, none so near an end that its name would leave the axis. */
+export function ticksOf(axis: Axis | null): { at: number; text: string }[] {
+  if (!axis) return [];
+  const length = axis.end - axis.start;
+  const step = STEPS_S.find((seconds) => length / seconds <= 6) ?? 7200;
+  const ticks: { at: number; text: string }[] = [];
+  for (let at = Math.ceil(axis.start / step) * step; at < axis.end; at += step) {
+    const share = ((at - axis.start) / length) * 100;
+    const minutes = Math.floor(at / 60) % 1440;
+    if (share > 3 && share < 97) ticks.push({ at: share, text: `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}` });
+  }
+  return ticks;
 }
