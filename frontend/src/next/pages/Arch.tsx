@@ -134,7 +134,8 @@ export function Arch() {
         <div className="arch-view" ref={holder}>
           {mode === "flat" && (
             <>
-              <p className="arch-flat">立体图没有打开，这是一张静态图。</p>
+              {/* Only where the view in space was to be had: without a card nothing is missing here. */}
+              {spacious && <p className="arch-flat">立体图没有打开，这是一张静态图。</p>}
               <div className="arch-still">
                 <div>
                   <picture>

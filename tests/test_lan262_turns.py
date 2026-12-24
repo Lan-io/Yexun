@@ -63,6 +63,32 @@ def test_one_at_a_time_and_everybody_gets_their_own_answer() -> None:
     assert answers == {n: n * n for n in range(20)} and most == 1
 
 
+@pytest.mark.parametrize("patience", [0.15, WAIT], ids=["a line longer than the patience", "a patient line"])
+def test_first_come_first_served_while_others_keep_coming(patience: float) -> None:
+    """With always somebody asking, the one who had waited longest used to wait until all the others had stopped."""
+    turns: Turns[None] = Turns(patience_s=patience)
+    people, seconds, rounds = 8, 0.05, 6
+    waits: list[list[float]] = [[] for _ in range(people)]
+    end = time.monotonic() + people * seconds * rounds
+
+    def work() -> None:
+        until = time.perf_counter() + seconds
+        while time.perf_counter() < until:  # as real work does: it keeps the interpreter, so whoever is woken comes late
+            pass
+
+    def keep_asking(n: int) -> None:
+        while (asked := time.monotonic()) < end:
+            turns.run((n, len(waits[n])), work)
+            waits[n].append(time.monotonic() - asked)
+
+    for thread in _threads(people, keep_asking):
+        thread.join(WAIT)
+    counts = sorted(map(len, waits))
+    assert counts[0] >= counts[-1] - 2 and counts[0] >= 2, counts
+    typical = sorted(wait for mine in waits for wait in mine)[sum(counts) // 2]
+    assert max(map(max, waits)) < 2.5 * typical, waits
+
+
 def test_the_same_question_is_shared_only_before_its_work_begins() -> None:
     turns: Turns[int] = Turns(patience_s=WAIT)
     begun, go, answers, count = threading.Event(), threading.Event(), [], 0
