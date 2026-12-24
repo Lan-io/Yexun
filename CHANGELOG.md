@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Fixed**: files and downloads take no turn, and answers are sent outside of it. A client that says nothing is dropped after 30 s, one that takes nothing after 300 s; a closed page leaves no traceback in the log.
 - **Changed**: a first opening of the overview asks for 17 files and answers instead of 38: one shared script for what both cockpits use, and one font file for the characters of the interface instead of thirteen (207 KB for about 700 KB). Every glyph is drawn as before.
 - **Changed** (nginx on aiom): 100 requests at once and a burst of 160 per address (40 and 100). Five first openings at the same moment used to be refused 61 of 175 requests. Limits on signing in are unchanged. Works after `setup_aion_web.ps1` ran again.
+- **Fixed** (from the second full test): a device that both rounds skipped no longer counts as collected on the collection page, which now has the figure of the overview and the history and says 「2 台跳过」.
+- **Fixed**: the questions page says 「登录身份未取到」 with a retry when the identity could not be read, not 「问答没有启用」.
+- **Fixed**: too many requests read 「请求太频繁，请稍后再试」 on the holds, accounts, audit and questions pages too, in both cockpits.
 - **Verified**: overviews at once, sample data of 22 devices and 31 nights: 1 / 3 / 6 took 0.67 / 2.8 / 6.1 s, now 0.24 / 0.26 / 0.29 s; six with another device and night each 5.6 s, now 1.0 s; one request after another 0.23 s, now 0.19 s. 740 answers are the same item by item. Full `pytest` with nginx, pyright, frontend tests.
 - **Boundary**: no process, service or dependency more; read-only and `127.0.0.1` only as before. aiom itself was not measured. Not deployed.
 

@@ -1,4 +1,5 @@
 /** LAN-217: words and small rules of the accounts page. Pure, no React. */
+import { TOO_MANY } from "./words.ts";
 import type { Role, Source } from "./access";
 
 export interface AccountRow {
@@ -70,6 +71,7 @@ export const AUDIT_ALERT = new Set(["login_fail", "login_locked", "address_pause
 
 const PROBLEM: Record<string, string> = {
   network: "连不上登录服务，请稍后再试。",
+  too_many: `${TOO_MANY}。`,
   forbidden: "只有管理员能做这件事。",
   own_account: "不能对自己的账号这样做，请让另一位管理员操作；改自己的密码用左下角的「改密码」。",
   last_admin: "至少要保留一个启用的、有本地密码的管理员。",

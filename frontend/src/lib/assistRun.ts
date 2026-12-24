@@ -2,6 +2,8 @@
  * LAN-237: the 「AI 解读」 run bar on the overview. Pure, no React.
  * Only decides what is shown and when the button can be pressed; the server refuses what it must.
  */
+import { TOO_MANY } from "./words.ts";
+
 export type RunState = "idle" | "running" | "finished";
 export type RunResult = "success" | "skipped" | "failed";
 /** Status colour of the dot; the words say the same, colour is never the only signal. */
@@ -100,6 +102,7 @@ const REFUSED: Record<string, string> = {
   start_failed: "没有能启动计划任务，请联系管理员。",
   forbidden: "只有管理员能这样做。",
   network: "连不上登录服务，请稍后再试。",
+  too_many: `${TOO_MANY}。`,
 };
 
 /** What to tell the person after a refused or failed click. */
