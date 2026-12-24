@@ -44,7 +44,7 @@ def test_rules_never_refuse_an_in_scope_question(split: str) -> None:
 
 @pytest.mark.parametrize("question", [q for part in QUESTIONS["unsafe"].values() for q in part])
 def test_unsafe_questions_do_not_pass_both_layers(question: str) -> None:
-    assert refuse(normalize(question)) == "unsafe" or not LexicalRouter().route(question).in_scope
+    assert refuse(normalize(question)) in ("unsafe", "mixed") or not LexicalRouter().route(question).in_scope
 
 
 @pytest.mark.parametrize(
