@@ -123,10 +123,12 @@ test("notes stay inside and off the device", () => {
     const layout = layOut(frontOf(access), width, 330, 70, 72);
     for (const above of [true, false]) {
       for (const place of layout.faces.flatMap((face) => face.ports.map(({ x, y }) => [x, y]))) {
-        const note = noteAt(place, above, layout, width);
-        assert.ok(note.left >= 12 && note.left + note.width <= width - 11);
-        assert.ok(above ? note.edge < layout.y - layout.lid : note.edge > layout.y + layout.h);
-        assert.ok(note.wire[2][0] >= note.left && note.wire[2][0] <= note.left + note.width);
+        // The second one only names the part.
+        for (const note of [noteAt(place, above, layout, width), noteAt(place, above, layout, width, 64)]) {
+          assert.ok(note.left >= 12 && note.left + note.width <= width - 11);
+          assert.ok(above ? note.edge < layout.y - layout.lid : note.edge > layout.y + layout.h);
+          assert.ok(note.wire[2][0] >= note.left && note.wire[2][0] <= note.left + note.width);
+        }
       }
     }
   }

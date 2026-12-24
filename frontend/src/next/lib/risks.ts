@@ -5,7 +5,7 @@
 import type { FleetPayload, RiskHold, RiskNight, RiskRow } from "../../api/types";
 import type { HoldRow } from "../../lib/holds.ts";
 import { codeLabel } from "../../lib/status.ts";
-import { monthDay } from "./dates.ts";
+import { addDays, monthDay } from "./dates.ts";
 import { holdText, keyOf, linesOf, lookedAt, NO_DATA, rank, replacedText, type RiskLine } from "./overview.ts";
 import { HOME } from "./sections.ts";
 import { faultText, placesOf } from "./wording.ts";
@@ -103,13 +103,6 @@ export function groupTitle(group: RiskGroup, word: string, comparable: boolean):
   return group === "new" ? `${word}新增` : "持续未恢复";
 }
 
-/** Right end of a line in the list: 「新增」, 「30 夜」, 「昨夜恢复」. */
-export function ageShort(item: RiskItem, word: string): string {
-  if (!item.line) return `${word}恢复`;
-  if (item.line.fresh && !item.line.held) return "新增";
-  return item.line.days === null ? "" : `${item.line.days} 夜`;
-}
-
 /** What else happened to its ports that night. */
 export function portNote(line: RiskLine, word: string): string {
   if (line.fresh) return replacedText(line);
@@ -118,28 +111,45 @@ export function portNote(line: RiskLine, word: string): string {
     .join("，");
 }
 
-/** The sentence under the band of a risk. */
-export function ageText(item: RiskItem, nights: readonly RiskNight[] | null, word: string): string {
-  const { line } = item;
-  if (!line) {
-    const before = nightsBefore(nights);
-    return before ? `持续 ${before}，${word}恢复` : `${word}恢复`;
-  }
-  const age = line.fresh ? `${word}新增` : line.days === null ? "" : `已持续 ${line.days} 夜`;
-  const hold = line.hold && line.held ? `已挂起：${holdText(line.hold)}` : line.hold && line.due ? `挂起已到期：${holdText(line.hold)}` : "";
-  return [age, portNote(line, word), hold].filter(Boolean).join("，");
+export interface Age {
+  /** 「已持续」, 「昨夜新增」, 「昨夜恢复」; empty when the report does not say. */
+  label: string;
+  nights: number | null;
+  /** 「夜」, or 「夜以上」 when nobody knows how it began. */
+  unit: string;
+  /** What else there is to say: ports, a hold. */
+  more: string[];
 }
 
-/** How many nights in a row a risk was there before the last one. Null when nobody can tell. */
-function nightsBefore(nights: readonly RiskNight[] | null): string {
-  if (!nights || nights.length < 2) return "";
+/** How long a risk is there, or was until this night. */
+export function ageOf(item: RiskItem, nights: readonly RiskNight[] | null, word: string): Age {
+  const { line } = item;
+  if (!line) return { label: `${word}恢复`, ...nightsBefore(nights), more: [] };
+  const hold = line.hold && line.held ? `已挂起：${holdText(line.hold)}` : line.hold && line.due ? `挂起已到期：${holdText(line.hold)}` : "";
+  return {
+    label: line.fresh ? `${word}新增` : line.days === null ? "" : "已持续",
+    nights: line.fresh ? null : line.days,
+    unit: "夜",
+    more: [portNote(line, word), hold].filter(Boolean),
+  };
+}
+
+/** How many nights in a row a risk was there before the last one. */
+function nightsBefore(nights: readonly RiskNight[] | null): { nights: number | null; unit: string } {
   let count = 0;
-  for (let i = nights.length - 2; i >= 0; i--) {
-    if (nights[i].state === "present") count += 1;
-    else if (nights[i].state === "absent") return count ? `${count} 夜` : "";
-    else break; // Nobody knows about the night before: at least this many.
+  let unit = "夜";
+  for (let i = (nights?.length ?? 0) - 2; nights && i >= 0; i--) {
+    if (nights[i].state === "present") {
+      count += 1;
+      // As far back as the 30 nights go.
+      if (i === 0) unit = "夜以上";
+    } else {
+      // Nobody knows about the night before: at least this many.
+      if (nights[i].state !== "absent") unit = "夜以上";
+      break;
+    }
   }
-  return count ? `${count} 夜以上` : "";
+  return { nights: count || null, unit };
 }
 
 // ------------------------------------------------------------------ list
@@ -168,12 +178,12 @@ export function matching(items: readonly RiskItem[], filter: RiskFilter): RiskIt
 export const levelsOf = (items: readonly RiskItem[]): string[] =>
   ["P0", "P1", "P2", "P3"].filter((level) => items.some((item) => item.level === level));
 
-/** Kinds of problem of this night with their number, the most urgent first. */
+/** Kinds of problem of this night, the most urgent first. Numbers are of what is there: a recovery can be chosen, but is not counted. */
 export function codesOf(items: readonly RiskItem[]): { code: string; name: string; count: number }[] {
   const found = new Map<string, { code: string; name: string; count: number; worst: number }>();
   for (const item of items) {
     const kind = found.get(item.code) ?? { code: item.code, name: codeLabel(item.code), count: 0, worst: 9 };
-    kind.count += 1;
+    if (item.line) kind.count += 1;
     kind.worst = Math.min(kind.worst, rank(item.level));
     found.set(item.code, kind);
   }
@@ -249,15 +259,18 @@ export function holdLines(rows: readonly HoldRow[], fleet: FleetPayload | null):
     );
 }
 
-export function holdsTitle(lines: readonly HoldLine[]): string {
-  const due = lines.filter((line) => line.state === "expired").length;
-  const active = lines.filter((line) => line.state === "active").length;
-  if (due) return `${due} 条挂起已到复核日`;
-  return active ? `挂起中 ${active} 条` : "没有挂起中的风险";
-}
-
 export const historyOf = (nights: readonly RiskNight[]): (boolean | null)[] =>
   nights.map(({ state }) => (state === "present" ? true : state === "absent" ? false : null));
+
+/**
+ * The night a hold came to its end: the first one since it was made whose report no longer had the problem.
+ * Empty when that may lie before the nights shown, or is not among them.
+ */
+export function endedOn(history: readonly (boolean | null)[] | null, last: string, since: string): string {
+  if (!history || since < addDays(last, 1 - history.length)) return "";
+  const at = history.findIndex((known, i) => known === false && addDays(last, i + 1 - history.length) >= since);
+  return at < 0 ? "" : addDays(last, at + 1 - history.length);
+}
 
 export const historyWord = (known: boolean | null): string => (known === null ? "没有简报或没读到" : known ? "在简报里" : "不在简报里");
 

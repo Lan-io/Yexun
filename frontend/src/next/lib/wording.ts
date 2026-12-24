@@ -32,6 +32,15 @@ export function faultyParts(problem: string | undefined): string[] {
   return found ? found[1].split("、").filter(Boolean) : [];
 }
 
+/** Where on the device it is, 「0/FAN0」 or 「CPU」: for a drawing beside the title that says the rest. Empty when it has no place. */
+export function faultPlace(row: Row): string {
+  const parts = faultyParts(row.problem);
+  if (parts.length) return placesOf(parts);
+  const ports = row.ports?.length ? row.ports : row.port ? [row.port] : [];
+  if (ports.length) return placesOf(ports);
+  return /^cpu/.test(row.code ?? "") ? "CPU" : /^mem/.test(row.code ?? "") ? "内存" : /^temp/.test(row.code ?? "") ? "温度" : "";
+}
+
 export function faultText(row: Row): string {
   const problem = (row.problem ?? "").trim();
   if (!problem) return codeLabel(row.code);

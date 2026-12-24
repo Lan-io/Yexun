@@ -61,6 +61,7 @@ export function Shell() {
   // So do the device and the architecture, and that is the same on every night.
   const arch = current === "arch";
   const device = current === "overview" && !home;
+  const board = home || arch || device || current === "risks" || current === "holds";
   const personal = <Personal theme={theme} onTheme={toggleTheme} />;
   return (
     <div className="app">
@@ -84,7 +85,7 @@ export function Shell() {
       </aside>
       <div className="stage">
         <TopBar name={name} home={device} />
-        <main className={home || arch || device ? "board-page" : "sheet pane"} id="sheet" tabIndex={-1}>
+        <main className={board ? "board-page" : "sheet pane"} id="sheet" tabIndex={-1}>
           {current !== "collect" && !home && <Batch />}
           <Guard at={`${pathname}?${date}`}>
             {date || arch ? (

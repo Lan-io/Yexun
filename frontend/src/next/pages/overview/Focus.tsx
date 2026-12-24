@@ -1,23 +1,18 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
-import { api, useResource } from "../../../api/client";
-import type { DevicePayload, ParseWarning } from "../../../api/types";
+import type { ParseWarning } from "../../../api/types";
 import { isHot, type Trend } from "../../lib/board";
-import { frontOf, NOTED } from "../../lib/chassis";
-import { monthDay } from "../../lib/dates";
-import { noFront, portFaults, portsCut } from "../../lib/device";
+import { NOTED } from "../../lib/chassis";
 import { kindName, vendorName } from "../../lib/find";
 import type { Night } from "../../lib/nights";
 import { missedText, readingsOf, remarksOf, type FleetRow, type Overview, type Reading, type RiskLine } from "../../lib/overview";
-import { buildPanel } from "../../lib/panel";
 import { HOME } from "../../lib/sections";
 import { Chassis } from "../../parts/Chassis";
 import { HoldButton, type HoldAsk } from "../../parts/HoldDialog";
 import { Missing } from "../../parts/Notes";
 import { RiskLines } from "../../parts/RiskLines";
+import { useFront } from "../../parts/useFront";
 import { useNext } from "../../state";
-
-const COLLECTED = new Set<Night>(["ok", "p0", "p1", "p2", "p3", "unrated"]);
 
 /** One device in full: its front with the faults on it, four readings, what a risk means and what to do. */
 export function Focus({
@@ -142,7 +137,7 @@ function Advice({ row, view, running, line, word }: { row: FleetRow; view: Overv
   );
 }
 
-/** The drawing, or why there is none. A night without data shows the outline of the last night that has some. */
+/** The drawing, or why there is none. */
 function Front({
   row,
   date,
@@ -162,32 +157,15 @@ function Front({
   active: string | undefined;
   onPick: (key: string) => void;
 }) {
-  const ghost = !row.measured;
-  const last = useMemo<string | null>(() => {
-    let day: string | null = null;
-    nights?.slice(0, -1).forEach((night, i) => {
-      if (COLLECTED.has(night)) day = dates[i];
-    });
-    return day;
-  }, [nights, dates]);
-  const own = useResource<DevicePayload>(ghost ? null : api.device(row.id, date));
-  const before = useResource<DevicePayload>(ghost && last ? api.device(row.id, last) : null);
-  const { data, error, loading, retry } = ghost ? before : own;
-  const panel = useMemo(() => {
-    if (!data || portsCut(data)) return null;
-    const built = buildPanel(data, ghost ? new Map() : portFaults(row).text);
-    return frontOf(built).length ? built : null;
-  }, [data, ghost, row]);
-  const waiting = loading || (ghost && trend === "loading");
-  const why = ghost ? (trend === "missing" ? "近 30 夜未取到，没有可参照的面板。" : "没有可参照的面板。") : data ? noFront(data, word, last) : "";
+  const { panel, ghostOf, waiting, why, what, error, retry } = useFront(row, date, word, nights, dates, trend);
   // What is wrong with the device is known without its drawing.
   const rest = panel ? row.lines.slice(NOTED) : row.lines;
   return (
     <div className="focus-front">
       {error ? (
-        <Missing what={ghost && last ? `${monthDay(last)} 的面板` : "设备面板"} error={error} onRetry={retry} />
+        <Missing what={what} error={error} onRetry={retry} />
       ) : panel ? (
-        <Chassis key={row.id} name={row.name} panel={panel} lines={row.lines} ghostOf={ghost && last ? monthDay(last) : undefined} word={word} active={active} onPick={onPick} />
+        <Chassis key={row.id} name={row.name} panel={panel} lines={row.lines} ghostOf={ghostOf} word={word} active={active} onPick={onPick} />
       ) : (
         <div className="chassis" />
       )}
