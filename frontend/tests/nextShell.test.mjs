@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { isNextPath } from "../src/lib/entry.ts";
-import { dayTitle, neighbours, nightEnd, nightWord, otherNight, taipeiToday } from "../src/next/lib/dates.ts";
+import { dayTitle, daysBetween, neighbours, nightEnd, nightWord, otherNight, taipeiToday } from "../src/next/lib/dates.ts";
 import { findDevices, kindName, vendorName } from "../src/next/lib/find.ts";
 import { identity, MAIN, OTHER, pageOf, sectionOf, visible } from "../src/next/lib/sections.ts";
 
@@ -117,6 +117,12 @@ test("the foot of the menu says who is signed in, and does not guess before it k
 test("another device or section is another page, a chosen risk or a tab is not", () => {
   const pages = ["/next", "/next/", "/next/device/dev-01", "/next/device/dev-02/", "/next/risks", "/next/risks/dev-01/fan", "/next/accounts/audit", "/next/nowhere"].map(pageOf);
   assert.deepEqual(pages, ["overview", "overview", "/next/device/dev-01", "/next/device/dev-02", "risks", "risks", "accounts", "/next/nowhere"]);
+});
+
+test("days to a review day, over a month, a year and into the past", () => {
+  assert.equal(daysBetween("2026-12-24", "2027-01-15"), 22);
+  assert.equal(daysBetween("2026-12-24", "2026-12-24"), 0);
+  assert.equal(daysBetween("2026-12-24", "2026-12-20"), -4);
 });
 
 test("another night keeps the 90 nights chosen, and nothing that belongs to the night left", () => {

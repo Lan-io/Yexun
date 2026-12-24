@@ -1,5 +1,5 @@
 /**
- * LAN-243: what each column of a 30-night band means (DESIGN.md「一列就是一夜」). Pure.
+ * LAN-243: what each column of a 30-night band means (docs/cockpit-content.md「30 夜」). Pure.
  * A night that was not judged is never drawn as normal: the API answers "healthy" for a collected
  * night without a report, because it only knows that the collection worked.
  */

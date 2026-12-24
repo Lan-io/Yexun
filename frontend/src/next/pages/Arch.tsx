@@ -1,144 +1,278 @@
-import { useState, type CSSProperties } from "react";
-import { AI_BAND, DEMO_BAND, EDGES, layerOf, NODES, pathD, STAGES, VIEW_H, type ArchNode, type Layer } from "../../lib/archmap";
-import { flowsOf, FOLDER_NOTE, layerOfEdge, LAYERS, MAP, nodeOf, pickFor, stagesOf } from "../lib/arch";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { ArchNode } from "../../lib/archmap";
+import wide from "../assets/arch-wide.webp";
+import phone from "../assets/arch-phone.webp";
+import { flowsOf, LIST, litOf, nodeOf, numberOf, PARTS, STEPS, type Part, type Scope } from "../lib/arch";
+import { Icon } from "../parts/Icon";
+import { useStill } from "../parts/useStill";
+import type { ArchScene } from "./arch/scene";
+import { StepIcon } from "../parts/StepIcon";
 
-const percent = (value: number, whole: number) => `${((value / whole) * 100).toFixed(3)}%`;
+/** How long one step of the night stays before the next. */
+const STEP_MS = 5200;
 
-/** LAN-211 in the new cockpit: devices on the left, the cockpit on the right. On a phone the same parts as a list. */
+/** "flat": no WebGL, the scene did not load, or the browser took it back. Then a picture taken in advance stands there. */
+type Mode = "opening" | "space" | "flat";
+
+/** LAN-257: the platform on three plates in space. The list holds the same components for keyboard, reader and phone. */
 export function Arch() {
-  const [layer, setLayer] = useState<Layer | "">("");
-  const [picked, setPicked] = useState("storage");
-  const onLayer = (next: Layer | "") => {
-    setLayer(next);
-    setPicked((was) => pickFor(next, was));
+  const [scope, setScope] = useState<Scope>({ part: "all", step: -1 });
+  const [playing, setPlaying] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("opening");
+  const still = useStill();
+  const frame = useRef<HTMLElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
+  const names = useRef<HTMLDivElement>(null);
+  const scene = useRef<ArchScene | null>(null);
+  /** What was pressed to open the details, to go back there when they close. */
+  const from = useRef<HTMLElement | null>(null);
+
+  const pick = (id: string | null, by: HTMLElement | null) => {
+    from.current = by;
+    setPlaying(false);
+    setPicked(id);
   };
+  const close = () => {
+    from.current?.focus();
+    pick(null, null);
+  };
+  const choose = (part: Part) => {
+    setPlaying(false);
+    setPicked(null);
+    setScope({ part, step: -1 });
+  };
+  const goTo = (step: number) => {
+    setPlaying(false);
+    setPicked(null);
+    setScope({ part: "all", step: step === scope.step && !playing ? -1 : step });
+  };
+  // Pausing keeps the step that is on; going on starts from it.
+  const play = () => {
+    setPicked(null);
+    setPlaying(!playing);
+    setScope({ part: "all", step: Math.max(0, scope.step) });
+  };
+
+  const onPick = useRef(pick);
+  useEffect(() => {
+    onPick.current = pick;
+  });
+
+  // The scene is a part of its own: nobody loads it who does not come here.
+  useEffect(() => {
+    // A canvas that lost its context cannot be used again, so every opening brings its own.
+    const canvas = document.createElement("canvas");
+    canvas.tabIndex = 0;
+    canvas.setAttribute("role", "application");
+    canvas.setAttribute("aria-label", "立体架构图，方向键转动，加减号缩放，模块见后面的清单");
+    holder.current!.prepend(canvas);
+    let left = false;
+    import("./arch/scene")
+      .then(({ openScene }) => (left ? null : openScene(canvas, names.current!, (id) => onPick.current(id, canvas), () => setMode("flat"))))
+      .then((opened) => {
+        if (left) return opened?.dispose();
+        scene.current = opened;
+        setMode("space");
+      })
+      .catch(() => {
+        if (!left) setMode("flat");
+      });
+    return () => {
+      left = true;
+      scene.current?.dispose();
+      scene.current = null;
+      canvas.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mode !== "flat") return;
+    scene.current?.dispose();
+    scene.current = null;
+    holder.current?.querySelector("canvas")?.remove();
+  }, [mode]);
+  useEffect(() => scene.current?.setStill(still), [mode, still]);
+  useEffect(() => scene.current?.show({ scope, picked }), [mode, scope, picked]);
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(() => {
+      const next = scope.step + 1;
+      if (next < STEPS.length) return setScope({ part: "all", step: next });
+      setPlaying(false);
+      setScope({ part: "all", step: -1 });
+    }, STEP_MS);
+    return () => window.clearTimeout(timer);
+  }, [playing, scope]);
+
+  useEffect(() => {
+    if (!picked) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const lit = litOf(scope, picked).nodes;
   return (
-    <>
-      <header className="page-head arch-head">
-        <div>
-          <h1>系统架构</h1>
-          <p className="arch-how">夜间日批从左到右，粗线是主线，虚线是查命令表或部署同一套代码。</p>
-        </div>
-        <div className="segments" role="group" aria-label="按部分筛选">
-          {([["", "全部"], ...LAYERS] as const).map(([key, name]) => (
-            <button key={key} type="button" aria-pressed={layer === key} onClick={() => onLayer(key)}>
+    <div className="arch-page" data-mode={mode}>
+      <section className="arch pane on-dark" ref={frame} data-picked={picked !== null || undefined}>
+        <h1>系统架构</h1>
+        <div className="segments" role="group" aria-label="看哪一部分">
+          {PARTS.map(([part, name]) => (
+            <button key={part} type="button" aria-pressed={scope.step < 0 && scope.part === part} onClick={() => choose(part)}>
               {name}
             </button>
           ))}
         </div>
-      </header>
-      <Drawing layer={layer} picked={picked} onPick={setPicked} />
-      <div className="arch-detail" aria-live="polite">
-        <h2>{nodeOf(picked).title}</h2>
-        <About node={nodeOf(picked)} />
-      </div>
-      <div className="arch-list">
-        {LAYERS.filter(([key]) => !layer || layer === key).map(([key, name]) => (
-          <section key={key}>
+        <div className="arch-view" ref={holder}>
+          {mode === "flat" && (
+            <>
+              <p className="arch-flat">立体图没有打开，这是一张静态图。</p>
+              <picture>
+                <source media="(max-width: 723px)" srcSet={phone} />
+                <img src={wide} alt="系统架构：夜间日批、本地 AI、云端演示三层，模块见下面的清单" />
+              </picture>
+            </>
+          )}
+          {mode === "opening" && (
+            <p className="note loading" role="status">
+              正在打开架构图
+            </p>
+          )}
+          <div className="arch-names" ref={names} aria-hidden="true" />
+          {mode === "space" && (
+            <div className="arch-zoom" role="group" aria-label="缩放">
+              <button type="button" aria-label="放大" onClick={() => scene.current?.zoom(0.8)}>
+                <Icon name="plus" />
+              </button>
+              <button type="button" aria-label="缩小" onClick={() => scene.current?.zoom(1.25)}>
+                <Icon name="minus" />
+              </button>
+              <button type="button" aria-label="回到原位" onClick={() => scene.current?.home()}>
+                <Icon name="fit" />
+              </button>
+            </div>
+          )}
+        </div>
+        <Night step={scope.step} playing={playing} onPlay={play} onStep={goTo} />
+        {picked && <Card key={picked} node={nodeOf(picked)} onPick={setPicked} onClose={close} />}
+      </section>
+      <nav className="arch-list" aria-label="模块清单">
+        {LIST.map(({ part, name, stages }) => (
+          <section key={part}>
             <h2>{name}</h2>
-            {stagesOf(key).map(({ stage, nodes }) => (
-              <div key={stage} className="arch-stage">
-                <h3>{stage}</h3>
-                <div>
+            {stages.map(({ stage, nodes }) => (
+              <div key={stage}>
+                {stage && <h3>{stage}</h3>}
+                <ul>
                   {nodes.map((node) => (
-                    <details key={node.id}>
-                      <summary>{node.title}</summary>
-                      <About node={node} />
-                    </details>
+                    <li key={node.id}>
+                      <button
+                        type="button"
+                        aria-pressed={node.id === picked}
+                        data-off={!lit.has(node.id) || undefined}
+                        onFocus={(event) => event.currentTarget.matches(":focus-visible") && scene.current?.setHover(node.id)}
+                        onBlur={() => scene.current?.setHover(null)}
+                        onClick={(event) => {
+                          pick(node.id === picked ? null : node.id, event.currentTarget);
+                          if (node.id !== picked) bringIn(frame.current);
+                        }}
+                      >
+                        <i className="num">{numberOf(node.id)}</i>
+                        {node.title}
+                      </button>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </div>
             ))}
           </section>
         ))}
-      </div>
-    </>
-  );
-}
-
-function Drawing({ layer, picked, onPick }: { layer: Layer | ""; picked: string; onPick: (id: string) => void }) {
-  const { w, cols, boxes, paths } = MAP;
-  const off = (of: Layer) => (layer !== "" && layer !== of) || undefined;
-  const place = ({ x, y, w: width, h }: { x: number; y: number; w: number; h: number }): CSSProperties => ({
-    left: percent(x, w),
-    top: percent(y, VIEW_H),
-    width: percent(width, w),
-    height: percent(h, VIEW_H),
-  });
-  const hot = (edge: { from: string; to: string }) => edge.from === picked || edge.to === picked;
-  return (
-    <div className="arch-map" role="group" aria-label="系统架构图">
-      {STAGES.map((stage, i) => (
-        <span key={stage.name} className="arch-stage-name" style={{ left: percent(cols[i], w) }}>
-          {stage.name}
-        </span>
-      ))}
-      {([[AI_BAND, "本地 AI"], [DEMO_BAND, "云端演示"]] as const).map(([band, name]) => (
-        <div key={name} className="arch-band" style={{ top: percent(band.y, VIEW_H), height: percent(band.h, VIEW_H) }}>
-          {name}
-        </div>
-      ))}
-      <svg viewBox={`0 0 ${w} ${VIEW_H}`} preserveAspectRatio="none" aria-hidden="true">
-        {/* Lines of the selected component last, so nothing is drawn over them. */}
-        {[...EDGES].sort((a, b) => Number(hot(a)) - Number(hot(b))).map((edge) => (
-          <path
-            key={edge.id}
-            d={pathD(paths[edge.id])}
-            data-main={edge.main}
-            data-dashed={edge.kind === "lookup" || edge.kind === "mirror" || undefined}
-            data-hot={hot(edge) || undefined}
-            data-off={off(layerOfEdge(edge))}
-          />
-        ))}
-      </svg>
-      {NODES.map((node) => (
-        <button
-          key={node.id}
-          type="button"
-          className="arch-node"
-          style={place(boxes[node.id])}
-          aria-pressed={node.id === picked}
-          data-off={off(layerOf(node))}
-          onClick={() => onPick(node.id)}
-        >
-          <b>{node.title}</b>
-          {node.lines?.map(([folder, note]) => (
-            <span key={folder}>
-              <code>{folder}</code>
-              {FOLDER_NOTE[folder] ?? note}
-            </span>
-          ))}
-        </button>
-      ))}
+      </nav>
     </div>
   );
 }
 
-function About({ node }: { node: ArchNode }) {
-  const { from, to, both } = flowsOf(node.id);
-  const flows = [
-    ["来自", from],
-    ["送到", to],
-    ["双向", both],
-  ] as const;
+/** From the list on a phone up to the picture and the details, unless they are in sight. */
+function bringIn(frame: HTMLElement | null): void {
+  if (frame && frame.getBoundingClientRect().top < 0) frame.scrollIntoView({ block: "start" });
+}
+
+function Night({ step, playing, onPlay, onStep }: { step: number; playing: boolean; onPlay: () => void; onStep: (step: number) => void }) {
+  const play = playing ? "暂停" : "播放一夜";
   return (
-    <>
+    <div className="arch-night" data-playing={playing || undefined} style={{ "--step": `${STEP_MS}ms` } as CSSProperties}>
+      <button type="button" className="arch-play" onClick={onPlay} aria-label={play} title={play}>
+        <Icon name={playing ? "pause" : "play"} />
+      </button>
+      <ol>
+        {STEPS.map(({ key, name }, i) => (
+          <li key={key} data-past={(step >= 0 && i < step) || undefined}>
+            <button type="button" aria-pressed={i === step} onClick={() => onStep(i)}>
+              <StepIcon step={key} />
+              <span className="arch-step">
+                <span>{name[0]}</span>
+                {/^\w/.test(name[0]) && " "}
+                <span>{name[1]}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Card({ node, onPick, onClose }: { node: ArchNode; onPick: (id: string) => void; onClose: () => void }) {
+  const { from, to, both } = flowsOf(node.id);
+  // The card is what was asked for: from the list, and from one component to the next.
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus({ preventScroll: true }), []);
+  const flows = (
+    [
+      ["从哪里来", from],
+      ["到哪里去", to],
+      ["来回都走", both],
+    ] as const
+  ).filter(([, nodes]) => nodes.length > 0);
+  return (
+    <article className="arch-card">
+      <h2 ref={title} tabIndex={-1}>
+        {node.title}
+      </h2>
+      <button type="button" className="arch-close" aria-label="关闭" onClick={onClose}>
+        <Icon name="close" />
+      </button>
       <p>{node.role}</p>
-      <dl>
-        <div>
-          <dt>位置</dt>
-          <dd className="mono">{node.src}</dd>
+      {node.lines && (
+        <dl>
+          {node.lines.map(([folder, note]) => (
+            <div key={folder}>
+              <dt>{folder}</dt>
+              <dd>{note.replace(" · ", "、")}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {flows.map(([name, nodes]) => (
+        <div key={name}>
+          <h3>{name}</h3>
+          <ul>
+            {nodes.map((other) => (
+              <li key={other.id}>
+                <button type="button" onClick={() => onPick(other.id)}>
+                  {other.title}
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
-        {flows.map(
-          ([name, titles]) =>
-            titles.length > 0 && (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{titles.join("、")}</dd>
-              </div>
-            ),
-        )}
-      </dl>
-    </>
+      ))}
+      <h3>代码位置</h3>
+      <p className="arch-src">{node.src}</p>
+    </article>
   );
 }

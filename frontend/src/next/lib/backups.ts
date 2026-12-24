@@ -17,12 +17,12 @@ export const SQUARE_TEXT: Record<Square, string> = {
 };
 
 export const SQUARE_LEGEND: [Square, string][] = [
-  ["same", "已备份，无变化"],
+  ["same", "已备份"],
   ["changed", "有变化"],
-  ["changed-size", "有变化，没有简报时按文件大小判断"],
+  ["changed-size", "有变化（按大小判断）"],
   ["first", "首次备份"],
   ["missing", "缺失"],
-  ["none", "当日未采集"],
+  ["none", "未采集"],
 ];
 
 export function squareOf(cell: Pick<BackupCell, "status" | "basis"> | undefined): Square {
@@ -75,18 +75,21 @@ export function backupLines(months: readonly BackupsPayload[], dates: readonly s
 
 export const countOf = (lines: readonly BackupLine[], filter: BackupFilter): number => lines.filter((line) => filterOf(line.last) === filter).length;
 
-export function backupHead(lines: readonly BackupLine[], word: string): { title: string; text: string } {
-  const count = (filter: BackupFilter) => countOf(lines, filter);
-  const done = lines.length - count("missing") - count("none");
-  if (lines.length && count("none") === lines.length) return { title: `${word}没有备份`, text: `${word}没有采集。` };
-  const changed = count("changed");
-  const parts = [
-    changed ? `配置有变化 ${changed} 台` : done ? "配置无变化" : "",
-    count("missing") ? `缺失 ${count("missing")} 台` : "",
-    count("none") ? `未采集 ${count("none")} 台` : "",
-    count("first") ? `首次备份 ${count("first")} 台` : "",
-  ].filter(Boolean);
-  return { title: `${word}已备份 ${done}/${lines.length} 台`, text: parts.length ? `${parts.join("，")}。` : "" };
+/** The headline and its figure. What changed or is missing stands on the filters, with the same counts. */
+export function backupHead(lines: readonly BackupLine[], word: string): { title: string; figure: { done: number; total: number } | null } {
+  const none = countOf(lines, "none");
+  if (none === lines.length) return { title: lines.length ? `${word}没有采集` : "没有设备", figure: null };
+  return { title: `${word}已备份`, figure: { done: lines.length - none - countOf(lines, "missing"), total: lines.length } };
+}
+
+/** The newest change of the 30 nights; of several in one night the first in the list. */
+export function latestChange(lines: readonly BackupLine[]): { line: BackupLine; at: number } | null {
+  let best: { line: BackupLine; at: number } | null = null;
+  for (const line of lines) {
+    const at = line.squares.map(hasChange).lastIndexOf(true);
+    if (at >= 0 && (!best || at > best.at)) best = { line, at };
+  }
+  return best;
 }
 
 export function bandLabel(line: BackupLine, dates: readonly string[], end: string): string {
@@ -193,5 +196,5 @@ export function baselineText(data: BaselinePayload): string {
     data.summary.no_backup ? `${data.summary.no_backup} 台近 31 天没有备份` : "",
     data.summary.not_covered ? `暂不检查 ${data.summary.not_covered} 台（${vendors.join("、")}）` : "",
   ].filter(Boolean);
-  return `检查每台设备最近一份备份，只作提示，不定级。${parts.join("，")}。`;
+  return parts.join("，");
 }

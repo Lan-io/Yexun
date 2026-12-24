@@ -9,7 +9,7 @@ import { Loading, Missing } from "../../parts/Notes";
 import { Table, type Column } from "../../parts/Table";
 
 const COLUMNS: Column<RuleHits["hits"][number]>[] = [
-  { key: "device", head: "设备", cell: (row) => `${row.name}（${row.ip}）` },
+  { key: "device", head: "设备", cell: (row) => `${row.name} (${row.ip})` },
   { key: "day", head: "备份日期", label: "备份日期", cell: (row) => (row.day ? monthDay(row.day) : "—") },
   {
     key: "lines",
@@ -25,6 +25,20 @@ const COLUMNS: Column<RuleHits["hits"][number]>[] = [
   },
 ];
 
+/** What a hit means: on the heading, for whoever asks. */
+const RULE = "按每台设备最近一份备份检查，只作提示，不定级";
+
+/** The devices that were checked, one brick each; those a rule caught are lit. */
+function Bricks({ lit, of }: { lit: number; of: number }) {
+  return (
+    <span className="rule-bricks" aria-hidden="true">
+      {Array.from({ length: Math.max(of, lit) }, (_, i) => (
+        <i key={i} data-hit={i < lit || undefined} />
+      ))}
+    </span>
+  );
+}
+
 /** LAN-194: the rules decide; the model only explains. A hit is a hint and never a risk level. */
 export function Baseline({ date }: { date: string }) {
   const loaded = useResource<BaselinePayload>(api.baseline(date));
@@ -36,8 +50,13 @@ export function Baseline({ date }: { date: string }) {
   const clean = rules.filter((row) => row.hits.length === 0);
   const comment = baselineComment(said);
   return (
-    <section id="baseline">
-      <h2 className="section-title">基线检查</h2>
+    <section id="baseline" className="pane baseline">
+      <header>
+        <h2 title={RULE}>
+          基线检查<span className="sr">，{RULE}</span>
+        </h2>
+        {data && !data.error && <p>{baselineText(data)}</p>}
+      </header>
       {loaded.error ? (
         <Missing what="基线检查" error={loaded.error} onRetry={loaded.retry} />
       ) : !data ? (
@@ -46,7 +65,6 @@ export function Baseline({ date }: { date: string }) {
         <p className="quiet">基线规则文件无法读取，没有检查。{data.error}</p>
       ) : (
         <>
-          <p className="quiet">{baselineText(data)}</p>
           {comment && hit.length > 0 && (
             <p className="baseline-ai">
               <b>AI 解读 · 仅供参考</b>
@@ -54,12 +72,13 @@ export function Baseline({ date }: { date: string }) {
             </p>
           )}
           {hit.length === 0 && <p className="note">没有设备命中基线规则。</p>}
-          <div className="baseline">
+          <div>
             {hit.map((row, i) => (
               <details key={row.rule.id} open={i === 0}>
                 <summary>
                   <b>{row.rule.title}</b>
                   <span>{row.rule.category}</span>
+                  <Bricks lit={row.hits.length} of={data.summary.checked} />
                   <em>{row.hits.length} 台</em>
                 </summary>
                 <div>

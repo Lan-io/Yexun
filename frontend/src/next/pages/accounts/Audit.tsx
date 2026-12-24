@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DeviceCard } from "../../../api/types";
 import { authCall } from "../../../api/client";
 import { AUDIT_ALERT, AUDIT_LABEL, auditDetail, auditQuery, personText, type AccountRow, type AuditPayload, type AuditRow } from "../../../lib/accounts";
-import { auditTime } from "../../lib/accounts";
+import { auditTarget, auditTime } from "../../lib/accounts";
 import { Empty, Loading, Unread } from "../../parts/Notes";
 import { Table, type Column } from "../../parts/Table";
+import { useNext } from "../../state";
 import { reasonOf } from "./reason";
 
-const COLUMNS: Column<AuditRow>[] = [
+/** Nothing to say: faint in the table, left out on a phone. */
+const NONE = <span className="none">—</span>;
+
+const columnsFor = (devices: readonly DeviceCard[]): Column<AuditRow>[] => [
   { key: "at", head: "时间", label: "时间", cell: (row) => <span className="mono">{auditTime(row.at)}</span> },
   {
     key: "kind",
@@ -14,16 +19,18 @@ const COLUMNS: Column<AuditRow>[] = [
     label: "事件",
     cell: (row) => {
       const text = AUDIT_LABEL[row.kind] ?? row.kind;
-      return AUDIT_ALERT.has(row.kind) ? <b>{text}</b> : text;
+      return AUDIT_ALERT.has(row.kind) ? <span className="tone" data-tone="bad">{text}</span> : text;
     },
   },
-  { key: "actor", head: "操作人", label: "操作人", cell: (row) => personText(row.actor) || "—" },
-  { key: "target", head: "对象", label: "对象", cell: (row) => personText(row.target) || "—" },
-  { key: "ip", head: "地址", label: "地址", cell: (row) => <span className="mono">{row.ip || "—"}</span> },
-  { key: "detail", head: "说明", label: "说明", cell: (row) => auditDetail(row) || "—" },
+  { key: "actor", head: "操作人", label: "操作人", cell: (row) => personText(row.actor) || NONE },
+  { key: "target", head: "对象", label: "对象", cell: (row) => auditTarget(row, devices) || NONE },
+  { key: "ip", head: "地址", label: "地址", cell: (row) => row.ip ? <span className="mono">{row.ip}</span> : NONE },
+  { key: "detail", head: "说明", label: "说明", cell: (row) => auditDetail(row) || NONE },
 ];
 
 export function Audit({ accounts }: { accounts: readonly AccountRow[] }) {
+  const { fleet } = useNext();
+  const columns = useMemo(() => columnsFor(fleet.data?.devices ?? []), [fleet.data]);
   const [user, setUser] = useState("");
   const [kind, setKind] = useState("");
   const [rows, setRows] = useState<AuditRow[] | null>(null);
@@ -47,7 +54,7 @@ export function Audit({ accounts }: { accounts: readonly AccountRow[] }) {
   );
   useEffect(() => void load(), [load]);
   return (
-    <div className="audit">
+    <div className="pane audit">
       <div className="filters">
         <select aria-label="人员" value={user} onChange={(event) => setUser(event.target.value)}>
           <option value="">全部人员</option>
@@ -72,7 +79,7 @@ export function Audit({ accounts }: { accounts: readonly AccountRow[] }) {
         </button>
       </div>
       {failed && <Unread what="审计" reason={failed} onRetry={() => void load()} />}
-      {rows === null ? !failed && <Loading what="审计" /> : rows.length === 0 ? <Empty>没有符合条件的记录。</Empty> : <Table caption="审计" columns={COLUMNS} rows={rows} rowKey={(row) => String(row.id)} />}
+      {rows === null ? !failed && <Loading what="审计" /> : rows.length === 0 ? <Empty>没有符合条件的记录。</Empty> : <Table caption="审计" columns={columns} rows={rows} rowKey={(row) => String(row.id)} />}
       <p className="audit-foot">
         <span className="quiet">保留最近 180 天。</span>
         {more && rows && (

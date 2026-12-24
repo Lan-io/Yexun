@@ -2,142 +2,172 @@ import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { formatDiffParam, parseDiffParam } from "../../lib/backups";
-import { bandLabel, backupHead, backupLines, countOf, FILTER_NAME, FILTERS, filterOf, hasChange, SQUARE_LEGEND, SQUARE_TEXT, type BackupFilter, type BackupLine } from "../lib/backups";
+import { backupHead, backupLines, bandLabel, countOf, FILTER_NAME, FILTERS, filterOf, hasChange, latestChange, SQUARE_LEGEND, SQUARE_TEXT, type BackupFilter, type BackupLine } from "../lib/backups";
 import { addDays, monthDay } from "../lib/dates";
 import { HOME } from "../lib/sections";
 import { sizeText } from "../lib/units";
+import { Icon } from "../parts/Icon";
 import { Loading, Missing } from "../parts/Notes";
 import { NightsAxis } from "../parts/Nights";
 import { useBackupMonths } from "../parts/useBackupMonths";
+import { useEdgeLight } from "../parts/useEdgeLight";
 import { useNext } from "../state";
 import { Baseline } from "./backups/Baseline";
 import { Difference } from "./backups/Difference";
 
 const NIGHTS = 30;
 
-/** LAN-247: who was backed up, what changed on which night, and the baseline check. */
+/** LAN-247, on the board since LAN-258: every backup of 30 nights as one wall, one change read beside it, then the baseline. */
 export function Backups() {
   const { date } = useNext();
   const dates = useMemo(() => (date ? Array.from({ length: NIGHTS }, (_, i) => addDays(date, i - NIGHTS + 1)) : []), [date]);
   const { months, error, retry } = useBackupMonths(dates);
+  const lines = useMemo(() => (months ? backupLines(months, dates) : null), [months, dates]);
+  const page = useRef<HTMLDivElement>(null);
+  useEdgeLight(page, lines !== null);
   if (error) return <Missing what="配置备份" error={error} onRetry={retry} />;
-  if (!months || !date) return <Loading what="配置备份" />;
+  if (!lines || !date) return <Loading what="配置备份" />;
   return (
-    <>
-      <Night dates={dates} lines={backupLines(months, dates)} />
+    <div className="board" ref={page}>
+      <Nights dates={dates} lines={lines} />
       <Baseline date={date} />
-    </>
+    </div>
   );
 }
 
-function Night({ dates, lines }: { dates: readonly string[]; lines: readonly BackupLine[] }) {
+function Nights({ dates, lines }: { dates: readonly string[]; lines: readonly BackupLine[] }) {
   const { access, demo, end, link, word } = useNext();
   const [filter, setFilter] = useState<BackupFilter | "">("");
   const [params, setParams] = useSearchParams();
-  const list = useRef<HTMLDivElement>(null);
-  const open = parseDiffParam(params.get("diff"));
+  const list = useRef<HTMLElement>(null);
+  const read = useRef<HTMLDivElement>(null);
   const canDownload = access.canDownload && !demo;
-  const choose = (id: string, day: string | null) => {
+
+  // The change in the address, else the newest one: there is always one to read, as long as there was one.
+  const asked = parseDiffParam(params.get("diff"));
+  const newest = useMemo(() => latestChange(lines), [lines]);
+  const line = lines.find((one) => one.id === asked?.deviceId);
+  const at = asked ? dates.indexOf(asked.date) : -1;
+  const shown = line && at >= 0 && hasChange(line.squares[at]) ? { line, at } : newest;
+
+  const choose = (id: string, day: string) => {
     const next = new URLSearchParams(params);
-    if (day) next.set("diff", formatDiffParam({ deviceId: id, date: day }));
-    else next.delete("diff");
+    next.set("diff", formatDiffParam({ deviceId: id, date: day }));
     setParams(next, { replace: true });
+    // Where the change stands below the wall, go there.
+    if (read.current && list.current && read.current.offsetTop > list.current.offsetTop) read.current.scrollIntoView({ block: "start" });
   };
-  const close = (id: string, day: string) => {
-    choose(id, null);
-    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-square="${CSS.escape(`${id}@${day}`)}"]`)?.focus());
+  const back = () => {
+    const square = shown && list.current?.querySelector<HTMLElement>(`[data-square="${CSS.escape(`${shown.line.id}@${dates[shown.at]}`)}"]`);
+    if (square) square.focus();
+    else list.current?.scrollIntoView({ block: "start" });
   };
 
   const head = backupHead(lines, word);
   const shownFilter = filter && countOf(lines, filter) ? filter : "";
-  const rows = shownFilter ? lines.filter((line) => filterOf(line.last) === shownFilter) : lines;
-  const names = FILTERS.filter((name) => name === "missing" || name === "changed" || name === "same" || countOf(lines, name) > 0);
-  const anyChange = lines.some((line) => line.squares.some(hasChange));
+  const rows = shownFilter ? lines.filter((one) => filterOf(one.last) === shownFilter) : lines;
+  const names = FILTERS.filter((name) => countOf(lines, name) > 0);
+  const legend = SQUARE_LEGEND.filter(([square]) => lines.some((one) => one.squares.includes(square)));
   return (
     <>
-      <header className="page-head">
-        <h1>{head.title}</h1>
-        {head.text && <p>{head.text}</p>}
-      </header>
-      <div className="filters backup-filters">
-        <div className="segments" role="group" aria-label={`按${word}状态筛选`}>
-          <button type="button" aria-pressed={shownFilter === ""} onClick={() => setFilter("")}>
-            全部 <span>{lines.length}</span>
-          </button>
-          {names.map((name) => (
-            <button key={name} type="button" aria-pressed={shownFilter === name} disabled={countOf(lines, name) === 0} onClick={() => setFilter(name)}>
-              {FILTER_NAME[name]} <span>{countOf(lines, name)}</span>
-            </button>
-          ))}
-        </div>
-        <p className="quiet">
-          {[anyChange && "点有变化的格子看改了什么", demo && access.canDownload && "演示环境不提供下载"].filter(Boolean).join("。")}
-        </p>
-      </div>
-      <div ref={list} className="backups" data-download={canDownload || undefined}>
-        <div className="backup backup-head" aria-hidden="true">
-          <span>设备</span>
-          <NightsAxis dates={dates} end={end} />
-          <span>状态</span>
-          <span className="right backup-size">大小</span>
-          {canDownload && <span />}
-        </div>
-        <ul>
-          {rows.map((line) => {
-            const at = open?.deviceId === line.id ? dates.indexOf(open.date) : -1;
-            return (
-              <li key={line.id}>
-                <div className="backup">
-                  <Link className="backup-name device-name" to={link(`${HOME}/device/${line.id}`)}>
-                    <b>{line.name}</b>
-                    <span>{line.ip}</span>
-                  </Link>
-                  <div className="squares" role="group" aria-label={bandLabel(line, dates, end)}>
-                    {line.squares.map((square, i) => {
-                      const title = `${monthDay(dates[i])} ${SQUARE_TEXT[square]}`;
-                      if (!hasChange(square)) return <i key={dates[i]} data-square-state={square} title={title} />;
-                      return (
-                        <button
-                          key={dates[i]}
-                          type="button"
-                          data-square={`${line.id}@${dates[i]}`}
-                          data-square-state={square}
-                          aria-expanded={i === at}
-                          aria-label={`${line.name} ${title}，查看对比`}
-                          title={title}
-                          onClick={() => choose(line.id, i === at ? null : dates[i])}
-                        />
-                      );
-                    })}
-                  </div>
-                  <span className="backup-state" data-state={filterOf(line.last)}>
-                    {SQUARE_TEXT[line.last]}
-                  </span>
-                  <span className="right quiet backup-size">{sizeText(line.cell?.bytes)}</span>
-                  {canDownload && (
-                    <span className="right">
-                      {line.cell?.downloadable && (
-                        <a className="download" href={api.backupFile(line.cell.date, line.id)} download={`${line.id}_${line.cell.date}.cfg`} aria-label={`下载 ${line.name} ${monthDay(line.cell.date)} 的配置`}>
-                          下载
-                        </a>
-                      )}
-                    </span>
-                  )}
+      <section className="pane backup-wall" data-alone={!shown || undefined} ref={list} aria-label="近 30 夜的备份">
+        <header>
+          <h1>
+            <span>{head.title}</span>
+            <strong className="num">
+              {head.figure ? head.figure.done : "—"}
+              {head.figure && <small>/{head.figure.total}</small>}
+            </strong>
+          </h1>
+          {names.length > 1 && (
+            <div className="segments" role="group" aria-label={`按${word}状态筛选`}>
+              <button type="button" aria-pressed={shownFilter === ""} onClick={() => setFilter("")}>
+                全部 <span>{lines.length}</span>
+              </button>
+              {names.map((name) => (
+                <button key={name} type="button" aria-pressed={shownFilter === name} onClick={() => setFilter(name)}>
+                  {FILTER_NAME[name]} <span>{countOf(lines, name)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </header>
+        <div className="backups" data-download={canDownload || undefined}>
+          <div className="backup backup-head" aria-hidden="true">
+            <span />
+            <NightsAxis dates={dates} end={end} />
+            <span className="right">大小</span>
+            {canDownload && <span />}
+          </div>
+          <ul>
+            {rows.map((one) => (
+              <li key={one.id} className="backup">
+                <Link className="backup-name" to={link(`${HOME}/device/${one.id}`)} title={one.ip}>
+                  {one.name}
+                  <span> ({one.ip})</span>
+                </Link>
+                <div className="squares" role="group" aria-label={bandLabel(one, dates, end)}>
+                  {one.squares.map((square, i) => {
+                    const title = `${monthDay(dates[i])} ${SQUARE_TEXT[square]}`;
+                    if (!hasChange(square)) return <i key={dates[i]} data-square-state={square} title={title} />;
+                    return (
+                      <button
+                        key={dates[i]}
+                        type="button"
+                        data-square={`${one.id}@${dates[i]}`}
+                        data-square-state={square}
+                        aria-pressed={one.id === shown?.line.id && i === shown.at}
+                        aria-label={`${one.name} ${title}，查看对比`}
+                        title={title}
+                        onClick={() => choose(one.id, dates[i])}
+                      />
+                    );
+                  })}
                 </div>
-                {at >= 0 && <Difference key={dates[at]} line={line} day={dates[at]} square={line.squares[at]} canDownload={canDownload && Boolean(line.cells[at]?.downloadable)} onClose={() => close(line.id, dates[at])} />}
+                {/* A backup that is there has a size; one that is not says so in its place. */}
+                <span className="right">{one.last === "missing" || one.last === "none" ? <b>{FILTER_NAME[one.last]}</b> : sizeText(one.cell?.bytes)}</span>
+                {canDownload &&
+                  (one.cell?.downloadable ? (
+                    <a
+                      className="download"
+                      href={api.backupFile(one.cell.date, one.id)}
+                      download={`${one.id}_${one.cell.date}.cfg`}
+                      aria-label={`下载 ${one.name} ${monthDay(one.cell.date)} 的配置`}
+                      title={`下载 ${monthDay(one.cell.date)} 的配置`}
+                    >
+                      <Icon name="collect" />
+                    </a>
+                  ) : (
+                    <span />
+                  ))}
               </li>
-            );
-          })}
-        </ul>
-      </div>
-      <ul className="legend" aria-label="图例">
-        {SQUARE_LEGEND.map(([square, text]) => (
-          <li key={square}>
-            <i data-square-state={square} aria-hidden="true" />
-            {text}
-          </li>
-        ))}
-      </ul>
+            ))}
+          </ul>
+        </div>
+        <footer>
+          <ul className="legend" aria-label="图例">
+            {legend.map(([square, text]) => (
+              <li key={square}>
+                <i data-square-state={square} aria-hidden="true" />
+                {text}
+              </li>
+            ))}
+          </ul>
+          {demo && access.canDownload && <p className="quiet">演示环境不提供下载</p>}
+        </footer>
+      </section>
+      {shown && (
+        <div className="backup-read" ref={read}>
+          <Difference
+            key={`${shown.line.id}@${dates[shown.at]}`}
+            line={shown.line}
+            day={dates[shown.at]}
+            square={shown.line.squares[shown.at]}
+            canDownload={canDownload && Boolean(shown.line.cells[shown.at]?.downloadable)}
+            onBack={back}
+          />
+        </div>
+      )}
     </>
   );
 }

@@ -1,0 +1,33 @@
+/* 登录页大图点亮：月牙从上尖开始，沿左侧、底部一路亮到右尖，最后灯亮。全程 2.4 秒，只放一次。
+   动画只写了起点，终点就是图本身，所以关掉动画时直接是完成的样子。 */
+@media (prefers-reduced-motion: no-preference) {
+  .yx-s { animation: yx-on .42s cubic-bezier(.2, .7, .3, 1) both; }
+  .yx-s0 { animation-delay: 120ms; }
+  .yx-s1 { animation-delay: 182ms; }
+  .yx-s2 { animation-delay: 244ms; }
+  .yx-s3 { animation-delay: 306ms; }
+  .yx-s4 { animation-delay: 368ms; }
+  .yx-s5 { animation-delay: 430ms; }
+  .yx-s6 { animation-delay: 492ms; }
+  .yx-s7 { animation-delay: 554ms; }
+  .yx-s8 { animation-delay: 616ms; }
+  .yx-s9 { animation-delay: 678ms; }
+  .yx-s10 { animation-delay: 740ms; }
+  .yx-s11 { animation-delay: 802ms; }
+  .yx-s12 { animation-delay: 864ms; }
+  .yx-s13 { animation-delay: 926ms; }
+  .yx-s14 { animation-delay: 988ms; }
+  .yx-s15 { animation-delay: 1050ms; }
+  .yx-s16 { animation-delay: 1112ms; }
+  .yx-s17 { animation-delay: 1174ms; }
+  .yx-s18 { animation-delay: 1236ms; }
+  .yx-s19 { animation-delay: 1298ms; }
+  .yx-s20 { animation-delay: 1360ms; }
+  .yx-s21 { animation-delay: 1422ms; }
+  .yx-s22 { animation-delay: 1484ms; }
+  .yx-s23 { animation-delay: 1546ms; }
+  .yx-lamp { animation: yx-on .7s ease-out 1700ms both; }
+}
+/* 页面自己的「关闭动效」开关 */
+.still .yx-s, .still .yx-lamp { animation: none; }
+@keyframes yx-on { from { opacity: 0; } }

@@ -40,6 +40,9 @@ test("Huawei chassis pair: a block per chassis, a line per slot", () => {
     ["", "管理口", "Ethernet0/0/0/0[1]"],
   ]);
   assert.equal(panel.up + panel.down + panel.off + panel.other, 217); // physical_total of the parser
+  // Without its ports it is still a pair of chassis.
+  const parts = { power: { items: [part(1, "PWR1", "Supply"), part(2, "PWR1", "Supply")] } };
+  assert.deepEqual(buildPanel(device([], { stack: members("css", 1, 2), environment: parts }), new Map()).units.map((unit) => unit.label), ["1 号框", "2 号框"]);
 });
 
 test("Huawei firewall: slots with their cards, speed notes left out of the label", () => {

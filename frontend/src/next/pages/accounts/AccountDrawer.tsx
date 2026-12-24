@@ -22,7 +22,7 @@ export function AccountDrawer({ account, radius, own, onChanged, onClose, onDone
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
   const name = account?.display_name ?? "新建账号";
   return (
-    <aside className="drawer account-drawer" aria-label={name}>
+    <aside className="pane drawer" aria-label={name}>
       <header>
         <div>
           <h2 ref={title} tabIndex={-1}>
@@ -147,7 +147,7 @@ function Create({ radius, onChanged, onClose, onDone }: Omit<Props, "account" | 
       <p className="account-hint">{local ? "至少 12 个字符，本人首次登录时须修改。" : "可以不填。只在 AAA 没有应答时使用，至少 12 个字符。"}</p>
       <Check name="开通问答" on={form.can_ask} onChange={(can_ask) => set({ can_ask })} />
       <footer>
-        <button type="submit" className="btn main" disabled={busy || !form.username || (local && !form.password)}>
+        <button type="submit" className="btn white" disabled={busy || !form.username || (local && !form.password)}>
           创建
         </button>
         <button type="button" className="btn" onClick={onClose}>
@@ -202,7 +202,7 @@ function Edit({ account, radius, own, onChanged, onClose, onDone }: Props & { ac
         {own && <p className="account-hint">本人的角色、登录方式和停用由另一位管理员改；改密码和双因素在姓名菜单里。</p>}
         {signsOut && <p className="account-hint">保存后，此人会立即退出登录。</p>}
         <footer>
-          <button type="submit" className="btn main" disabled={busy || Object.keys(changes).length === 0}>
+          <button type="submit" className="btn white" disabled={busy || Object.keys(changes).length === 0}>
             保存
           </button>
           <button type="button" className="btn" onClick={onClose}>

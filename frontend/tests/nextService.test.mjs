@@ -1,10 +1,11 @@
-// LAN-248: questions, architecture and accounts of the new cockpit.
+// LAN-248: questions and accounts of the new cockpit.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { EDGES, layerOf, NODES } from "../src/lib/archmap.ts";
-import { auditTime, loginTime, matching, stateOf } from "../src/next/lib/accounts.ts";
-import { FOLDER_NOTE, flowsOf, layerOfEdge, LAYERS, nodeOf, pickFor, stagesOf } from "../src/next/lib/arch.ts";
+import { auditTarget, auditTime, loginTime, matching, stateOf } from "../src/next/lib/accounts.ts";
+import { nodeOf } from "../src/next/lib/arch.ts";
 import { sourcesOf, textOf, turnState } from "../src/next/lib/ask.ts";
+import { CODE_LABEL } from "../src/lib/status.ts";
 
 const at = (iso) => Date.parse(iso) / 1000;
 const NOW = at("2026-12-24T04:00:00+08:00");
@@ -92,36 +93,22 @@ test("LAN-218 / LAN-219: the map no longer speaks of a gate code or passcode on 
   assert.match(nodeOf("qa").role, /按账号开通/);
 });
 
-test("every line belongs to one part, and a filter always leaves a component selected inside it", () => {
-  assert.equal(layerOfEdge(EDGES.find((e) => e.id === "e-storage-assist")), "ai");
-  assert.equal(layerOfEdge(EDGES.find((e) => e.id === "e-briefing-api")), "ai");
-  assert.equal(layerOfEdge(EDGES.find((e) => e.id === "e-api-cloud")), "demo");
-  assert.equal(layerOfEdge(EDGES.find((e) => e.id === "e-parsers-storage")), "main");
-  for (const [layer] of LAYERS) {
-    for (const { id } of NODES) assert.equal(layerOf(nodeOf(pickFor(layer, id))), layer);
-    const inside = NODES.find((n) => layerOf(n) === layer).id;
-    assert.equal(pickFor(layer, inside), inside);
-  }
-  assert.equal(pickFor("", "qa"), "qa");
+test("a hold in the audit names the device and the problem as the risk page does", () => {
+  const devices = [{ device_id: "dev-07", hostname: "SITE-B-Access-07", management_ip: "192.0.2.7" }];
+  const target = (kind, text) => auditTarget({ kind, target: text }, devices);
+  assert.equal(target("hold_created", "dev-07 env_fan_fault"), "SITE-B-Access-07（192.0.2.7） 风扇故障");
+  assert.equal(target("hold_restored", "dev-07 alarm_optical_rx_low"), "SITE-B-Access-07（192.0.2.7） 收光偏低");
+  // Nobody knows the device or the code any more: kept as stored.
+  assert.equal(target("hold_updated", "dev-99 ntp_unsync"), "dev-99 NTP 未同步");
+  assert.equal(target("hold_updated", "dev-07 brand_new"), "SITE-B-Access-07（192.0.2.7） brand_new");
+  assert.equal(target("login_fail", "(unknown)"), "不存在的用户名");
+  assert.equal(target("export", "拂晓简报 2026-12-23"), "拂晓简报 2026-12-23");
 });
 
-test("what a component is joined to matches the lines drawn", () => {
-  assert.deepEqual(flowsOf("storage"), {
-    from: ["采集编排", "厂商解析器"],
-    to: ["规则引擎", "登记表", "驾驶舱索引", "AI-OM-assist", "问答服务", "脱敏数据集"],
-    both: [],
-  });
-  assert.deepEqual(flowsOf("qa"), { from: ["文件真源"], to: [], both: ["驾驶舱前端", "本地模型"] });
-  for (const { id } of NODES) {
-    const { from, to, both } = flowsOf(id);
-    assert.equal(from.length + to.length + both.length, EDGES.filter((e) => e.from === id || e.to === id).length, id);
-  }
-});
-
-test("the list for phones holds every component once, and folder notes name real folders", () => {
-  const listed = LAYERS.flatMap(([layer]) => stagesOf(layer).flatMap((group) => group.nodes.map((n) => n.id)));
-  assert.deepEqual([...listed].sort(), NODES.map((n) => n.id).sort());
-  assert.deepEqual(stagesOf("main").at(-1).nodes.map((n) => n.id), ["index", "api", "entry", "spa"]);
-  const folders = nodeOf("storage").lines.map(([folder]) => folder);
-  for (const folder of Object.keys(FOLDER_NOTE)) assert.ok(folders.includes(folder), folder);
+test("every risk code the nightly report can write has a Chinese name", () => {
+  const read = (name) => readFileSync(new URL(`../../src/aion/analysis/${name}.py`, import.meta.url), "utf8");
+  const kinds = [...read("alarm_text").match(/_KIND_COPY[^=]*= \{([\s\S]*?)\n\}/)[1].matchAll(/^ {4}"(\w+)": \{/gm)].map((m) => `alarm_${m[1]}`);
+  const fixed = ["risk_engine", "load_day"].flatMap((name) => [...read(name).matchAll(/\bcode="(\w+)"/g)].map((m) => m[1]));
+  assert.ok(kinds.length >= 9 && fixed.length >= 10);
+  assert.deepEqual([...kinds, ...fixed].filter((code) => !CODE_LABEL[code]), []);
 });

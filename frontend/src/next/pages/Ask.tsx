@@ -5,6 +5,8 @@ import { sourcesOf, textOf, turnState } from "../lib/ask";
 import { monthDay } from "../lib/dates";
 import { CopyButton } from "../parts/CopyButton";
 import { Empty, Loading, Unread } from "../parts/Notes";
+import { StepIcon } from "../parts/StepIcon";
+import { useEdgeLight } from "../parts/useEdgeLight";
 import { useNext } from "../state";
 import { failureOf, forgetTurns, useTurns } from "./ask/useTurns";
 
@@ -36,22 +38,20 @@ export function Ask() {
     void refresh();
   };
 
+  const page = useRef<HTMLDivElement>(null);
+  useEdgeLight(page);
   const mode = pageMode(status, failed);
   const online = status?.model_online !== false;
   return (
-    <div className="ask">
-      <header className="page-head">
-        <div>
-          <h1>问答</h1>
-          {mode === "ready" && (
-            <p role="status">
-              <i className="model-dot" data-off={!online || undefined} />
-              {online ? "本地模型在线" : "本地模型不在线"}
-            </p>
-          )}
-        </div>
+    <div className="ask" ref={page}>
+      <header>
+        <span className="ask-chip" data-on={(mode === "ready" && online) || undefined}>
+          <StepIcon step="assist" />
+        </span>
+        <h1>问答</h1>
+        {mode === "ready" && <p role="status">{online ? "本地模型在线" : "本地模型不在线，上线后才能提问"}</p>}
         {mode === "ready" && status?.passcode_required && (
-          <button type="button" className="btn" onClick={() => void leave()}>
+          <button type="button" className="btn small" onClick={() => void leave()}>
             退出问答
           </button>
         )}
@@ -94,12 +94,12 @@ function Passcode({ onDone }: { onDone: () => Promise<void> }) {
     }
   };
   return (
-    <form className="ask-pass" onSubmit={submit}>
+    <form className="pane ask-pass" onSubmit={submit}>
       <label className="field">
         <span>问答口令</span>
         <input type="password" autoComplete="off" maxLength={128} value={code} onChange={(event) => setCode(event.target.value)} />
       </label>
-      <button type="submit" className="btn main" disabled={busy || !code.trim()}>
+      <button type="submit" className="btn white" disabled={busy || !code.trim()}>
         进入
       </button>
       <p role="alert">{problem}</p>
@@ -120,7 +120,7 @@ function Room({ online, onRefused, onModel }: { online: boolean; onRefused: () =
   return (
     <>
       <form
-        className="ask-box"
+        className="pane ask-box"
         onSubmit={(event) => {
           event.preventDefault();
           send();
@@ -144,7 +144,7 @@ function Room({ online, onRefused, onModel }: { online: boolean; onRefused: () =
           <span className="quiet">
             {question.length} / {MAX_QUESTION}
           </span>
-          <button type="submit" className="btn main" disabled={!ready}>
+          <button type="submit" className="btn white" disabled={!ready}>
             发送
           </button>
         </div>
@@ -164,7 +164,6 @@ function Room({ online, onRefused, onModel }: { online: boolean; onRefused: () =
           </button>
         ))}
       </div>
-      {!online && <p className="ask-offline">模型机上线后才能提问。</p>}
       <div className="turns" aria-live="polite">
         {turns.map((turn) => (
           <Answered key={turn.key} turn={turn} />
@@ -180,10 +179,11 @@ function Answered({ turn }: { turn: Turn }) {
   const { answer } = turn;
   const sources = answer ? sourcesOf(answer) : [];
   return (
-    <article className="turn" aria-busy={state.busy}>
+    <article className="pane turn" aria-busy={state.busy}>
       <header>
         <h2>{turn.question}</h2>
-        <span className="state" data-tone={state.tone}>
+        {/* An answer shows by itself that there is one. */}
+        <span className={answer?.status === "answered" ? "sr" : "tone"} data-tone={state.tone}>
           {state.text}
         </span>
       </header>
@@ -209,18 +209,16 @@ function Answered({ turn }: { turn: Turn }) {
           )}
           {(answer.day || sources.length > 0) && (
             <footer>
-              {answer.day && <span>数据日期 {monthDay(answer.day)}</span>}
               {sources.length > 0 && (
-                <span>
-                  出处：
-                  {sources.map(({ title, refs }, i) => (
-                    <span key={title} title={refs || undefined}>
-                      {i > 0 && "、"}
+                <ul aria-label="出处">
+                  {sources.map(({ title, refs }) => (
+                    <li key={title} title={refs || undefined}>
                       {title}
-                    </span>
+                    </li>
                   ))}
-                </span>
+                </ul>
               )}
+              {answer.day && <span>数据日期 {monthDay(answer.day)}</span>}
             </footer>
           )}
         </>

@@ -42,6 +42,8 @@ from aion.assist.settings import AssistSettings, parse_assist  # noqa: E402
 from aion.config import ConfigError  # noqa: E402
 from aion.demo.gate import GateConfig, hash_code  # noqa: E402
 
+from test_demo_gate import late_body  # noqa: E402
+
 CODE = "test-passcode"
 NOW = datetime(2026, 12, 18, 10, 0)
 
@@ -332,6 +334,10 @@ def test_only_small_json_bodies_are_read(serve: Callable[..., Client]) -> None:
 
 
 # ---------------------------------------------------------------- personal accounts (LAN-218)
+
+
+def test_a_refused_question_is_taken_in_before_the_connection_closes(serve: Callable[..., Client]) -> None:
+    assert late_body(serve().port, "/api/qa/login", "Content-Type: text/plain\r\n", 5000) == (400, b"")
 
 
 def test_with_accounts_the_sign_in_service_decides(serve: Callable[..., Client]) -> None:

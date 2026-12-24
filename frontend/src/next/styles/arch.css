@@ -1,200 +1,617 @@
-/* LAN-248: the LAN-211 map in the new cockpit's colours. Places come from the code in per cent. */
-.arch-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-.arch-map {
+/* LAN-257: the architecture in space. From 700 px on, the controls lie on the picture; below, around it.
+   The same width decides in the scene (pages/arch/scene.ts, NARROW). */
+.arch-page {
   position: relative;
-  height: 660px;
+  container: arch / inline-size;
 }
-.arch-map svg {
-  position: absolute;
-  inset: 0;
+.arch {
+  overflow: hidden;
+  background: radial-gradient(90% 80% at 42% 30%, #1d1d1e, #0c0c0c 78%);
+  color: var(--ink);
+}
+.arch h1 {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 500;
+}
+.arch :focus-visible {
+  outline-color: var(--moon);
+}
+.arch canvas {
+  display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
+  outline-offset: -3px;
+  border-radius: var(--radius);
+  cursor: grab;
+  /* The page goes on below: up and down is the page's. The scene leaves it the wheel as well. */
+  touch-action: pan-y;
+  user-select: none;
+}
+.arch canvas:active {
+  cursor: grabbing;
+}
+.arch-flat {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.arch-names {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
   pointer-events: none;
 }
-.arch-map path {
-  fill: none;
-  stroke: var(--line-2);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-.arch-map path[data-main] {
-  stroke: var(--ink);
-  stroke-width: 2.5;
-}
-.arch-map path[data-dashed] {
-  stroke-dasharray: 4 4;
-}
-.arch-map path[data-hot] {
-  stroke: var(--p3);
-  stroke-width: 2.5;
-}
-.arch-map [data-off] {
-  opacity: 0.18;
-}
-.arch-stage-name {
-  position: absolute;
-  top: 0;
-  font-size: 13px;
-  color: var(--ink-3);
-}
-.arch-band {
+.arch-name {
   position: absolute;
   left: 0;
-  right: 0;
-  padding: 7px 12px;
-  border-radius: 12px;
-  background: var(--well);
-  font-size: 13px;
-  color: var(--ink-3);
-}
-.arch-node {
-  position: absolute;
-  display: grid;
-  align-content: center;
-  padding: 4px 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 9px;
-  background: var(--sheet);
-  text-align: left;
-  overflow: hidden;
-}
-.arch-node:hover {
-  border-color: var(--ink-3);
-}
-.arch-node[aria-pressed="true"] {
-  padding: 3px 9px;
-  border: 2px solid var(--p3);
-  background: var(--p3-ground);
-}
-.arch-node b {
+  top: 0;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(11, 11, 11, 0.66);
+  font-size: 12.5px;
+  line-height: 17px;
   font-weight: 500;
-  line-height: 1.3;
-}
-.arch-node span {
-  display: flex;
-  gap: 6px;
-  font-size: 12px;
+  text-align: center;
   white-space: nowrap;
-  color: var(--ink-3);
+  color: #efefee;
+  transition: opacity 0.35s;
+  will-change: transform;
 }
-.arch-node code {
-  flex: none;
-  width: 60px;
-  font-family: var(--mono);
+.arch-name small {
+  display: block;
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 400;
+  color: #a9a9a8;
+}
+.arch-name small:empty {
+  display: none;
+}
+.arch-name[data-key] {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(28, 28, 28, 0.88);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 8px 20px rgba(0, 0, 0, 0.5);
+}
+.arch-name[data-number] {
+  min-width: 20px;
+  padding: 1px 4px;
   font-size: 12px;
 }
 
-.arch-detail {
-  max-width: 92ch;
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+.arch .segments {
+  background: rgba(38, 38, 38, 0.86);
 }
-.arch-detail h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+.arch .segments button[aria-pressed="true"] {
+  background: #f1f1f0;
+  color: #111;
 }
-.arch-detail p {
-  margin-top: 4px;
-  color: var(--ink-2);
-}
-:is(.arch-detail, .arch-list) dl {
+.arch-zoom {
   display: grid;
+  gap: 4px;
+}
+.arch-zoom button,
+.arch-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(34, 34, 34, 0.88);
+  box-shadow: 0 0 0 1px var(--line) inset;
+  color: #ccc;
+}
+.arch-zoom button:hover,
+.arch-close:hover {
+  background: #3a3a3a;
+  color: #fff;
+}
+.arch-zoom .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* One night, step by step: small bodies on a line, lit one after the other */
+.arch-night {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #191919;
+}
+.arch-play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff, #dcdcda);
+  box-shadow:
+    0 1px 0 #fff inset,
+    0 6px 16px rgba(0, 0, 0, 0.5);
+  color: #111;
+  transition: transform var(--quick);
+}
+.arch-play:active {
+  transform: scale(0.95);
+}
+.arch-play .icon {
+  width: 18px;
+  height: 18px;
+}
+.arch-night ol {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.arch-night li {
+  position: relative;
+}
+/* The line from one body to the next, and the light that runs along it */
+.arch-night li:not(:last-child)::before,
+.arch-night li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 34px;
+  width: 100%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.arch-night li:not(:last-child)::after {
+  background: #fff;
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.arch-night li[data-past]::after {
+  opacity: 0.4;
+  transform: none;
+}
+.arch-night[data-playing] li:has([aria-pressed="true"])::after {
+  opacity: 1;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+  transform: none;
+  animation: arch-step var(--step) linear;
+}
+@keyframes arch-step {
+  from {
+    transform: scaleX(0);
+  }
+}
+.arch-night li button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 2px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-3);
+  transition: color var(--quick);
+}
+.arch-night li button:is(:hover, [aria-pressed="true"]) {
+  color: #fff;
+}
+.arch-step {
+  font-size: 12.5px;
+  line-height: 18px;
+  text-align: center;
+  white-space: nowrap;
+}
+.arch-night li[data-past] .step-icon,
+.arch-night li button:hover .step-icon {
+  --a: #b0b0b0;
+  --b: #555;
+  --c: #393939;
+  --on: #dedede;
+}
+.arch-night li button[aria-pressed="true"] .step-icon {
+  --a: #fff;
+  --b: #616161;
+  --c: #444;
+  --on: #fff;
+  filter: drop-shadow(0 0 9px rgba(255, 255, 255, 0.45));
+}
+.arch-night li button[aria-pressed="true"] .plate {
+  --a: #3d3d3d;
+  --b: #8f8f8f;
+  --c: #4a4a4a;
+}
+
+/* What one component does */
+.arch-card {
+  position: relative;
+  padding: 16px;
+}
+.arch-card h2 {
+  margin: 0;
+  padding-right: 36px;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 500;
+}
+/* It takes the focus when the card opens, but nothing can be done with it. */
+.arch-card h2:focus {
+  outline: none;
+}
+.arch-card p {
   margin: 8px 0 0;
   font-size: 13px;
+  line-height: 21px;
+  color: #d2d2d1;
 }
-:is(.arch-detail, .arch-list) dl div {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-}
-:is(.arch-detail, .arch-list) dt {
+.arch-card h3 {
+  margin: 13px 0 5px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--ink-3);
 }
-:is(.arch-detail, .arch-list) dd {
+.arch-card ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.arch-card li button {
+  min-height: 28px;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: #353535;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+  font-size: 12.5px;
+}
+.arch-card li button:hover {
+  background: #f1f1f0;
+  color: #111;
+}
+.arch-card dl {
+  display: grid;
+  gap: 3px;
+  margin: 12px 0 0;
+  font-size: 12.5px;
+}
+.arch-card dl > div {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+}
+.arch-card dd {
   margin: 0;
+  color: var(--ink-2);
+}
+.arch-card .arch-src {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
-:is(.arch-detail, .arch-list) dd.mono {
-  font-size: 13px;
-}
-.arch-list {
-  display: none;
+.arch-close {
+  position: absolute;
+  right: 10px;
+  top: 12px;
+  width: 30px;
+  height: 30px;
+  background: none;
+  box-shadow: none;
 }
 
-@media (max-width: 1340px) {
-  .arch-node {
-    padding: 4px 7px;
+/* The same components as a list */
+.arch-list {
+  display: grid;
+  gap: 18px;
+  margin-top: var(--gap);
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--sheet);
+  box-shadow: var(--drop);
+}
+.arch-list h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.arch-list section > div {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.arch-list h2 + div:last-child {
+  grid-template-columns: minmax(0, 1fr);
+}
+.arch-list h3 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 38px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.arch-list ul {
+  display: flex;
+  flex-wrap: wrap;
+}
+.arch-list li {
+  flex: 1 1 128px;
+  max-width: 220px;
+}
+.arch-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 38px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  text-align: left;
+  white-space: nowrap;
+  transition: color var(--quick);
+}
+.arch-list i {
+  min-width: 18px;
+  font-style: normal;
+  font-size: 15px;
+  text-align: right;
+  color: var(--ink-3);
+}
+.arch-list button:hover {
+  background: var(--hover);
+}
+.arch-list button[data-off] {
+  color: var(--ink-3);
+}
+.arch-list button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--sheet);
+}
+.arch-list button[aria-pressed="true"] i {
+  color: inherit;
+}
+
+@container arch (min-width: 700px) {
+  .arch {
+    height: calc(100vh - 74px);
+    min-height: 600px;
   }
-  .arch-node[aria-pressed="true"] {
-    padding: 3px 6px;
+  .arch h1 {
+    position: absolute;
+    left: 18px;
+    top: 14px;
+    z-index: 4;
+    pointer-events: none;
   }
-  .arch-node b {
-    font-size: 13px;
-  }
-  /* Room for the folder names only. */
-  .arch-node span {
-    gap: 0;
-    font-size: 0;
-  }
-  .arch-node code {
+  .arch .segments {
+    position: absolute;
+    right: 14px;
+    top: 14px;
+    z-index: 5;
     width: auto;
   }
+  .arch-view {
+    position: absolute;
+    inset: 0;
+  }
+  .arch-view > .note,
+  .arch-flat {
+    position: absolute;
+    left: 18px;
+    top: 54px;
+  }
+  .arch-zoom {
+    position: absolute;
+    right: 14px;
+    bottom: 110px;
+  }
+  .arch-night {
+    position: absolute;
+    inset: auto 14px 14px;
+    z-index: 5;
+    height: 86px;
+    padding: 0 6px 0 18px;
+    border-radius: 11px;
+    background: linear-gradient(180deg, #1f1f1f, #161616);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.08),
+      0 1px 0 rgba(255, 255, 255, 0.1) inset;
+  }
+  .arch-card {
+    position: absolute;
+    right: 14px;
+    top: 60px;
+    z-index: 6;
+    width: 312px;
+    max-height: calc(100% - 174px);
+    overflow-y: auto;
+    border-radius: 11px;
+    background: #1e1e1e;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.1),
+      0 1px 0 rgba(255, 255, 255, 0.2) inset,
+      0 30px 70px rgba(0, 0, 0, 0.65);
+    animation: arch-card 0.3s var(--ease);
+  }
+  .arch[data-picked] .arch-zoom {
+    right: 338px;
+  }
+  .arch picture img {
+    position: absolute;
+    inset: 84px 26px 100px;
+    width: calc(100% - 52px);
+    height: calc(100% - 184px);
+    object-fit: contain;
+  }
+  .arch[data-picked] picture img {
+    width: calc(100% - 378px);
+  }
 }
-@media (max-width: 900px) {
-  .arch-head {
+@media (min-width: 901px) {
+  /* In space the picture is the list for the eye; this one is for the keyboard and for readers. */
+  .arch-page[data-mode="space"] .arch-list,
+  .arch-page[data-mode="opening"] .arch-list {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (min-width: 901px) and (min-height: 674px) {
+  .arch canvas {
+    touch-action: none;
+  }
+}
+@keyframes arch-card {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@container arch (max-width: 699.98px) {
+  .arch {
+    padding: 14px 0 0;
+  }
+  .arch h1 {
+    padding: 0 14px;
+    font-size: 20px;
+  }
+  .arch .segments {
+    display: flex;
+    width: auto;
+    margin: 10px 12px 0;
+  }
+  .arch .segments button {
+    flex: 1;
+    justify-content: center;
+    height: 36px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .arch-view {
+    position: relative;
+    height: min(100vw, 66vh);
+    min-height: 330px;
+  }
+  .arch-zoom {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+  }
+  .arch-zoom {
+    grid-auto-flow: column;
+  }
+  .arch-zoom button {
+    width: 40px;
+    height: 40px;
+  }
+  .arch-flat {
+    padding: 12px 14px 0;
+  }
+  .arch-page[data-mode="flat"] .arch-view {
+    height: auto;
+    min-height: 0;
+  }
+  .arch picture img {
     display: block;
+    width: 100%;
+    padding: 14px;
+    object-fit: contain;
   }
-  .arch-head .segments {
-    margin-top: 14px;
+  .arch-night {
+    gap: 4px;
+    padding: 0 4px 0 10px;
+    border-top: 1px solid var(--line);
   }
-  .arch-map,
-  .arch-detail,
-  .arch-how {
-    display: none;
+  .arch-night li:not(:last-child)::before,
+  .arch-night li:not(:last-child)::after {
+    top: 30px;
+  }
+  .arch-night li button {
+    justify-content: flex-start;
+    height: 100%;
+    padding: 10px 0 12px;
+  }
+  .arch-night li,
+  .arch-night ol {
+    align-self: stretch;
+  }
+  .arch-night .step-icon {
+    width: 36px;
+    height: 32px;
+  }
+  .arch-step {
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .arch-step {
+    display: flex;
+    flex-direction: column;
+  }
+  .arch-card {
+    border-top: 1px solid var(--line);
+  }
+  .arch-card li button {
+    min-height: 36px;
+  }
+  .arch-close {
+    width: 40px;
+    height: 40px;
+    right: 6px;
+    top: 8px;
   }
   .arch-list {
-    display: block;
+    padding: 16px 14px;
   }
-  .arch-list section + section {
-    margin-top: 28px;
+  .arch-list :is(h3) {
+    line-height: 44px;
   }
-  .arch-list h2 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+  .arch-list button {
+    height: 44px;
   }
-  .arch-stage {
-    display: grid;
-    grid-template-columns: 76px minmax(0, 1fr);
-    padding: 8px 0;
-    border-bottom: 1px solid var(--line);
+}
+@container arch (max-width: 330px) {
+  .arch-night {
+    gap: 2px;
+    padding: 0 2px 0 6px;
   }
-  .arch-stage h3 {
-    margin: 0;
-    padding-top: 9px;
-    font-size: 13px;
-    font-weight: 400;
-    color: var(--ink-3);
+  .arch-play {
+    width: 38px;
+    height: 38px;
   }
-  .arch-stage summary {
-    min-height: 40px;
-    padding: 8px 0;
-    cursor: pointer;
+  .arch-step {
+    letter-spacing: -0.05em;
   }
-  .arch-stage details p {
-    color: var(--ink-2);
+}
+/* The bar at the bottom of small screens; an upright one needs no more height than the map has. */
+@media (max-width: 900px) {
+  @container arch (min-width: 700px) {
+    .arch {
+      height: min(calc(100vh - 140px), 92cqw);
+    }
   }
-  .arch-stage dl {
-    padding-bottom: 10px;
+}
+@media (forced-colors: active) {
+  .arch-night li button[aria-pressed="true"],
+  .arch-list button[aria-pressed="true"] {
+    outline: 1px solid CanvasText;
   }
 }

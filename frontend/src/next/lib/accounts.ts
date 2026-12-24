@@ -1,5 +1,7 @@
 /** LAN-248: accounts and audit of the new cockpit. Pure. Times are Taipei whatever the viewing computer is set to. */
-import { accountState, type AccountRow } from "../../lib/accounts.ts";
+import type { DeviceCard } from "../../api/types";
+import { accountState, personText, type AccountRow, type AuditRow } from "../../lib/accounts.ts";
+import { codeLabel } from "../../lib/status.ts";
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -40,4 +42,16 @@ export function stateOf(account: AccountRow): { text: string; tone?: "bad" | "en
 export function matching(accounts: readonly AccountRow[], typed: string): AccountRow[] {
   const words = typed.trim().toLowerCase();
   return accounts.filter((a) => a.username.toLowerCase().includes(words) || a.display_name.toLowerCase().includes(words));
+}
+
+/**
+ * Who or what an audit line is about. A hold is stored as 「device id + risk code」; it reads as on the
+ * risk page. A device or code nobody knows any more is shown as it was stored.
+ */
+export function auditTarget(row: Pick<AuditRow, "kind" | "target">, devices: readonly DeviceCard[]): string {
+  const [, id, code] = (row.kind.startsWith("hold_") && /^(\S+) (\S+)$/.exec(row.target)) || [];
+  if (!id) return personText(row.target);
+  const device = devices.find((d) => d.device_id === id);
+  const name = !device?.hostname ? id : device.management_ip ? `${device.hostname}（${device.management_ip}）` : device.hostname;
+  return `${name} ${codeLabel(code)}`;
 }

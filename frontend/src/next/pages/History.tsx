@@ -1,15 +1,17 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, useResource } from "../../api/client";
 import type { TimelinePayload } from "../../api/types";
 import { monthDay } from "../lib/dates";
-import { linePath } from "../lib/device";
-import { EXTRA, filesOf, historyNights, periodText, rateFloor, recordsOf, type HistoryNight } from "../lib/history";
+import { EXTRA, filesOf, heldLevels, historyNights, periodText, rateFloor, recordsOf, type HistoryNight } from "../lib/history";
+import { buildOverview } from "../lib/overview";
 import { HOME } from "../lib/sections";
 import { roundDuration } from "../lib/units";
+import { Curve } from "../parts/Figure";
 import { Loading, Missing } from "../parts/Notes";
 import { Table, type Column } from "../parts/Table";
-import { useNightAxis } from "../parts/useNightAxis";
+import { useEdgeLight } from "../parts/useEdgeLight";
+import { useNightPick, type NightPick } from "../parts/useNightPick";
 import { useNext } from "../state";
 
 const SPANS = [30, 90];
@@ -17,7 +19,7 @@ const FIRST = 10;
 
 /** LAN-247: four figures on one date axis, and a line per night with its two files. */
 export function History() {
-  const { date, firstDay, fleet, latest } = useNext();
+  const { date, firstDay, fleet, latest, word } = useNext();
   const [params, setParams] = useSearchParams();
   const span = params.get("days") === "90" ? 90 : 30;
   const loaded = useResource<TimelinePayload>(date ? api.timeline(date, span) : null);
@@ -42,57 +44,82 @@ export function History() {
     setParams(next, { replace: true });
   };
   // Another night keeps the span chosen here.
-  const open = (day: string) => {
-    const next = new URLSearchParams(params);
-    if (day === latest) next.delete("date");
-    else next.set("date", day);
-    setParams(next);
-  };
+  const open = useCallback(
+    (day: string) => {
+      const next = new URLSearchParams(params);
+      if (day === latest) next.delete("date");
+      else next.set("date", day);
+      setParams(next);
+    },
+    [params, latest, setParams],
+  );
+  const held = useMemo(() => (fleet.data && date === latest ? heldLevels(buildOverview(fleet.data, word).rows) : NONE), [fleet.data, date, latest, word]);
+  const page = useRef<HTMLDivElement>(null);
+  useEdgeLight(page);
   const failed = loaded.error ? loaded : fleet.error ? fleet : null;
   return (
-    <>
-      <header className="page-head history-head">
-        <div>
-          <h1>近 {span} 夜</h1>
-          <p>{nights ? periodText(nights) : " "}</p>
-        </div>
-        <div className="segments" role="group" aria-label="时间范围">
-          {SPANS.map((days) => (
-            <button key={days} type="button" aria-pressed={days === span} onClick={() => choose(days)}>
-              {days} 夜
-            </button>
-          ))}
-        </div>
-      </header>
-      {failed?.error ? (
-        <Missing what="历史" error={failed.error} onRetry={failed.retry} />
-      ) : nights ? (
-        <>
-          <Figures key={`${date}/${span}`} nights={nights} onOpen={open} />
-          <Records key={span} nights={nights} />
-        </>
+    <div className="board history" data-dense={span > 30 || undefined} style={{ "--n": span } as CSSProperties} ref={page}>
+      <h1 className="sr">近 {span} 夜</h1>
+      {!failed && nights ? (
+        <Nights key={`${date}/${span}`} nights={nights} held={held} onOpen={open} spans={<Spans span={span} onChoose={choose} />} />
       ) : (
-        <Loading what="历史" />
+        <section className="pane history-none">
+          <Spans span={span} onChoose={choose} />
+          {failed?.error ? <Missing what="历史" error={failed.error} onRetry={failed.retry} /> : <Loading what="历史" />}
+        </section>
       )}
+    </div>
+  );
+}
+
+const NONE = [0, 0, 0];
+
+function Spans({ span, onChoose }: { span: number; onChoose: (days: number) => void }) {
+  return (
+    <div className="segments" role="group" aria-label="时间范围">
+      {SPANS.map((days) => (
+        <button key={days} type="button" aria-pressed={days === span} onClick={() => onChoose(days)}>
+          {days} 夜
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Everything of the nights. A night pointed at in one of the figures is read in all of them. */
+function Nights({ nights, held, onOpen, spans }: { nights: readonly HistoryNight[]; held: readonly number[]; onOpen: (day: string) => void; spans: ReactNode }) {
+  const last = nights.length - 1;
+  const [at, setAt] = useState<number | null>(null);
+  const pick = useMemo<NightPick>(
+    () => ({
+      at,
+      count: nights.length,
+      onPoint: setAt,
+      onOpen: (i) => {
+        if (i !== last && !nights[i].before) onOpen(nights[i].date);
+      },
+    }),
+    [at, nights, last, onOpen],
+  );
+  return (
+    <>
+      <Figures nights={nights} held={held} pick={pick} spans={spans} />
+      <Records nights={nights} />
+      <Extras nights={nights} at={at ?? last} />
     </>
   );
 }
 
-const W = 600;
-const H = 88;
-
-function Figures({ nights, onOpen }: { nights: readonly HistoryNight[]; onOpen: (day: string) => void }) {
+function Figures({ nights, held, pick, spans }: { nights: readonly HistoryNight[]; held: readonly number[]; pick: NightPick; spans: ReactNode }) {
   const { end } = useNext();
+  const { at } = pick;
   const last = nights.length - 1;
-  const { axis, at, area } = useNightAxis(nights.length, (i) => {
-    if (i !== last && !nights[i].before) onOpen(nights[i].date);
-  });
   const shown = nights[at ?? last];
   const named = at !== null && at !== last ? at : null;
-  const floor = rateFloor(nights);
-  const rates = nights.map((night) => night.rate);
+  const rates = useMemo(() => nights.map((night) => night.rate), [nights]);
+  const scale = useMemo<[number, number]>(() => [rateFloor(nights), 100], [nights]);
   const known = rates.filter((rate): rate is number => rate !== null);
-  const topRisky = Math.max(1, ...nights.map((night) => night.risky ?? 0));
+  const topRisky = Math.max(4, ...nights.map((night) => night.risky ?? 0));
   const topTotal = Math.max(1, ...nights.map((night) => night.collected?.total ?? 0));
   const topSeconds = Math.max(1, ...nights.map((night) => night.seconds ?? 0));
   const [minutes, unit] = shown.seconds === null ? ["—", ""] : roundDuration(shown.seconds);
@@ -100,60 +127,66 @@ function Figures({ nights, onOpen }: { nights: readonly HistoryNight[]; onOpen: 
   const room = Math.ceil(nights.length / 5);
   const ticks = [0, Math.floor(nights.length / 2), last];
   return (
-    <div className="history" data-dense={nights.length > 30 || undefined} style={{ "--n": nights.length } as CSSProperties}>
-      <div className="history-area" {...area}>
-        {at !== null && <i className="history-beam" style={{ "--at": at } as CSSProperties} aria-hidden="true" />}
-        <Row name="健康设备率" value={shown.rate} unit="%">
-          <div
-            className="plot"
-            role="img"
-            aria-label={known.length ? `健康设备率近 ${nights.length} 夜最低 ${Math.min(...known)}%，最高 ${Math.max(...known)}%` : "健康设备率没有数据"}
-          >
-            <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-              <path className="base" d={`M0 4H${W}M0 ${H - 4}H${W}`} />
-              <path className="value" d={linePath(rates.map((rate) => (rate === null ? null : rate - floor)), 100 - floor, W, H)} />
-            </svg>
+    <div className="history-area">
+      <section className="pane history-rate">
+        <div className="history-row">
+          <Reading name="健康设备率" value={shown.rate} unit="%" note={periodText(nights)} />
+          <div className="history-curve">
             <span className="scale">100%</span>
-            <span className="scale">{floor}%</span>
+            <span className="scale">{scale[0]}%</span>
+            <Curve
+              values={rates}
+              none={known.length ? "" : "没有简报，算不出健康设备率"}
+              pick={pick}
+              label={`健康设备率近 ${nights.length} 夜最低 ${Math.min(...known)}%，最高 ${Math.max(...known)}%`}
+              range={scale}
+            />
           </div>
-        </Row>
-        <Row name="有 P0–P2 风险的设备" value={shown.risky} unit=" 台">
+        </div>
+        {spans}
+      </section>
+      <section className="pane history-rows">
+        <div className="history-row" data-row="risky">
+          <Reading name="有 P0–P2 风险的设备" value={shown.risky} unit=" 台" />
           <Bars
             nights={nights}
+            pick={pick}
             label={`有 P0–P2 风险的设备，${end} ${nights[last].risky ?? "没有简报"}${nights[last].risky === null ? "" : " 台"}，最多 ${topRisky} 台`}
-            draw={({ levels }) =>
-              levels?.map((count, i) => count > 0 && <u key={i} data-level={`p${i}`} style={{ height: `${(count / topRisky) * 90}%` }} />)
-            }
+            style={{ "--top": topRisky } as CSSProperties}
+            draw={({ levels }, i) => levels && <Devices levels={levels} held={i === last ? held : NONE} />}
             known={(night) => night.levels !== null}
           />
-        </Row>
-        <Row name="采集成功" value={shown.collected?.ok ?? null} unit={shown.collected ? `/${shown.collected.total}` : ""} low>
+        </div>
+        <div className="history-row" data-row="collected">
+          <Reading name="采集成功" value={shown.collected?.ok ?? null} unit={shown.collected ? `/${shown.collected.total}` : ""} />
           <Bars
             nights={nights}
+            pick={pick}
             label={`采集成功，不满的夜晚：${shortNights(nights)}`}
             draw={({ collected }) =>
               collected && (
                 <>
-                  <u style={{ height: `${(collected.ok / topTotal) * 84}%` }} />
-                  {collected.ok < collected.total && <u data-miss="" style={{ height: `max(5px, ${((collected.total - collected.ok) / topTotal) * 84}%)` }} />}
+                  <u style={{ height: `${(collected.ok / topTotal) * 80}%` }} />
+                  {collected.ok < collected.total && <u data-miss="" style={{ height: `max(6px, ${((collected.total - collected.ok) / topTotal) * 80}%)` }} />}
                 </>
               )
             }
             known={(night) => night.collected !== null}
           />
-        </Row>
-        <Row name="巡检用时" value={shown.seconds === null ? null : minutes} unit={` ${unit}`} low>
+        </div>
+        <div className="history-row" data-row="time">
+          <Reading name="巡检用时" value={shown.seconds === null ? null : minutes} unit={` ${unit}`} />
           <Bars
             nights={nights}
-            dark
+            pick={pick}
             label={`巡检用时，${end} ${minutes} ${unit}`}
             draw={({ seconds }) => seconds !== null && <u style={{ height: `${Math.max(3, (seconds / topSeconds) * 94)}%` }} />}
             known={(night) => night.seconds !== null}
           />
-        </Row>
+        </div>
         <div className="history-row history-foot" aria-hidden="true">
           <span />
-          <div ref={axis} className="history-axis">
+          <div className="history-axis">
             {ticks.map((i) => (
               <span key={i} style={{ left: `${((i + 0.5) / nights.length) * 100}%` }} data-at={i === 0 ? "start" : i === last ? "end" : undefined} hidden={named !== null && Math.abs(named - i) < room}>
                 {i === last ? end : monthDay(nights[i].date)}
@@ -162,32 +195,43 @@ function Figures({ nights, onOpen }: { nights: readonly HistoryNight[]; onOpen: 
             {named !== null && <b style={{ left: `clamp(24px, ${((named + 0.5) / nights.length) * 100}%, calc(100% - 24px))` }}>{monthDay(shown.date)}</b>}
           </div>
         </div>
-      </div>
+      </section>
       <p className="sr" role="status">
         {named !== null ? `${monthDay(shown.date)}，健康设备率 ${shown.rate ?? "—"}%` : ""}
       </p>
-      <details className="history-more">
-        <summary>更多数字：风险条目、告警、配置和时钟</summary>
-        <div>
-          {EXTRA.map(({ name, value }) => {
-            const values = nights.map((night) => (night.hasReport ? (value(night.point) ?? null) : null));
-            const top = Math.max(1, ...values.map((v) => v ?? 0));
-            return (
-              <Row key={name} name={name} value={values[last]} unit="" small>
-                <Bars
-                  nights={nights}
-                  dark
-                  label={`${name}，${end} ${values[last] ?? "没有简报"}，最多 ${top}`}
-                  draw={(night, i) => values[i] !== null && <u title={`${monthDay(night.date)} ${values[i]}`} style={{ height: `${values[i] ? Math.max(6, ((values[i] ?? 0) / top) * 94) : 0}%` }} />}
-                  known={(_, i) => values[i] !== null}
-                />
-              </Row>
-            );
-          })}
-          <p className="history-why">没有列每夜恢复数：简报把当夜没读到的项目也算作恢复，而风险页写「未确认」。</p>
-        </div>
-      </details>
     </div>
+  );
+}
+
+/** One brick per device, the worst at the bottom. Devices that are on hold altogether are striped. */
+function Devices({ levels, held }: { levels: readonly number[]; held: readonly number[] }) {
+  return levels.map((count, level) => Array.from({ length: count }, (_, i) => <u key={`${level}/${i}`} data-level={`p${level}`} data-held={i >= count - held[level] || undefined} />));
+}
+
+/** What the reports count beyond the four figures, one line each. */
+function Extras({ nights, at }: { nights: readonly HistoryNight[]; at: number }) {
+  const { end } = useNext();
+  const last = nights.length - 1;
+  return (
+    <section className="pane history-more">
+      <h2>更多数字</h2>
+      {EXTRA.map(({ name, value }) => {
+        const values = nights.map((night) => (night.hasReport ? (value(night.point) ?? null) : null));
+        const top = Math.max(1, ...values.map((v) => v ?? 0));
+        return (
+          <div className="history-row" key={name}>
+            <span>{name}</span>
+            <Bars
+              nights={nights}
+              label={`${name}，${end} ${values[last] ?? "没有简报"}，最多 ${top}`}
+              draw={(night, i) => values[i] !== null && <u title={`${monthDay(night.date)} ${values[i]}`} style={{ height: `${values[i] ? Math.max(8, ((values[i] ?? 0) / top) * 94) : 0}%` }} />}
+              known={(_, i) => values[i] !== null}
+            />
+            <strong className="num">{values[at] ?? "—"}</strong>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -196,17 +240,15 @@ function shortNights(nights: readonly HistoryNight[]): string {
   return short.length ? short.map((night) => `${monthDay(night.date)} ${night.collected?.ok}/${night.collected?.total}`).join("、") : "无";
 }
 
-function Row({ name, value, unit, low, small, children }: { name: string; value: number | string | null; unit: string; low?: boolean; small?: boolean; children: ReactNode }) {
+function Reading({ name, value, unit, note }: { name: string; value: number | string | null; unit: string; note?: string }) {
   return (
-    <div className="history-row" data-low={low || undefined} data-small={small || undefined}>
-      <div>
-        <strong>
-          {value ?? "—"}
-          {value !== null && unit && <small>{unit}</small>}
-        </strong>
-        <span>{name}</span>
-      </div>
-      {children}
+    <div className="history-reading">
+      <strong className="num">
+        {value ?? "—"}
+        {value !== null && unit && <small>{unit}</small>}
+      </strong>
+      <span>{name}</span>
+      {note && <span>{note}</span>}
     </div>
   );
 }
@@ -217,22 +259,29 @@ function Bars({
   draw,
   known,
   label,
-  dark,
+  pick,
+  style,
 }: {
   nights: readonly HistoryNight[];
   draw: (night: HistoryNight, i: number) => ReactNode;
   known: (night: HistoryNight, i: number) => boolean;
   label: string;
-  dark?: boolean;
+  /** Left out where a night cannot be pointed at. */
+  pick?: NightPick;
+  style?: CSSProperties;
 }) {
+  const handlers = useNightPick(pick ?? IDLE);
   return (
-    <div className="plot bars" role="img" aria-label={label} data-dark={dark || undefined}>
+    <div className="history-bars" role="img" aria-label={label} style={style} data-pick={pick ? "" : undefined} {...(pick && handlers)}>
       {nights.map((night, i) => (
-        <span key={night.date}>{known(night, i) ? draw(night, i) : !night.before && <u data-unknown="" />}</span>
+        <span key={night.date} data-at={pick?.at === i || undefined}>
+          {known(night, i) ? draw(night, i) : !night.before && <u data-unknown="" />}
+        </span>
       ))}
     </div>
   );
 }
+const IDLE: NightPick = { at: null, count: 1, onPoint: () => {}, onOpen: () => {} };
 
 function Records({ nights }: { nights: readonly HistoryNight[] }) {
   const { access, days, latest } = useNext();
@@ -263,8 +312,8 @@ function Records({ nights }: { nights: readonly HistoryNight[] }) {
   ];
   const rest = records.length > FIRST && !all;
   return (
-    <section>
-      <h2 className="section-title">每夜记录</h2>
+    <section className="pane history-records">
+      <h2>每夜记录</h2>
       <Table caption="每夜记录" columns={columns} rows={rest ? records.slice(0, FIRST) : records} rowKey={(night) => night.date} />
       {rest && (
         <p className="record-more">

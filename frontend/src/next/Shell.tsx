@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { api } from "../api/client";
-import { YexunWordmark } from "../components/YexunWordmark";
 import { batchNotice } from "./lib/batch";
 import { neighbours, monthDay } from "./lib/dates";
 import { demoData, HOME, identity, MAIN, OTHER, sectionOf, visible, type Section, type SectionKey } from "./lib/sections";
+import { setStill, stillBySystem } from "./lib/motion";
 import { readTheme, saveTheme, type Theme } from "./lib/theme";
 import { DayPicker } from "./parts/DayPicker";
 import { Finder } from "./parts/Finder";
 import { Guard } from "./parts/Guard";
 import { Icon } from "./parts/Icon";
-import { Mark } from "./parts/Mark";
+import { DawnMark, Mark } from "./parts/Mark";
 import { Empty, Loading, Missing } from "./parts/Notes";
 import { useDismiss } from "./parts/useDismiss";
 import { useScrollPlace } from "./parts/useScrollPlace";
+import { useStill } from "./parts/useStill";
 import { useNext } from "./state";
 
 /** On a phone these four sit in the bottom bar; the rest is under 更多. */
@@ -22,7 +23,7 @@ const BAR: SectionKey[] = ["overview", "risks", "collect", "backups"];
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
-/** Night-dark frame with the menu, and the white sheet every page is drawn on. */
+/** A narrow bar of icons, the bar of the night on top, and the page. */
 export function Shell() {
   const { access, date, days, daysState, setDate } = useNext();
   const { pathname } = useLocation();
@@ -55,6 +56,12 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [older, newer, setDate]);
 
+  // The overview draws its own panels on the ground and says itself how the batch went.
+  const home = current === "overview" && pathname.replace(/\/+$/, "") === HOME;
+  // So do the device and the architecture, and that is the same on every night.
+  const arch = current === "arch";
+  const device = current === "overview" && !home;
+  const board = home || arch || device || current === "risks" || ["holds", "history", "collect", "backups", "ask", "accounts"].includes(current ?? "");
   const personal = <Personal theme={theme} onTheme={toggleTheme} />;
   return (
     <div className="app">
@@ -65,31 +72,34 @@ export function Shell() {
         <Brand />
         <nav className="menu" aria-label="主导航">
           {MAIN.map((section) => (
-            <Entry key={section.key} section={section} current={current} count={section.key === "risks"} />
+            <Entry key={section.key} section={section} current={current} tip />
           ))}
         </nav>
         <nav className="menu" aria-label="其他">
           {other.map((section) => (
-            <Entry key={section.key} section={section} current={current} />
+            <Entry key={section.key} section={section} current={current} tip />
           ))}
         </nav>
+        <Motion tip />
         <Account>{personal}</Account>
       </aside>
-      <main className="sheet" id="sheet" tabIndex={-1}>
-        <TopBar />
-        {current !== "collect" && <Batch />}
-        <Guard at={`${pathname}?${date}`}>
-          {date ? (
-            <Outlet />
-          ) : daysState.error ? (
-            <Missing what="巡检日期" error={daysState.error} onRetry={daysState.retry} />
-          ) : daysState.loading || days.length > 0 ? (
-            <Loading what="巡检日期" />
-          ) : (
-            <Empty>还没有巡检简报。</Empty>
-          )}
-        </Guard>
-      </main>
+      <div className="stage">
+        <TopBar name={name} home={device} />
+        <main className={board ? "board-page" : "sheet pane"} id="sheet" tabIndex={-1}>
+          {current !== "collect" && !home && <Batch />}
+          <Guard at={`${pathname}?${date}`}>
+            {date || arch ? (
+              <Outlet />
+            ) : daysState.error ? (
+              <Missing what="巡检日期" error={daysState.error} onRetry={daysState.retry} />
+            ) : daysState.loading || days.length > 0 ? (
+              <Loading what="巡检日期" />
+            ) : (
+              <Empty>还没有巡检简报。</Empty>
+            )}
+          </Guard>
+        </main>
+      </div>
       <nav className="tabbar" aria-label="底部导航">
         {MAIN.filter((section) => BAR.includes(section.key)).map((section) => (
           <Entry key={section.key} section={section} current={current} />
@@ -99,6 +109,7 @@ export function Shell() {
             <Entry key={section.key} section={section} current={current} />
           ))}
           <hr />
+          <Motion />
           {personal}
         </More>
       </nav>
@@ -110,28 +121,47 @@ function Brand() {
   const { link } = useNext();
   return (
     <Link className="brand" to={link(HOME)} aria-label="夜巡，回到总览">
-      <Mark size={34} />
-      <YexunWordmark height={17} decorative />
+      <Mark />
     </Link>
   );
 }
 
-function Entry({ section, current, count = false }: { section: Section; current: SectionKey | null; count?: boolean }) {
+/** ``tip``: only the icon shows, the name stands beside it on hover and focus. */
+function Entry({ section, current, tip = false }: { section: Section; current: SectionKey | null; tip?: boolean }) {
   const { fleet, link } = useNext();
   // Every risk row of the night, P3 and held ones included. No report, or not read: no number.
-  const total = fleet.data?.analysis?.risks?.length;
-  const known = !fleet.loading || total !== undefined;
+  const total = section.key === "risks" ? fleet.data?.analysis?.risks?.length : undefined;
+  const name = total === undefined ? section.name : `${section.name} ${total} 条`;
   return (
-    <Link to={link(section.path)} aria-current={section.key === current ? "page" : undefined}>
+    <Link
+      to={link(section.path)}
+      aria-current={section.key === current ? "page" : undefined}
+      aria-label={tip ? name : undefined}
+      data-tip={tip ? name : undefined}
+    >
       <Icon name={section.key} />
-      {section.name}
-      {count && known && (
-        <b title={total === undefined ? "没有风险条数" : undefined}>
-          {total ?? "—"}
-          {total !== undefined && <span className="sr"> 条</span>}
-        </b>
-      )}
+      {!tip && section.name}
     </Link>
+  );
+}
+
+/** Stops everything that moves. Where the system already asks for that, there is nothing to switch. */
+function Motion({ tip = false }: { tip?: boolean }) {
+  const still = useStill();
+  const text = stillBySystem() ? "系统已关闭动效" : still ? "动效已停" : "动效开着";
+  return (
+    <button
+      type="button"
+      className={tip ? "motion" : undefined}
+      aria-pressed={!still}
+      aria-label={tip ? `动效，${still ? "已停" : "开着"}` : undefined}
+      data-tip={tip ? text : undefined}
+      disabled={stillBySystem()}
+      onClick={() => setStill(!still)}
+    >
+      <Icon name={still ? "still" : "moving"} />
+      {!tip && text}
+    </button>
   );
 }
 
@@ -177,14 +207,18 @@ function Account({ children }: { children: ReactNode }) {
   const who = identity(access, gateMode, dataset, signIn);
   return (
     <div className="account" ref={box}>
-      <button type="button" ref={button} aria-expanded={open} onClick={toggle}>
-        <Icon name="accounts" />
-        <span>
-          {who.name}
-          <small>{who.role}</small>
-        </span>
+      <button type="button" ref={button} aria-expanded={open} aria-label={`${who.name}，${who.role}`} data-tip={open ? undefined : who.name} onClick={toggle}>
+        {[...who.name][0]}
       </button>
-      {open && <div className="night-pop">{children}</div>}
+      {open && (
+        <div className="night-pop">
+          <p>
+            {who.name}
+            <small>{who.role}</small>
+          </p>
+          {children}
+        </div>
+      )}
     </div>
   );
 }
@@ -215,13 +249,20 @@ function Batch() {
   );
 }
 
-function TopBar() {
-  const { access, date, dataset, dayRow, demo, word } = useNext();
+/** ``home``: a page below the overview, whose name leads back to it. */
+function TopBar({ name, home }: { name: string | undefined; home: boolean }) {
+  const { access, date, dataset, dayRow, demo, link, word } = useNext();
   const [wide, setWide] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   const withheld = dayRow?.withheld_exports?.includes("registration.xlsx") ?? false;
   return (
-    <div className="bar" ref={bar} data-finding={wide || undefined}>
+    <header className="bar" ref={bar} data-finding={wide || undefined}>
+      <Brand />
+      <p className="crumb">
+        <span>夜巡</span>
+        <Icon name="right" />
+        {home ? <Link to={link(HOME)}>{name}</Link> : <b>{name}</b>}
+      </p>
       <DayPicker />
       {demo && (
         <span className="demo">
@@ -250,6 +291,7 @@ function TopBar() {
             name="拂晓简报"
             href={dayRow?.has_daily_inspection_html ? api.export("daily_inspection.html", date) : null}
             why={`${word}简报未生成`}
+            main
           />
           <Download
             name="登记表"
@@ -259,22 +301,28 @@ function TopBar() {
           />
         </>
       )}
-    </div>
+    </header>
   );
 }
 
 /** A file that is not there stays visible but cannot be pressed. */
-function Download({ name, href, why, wideOnly = false }: { name: string; href: string | null; why: string; wideOnly?: boolean }) {
-  const className = wideOnly ? "btn wide-only" : "btn";
+function Download({ name, href, why, main = false, wideOnly = false }: { name: string; href: string | null; why: string; main?: boolean; wideOnly?: boolean }) {
+  const className = ["btn", main && "white", wideOnly && "wide-only"].filter(Boolean).join(" ");
+  const text = (
+    <>
+      {main && <DawnMark />}
+      {name}
+    </>
+  );
   if (href)
     return (
       <a className={className} href={href}>
-        {name}
+        {text}
       </a>
     );
   return (
     <button type="button" className={className} disabled title={why}>
-      {name}
+      {text}
     </button>
   );
 }

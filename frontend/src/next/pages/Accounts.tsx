@@ -7,6 +7,7 @@ import { HOME } from "../lib/sections";
 import { Empty, Loading, Unread } from "../parts/Notes";
 import { Table, type Column } from "../parts/Table";
 import { useDrawerEscape } from "../parts/useDismiss";
+import { useEdgeLight } from "../parts/useEdgeLight";
 import { useNext } from "../state";
 import { AccountDrawer } from "./accounts/AccountDrawer";
 import { Audit } from "./accounts/Audit";
@@ -35,15 +36,17 @@ function Manage({ own, audit }: { own: string; audit: boolean }) {
     }
   }, []);
   useEffect(() => void load(), [load]);
+  const page = useRef<HTMLDivElement>(null);
+  useEdgeLight(page);
   return (
-    <>
+    <div className="manage" ref={page}>
       <h1 className="sr">账号与审计</h1>
       <nav className="tabs" aria-label="账号与审计">
         <Link to={link(`${HOME}/accounts`)} aria-current={audit ? undefined : "page"}>
           账号<span>{data?.accounts.length ?? "—"}</span>
         </Link>
         <Link to={link(`${HOME}/accounts/audit`)} aria-current={audit ? "page" : undefined}>
-          审计<span>近 180 天</span>
+          审计
         </Link>
       </nav>
       {audit ? (
@@ -55,7 +58,7 @@ function Manage({ own, audit }: { own: string; audit: boolean }) {
       ) : (
         <Loading what="账号" />
       )}
-    </>
+    </div>
   );
 }
 
@@ -93,6 +96,10 @@ function List({ data, own, failed, onChanged }: { data: AccountsPayload; own: st
       label: "账号",
       cell: (row) => (
         <span className="account-name">
+          {/* Lit while signed in. */}
+          <i aria-hidden="true" data-on={row.sessions > 0 || undefined}>
+            {row.display_name.slice(0, 1)}
+          </i>
           <b>{row.display_name}</b>
           <span className="quiet">
             {row.username}
@@ -108,7 +115,7 @@ function List({ data, own, failed, onChanged }: { data: AccountsPayload; own: st
       cell: (row) => {
         const { text, tone } = stateOf(row);
         return (
-          <span className="state" data-tone={tone}>
+          <span className="tone" data-tone={tone}>
             {text}
           </span>
         );
@@ -132,11 +139,11 @@ function List({ data, own, failed, onChanged }: { data: AccountsPayload; own: st
     },
   ];
   return (
-    <>
-      <div className="accounts" ref={box}>
+    <div className="accounts-stage" data-open={opened !== null || undefined}>
+      <div className="pane accounts" ref={box}>
         <div className="filters">
           <input type="search" placeholder="搜索账号或姓名" aria-label="搜索账号或姓名" value={typed} onChange={(event) => setTyped(event.target.value)} />
-          <button type="button" className="btn main" data-account="" onClick={() => open(NEW)}>
+          <button type="button" className="btn white" data-account="" onClick={() => open(NEW)}>
             新建账号
           </button>
         </div>
@@ -166,6 +173,6 @@ function List({ data, own, failed, onChanged }: { data: AccountsPayload; own: st
           }}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -15,7 +15,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 ## 1. Active
 
 - **All ports kept** (LAN-242, merged, not on aiom): `interfaces_sample` holds every parsed port, new `physical_total` / `physical_up`; port data is complete only from the night after it is deployed, which needs the owner's OK. The demo sanitizer now also drops port descriptions inside recorded rows: republish the online demo after merge.
-- **Cockpit redesign** (LAN-240, tickets LAN-241–LAN-252): night-coloured frame, white content sheet, one column per night. The owner approved the first draft on 2026-12-23; the merged version (`DESIGN.md`, `docs/designs/mockups/yexun-final.html`, 75 pictures covering every page and state) passed an independent review and is the design to build. On 2026-12-24 the owner left quality checks and merges of this line to Claude. The live cockpit still follows `frontend/src/styles/tokens.css`. The page frame is at `/next` beside `/deck` (LAN-243, `frontend/src/next/`, not deployed): `/deck` holds no link to it. Built there: the overview (LAN-244), the device page (LAN-245), risks and holds (LAN-246), history, collection and backups (LAN-247), Q&A, architecture and accounts (LAN-248). Sign-in pages and the report header are LAN-250. The nights of one risk have a read-only query (LAN-253, `/api/device/{id}/risks`) for the device and risk pages. Each page is reviewed independently in a browser before it merges, then one switch at the end. LAN-254 (AI prompt, #265) waits for one run against the real model on the Mac. Next: LAN-250 (sign-in pages, report header); the owner sees LAN-248 and LAN-250 before they merge.
+- **Cockpit redesign** (LAN-240): the new cockpit at `/next` beside `/deck` (`frontend/src/next/`, not deployed). Overview, device, risks, holds, history, collection and backups are built and merged. On 2026-12-24 the owner fixed the dark look (`DESIGN.md`, reference pictures in `docs/designs/baseline/`; what pages say: `docs/cockpit-content.md`) and left quality checks and merges to Claude. Order: LAN-255 dark base, fonts and icon rail (merged) → LAN-256 overview board and chassis (merged) → LAN-257 three.js architecture page (merged) → LAN-258 the other pages, one PR each (merged) → LAN-250 sign-in and report header (#270) and LAN-248 questions and accounts (#269) in review. The mark is 「点阵月」 (LAN-259), on `/next` only so far. LAN-254 (AI prompt, #265) waits for one run against the real model on the Mac. Each page is reviewed in a browser before it merges; the switch and aiom wait for the owner.
 - **AI-OM-assist daily 13:00 + run button** (LAN-237, on aiom since 2026-12-21, `1a1a532`, rollback `98da247`; the grant check that falsely failed is fixed there since 2026-12-23, `98906ab`): the model pass runs once a day at 13:00 (was 03:00; LAN-228 is on aiom) and an administrator can start it from the overview (`立即执行` → `schtasks /run`, `aionweb` holds the run right on that one task only). Offline = 「跳过」, nothing retried that day, queue kept. Deploy and rollback: `docs/ops-migrate-gw-to-vm.md`「LAN-237」; redeploy re-registers tasks (one `aiomsvc` password rotation). Review follow-ups LAN-233–LAN-236 wait on the owner.
 - **Overview redesign** (LAN-220–LAN-227): live on aiom since 2026-12-19 (`258e7f1`; rollback `d85a34c`, before the redesign `884cfb1`). Rules: `docs/reporting.md`「风险挂起清单」.
 - **Hold from the cockpit** (LAN-230, on aiom since 2026-12-21 with `1a1a532`): an administrator suspends a P0–P2 risk on the overview and manages it on 09 挂起清单. Writes go to `config/holds/risk-holds.yaml` (`aionweb` may write that directory only). A `#` inside a note is kept; comments in the old file do not block the first save. Display only; nightly and scores do not read it.
@@ -29,6 +29,19 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-258 | `086e33c` | #286 | Backups of `/next` on the board; not deployed |
+| LAN-258 | `375cb58` | #284 | A night's collection of `/next` as a staircase of sessions; not deployed |
+| LAN-258 | `0683c34` | #283 | History of `/next` on the board; not deployed |
+| LAN-183 | `59fa298` | #285 | `pr-lint` runs no longer cancel each other |
+| LAN-258 | `101d181` | #281 | A risk of `/next` opens on its device; the hold list counts the days to the review; not deployed |
+| LAN-257 | `31d447b` | #282 | The night on the architecture page of `/next` as seven small bodies with their names; not deployed |
+| LAN-258 | `0f6332a` | #280 | Device page of `/next` on the board, led by the device itself; not deployed |
+| LAN-257 | `17079ec` | #279 | The architecture of `/next` in space (three.js, only on that page), with a list and still pictures where it cannot be drawn; not deployed |
+| LAN-256 | `485746c` | #276 | Overview of `/next` as a board of panels with the device drawn; says what is missing as missing; not deployed |
+| LAN-250 | `ed08fe2` | #278 | A refused sign-in form is taken in before the connection closes (WinError 10053 in CI); not deployed |
+| LAN-255 | `f5a6ea2` | #277 | The browser keeps fonts and scripts between visits; not deployed |
+| LAN-259 | `31ab1ca` | #275 | The dot-matrix moon as the mark of `/next`; not deployed |
+| LAN-255 | `7c062c3` | #274 | Dark look, fonts and icon rail of the new cockpit under `/next`; `DESIGN.md` fixes the look; not deployed |
 | LAN-247 | `3e6cbcc` | #268 | History, collection and backups of the new cockpit under `/next`; not deployed |
 | LAN-246 | `620cf7a` | #267 | Risks and hold list of the new cockpit under `/next`; a problem that could not be read no longer counts as a recovery and keeps its hold; not deployed |
 | LAN-245 | `6f6c616` | #266 | Device page of the new cockpit under `/next`: problems with their own nights, port panel, trends, six sections; not deployed |
@@ -39,24 +52,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-241 | `c228ba6` | #260 | Cockpit redesign rules (`DESIGN.md`), merged clickable mockup, 75 pictures of every page and state, refined mark; documents only |
 | LAN-239 | `21080ee` | #258 | Cockpit v2 reverted: pages, styles and documents back to `98906ab`; on aiom since 2026-12-23 (rollback `d6226e1`) |
 | LAN-238 | `d6226e1` | #256 | Cockpit v2: 总览 and 风险台账 become 今日, five pages plus a menu, light and dark themes, wall and sign-in pages redrawn; on aiom on 2026-12-23 only. Reverted by LAN-239 |
-| LAN-231 | `70f7da5` | #251 | Tests for sign-in hashes, the second-factor switch, lost download rights and every way files are handed out, plus a real nginx + cockpit download test for read-only accounts |
-| LAN-229 | `8fc7a5d` | #252 | Q&A no longer reads 「一周一共」 as Monday; redaction covers 「密码改成 X」 and `community read X`; a damaged password hash is refused instead of dropping the connection |
-| LAN-228 | `8fc7a5d` | #252 | `AI-OM-assist` once a day, one pass (was every 30 minutes 08:00–22:00); on aiom; LAN-237 moves it from 03:00 to 13:00 |
-| LAN-227 | `258e7f1` | #247 | The overview's risk grid is small grouped cards with device and days |
-| LAN-226 | `d85a34c` | #245 | AI text shows hostnames instead of device ids; long hostnames in the overview's risk rows wrap |
-| LAN-225 | `3b0fc93` | #244 | A tab left open over an upgrade reloads itself once; a page that fails shows a note, not a blank window |
-| LAN-224 | `164b458` | #242 | Overview AI commentary open by default; device names jump to their risk row, copyable commands |
-| LAN-223 | `4d8497e` | #240 | Hold list `config/risk-holds.yaml` folds known risks until a review date; display only, states worked out from the daily reports |
-| LAN-222 | `d46f569` | #239 | Glass only on top bar, tooltip and drawer, plain background, per-browser switch; rules in `DESIGN.md` |
-| LAN-221 | `51e937c` | #238 | Overview right column: one cell per device and a 30-day health calendar instead of the sparkline |
-| LAN-220 | `3e25a87` | #237 | Overview groups P0–P2 rows by new / continuing / long-running / resolved, one grid cell per risk row; counts are risk rows, not ports |
-| LAN-218 | `884cfb1` | #233 | `/export/` for administrators only, Q&A by account, nginx template for accounts, `switch_login.ps1`, CI job `web-stack` |
-| LAN-217 | `178e8e4` | #232 | Page 08 账号与审计 (administrators only) on `/api/auth/*`; viewers see no download links; shows only once accounts are in use |
-| LAN-216 | `25835ff` | #231 | RADIUS PAP sign-in (stdlib, off by default, local backup password when no server replies); five CodeQL MD5 alerts dismissed with the owner's OK, the protocol prescribes MD5 |
-| LAN-215 | `1b798fb` | #230 | Sign-in service `serve_auth.py` on 8770 (same `/_gate/` addresses as the gate): password, forced change, TOTP, role checks for nginx |
-| LAN-214 | `88fc8b7` | #229 | Account core `src/aion/auth/` (accounts, scrypt, lockout, sessions, audit in one SQLite file) and `manage_accounts.py` |
-| LAN-212 | `6500560` | #227 | Nightly times shown as recorded or 「随后」, small layout bugs, outdated docs; on aiom with LAN-211 since 2026-12-18 (rollback `b68a7ae`) |
-| LAN-211 | `2eee37e` | #226 | Architecture page laid out across the full deck, left to right; stage cards on narrow windows |
 
 Keep at most ~20 rows. Move older rows to the archive.
 
