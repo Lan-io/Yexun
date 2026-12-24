@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -195,8 +196,34 @@ class RoleTests(ServiceCase):
             self.assertEqual(self.check("auth-export", ann, X_Original_URI=path), 403)
             self.assertEqual(self.check("auth-export", boss, X_Original_URI=path), 204)
         denied = self.store.read_audit(kind="export_denied")
-        self.assertEqual([(r["actor"], r["target"]) for r in denied][-1], ("ann", "/export/registration.xlsx"))
+        self.assertEqual([(r["actor"], r["target"]) for r in denied][-1], ("ann", "/export/registration.xlsx?date=2026-12-18"))
         self.assertEqual(len(self.store.read_audit(kind="export")), 2)
+
+    def test_audit_keeps_the_day_of_a_download(self) -> None:
+        """LAN-234: which day, whatever way the address is written; the decision itself never changes."""
+        boss, _ = self.sign_in("boss", BOSS_PW)
+        today = date.today().isoformat()
+        cases = {
+            "/export/daily_inspection.html?date=2026-12-18": "/export/daily_inspection.html?date=2026-12-18",
+            "//export/daily_inspection.html?date=2026-12-18": "/export/daily_inspection.html?date=2026-12-18",
+            "///export/registration.xlsx?x=1&date=2026-12-17&date=2026-12-18": "/export/registration.xlsx?date=2026-12-17",
+            "/export/%72egistration.xlsx?date=2026%2D12%2D18": "/export/registration.xlsx?date=2026-12-18",
+            # The read-only API gives out today's file then.
+            "/export/registration.xlsx": f"/export/registration.xlsx?date={today}",
+            "/export/registration.xlsx?date=": f"/export/registration.xlsx?date={today}",
+            "/export/backup/2026-12-18/dev-01.cfg?date=2026-01-01": "/export/backup/2026-12-18/dev-01.cfg",
+            "//export/backup/2026-12-18/dev-01.cfg": "/export/backup/2026-12-18/dev-01.cfg",
+        }
+        for uri, kept in cases.items():
+            with self.subTest(uri=uri):
+                self.assertEqual(self.check("auth-export", boss, X_Original_URI=uri), 204)
+                row = self.store.read_audit(kind="export")[0]
+                self.assertEqual((row["target"], row["detail"]), (kept, {}))
+        for raw in ("2026-13-40", "yesterday", "%0a%3Cb%3E"):
+            with self.subTest(date=raw):
+                self.assertEqual(self.check("auth-export", boss, X_Original_URI=f"/export/registration.xlsx?date={raw}"), 204)
+                row = self.store.read_audit(kind="export")[0]
+                self.assertEqual((row["target"], row["detail"]), ("/export/registration.xlsx", {"bad_date": True}))
 
     def test_admin_and_question_switch(self) -> None:
         ann, _ = self.sign_in("ann", ANN_PW)

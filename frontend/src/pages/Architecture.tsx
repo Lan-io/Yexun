@@ -709,7 +709,7 @@ function nodeFacts(id: string, fleet: FleetPayload | null, t: FleetTotals | null
     case "entry":
       return [
         ["锁定", "5 次 / 15 分钟"],
-        ["会话", "最长 8 小时"],
+        ["会话", "最长 8 小时，闲置 2 小时"],
         ["端口", "443"],
       ];
     case "demo":
