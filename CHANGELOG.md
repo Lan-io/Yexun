@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-248: Questions and accounts of the new cockpit on the board (2026-12-24)
+
+- **Added**: `/next/ask`: one column, the newest question on top. The model stands beside the title as its body of the architecture page, lit while it is there. Queued, thinking, refused, no data, not certain, offline and lost each have a word; an answer needs none. Sources and the day of the data stand under it, commands are folded. With the model offline nothing can be sent and the answers stay.
+- **Added**: `/next/accounts` and `/next/accounts/audit` (administrators only). An account opens beside the table, which makes room; only what applies to it is offered, and only what was changed is sent. Times are Taipei whatever the viewing computer is set to. On a phone an account and an audit line are one short block each. A hold in the audit names the device and the problem as the risk page does, not by device id and risk code; one nobody knows any more is shown as stored.
+- **Fixed**: a length a few seconds short of a full hour reads 「2 小时」, not 「1 小时 60 分」. Another night on the history page keeps the 90 nights chosen, and two quick presses on the night before no longer lose the scroll position.
+- **Removed**: the placeholder that sent unbuilt entries to the current cockpit; every entry of the menu is built.
+- **Boundary**: frontend and documents only: scope and refusals of the Q&A, passcode, permissions, account operations and audit are unchanged, no API or dependency change; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (273; two new guards: every risk code of the nightly report has a Chinese name, and no two pages style the same class), Markdown lint; 143 browser checks (every state of a question, every account operation, viewer, gate code, demo, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, the real model, aiom.
+
 ### LAN-250: Sign-in pages, outage page and report header in the new look (2026-12-24)
 
 - **Changed**: every sign-in page (account, second factor, first and later password change, TOTP set-up, gate code of aiom and of the demo) is the dark board with the dot moon. The moon lights up once, cell by cell, on the way in; not after a wrong password, not on a later step, not where the system asks for less motion.

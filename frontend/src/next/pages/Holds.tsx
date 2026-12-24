@@ -11,7 +11,7 @@ import { NightsAxis } from "../parts/Nights";
 import { Severity } from "../parts/Severity";
 import { useEdgeLight } from "../parts/useEdgeLight";
 import { useNext } from "../state";
-import { AdminOnly } from "./Building";
+import { AdminOnly } from "./Fallback";
 
 const reasonOf = (error: unknown): string =>
   error instanceof QaError ? explained(error.failure.code, error.failure.message, error.failure.errors) : explained("network");

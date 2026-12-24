@@ -1,0 +1,292 @@
+/* LAN-248, on the board since LAN-258: accounts, one open beside them, and the audit. */
+.manage > .tabs {
+  margin-bottom: 10px;
+}
+.accounts-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.accounts,
+.audit {
+  padding: 14px 18px 10px;
+}
+:is(.accounts, .audit) .filters {
+  padding: 0 0 8px;
+}
+.accounts .filters .btn {
+  margin-left: auto;
+}
+.accounts .filters input,
+.account-drawer .field :is(input:not([type="checkbox"]), select),
+.ask-pass .field input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--sheet);
+  font: inherit;
+  color: inherit;
+}
+.accounts .filters input {
+  width: 240px;
+}
+.audit .filters select {
+  width: 220px;
+}
+.accounts-said:not(:empty) {
+  padding: 6px 0;
+  color: var(--ink-2);
+}
+.account-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+.account-name i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--raise-1), var(--raise-2));
+  box-shadow: 0 1px 0 var(--raise-edge) inset;
+  font-style: normal;
+  color: var(--ink-3);
+}
+.account-name i[data-on] {
+  background: linear-gradient(180deg, #fff, #dcdcda);
+  color: #111;
+}
+:root[data-theme="light"] .account-name i[data-on] {
+  background: linear-gradient(180deg, #333, #161616);
+  color: #fff;
+}
+.account-name b {
+  font-weight: 500;
+}
+.accounts .table td {
+  height: 52px;
+}
+.accounts .table tr[data-current] {
+  background: var(--well);
+}
+.audit .table td {
+  overflow-wrap: anywhere;
+}
+.audit .none {
+  color: var(--ink-3);
+}
+.audit .table td .mono {
+  white-space: nowrap;
+}
+.audit-foot {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 40px;
+  font-size: 13px;
+}
+
+/* The account that is open: beside the table, over it where there is no room. */
+.account-drawer {
+  position: sticky;
+  top: 10px;
+  padding: 16px 18px;
+}
+.account-drawer header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.account-drawer h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 500;
+}
+.account-drawer h2:focus {
+  outline: 0;
+}
+.account-drawer header p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.account-drawer header .btn {
+  padding: 0 6px;
+}
+.account-drawer input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 3px 0;
+  accent-color: var(--ink);
+}
+.account-drawer form footer {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.account-hint {
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.account-password {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.account-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+}
+.account-said:not(:empty) {
+  padding-top: 14px;
+  color: var(--ink-2);
+}
+.account-said[data-bad] {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+@media (min-width: 901px) {
+  .accounts .table td:not(:first-child),
+  .audit .table td:nth-child(-n + 3) {
+    white-space: nowrap;
+  }
+}
+@media (min-width: 901px) and (max-width: 1180px) {
+  :is(.accounts, .audit) .table :is(th, td):not(:last-child) {
+    padding-right: 12px;
+  }
+}
+/* The table makes room: who, state and role stay beside the open account. */
+@media (min-width: 1181px) {
+  .accounts-stage[data-open] {
+    grid-template-columns: minmax(0, 1fr) 400px;
+  }
+}
+@media (min-width: 1181px) and (max-width: 1599px) {
+  [data-open] > .accounts .table :is(th, td):nth-child(n + 4):nth-child(-n + 7) {
+    display: none;
+  }
+}
+@media (max-width: 1180px) {
+  .account-drawer {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 30;
+    width: min(420px, 100vw);
+    border-radius: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55);
+  }
+}
+@media (max-width: 900px) {
+  .accounts,
+  .audit {
+    padding: 12px 14px;
+  }
+  .audit .filters select {
+    flex: 1;
+  }
+  .audit .filters select:first-child {
+    flex-basis: 100%;
+  }
+  .audit .filters .btn {
+    height: 40px;
+  }
+  .accounts .filters input {
+    flex: 1;
+    height: 40px;
+    font-size: 16px;
+  }
+  .accounts .filters .btn {
+    height: 40px;
+  }
+  .account-drawer {
+    padding-bottom: 90px;
+  }
+  .account-drawer .field :is(input:not([type="checkbox"]), select) {
+    height: 40px;
+    font-size: 16px;
+  }
+  /* One account, one block: who and the button, then what is set in a line that wraps. */
+  :is(.accounts, .audit) .table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 14px;
+    padding: 12px 0;
+  }
+  :is(.accounts, .audit) .table td {
+    display: block;
+    width: auto;
+    height: auto;
+    padding: 0;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  :is(.accounts, .audit) .table td::before {
+    display: none;
+  }
+  .accounts .table tr {
+    position: relative;
+    padding-right: 62px;
+    padding-left: 44px;
+  }
+  .accounts .table td:first-child {
+    flex: 1 0 100%;
+    font-size: 15px;
+    color: inherit;
+  }
+  .accounts .table td:last-child {
+    position: absolute;
+    top: 10px;
+    right: 0;
+  }
+  .accounts .table td:last-child .btn {
+    height: 36px;
+  }
+  .account-name i {
+    position: absolute;
+    top: 13px;
+    left: 0;
+  }
+  .accounts .table td:is([data-label="问答"], [data-label="双因素"], [data-label="上次登录"])::before {
+    display: inline;
+    margin-right: 5px;
+  }
+  /* What happened and when, then who, on what and from where. */
+  .audit .table td:nth-child(1) {
+    order: 1;
+    color: var(--ink-3);
+  }
+  .audit .table td:nth-child(2) {
+    flex: 1 0 calc(100% - 170px);
+    font-size: 15px;
+    color: inherit;
+  }
+  .audit .table td:nth-child(n + 3) {
+    order: 2;
+  }
+  .audit .table td:has(.none) {
+    display: none;
+  }
+}

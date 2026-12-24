@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { isNextPath } from "../src/lib/entry.ts";
-import { dayTitle, daysBetween, neighbours, nightEnd, nightWord, taipeiToday } from "../src/next/lib/dates.ts";
+import { dayTitle, daysBetween, neighbours, nightEnd, nightWord, otherNight, taipeiToday } from "../src/next/lib/dates.ts";
 import { findDevices, kindName, vendorName } from "../src/next/lib/find.ts";
 import { identity, MAIN, OTHER, pageOf, sectionOf, visible } from "../src/next/lib/sections.ts";
 
@@ -123,4 +123,25 @@ test("days to a review day, over a month, a year and into the past", () => {
   assert.equal(daysBetween("2026-12-24", "2027-01-15"), 22);
   assert.equal(daysBetween("2026-12-24", "2026-12-24"), 0);
   assert.equal(daysBetween("2026-12-24", "2026-12-20"), -4);
+});
+
+test("another night keeps the 90 nights chosen, and nothing that belongs to the night left", () => {
+  assert.equal(otherNight("?days=90", "2026-12-20"), "?date=2026-12-20&days=90");
+  assert.equal(otherNight("?date=2026-12-20&days=90", null), "?days=90");
+  assert.equal(otherNight("?date=2026-12-21&diff=dev-01@2026-12-21", "2026-12-20"), "?date=2026-12-20");
+  assert.equal(otherNight("?date=2026-12-20", null), "");
+});
+
+test("two pages never style the same class: every stylesheet is loaded on every page", () => {
+  const folder = new URL("../src/next/styles/", import.meta.url);
+  const owner = new Map();
+  for (const file of readdirSync(folder)) {
+    const css = readFileSync(new URL(file, folder), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]*\{/g, "");
+    for (const [, name] of css.matchAll(/(?:^|[},])\s*\.([\w-]+)(?=\s*[,{])/g)) {
+      owner.set(name, new Set([...(owner.get(name) ?? []), file]));
+    }
+  }
+  const shared = [...owner].filter(([, files]) => files.size > 1 && !files.has("parts.css") && !files.has("base.css"));
+  assert.deepEqual(shared.map(([name, files]) => `${name}: ${[...files].join(", ")}`), []);
+  assert.ok(owner.size > 100);
 });
