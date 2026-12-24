@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { backupHead, backupLines, baselineText, changeComment, diffLines, diffText, latestChange, ruleHits, squareOf } from "../src/next/lib/backups.ts";
-import { aiStage, axisOf, beforeText, collectHead, deviceRows, stagesOf, stored } from "../src/next/lib/collect.ts";
+import { aiStage, axisOf, beforeText, collectFigure, collectHead, deviceRows, stagesOf, stored, ticksOf } from "../src/next/lib/collect.ts";
 import { addDays } from "../src/next/lib/dates.ts";
-import { filesOf, historyNights, periodText, rateFloor, recordsOf } from "../src/next/lib/history.ts";
+import { filesOf, heldLevels, historyNights, periodText, rateFloor, recordsOf } from "../src/next/lib/history.ts";
 import { clock, durationText, roundDuration, secondsBetween, sizeText } from "../src/next/lib/units.ts";
 
 const DAY = "2026-12-23";
@@ -107,6 +107,19 @@ test("history: nights before the first data are neither drawn nor listed", () =>
   assert.equal(periodText(nights), "12月21日至12月23日，12月22日起有数据，1 夜没有简报");
 });
 
+test("history: only a device with every P0–P2 risk on hold counts as held", () => {
+  const line = (level, held) => ({ level, held });
+  const rows = [
+    { level: null, lines: [line("P1", true), line("P2", true)] },
+    { level: "P3", lines: [line("P2", true), line("P3", false)] },
+    // One of its two is still to be dealt with.
+    { level: "P2", lines: [line("P1", true), line("P2", false)] },
+    { level: "P1", lines: [line("P1", false)] },
+    { level: null, lines: [] },
+  ];
+  assert.deepEqual(heldLevels(rows), [0, 1, 1]);
+});
+
 test("history: files of a night", () => {
   assert.deepEqual(filesOf(undefined), { report: false, register: "no" });
   assert.deepEqual(filesOf({ has_daily_inspection_html: true, has_registration_xlsx: true }), { report: true, register: "yes" });
@@ -172,8 +185,9 @@ const headOf = (fleet, p, more = {}) => {
 test("collection: stages of tonight with their real times", () => {
   const stages = stagesOf(night(), DONE, NO_AI);
   assert.deepEqual(stages.map((one) => one.name), ["基础巡检", "标准巡检", "拂晓简报", "登记表与索引", "AI 解读"]);
-  assert.deepEqual([stages[0].state, stages[0].dot, stages[0].lines], ["完成，成功 1/2", "part", ["02:30:00 至 02:31:40", "用时 1 分 40 秒"]]);
+  assert.deepEqual([stages[0].state, stages[0].dot, stages[0].lines], ["完成，失败 1 台", "part", ["02:30:00 至 02:31:40", "用时 1 分 40 秒"]]);
   assert.deepEqual([stages[2].state, stages[2].dot], ["完成", "done"]);
+  assert.deepEqual(collectFigure(stages, deviceRows(night(), DONE)), { value: 1, total: 2, label: "" });
   assert.deepEqual(headOf(night(), DONE), { title: "1 台设备采集失败", text: "基础巡检和标准巡检共用时 3 分。" });
 });
 
@@ -182,18 +196,27 @@ test("collection: later stages have no clock time of their own", () => {
   const fleet = night({ analysis: null, runs: { basic: night().runs.basic, standard: null } });
   const stages = stagesOf(fleet, p, NO_AI);
   assert.deepEqual([stages[1].state, stages[1].dot, stages[1].lines], ["运行中", "go", ["02:32:00 开始"]]);
-  assert.deepEqual([stages[2].state, stages[2].dot, stages[2].lines], ["排队中", "wait", ["上一段结束后"]]);
+  assert.deepEqual([stages[2].state, stages[2].dot, stages[2].lines], ["排队中", "wait", []]);
+  assert.deepEqual(stages.map((one) => Boolean(one.queued)), [false, false, true, true, false]);
   assert.ok(!JSON.stringify(stages).includes("04:00"));
   assert.equal(headOf(fleet, p).title, "标准巡检运行中");
+  assert.deepEqual(collectFigure(stages, deviceRows(fleet, p)), { value: 1, total: 2, label: "标准巡检成功" }, "how far the round is");
+});
+
+test("collection: a round says what is missing from it, and nothing when all answered", () => {
+  const said = (more) => stagesOf(night({ runs: { ...night().runs, basic: { ...night().runs.basic, eligible_count: 22, ...more } } }), DONE, NO_AI)[0];
+  assert.deepEqual([said({ succeeded_count: 22, failed_count: 0 }).state, said({ succeeded_count: 22, failed_count: 0 }).dot], ["完成", "done"]);
+  assert.equal(said({ succeeded_count: 18, failed_count: 1, skipped_count: 1, not_attempted_count: 2 }).state, "完成，失败 1 台，跳过 1 台，未采集 2 台");
 });
 
 test("collection: failed, timed out, blocked and never started", () => {
   const half = night({ analysis: null, runs: { basic: night().runs.basic, standard: null }, devices: [card("a", stats("02:30:00", "02:30:50"), stats("02:32:00", "02:32:50")), card("b", stats("02:30:50", "02:31:40"), null)] });
   const p = batch(DONE.stages[0], stage("standard", "failed", "timeout", "02:32:00", "03:22:00"), stage("report", "blocked", "collection_incomplete", "03:22:04", "03:22:07"), stage("registration", "blocked", "report_incomplete", "03:22:10", "03:22:12"));
   const stages = stagesOf(half, p, NO_AI);
-  assert.deepEqual([stages[1].state, stages[1].dot, stages[1].lines], ["超时", "bad", ["已终止，锁已释放", "02:32:00 至 03:22:00", "用时 50 分"]]);
+  assert.deepEqual([stages[1].state, stages[1].dot, stages[1].lines], ["超时", "bad", ["成功 1 台，未采集 1 台", "已终止，锁已释放", "02:32:00 至 03:22:00", "用时 50 分"]]);
   assert.deepEqual([stages[2].state, stages[2].dot, stages[2].lines[0]], ["受阻", "blocked", "上游采集未完成"]);
   assert.equal(headOf(half, p).title, "标准巡检超时");
+  assert.deepEqual(collectFigure(stages, deviceRows(half, p)), { value: 1, total: 2, label: "采集成功" }, "as the overview has it; the round says its own");
   assert.match(headOf(half, p).text, /^已终止，锁已释放，后面 2 段受阻。/);
   const { start, end } = axisOf(half, "standard", p);
   assert.equal(end - start, 3000, "the axis is the whole stage, not only the sessions there were");
@@ -205,6 +228,7 @@ test("collection: failed, timed out, blocked and never started", () => {
   assert.deepEqual(headOf(none, missing), { title: "昨夜日批未运行", text: "过点未启动，后面 3 段受阻。" });
   const early = batch(stage("basic", "pending", "not_due"), stage("standard", "pending", "not_due"), stage("report", "pending", "not_due"), stage("registration", "pending", "not_due"));
   assert.equal(headOf(none, early, { notStarted: "02:30" }).title, "今夜日批尚未开始");
+  assert.deepEqual(stagesOf(none, early, NO_AI)[0].lines, ["02:30"]);
 });
 
 test("collection: an older night says only what its files hold", () => {
@@ -218,6 +242,7 @@ test("collection: an older night says only what its files hold", () => {
     stagesOf(bare, p, { ...NO_AI, lastNight: false }).map((one) => one.state).slice(0, 4),
     ["没有记录", "没有记录", "未生成", "未生成"],
   );
+  assert.equal(collectFigure(stagesOf(bare, p, NO_AI), deviceRows(bare, p)), null);
   assert.equal(headOf(bare, null, { word: "当夜" }).title, "当夜没有采集记录");
   assert.ok(stagesOf(bare, p, { ...NO_AI, lastNight: false }).every((one) => !one.fault), "no stage of an old night is called failed");
 });
@@ -229,17 +254,17 @@ test("collection: AI 解读", () => {
     const { state, dot, lines } = aiStage({ ...NO_AI, minutes: 810, ...more });
     return [state, dot, ...lines];
   };
-  assert.deepEqual(say({ run: went(), assist: assist({ state: "done" }) }), ["已完成", "done", "13:00:02 至 13:06:20", "用时 6 分 18 秒"]);
+  assert.deepEqual(say({ run: went(), assist: assist({ state: "done" }) }), ["完成", "done", "13:00:02 至 13:06:20", "用时 6 分 18 秒"]);
   assert.deepEqual(say({ run: went({ result: "skipped", reason: "offline" }) }).slice(0, 3), ["跳过", "blocked", "模型机离线"]);
   assert.deepEqual(say({ run: went(), assist: assist({ state: "failed" }) }).slice(0, 3), ["失败", "bad", "回答未通过检查"]);
-  assert.deepEqual(say({ run: went(), assist: assist({ state: "none" }), hasReport: false }).slice(0, 3), ["已完成", "wait", "没有当夜简报，无内容可解读"]);
+  assert.deepEqual(say({ run: went(), assist: assist({ state: "none" }), hasReport: false }), ["没有内容可解读", "wait"]);
   assert.deepEqual(say({ run: went({ state: "running", finished_at: null }) }), ["运行中", "go", "13:00:02 开始"]);
   const before = went({ started_at: `${day(-1)}T13:00:02`, finished_at: `${day(-1)}T13:06:20` });
   assert.deepEqual(say({ run: before, minutes: 600 }), ["未到点", "wait", "13:00"]);
   assert.deepEqual(say({ run: before, minutes: 900 }).slice(0, 2), ["未运行", "bad"]);
   // Everyone else, and older nights: only what the answer file says.
-  assert.deepEqual(say({ assist: assist({ state: "done", finished_at: `${DAY}T13:06:20` }) }), ["已完成", "done", "13:06:20"]);
-  assert.deepEqual(say({ assist: assist({ state: "done", finished_at: `${day(1)}T13:06:20` }), lastNight: false }), ["已完成", "done", "12月24日 13:06:20"]);
+  assert.deepEqual(say({ assist: assist({ state: "done", finished_at: `${DAY}T13:06:20` }) }), ["完成", "done", "13:06:20"]);
+  assert.deepEqual(say({ assist: assist({ state: "done", finished_at: `${day(1)}T13:06:20` }), lastNight: false }), ["完成", "done", "12月24日 13:06:20"]);
   assert.deepEqual(say({ assist: assist({ state: "none" }), lastNight: false }), ["没有结果", "wait"]);
   assert.deepEqual(say({ assist: { ...assist({ state: "none" }), configured: false } }), ["未启用", "wait"]);
 });
@@ -268,6 +293,13 @@ test("collection: devices in order, with place, reason and what came before", ()
 test("collection: bytes the night left, or nothing", () => {
   assert.deepEqual(stored(night()), { raw: 4000, backup: 1000 });
   assert.deepEqual(stored(night({ devices: [card("a", null, null, { backup: { collected: false } })] })), { raw: null, backup: null });
+});
+
+test("collection: full minutes under the names of the rounds", () => {
+  const at = (time) => Number(time.slice(0, 2)) * 3600 + Number(time.slice(3, 5)) * 60;
+  assert.deepEqual(ticksOf({ start: at("02:30") + 4, end: at("02:34") + 4 }).map((tick) => tick.text), ["02:31", "02:32", "02:33"], "none so near the end that it would leave the axis");
+  assert.deepEqual(ticksOf({ start: at("02:30"), end: at("03:20") }).map((tick) => tick.text), ["02:40", "02:50", "03:00", "03:10"]);
+  assert.deepEqual(ticksOf(null), []);
 });
 
 // ------------------------------------------------------------------ backups

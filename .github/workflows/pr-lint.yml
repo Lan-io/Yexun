@@ -10,9 +10,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pr-lint-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group. A push followed at once by an edited description starts
+# two runs for the same commit, and the cancelled one of the two can be the one
+# the required check looks at, which blocks the merge. The job takes seconds.
 
 jobs:
   pr-lint:

@@ -15,6 +15,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Boundary**: frontend and documents only; no API, permissions (downloads stay with administrators), masking, baseline rules, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
 - **Verified**: frontend tests (259), Markdown lint; 62 browser checks (filters, address, keyboard, touch, viewer, demo, 320 to 1920 px) and 13 states with missing data, no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
 
+### LAN-258: Collection of the new cockpit on the board (2026-12-24)
+
+- **Changed**: `/next/collect` opens with how many devices were collected and the five steps of the batch as the small bodies of the architecture page; a step with failed devices stands on a lit plate. Below, the sessions in the order they ran, on full minutes: one device after the other makes a staircase. Failed devices stand above it with their reason.
+- **Changed**: no number is written twice. The large figure has the count, a round says only what is missing from it (「失败 1 台」, 「成功 8 台，未采集 14 台」 where it broke off); the table of batch counts is gone. While a round runs the figure counts that round and says so.
+- **Changed**: steps that wait are dark and no longer repeat 「上一段结束后」; the two times of a device are named 「基础用时」 and 「标准用时」.
+- **Fixed**: AI 解读 on a night without a report says 「没有内容可解读」 instead of 「已完成」 with a duration; a round without a run file is no longer said to have no end where the batch log has it.
+- **Boundary**: frontend and documents only; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (260), Markdown lint; 99 browser checks (running, failed, timed out and missing batches, an older night, viewer, demo, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
+
+### LAN-258: History of the new cockpit on the board (2026-12-24)
+
+- **Changed**: `/next/history` leads with the healthy rate, the largest figure and curve of the page; under it on the same dates the devices with a P0–P2 risk, one brick each, then collection and duration. Pointing at a night reads all of them, the smaller figures too.
+- **Changed**: the figures that were folded away stand beside the table of nights; on a phone a night takes two lines instead of six.
+- **Fixed**: a device whose risks are all on hold is striped, not lit; a failed collection of an earlier night is no longer orange.
+- **Removed**: `useNightAxis` and `linePath`, replaced by the curve and the picking of a night that the overview uses.
+- **Boundary**: frontend and documents only; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (259), Markdown lint; 66 browser checks (30 and 90 nights, viewer, touch, nights without a report or data, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
+
+### LAN-183: No cancelled pr-lint run on a pull request (2026-12-24)
+
+- **Fixed**: a push followed at once by an edited description started two `pr-lint` runs for the same commit. The concurrency group cancelled one of them; when that was the newer one, the required check read "cancelled" and blocked the merge until it was run again by hand (seen on #281). The group is gone, so both runs finish.
+- **Boundary**: the triggers and the check itself (title, ticket, template) are unchanged. `ci.yml` keeps its group.
+- **Verified**: `tests/test_check_pr.py` (new test reads the workflow), Markdown lint; the pull request itself was edited right after it was opened, and both runs finished.
+
 ### LAN-258: Risks and hold list of the new cockpit on the board (2026-12-24)
 
 - **Changed**: a risk opens with its device drawn and this one place pointed at, then how many nights it has been there, its 30 nights, what it means, what it was judged by and the guidance. The list beside it keeps its place while a long risk is read; its head counts the risks, one square each.
