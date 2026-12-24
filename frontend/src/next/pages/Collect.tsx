@@ -181,8 +181,7 @@ function Sessions({ fleet, pipeline, rows, running, toOf }: { fleet: FleetPayloa
               </Link>
             </span>
             {ROUNDS.map((round, i) => {
-              const { bar, seconds, state, why } = row.sessions[round];
-              const stats = row.card.collect[round];
+              const { bar, seconds, state, stats, why } = row.sessions[round];
               const title = [clock(stats?.started_at) && `${clock(stats?.started_at)} 至 ${clock(stats?.finished_at)}`, seconds !== null && durationText(seconds), why].filter(Boolean).join("，");
               return (
                 <span role="cell" key={round} className="session-track" title={title || undefined}>

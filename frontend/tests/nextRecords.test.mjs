@@ -184,6 +184,22 @@ const headOf = (fleet, p, more = {}) => {
   return collectHead({ stages, rows: deviceRows(fleet, p), word: "昨夜", runs: fleet.runs, notStarted: "", ...more });
 };
 
+test("collection: a device collected again by hand later that day changes nothing of the night", () => {
+  // The files of the device are written again, the summary of the round is not.
+  const later = (more = {}) => stats("10:15:00", "10:15:40", { duration_s: 40, ...more });
+  const fleet = night();
+  fleet.devices[0] = card("a", later({ success: false, error: "Authentication failed" }), later());
+  fleet.devices[1] = card("b", later(), stats("02:32:50", "02:33:40", { success: false, error: TIMEOUT }));
+  const [b, a] = deviceRows(fleet, DONE);
+  assert.deepEqual([a.failed, a.sessions.basic.state, a.sessions.basic.bar, a.sessions.basic.seconds, a.sessions.basic.stats], [false, "ok", null, null, null]);
+  assert.deepEqual([b.failed, b.sessions.basic.state, b.sessions.basic.bar, b.reason], [true, "failed", null, `两次均为 ${TIMEOUT}`]);
+  assert.equal(headOf(fleet, DONE).title, "1 台设备采集失败");
+  assert.ok(stagesOf(fleet, DONE, NO_AI)[0].lines.join().includes("失败 1 台") || stagesOf(fleet, DONE, NO_AI)[0].state.includes("失败 1 台"));
+  // A round that broke off wrote no summary: its files are all there is.
+  const broken = deviceRows(night({ runs: { basic: null, standard: null } }), null);
+  assert.deepEqual(broken.map((row) => row.failed), [true, false]);
+});
+
 test("collection: stages of tonight with their real times", () => {
   const stages = stagesOf(night(), DONE, NO_AI);
   assert.deepEqual(stages.map((one) => one.name), ["基础巡检", "标准巡检", "拂晓简报", "登记表与索引", "AI 解读"]);
