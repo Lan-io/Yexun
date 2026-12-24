@@ -29,6 +29,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-183 | `59fa298` | #285 | `pr-lint` runs no longer cancel each other |
 | LAN-258 | `101d181` | #281 | A risk of `/next` opens on its device; the hold list counts the days to the review; not deployed |
 | LAN-257 | `31d447b` | #282 | The night on the architecture page of `/next` as seven small bodies with their names; not deployed |
 | LAN-258 | `0f6332a` | #280 | Device page of `/next` on the board, led by the device itself; not deployed |
