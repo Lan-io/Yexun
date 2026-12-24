@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router";
-import { api } from "../api/client";
+import { api, useBehind } from "../api/client";
 import { batchNotice } from "./lib/batch";
-import { neighbours, monthDay } from "./lib/dates";
+import { clockText, neighbours, monthDay } from "./lib/dates";
 import { demoData, HOME, identity, MAIN, OTHER, sectionOf, visible, type Section, type SectionKey } from "./lib/sections";
 import { setStill, stillBySystem } from "./lib/motion";
 import { readTheme, saveTheme, type Theme } from "./lib/theme";
@@ -25,7 +25,7 @@ const typing = (target: EventTarget | null) =>
 
 /** A narrow bar of icons, the bar of the night on top, and the page. */
 export function Shell() {
-  const { access, date, days, daysState, setDate } = useNext();
+  const { access, date, days, daysState, fleet, setDate } = useNext();
   const { pathname } = useLocation();
   const current = sectionOf(pathname);
   const [theme, setTheme] = useState<Theme>(readTheme);
@@ -37,9 +37,12 @@ export function Shell() {
   const other = visible(OTHER, access.admin);
   const name = [...MAIN, ...OTHER].find((section) => section.key === current)?.name;
 
+  // Several device pages may be open side by side: each tab says which device it is.
+  const deviceId = /^\/device\/([^/]+)/.exec(pathname.slice(HOME.length))?.[1];
+  const title = deviceId ? fleet.data?.devices.find((card) => card.device_id === deviceId)?.hostname || deviceId : name;
   useEffect(() => {
-    document.title = name ? `${name} - 夜巡` : "夜巡";
-  }, [name]);
+    document.title = title ? `${title} - 夜巡` : "夜巡";
+  }, [title]);
 
   useScrollPlace();
 
@@ -86,6 +89,7 @@ export function Shell() {
       <div className="stage">
         <TopBar name={name} home={device} />
         <main className={board ? "board-page" : "sheet pane"} id="sheet" tabIndex={-1}>
+          <Stale />
           {current !== "collect" && !home && <Batch />}
           <Guard at={`${pathname}?${date}`}>
             {date || arch ? (
@@ -233,6 +237,16 @@ function More({ active, children }: { active: boolean; children: ReactNode }) {
       </button>
       {open && <div className="night-pop">{children}</div>}
     </div>
+  );
+}
+
+/** The refresh of this open page fails: how old its figures are. Gone by itself once one works again. */
+function Stale() {
+  const since = useBehind();
+  return (
+    <p className="stale" role="status">
+      {since !== null && `刷新没有成功，数字停在 ${clockText(since)}。`}
+    </p>
   );
 }
 

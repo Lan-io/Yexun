@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from aion.cockpit.index import is_valid_analysis
+from aion.cockpit.index import collected_rows, is_valid_analysis
 from aion.cockpit.models import (
     DISPLAY_STATUSES,
     DaySummary,
@@ -468,6 +468,8 @@ def assemble_day(
     finally:
         if owns_conn and active is not None:
             active.close()
+    if day_row is None and data_present:
+        index_devices = collected_rows(root, day)
 
     v2_index_valid = False
     inspected_map: dict[str, dict[str, Any]] = {}

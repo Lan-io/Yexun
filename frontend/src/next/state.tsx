@@ -26,6 +26,8 @@ interface Next {
   access: Access;
   /** How far the question who is signed in has got. */
   signIn: "loading" | "failed" | "done";
+  /** That question itself, to say why it failed and to ask again. */
+  signInState: Resource<unknown>;
   /** Devices and risks of the night on screen; the menu count and the finder read it on every page. */
   fleet: Resource<FleetPayload>;
   /** Tonight's batch. Never read for a demo dataset, which has none. */
@@ -110,6 +112,7 @@ export function NextProvider({ children }: { children: ReactNode }) {
       gateMode,
       access,
       signIn,
+      signInState: asking ?? me,
       fleet,
       pipeline: batch.data,
       batchError: batch.error,
@@ -120,7 +123,7 @@ export function NextProvider({ children }: { children: ReactNode }) {
       setDate,
       link,
     };
-  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, fleet, batch.data, batch.error, batch.retry, setDate, link]);
+  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, asking, me, fleet, batch.data, batch.error, batch.retry, setDate, link]);
 
   return <NextContext.Provider value={value}>{children}</NextContext.Provider>;
 }

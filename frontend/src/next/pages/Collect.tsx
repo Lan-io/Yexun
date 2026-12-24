@@ -24,6 +24,7 @@ import {
   type Session,
 } from "../lib/collect";
 import { taipeiMinutes, taipeiToday } from "../lib/dates";
+import { newcomers } from "../lib/nights";
 import { HOME } from "../lib/sections";
 import { clock, durationText, sizeText } from "../lib/units";
 import { Loading, Missing, reasonOf } from "../parts/Notes";
@@ -49,7 +50,10 @@ function Night({ fleet }: { fleet: FleetPayload }) {
   const assist = useResource<AssistPayload>(api.assist(date));
   const timeline = useResource<TimelinePayload>(api.timeline(date, 30));
   const { run } = useAssistRun(access.admin && access.me !== null && lastNight);
-  const rows = useMemo(() => deviceRows(fleet, pipeline), [fleet, pipeline]);
+  const rows = useMemo(() => {
+    const unborn = newcomers(timeline.data?.end === date ? timeline.data : null);
+    return deviceRows(fleet, pipeline).filter((row) => !(row.missed && unborn.has(row.card.device_id)));
+  }, [fleet, pipeline, timeline.data, date]);
   const tonight = isTonight(pipeline, date);
   const answered = assist.data?.day === date ? assist.data : null;
   // Only the newest night has a batch log. While it is not there, that is said once, and no round is said to have left nothing.

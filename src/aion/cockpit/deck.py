@@ -802,6 +802,10 @@ def assemble_timeline(
                     "risk_rows": len(_list(analysis.get("risks"))),
                     "alarm_lines": len(_list(analysis.get("alarm_lines"))),
                     "trend_counts": _obj(trend.get("counts")),
+                    # One per device and problem, as the pages list them; the count above has one per port.
+                    "new_risks": sum(_obj(row).get("trend") == "new" for row in _list(analysis.get("risks")))
+                    if trend.get("available") is True
+                    else None,
                     "runs": {
                         name: {
                             "succeeded": _int(_obj(profiles.get(name)).get("succeeded")),

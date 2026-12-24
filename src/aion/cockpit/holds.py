@@ -92,6 +92,11 @@ def latest_review_day(day: date) -> date:
         return day.replace(year=day.year + 1, day=28)
 
 
+def _entries(raw: Any) -> bool:
+    """The file has a list of holds, or none at all; anything else is not a hold list (LAN-261)."""
+    return raw is None or (isinstance(raw, dict) and "holds" in raw and isinstance(raw["holds"], list | None))
+
+
 def parse_holds(raw: Any, known_devices: set[str] | None = None) -> tuple[list[Hold], list[str]]:
     """Valid holds plus one message per rejected entry. A bad entry never drops the others."""
     if raw is None:
@@ -181,20 +186,25 @@ def _readable(base: Path) -> Path | None:
 def load_holds(
     root: Path, program_root: Path | None = None, known_devices: set[str] | None = None
 ) -> tuple[list[Hold], list[str]]:
+    return _load(root, program_root, known_devices)[:2]
+
+
+def _load(root: Path, program_root: Path | None, known_devices: set[str] | None) -> tuple[list[Hold], list[str], bool]:
+    """Holds, messages, and whether the file could be read at all: no hold of an unread file is not no hold."""
     path = _readable(_store_root(root, program_root))
     if path is None:
-        return [], []
+        return [], [], True
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)
         where = f"（第 {mark.line + 1} 行附近）" if mark is not None else ""
-        return [], [f"文件格式错误{where}"]
+        return [], [f"文件格式错误{where}"], False
     except ValueError:  # bad UTF-8, or an impossible date such as 2026-02-30
-        return [], ["文件无法解析，请检查编码和日期"]
+        return [], ["文件无法解析，请检查编码和日期"], False
     except OSError:
-        return [], ["文件无法读取"]
-    return parse_holds(raw, known_devices)
+        return [], ["文件无法读取"], False
+    return *parse_holds(raw, known_devices), _entries(raw)
 
 
 def _on_report(reports: RiskReports, day: date, hold: Hold) -> bool | None:
@@ -215,7 +225,7 @@ def assemble_holds(
     root: Path, day: date, *, program_root: Path | None = None, known_devices: set[str] | None = None
 ) -> dict[str, Any]:
     """Holds registered on or before ``day``, each with its state on that day."""
-    holds, errors = load_holds(root, program_root, known_devices)
+    holds, errors, read = _load(root, program_root, known_devices)
     reports = RiskReports(root)
     items = []
     for hold in holds:
@@ -237,7 +247,7 @@ def assemble_holds(
                 ],
             }
         )
-    return {"items": items, "errors": errors}
+    return {"items": items, "errors": errors, **({} if read else {"unread": True})}
 
 
 # ---------------------------------------------------------------- writes (LAN-230)
@@ -257,6 +267,7 @@ class _Store:
     errors: list[str]
     damaged: bool
     source: Path | None = None
+    read: bool = True
 
 
 @dataclass(frozen=True)
@@ -382,22 +393,22 @@ def _read_store(root: Path, program_root: Path | None) -> _Store:
         or not _inside(path, root, program_root)
         or not _inside(source, root, program_root)
     ):
-        return _Store(path, [], ["文件无法读取"], True, source)
+        return _Store(path, [], ["文件无法读取"], True, source, False)
     try:
         text = source.read_text(encoding="utf-8-sig")
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        return _Store(path, [], [_syntax_error(exc)], True, source)
+        return _Store(path, [], [_syntax_error(exc)], True, source, False)
     except ValueError:
-        return _Store(path, [], ["文件无法解析，请检查编码和日期"], True, source)
+        return _Store(path, [], ["文件无法解析，请检查编码和日期"], True, source, False)
     except OSError:
-        return _Store(path, [], ["文件无法读取"], True, source)
+        return _Store(path, [], ["文件无法读取"], True, source, False)
     holds, errors = parse_holds(raw, None)
     # The old file is only read. Its comments are dropped when the new file is written.
     manual = _needs_a_person(text, raw, comments=source == path)
     if manual:
         errors = [manual, *errors]
-    return _Store(path, holds, errors, bool(errors), source)
+    return _Store(path, holds, errors, bool(errors), source, _entries(raw))
 
 
 def _legacy_retired(path: Path) -> bool:
@@ -484,6 +495,7 @@ def catalog_holds(
         "items": items,
         "errors": errors,
         "damaged": store.damaged,
+        **({} if store.read else {"unread": True}),
         "legacy_retired": _legacy_retired(store.path),
     }
 

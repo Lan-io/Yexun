@@ -134,7 +134,7 @@ export interface Extra {
 export const EXTRA: Extra[] = [
   { name: "P0–P3 风险条目", value: (p) => p.risk_rows },
   { name: "其中 P3", value: (p) => p.severity?.P3 },
-  { name: "较前日新增", value: (p) => p.trend_counts?.new },
+  { name: "较前日新增", value: (p) => p.new_risks },
   { name: "有告警的设备", value: (p) => p.counts?.alarm_devices },
   { name: "解析待确认的设备", value: (p) => p.counts?.parse_warning_devices },
   { name: "配置有变化的设备", value: (p) => p.counts?.backup_changed },

@@ -293,7 +293,7 @@ export interface RiskHold {
 }
 
 export interface FleetPayload {
-  holds?: { items: RiskHold[]; errors: string[] };
+  holds?: { items: RiskHold[]; errors: string[]; unread?: boolean };
   date: string;
   day: DaySummary;
   analysis: AnalysisView | null;
@@ -467,6 +467,8 @@ export interface TimelinePoint {
   risk_rows?: number;
   alarm_lines?: number;
   trend_counts?: Record<string, number>;
+  /** New since the night before, one per device and problem like the risk rows; null without a report to compare with. */
+  new_risks?: number | null;
   runs?: Record<string, { succeeded?: number | null; failed?: number | null; duration_s?: number | null }>;
 }
 
