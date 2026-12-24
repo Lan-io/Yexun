@@ -22,8 +22,6 @@ const LINES = {
   close: "M5 5l10 10M15 5L5 15",
   copy: "M7 7V4h9v9h-3M4 7h9v9H4z",
   more: "M4 10h.1M10 10h.1M16 10h.1",
-  moving: "M1.5 10c2-5.5 4-5.5 5.7 0s3.7 5.5 5.6 0 3.7-5.5 5.7 0",
-  still: "M2 10h16",
   plus: "M10 4v12M4 10h12",
   minus: "M4 10h12",
   fit: "M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4",
