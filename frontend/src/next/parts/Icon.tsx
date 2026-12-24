@@ -11,7 +11,7 @@ const FILLED = {
   holds: "M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM7 6.7v6.6h2.1V6.7zm3.9 0v6.6H13V6.7z",
   accounts: "M10 2.4a3.9 3.9 0 1 1 0 7.8 3.9 3.9 0 0 1 0-7.8zM2.8 17.5c.4-4 3.3-6 7.2-6s6.8 2 7.2 6z",
   play: "M5 2.8 16.5 10 5 17.2z",
-  stop: "M4.5 4.5h11v11h-11z",
+  pause: "M5 3.5h3.6v13H5zM11.4 3.5H15v13h-3.6z",
 } as const;
 
 /** Line icons on the same grid. */

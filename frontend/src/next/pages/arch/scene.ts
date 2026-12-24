@@ -781,7 +781,7 @@ export class ArchScene {
         };
       });
       const lines = this.along.map(({ x, y, z }) => onScreen(x, y, z));
-      placeNames(names, lines, width, narrow ? height - 2 : height - 90).forEach((spot, i) => {
+      placeNames(names, lines, width, narrow ? height - 2 : height - 106).forEach((spot, i) => {
         const stand = this.stands[i];
         stand.place = spot.place;
         stand.wanted = { x: spot.x - names[i].x, y: spot.y - names[i].y };
@@ -795,7 +795,7 @@ export class ArchScene {
         stand.offset.y += (wanted.y - stand.offset.y) * glide;
       }
       const on = lit.nodes.has(stand.node.id);
-      const covered = !narrow && at.y > height - 84;
+      const covered = !narrow && at.y > height - 100;
       name.style.opacity = this.entry * 2.2 - stand.node.c * 0.17 - (stand.floor < 0 ? 0.35 : 0) < 1 ? "0" : on ? "1" : narrow || covered ? "0" : "0.25";
       name.style.transform = `translate(${(at.x + stand.offset.x).toFixed(1)}px, ${(at.y + stand.offset.y).toFixed(1)}px)`;
       name.style.zIndex = stand.node.id === focus ? "3" : on ? "2" : "1";
