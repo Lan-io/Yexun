@@ -377,6 +377,14 @@ test("backups: squares and lines across two months", () => {
   assert.deepEqual(backupHead(lines, "昨夜"), { title: "昨夜已备份", figure: { done: 2, total: 3 } });
 });
 
+test("backups: a device never collected up to that night is not missed there, as on the other pages (LAN-263)", () => {
+  const months = [month("2026-12", ["a", [backup("2026-12-03", "unchanged")]], ["b", [backup("2026-12-03", "none")]], ["new", []])];
+  const figure = (unborn) => backupHead(backupLines(months, ["2026-12-03"], unborn), "当夜").figure;
+  assert.deepEqual(figure(new Set()), { done: 1, total: 3 });
+  assert.deepEqual(figure(new Set(["new"])), { done: 1, total: 2 }, "the one that was collected before is still missed");
+  assert.deepEqual(figure(new Set(["a", "new"])), { done: 1, total: 2 }, "a backup is never dropped");
+});
+
 test("backups: headline without a backup, and with a first one", () => {
   const line = (last) => ({ id: last, name: "", ip: "", squares: [last], cells: [], last, cell: undefined });
   assert.deepEqual(backupHead([line("none")], "当夜"), { title: "当夜没有采集", figure: null });
