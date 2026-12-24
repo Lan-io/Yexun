@@ -55,8 +55,6 @@ const STEP = [
 export type StepKey = (typeof STEP)[number][0];
 export const STEPS = PHASES.map((phase, i) => ({
   key: STEP[i][0],
-  /** Only a time of the clock: the order already says that a step follows the one before it. */
-  at: /^\d/.test(phase.at) ? phase.at : "",
   name: [STEP[i][1], STEP[i][2]] as const,
   edges: EDGES.filter((edge) => edge.phases.includes(phase.key)).map((edge) => edge.id),
 }));

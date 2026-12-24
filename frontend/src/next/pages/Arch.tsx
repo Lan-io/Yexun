@@ -209,12 +209,12 @@ function Night({ step, playing, onPlay, onStep }: { step: number; playing: boole
         <Icon name={playing ? "pause" : "play"} />
       </button>
       <ol>
-        {STEPS.map(({ key, at, name }, i) => (
+        {STEPS.map(({ key, name }, i) => (
           <li key={key} data-past={(step >= 0 && i < step) || undefined}>
             <button type="button" aria-pressed={i === step} onClick={() => onStep(i)}>
               <StepIcon step={key} />
               <span className="arch-step">
-                {at && <span className="num">{at}</span>} <span>{name[0]}</span>
+                <span>{name[0]}</span>
                 {/^\w/.test(name[0]) && " "}
                 <span>{name[1]}</span>
               </span>

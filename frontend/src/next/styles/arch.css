@@ -213,10 +213,6 @@
   text-align: center;
   white-space: nowrap;
 }
-.arch-step .num {
-  margin-right: 4px;
-  font-size: 15px;
-}
 .step-icon {
   --a: #7d7d7d;
   --b: #474747;
@@ -584,7 +580,7 @@
   .arch-night li button {
     justify-content: flex-start;
     height: 100%;
-    padding: 10px 0 8px;
+    padding: 10px 0 12px;
   }
   .arch-night li,
   .arch-night ol {
@@ -601,11 +597,6 @@
   .arch-step {
     display: flex;
     flex-direction: column;
-  }
-  .arch-step .num {
-    order: 1;
-    margin: 0;
-    font-size: 13px;
   }
   .arch-card {
     border-top: 1px solid var(--line);

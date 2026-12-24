@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### LAN-257: The night on the architecture page as a line of small bodies (2026-12-24)
 
-- **Changed**: the bar under the map of `/next/arch` shows the seven steps as small bodies in the shading of the map, joined by a line that lights up while the night plays; only the two steps with a time of the clock have one, 「随后」「随时」「手动」 are gone. The button is an icon, and pauses instead of starting over.
+- **Changed**: the bar under the map of `/next/arch` shows the seven steps as small bodies in the shading of the map, joined by a line that lights up while the night plays. Under each only its name: no times, no 「随后」「随时」「手动」. The button is an icon, and pauses instead of starting over.
 - **Changed**: on a phone all seven fit on the screen; the bar no longer scrolls sideways.
 - **Fixed**: the bar and the details of a component let nothing of the map shine through.
 - **Changed**: `DESIGN.md` names rows of empty words as a sign of going off course.
