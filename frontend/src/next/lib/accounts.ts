@@ -3,6 +3,7 @@ import type { DeviceCard } from "../../api/types";
 import { accountState, personText, type AccountRow, type AuditRow } from "../../lib/accounts.ts";
 import { codeLabel } from "../../lib/status.ts";
 import { monthDay } from "./dates.ts";
+import { words } from "../../lib/words.ts";
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -51,7 +52,7 @@ function deviceName(id: string, devices: readonly DeviceCard[]): string {
   return device.management_ip ? `${device.hostname}（${device.management_ip}）` : device.hostname;
 }
 
-const FILE_NAME: Record<string, string> = { "daily_inspection.html": "拂晓简报", "registration.xlsx": "登记表" };
+const FILE_NAME = words({ "daily_inspection.html": "拂晓简报", "registration.xlsx": "登记表" });
 
 /** A download is stored as its address. The day is in it since LAN-234; older lines say that it was not kept. */
 function downloadText(row: Pick<AuditRow, "target" | "detail">, devices: readonly DeviceCard[], now: number): string {

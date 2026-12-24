@@ -49,7 +49,7 @@ from aion.assist.qa.rules import redact
 from aion.assist.run import AssistRefused
 from aion.assist.settings import AssistSettings, parse_assist
 from aion.config import PROJECT_ROOT, ConfigError, inventory_path, load_settings, resolve_data_root
-from aion.demo.gate import FormHandler, Gate, GateError, LoginResult, Policy, client_ip, read_cookie, session_valid
+from aion.demo.gate import IDLE_HEADER, FormHandler, Gate, GateError, LoginResult, Policy, client_ip, read_cookie, session_valid
 from aion.inventory import InventoryError, load_inventory
 from aion.license import enforce_license
 
@@ -87,7 +87,7 @@ class Job:
 
 Answer = Callable[[str, Callable[[], None], str], Outcome]
 # cookie, address asked for, client address -> status of the sign-in service, user name
-AccountCheck = Callable[[str, str, str], tuple[int, str]]
+AccountCheck = Callable[[str, str, str, "str | None"], tuple[int, str]]
 
 
 class JobQueue:
@@ -262,11 +262,20 @@ class Access:
                 return LoginResult("paused")
 
 
-def ask_sign_in(cookie: str, asked: str, ip: str, *, port: int = SIGN_IN_PORT) -> tuple[int, str]:
-    """May this session use Q&A? The sign-in service also writes the audit row for a question."""
+def ask_sign_in(
+    cookie: str, asked: str, ip: str, idle: str | None = None, *, port: int = SIGN_IN_PORT
+) -> tuple[int, str]:
+    """May this session use Q&A? The sign-in service also writes the audit row for a question.
+
+    ``idle`` goes along as the page sent it (LAN-235): an open page asks for the status every minute,
+    and without it each of those would count as something the person did.
+    """
+    headers = {"Cookie": cookie, "X-Original-URI": asked, "X-Real-IP": ip}
+    if idle is not None:
+        headers[IDLE_HEADER] = idle if idle.isascii() and idle.isdigit() else "-"
     conn = http.client.HTTPConnection(BIND_HOST, port, timeout=SIGN_IN_TIMEOUT_S)
     try:
-        conn.request("GET", "/_gate/auth-ask", headers={"Cookie": cookie, "X-Original-URI": asked, "X-Real-IP": ip})
+        conn.request("GET", "/_gate/auth-ask", headers=headers)
         reply = conn.getresponse()
         return reply.status, reply.getheader("X-Aion-User") or ""
     except (OSError, ValueError, http.client.HTTPException):
@@ -330,7 +339,8 @@ def make_handler(
 
         def _account(self) -> tuple[bool, str] | None:
             """Whether the account may ask, and its name; ``None`` after the refusal has been sent."""
-            code, user = account(self.headers.get("Cookie") or "", urlparse(self.path).path, client_ip(self))
+            idle = self.headers.get(IDLE_HEADER)
+            code, user = account(self.headers.get("Cookie") or "", urlparse(self.path).path, client_ip(self), idle)
             if code == 204 and user:
                 return True, user
             if code == 403:

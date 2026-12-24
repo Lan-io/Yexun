@@ -29,6 +29,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-234, LAN-236 | `5ed636b` | #288 | The audit keeps the day of a download; the architecture page names the sign-in service with its limits; not deployed |
 | LAN-258 | `be7a666` | #287 | Collection and backups of `/next` say what they could not read; a device collected again by hand does not change the night; not deployed |
 | LAN-248 | `7f950e0` | #269 | Questions, accounts and audit of `/next` on the board; not deployed |
 | LAN-250 | `6bc3d38` | #270 | Sign-in, gate and outage pages and the report header in the new look; goes live with the next deploy, there is no `/next` for it |

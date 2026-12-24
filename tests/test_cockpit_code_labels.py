@@ -23,7 +23,7 @@ LOAD_DAY_PY = ROOT / "src" / "aion" / "analysis" / "load_day.py"
 def _extract_code_label_keys(ts_path: Path) -> set[str]:
     source = ts_path.read_text(encoding="utf-8")
     match = re.search(
-        r"export const CODE_LABEL:\s*Record<string,\s*string>\s*=\s*\{(?P<body>[^}]+)\}",
+        r"export const CODE_LABEL\s*=\s*words\(\{(?P<body>[^}]+)\}\)",
         source,
     )
     if match is None:
