@@ -18,8 +18,8 @@ test("the list holds every component once, with the number that stands in the pi
 
 test("a night has the steps of the map, and every line is used by one of them", () => {
   assert.equal(STEPS.length, PHASES.length);
-  assert.deepEqual(STEPS.map((step) => step.at), PHASES.map((phase) => phase.at));
-  for (const step of STEPS) assert.ok(step.edges.length > 0, step.name);
+  assert.deepEqual(STEPS.map((step) => step.at), ["02:30", "", "", "", "", "13:00", ""], "only times of the clock");
+  for (const step of STEPS) assert.ok(step.edges.length > 0, step.key);
   assert.deepEqual([...new Set(STEPS.flatMap((step) => step.edges))].sort(), EDGES.map((edge) => edge.id).sort());
 });
 
