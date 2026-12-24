@@ -7,13 +7,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-### LAN-258: Three fixes after the review of collection and backups (2026-12-24)
+### LAN-234, LAN-236: The day of a download in the audit; sign-in on the architecture page (2026-12-24)
+
+- **Fixed** (LAN-234): the audit keeps the day of a downloaded report or registration table: `/export/registration.xlsx?date=2026-12-23`. It used to drop it. The day is read as the read-only API reads it (none means today); one that is no date is marked `bad_date` and its text is not kept. Leading slashes are folded before the address is read, so `//export/…` keeps its path, and `//api/qa/ask` is an asked question too.
+- **Added** (LAN-234): `/next/accounts/audit` says 「拂晓简报 12月22日」, 「登记表 …」 or the device and 「配置备份 …」. Older lines say 「没有记日期」. A manual run of the AI pass names the scheduled task.
+- **Changed** (LAN-236): the entry on the architecture page names the sign-in service (`:8770`), the lock (5 failures within 1 hour, 15 minutes) and the session (8 hours, 2 hours idle); the Q&A service names the embedding service (`:8768`). A test compares them with the back end. The map is shared, so `/deck/arch` shows the same two texts; that is all that changes there.
+- **Boundary**: who may download, lock and session limits are unchanged; no API, database or dependency change. Not deployed.
+- **Verified**: full `pytest`, pyright, frontend tests, Markdown lint; browser checks of the audit and the architecture page at 390 to 1920 px.
+
+### LAN-258: Four fixes after the review of collection and backups (2026-12-24)
 
 - **Fixed**: `/next/collect` says when the batch log of last night could not be read, with the reason and a retry. A round without a run file is then 「未取到」, not 「没有记录」.
 - **Fixed**: the sessions stand in the order they started, not by device id, so they make a staircase whatever the devices are numbered.
-- **Fixed**: `/next/backups?diff=…` for a change that is not there (older than the 30 nights, no change that night, unknown device, damaged link) says so. It used to show the newest change, which may be of another device.
+- **Fixed**: `/next/backups?diff=…` for a change that is not there (older than the 30 nights, no change that night, unknown device, damaged link) says so. It used to show the newest change, which may be of another device. It is said above the wall on a narrow screen, beside it on a wide one.
+- **Fixed**: a device collected again by hand later that day no longer changes the night on `/next/collect`: failures are counted from the run files like the counts of the rounds, and such a session has no bar.
 - **Boundary**: frontend and documents only; no API or dependency change; `/deck` is unchanged. Not deployed.
-- **Verified**: frontend tests (276, one new test per fix), Markdown lint; checks in a browser at 390 and 1440 px.
+- **Verified**: frontend tests (277, one new test per fix), Markdown lint; checks in a browser at 390, 1100 and 1440 px.
 
 ### LAN-248: Questions and accounts of the new cockpit on the board (2026-12-24)
 

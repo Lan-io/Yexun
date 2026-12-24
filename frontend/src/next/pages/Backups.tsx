@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { formatDiffParam } from "../../lib/backups";
@@ -49,17 +49,31 @@ function Nights({ dates, lines }: { dates: readonly string[]; lines: readonly Ba
   const newest = useMemo(() => latestChange(lines), [lines]);
   const shown = asked === null ? newest : "why" in asked ? null : asked;
 
+  // Where the change stands below the wall, go there.
+  const toRead = () => {
+    if (read.current && list.current && read.current.offsetTop > list.current.offsetTop) read.current.scrollIntoView({ block: "start" });
+  };
+  // From 「没有找到」 to a change: it is only there after the next drawing, and the button that was pressed is gone.
+  const coming = useRef(false);
+  useEffect(() => {
+    if (!coming.current || !read.current) return;
+    coming.current = false;
+    if (document.activeElement === document.body) read.current.focus({ preventScroll: true });
+    toRead();
+  });
+
   const choose = (id: string, day: string) => {
     const next = new URLSearchParams(params);
     next.set("diff", formatDiffParam({ deviceId: id, date: day }));
     setParams(next, { replace: true });
-    // Where the change stands below the wall, go there.
-    if (read.current && list.current && read.current.offsetTop > list.current.offsetTop) read.current.scrollIntoView({ block: "start" });
+    if (read.current) toRead();
+    else coming.current = true;
   };
   const latest = () => {
     const next = new URLSearchParams(params);
     next.delete("diff");
     setParams(next, { replace: true });
+    coming.current = true;
   };
   const back = () => {
     const square = shown && list.current?.querySelector<HTMLElement>(`[data-square="${CSS.escape(`${shown.line.id}@${dates[shown.at]}`)}"]`);
@@ -74,6 +88,19 @@ function Nights({ dates, lines }: { dates: readonly string[]; lines: readonly Ba
   const legend = SQUARE_LEGEND.filter(([square]) => lines.some((one) => one.squares.includes(square)));
   return (
     <>
+      {lost && (
+        <div className="backup-read" data-lost>
+          <section className="pane diff-lost" role="status">
+            <h2>没有找到这次变化</h2>
+            <p>{lost}</p>
+            {newest && (
+              <button type="button" className="btn" onClick={latest}>
+                看最近一次变化
+              </button>
+            )}
+          </section>
+        </div>
+      )}
       <section className="pane backup-wall" data-alone={(!shown && !lost) || undefined} ref={list} aria-label="近 30 夜的备份">
         <header>
           <h1>
@@ -160,21 +187,8 @@ function Nights({ dates, lines }: { dates: readonly string[]; lines: readonly Ba
           {demo && access.canDownload && <p className="quiet">演示环境不提供下载</p>}
         </footer>
       </section>
-      {lost && (
-        <div className="backup-read">
-          <section className="pane diff-lost" role="status">
-            <h2>没有找到这次变化</h2>
-            <p>{lost}</p>
-            {newest && (
-              <button type="button" className="btn" onClick={latest}>
-                看最近一次变化
-              </button>
-            )}
-          </section>
-        </div>
-      )}
       {shown && (
-        <div className="backup-read" ref={read}>
+        <div className="backup-read" ref={read} tabIndex={-1}>
           <Difference
             key={`${shown.line.id}@${dates[shown.at]}`}
             line={shown.line}

@@ -195,6 +195,8 @@ export function stagesOf(fleet: FleetPayload, p: PipelinePayload | null, ai: AiI
 
 export interface Session {
   state: "ok" | "failed" | "skipped" | "none";
+  /** Its files of that round. */
+  stats: DeviceCard["collect"][Round];
   /** Place on the axis of the round, in percent; null when the session left no times. */
   bar: { left: number; width: number } | null;
   seconds: number | null;
@@ -236,18 +238,25 @@ export function axisOf(fleet: FleetPayload, round: Round, p: PipelinePayload | n
   return { start, end: Math.max(end, start + 1) };
 }
 
+/**
+ * The summary of a round says what became of each device in it, and its counts are made from the same rows. The
+ * files of a device are written again when somebody collects it by hand later that day: those are not this night's.
+ */
 function sessionOf(card: DeviceCard, round: Round, run: RunSummary | null, axis: Axis | null): Session {
-  const stats = card.collect[round];
+  const over = stampSeconds(run?.finished_at);
+  const began = stampSeconds(card.collect[round]?.started_at);
+  const stats = over !== null && began !== null && began > over ? null : card.collect[round];
   const row = run?.devices.find((device) => device.device_id === card.device_id);
   const status = row?.status ?? (round === "basic" ? card.basic_status : card.standard_status);
-  const failed = status === "fail" || stats?.success === false;
-  const state = failed ? "failed" : stats || status === "ok" ? "ok" : status === "skipped" ? "skipped" : "none";
+  const failed = status ? status === "fail" : stats?.success === false;
+  const state = failed ? "failed" : status === "ok" || (!status && stats) ? "ok" : status === "skipped" ? "skipped" : "none";
   const from = stampSeconds(stats?.started_at);
   const to = stampSeconds(stats?.finished_at);
   const share = (value: number) => (axis ? Math.min(100, Math.max(0, ((value - axis.start) / (axis.end - axis.start)) * 100)) : 0);
   const message = /^ok$/i.test(row?.message ?? "") ? "" : (row?.message ?? "");
   return {
     state,
+    stats,
     bar: from !== null && to !== null && axis ? { left: Math.min(99.2, share(from)), width: Math.max(0.8, share(to) - share(from)) } : null,
     seconds: stats?.duration_s ?? secondsBetween(stats?.started_at, stats?.finished_at),
     why: failed ? message || stats?.error || "没有写明原因" : state === "skipped" ? message : "",
@@ -268,7 +277,7 @@ function reasonText(sessions: Record<Round, Session>): string {
  * has none. Those without a time come last. The numbers of the devices do not have to follow the inventory.
  */
 export function byStart(rows: readonly DeviceRow[]): DeviceRow[] {
-  const start = ({ card }: DeviceRow) => stampSeconds(card.collect.basic?.started_at) ?? stampSeconds(card.collect.standard?.started_at) ?? Infinity;
+  const start = ({ sessions }: DeviceRow) => stampSeconds(sessions.basic.stats?.started_at) ?? stampSeconds(sessions.standard.stats?.started_at) ?? Infinity;
   return [...rows].sort((a, b) => {
     const [one, two] = [start(a), start(b)];
     return one === two ? a.card.device_id.localeCompare(b.card.device_id) : one - two;
