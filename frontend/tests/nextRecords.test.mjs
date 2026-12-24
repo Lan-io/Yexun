@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { backupHead, backupLines, baselineText, changeComment, diffLines, diffText, ruleHits, squareOf } from "../src/next/lib/backups.ts";
 import { aiStage, axisOf, beforeText, collectHead, deviceRows, stagesOf, stored } from "../src/next/lib/collect.ts";
 import { addDays } from "../src/next/lib/dates.ts";
-import { filesOf, historyNights, periodText, rateFloor, recordsOf } from "../src/next/lib/history.ts";
+import { filesOf, heldLevels, historyNights, periodText, rateFloor, recordsOf } from "../src/next/lib/history.ts";
 import { clock, durationText, roundDuration, secondsBetween, sizeText } from "../src/next/lib/units.ts";
 
 const DAY = "2026-12-23";
@@ -105,6 +105,19 @@ test("history: nights before the first data are neither drawn nor listed", () =>
   assert.equal(nights[2].collected, null, "nothing ran: no 0/1");
   assert.deepEqual(recordsOf(nights).map((night) => night.date), [DAY, day(-1)]);
   assert.equal(periodText(nights), "12月21日至12月23日，12月22日起有数据，1 夜没有简报");
+});
+
+test("history: only a device with every P0–P2 risk on hold counts as held", () => {
+  const line = (level, held) => ({ level, held });
+  const rows = [
+    { level: null, lines: [line("P1", true), line("P2", true)] },
+    { level: "P3", lines: [line("P2", true), line("P3", false)] },
+    // One of its two is still to be dealt with.
+    { level: "P2", lines: [line("P1", true), line("P2", false)] },
+    { level: "P1", lines: [line("P1", false)] },
+    { level: null, lines: [] },
+  ];
+  assert.deepEqual(heldLevels(rows), [0, 1, 1]);
 });
 
 test("history: files of a night", () => {
