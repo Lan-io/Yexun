@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-256: Overview of the new cockpit as a board, with the device drawn (2026-12-24)
+
+- **Changed**: `/next` opens on a board of panels in the dark look: load of every device as a dot matrix, four figures with their 30 nights, what to handle, one device in full, device states, AI 解读, 30 nights of every device, and the run of the night session by session. Pointing at a night in any chart shows its figures everywhere, a click opens it. The table and the drawer are gone.
+- **Added**: `parts/Chassis.tsx` with `lib/chassis.ts`: the front of a device laid out from the interface names, fans and power supplies of the night, with the faulty port, fan, power supply or processor lit and named. A device without data shows a dashed outline of its last collected night, with that date. When ports would become specks it falls back to plain dots. The device page takes the same part later.
+- **Changed**: the page shows the most urgent device that has data first and keeps a device picked by hand over nights. The number of ports in use is no longer marked for a port that is down; the port itself is. AI 解读 is always open.
+- **Changed**: the line on the batch stands in the board's first panel on the overview, under the top bar elsewhere.
+- **Boundary**: frontend and documents only, drawn with SVG and CSS; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (238), Markdown lint; 113 browser checks (no report, batch running or failed, quiet night, no devices, API errors, viewer, keyboard, touch, less motion, 320 to 2560 px), no text under 4.5:1 in both themes; the browser checks of LAN-245 to LAN-247. Not checked: Safari, Windows, production data.
+
 ### LAN-259: The dot-matrix moon as the mark of the new cockpit (2026-12-24)
 
 - **Changed**: `/next` shows the mark the owner chose, a moon of light squares with one orange cell: 36 px in the rail and on the phone's top bar, 16 px on the 拂晓简报 button (half a sun of the same squares). Drawn at its own size on whole pixels, never scaled.

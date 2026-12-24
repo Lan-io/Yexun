@@ -13,8 +13,9 @@ import {
   kindsOf,
   nightCaption,
   portsInUse,
+  readingsOf,
+  remarksOf,
   replacedText,
-  valuesOf,
 } from "../src/next/lib/overview.ts";
 
 const card = (device_id, status = "healthy", extra = {}) => ({
@@ -156,9 +157,7 @@ test("a failed collection has no values and is never normal, with or without a r
   const view = buildOverview(fleetOf(), "昨夜");
   const row = view.rows.find((item) => item.id === "dev-02");
   assert.equal(row.lines[0].text, "采集失败，SSH connect timed out");
-  const values = valuesOf(row, view);
-  assert.deepEqual([values.cpu.text, values.memory.text, values.temperature.text, values.hardware[0].text, values.ports.text], ["—", "—", "—", "—", "—"]);
-  assert.equal(values.backup.text, "缺失");
+  assert.deepEqual(readingsOf(row), { cpu: null, memory: null, temperature: null, ports: null });
   assert.equal(view.collected, 7);
 
   const bare = buildOverview(
@@ -193,31 +192,31 @@ test("only a healthy device is 正常; not run, disabled and unknown states are 
   assert.equal(view.total, 3, "a disabled device is not expected to be collected");
 });
 
-test("a value is marked only where the report has a risk", () => {
+test("readings are the night's own, with their unit and their share of the scale", () => {
   const view = buildOverview(fleetOf(), "昨夜");
-  const of = (id) => valuesOf(view.rows.find((row) => row.id === id), view, fleetOf().analysis.parse_warnings);
-  assert.deepEqual([of("dev-03").cpu.text, of("dev-03").cpu.level], ["91%", "P2"]);
-  assert.deepEqual([of("dev-01").hardware[0].text, of("dev-01").hardware[0].level], ["风扇 3/4", "P1"]);
-  assert.equal(of("dev-01").ports.level, "P2");
-  assert.equal(of("dev-08").hardware[0].text, "正常");
-  const quiet = buildOverview(fleetOf({ devices: [card("dev-21", "healthy", { cpu: 99 })], analysis: { risks: [], trend: { available: true }, parse_warnings: [] } }), "昨夜");
-  assert.equal(valuesOf(quiet.rows[0], quiet).cpu.level, undefined, "the page has no thresholds of its own");
+  const { cpu, temperature, ports } = readingsOf(view.rows.find((row) => row.id === "dev-03"));
+  assert.deepEqual(cpu, { value: 91, unit: "%", share: 0.91 });
+  assert.deepEqual([temperature.value, temperature.unit], [41, "°C"]);
+  assert.deepEqual([ports.value, ports.unit], [44, "/104"]);
 });
 
-test("power and fans that were not parsed are 未评估, never 正常", () => {
+test("power and fans that were not parsed are 未评估, never passed over", () => {
   const warning = [{ device_id: "dev-08", code: "environment_unparsed", message: "风扇输出未解析" }];
-  const fleet = fleetOf();
-  fleet.analysis.parse_warnings = warning;
-  const view = buildOverview(fleet, "昨夜");
-  assert.equal(valuesOf(view.rows.find((row) => row.id === "dev-08"), view, warning).hardware[0].text, "未评估");
+  const view = buildOverview(fleetOf(), "昨夜");
+  const of = (id) => remarksOf(view.rows.find((row) => row.id === id), "昨夜", warning);
+  assert.deepEqual(of("dev-08"), ["电源风扇未评估"]);
+  assert.deepEqual(of("dev-07"), ["配置有变化"]);
+  assert.deepEqual(of("dev-02"), ["昨夜没有配置备份"]);
+  assert.deepEqual(of("dev-01"), []);
 });
 
 test("ports: physical ones when the night has them, the old count before", () => {
-  assert.equal(portsInUse({ interfaces: { total: 120, up: 60, physical_total: 104, physical_up: 44 } }).text, "44/104");
-  assert.equal(portsInUse({ interfaces: { total: 120, up: 60 } }).text, "60/120");
-  assert.equal(portsInUse({ interfaces: { total: 120, up: 60, physical_total: 104 } }).text, "60/120", "half a pair is not used");
-  assert.equal(portsInUse({ interfaces: { physical_total: 0, physical_up: 0 } }).text, "—");
-  assert.equal(portsInUse({ interfaces: null }).text, "—");
+  const of = (interfaces) => portsInUse({ interfaces });
+  assert.deepEqual(of({ total: 120, up: 60, physical_total: 104, physical_up: 44 }), { up: 44, total: 104 });
+  assert.deepEqual(of({ total: 120, up: 60 }), { up: 60, total: 120, logical: true });
+  assert.deepEqual(of({ total: 120, up: 60, physical_total: 104 }), { up: 60, total: 120, logical: true }, "half a pair is not used");
+  assert.equal(of({ physical_total: 0, physical_up: 0 }), null);
+  assert.equal(of(null), null);
 });
 
 test("fault words are the report's own", () => {

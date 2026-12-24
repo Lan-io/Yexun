@@ -2,10 +2,10 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, useResource } from "../../api/client";
 import type { DevicePayload, DeviceTrendPayload, RiskNightsPayload, TimelinePayload } from "../../api/types";
-import { facts, lastCollected, lastText, membersOf } from "../lib/device";
+import { facts, lastCollected, lastText, membersOf, portFaults } from "../lib/device";
 import { kindName, vendorName } from "../lib/find";
 import { bandsOf, riskBand, type Night } from "../lib/nights";
-import { buildOverview, rank, type FleetRow, type Overview } from "../lib/overview";
+import { buildOverview, type FleetRow, type Overview } from "../lib/overview";
 import { HOME } from "../lib/sections";
 import { Empty, Loading, Missing } from "../parts/Notes";
 import { useNext } from "../state";
@@ -150,20 +150,6 @@ function Page({
 }
 
 const Bold = ({ on, children }: { on?: boolean; children: ReactNode }) => (on ? <b>{children}</b> : <>{children}</>);
-
-/** Ports named by the risks of the night: what is wrong, and how badly. */
-function portFaults(row: FleetRow | undefined): { text: Map<string, string>; level: Map<string, string> } {
-  const text = new Map<string, string>();
-  const level = new Map<string, string>();
-  for (const line of row?.lines ?? []) {
-    const ports = line.row.ports?.length ? line.row.ports : line.row.port ? [line.row.port] : [];
-    for (const port of ports) {
-      text.set(port, text.has(port) ? `${text.get(port)}；${line.text}` : line.text);
-      if (rank(line.level) < rank(level.get(port))) level.set(port, line.level);
-    }
-  }
-  return { text, level };
-}
 
 /** The devices before and after this one, in the order of the overview: the most urgent first. */
 function Neighbours({ id, rows }: { id: string; rows: readonly FleetRow[] }) {

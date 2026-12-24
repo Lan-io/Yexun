@@ -1,7 +1,7 @@
 /** LAN-245: the words and figures of the device page. Pure; every value is the night's own, never an older one. */
 import type { BackupCell, DevicePayload, MetaDetail, ParseWarning, TempItem, TrendPoint } from "../../api/types";
 import { monthDay } from "./dates.ts";
-import { missedText, type FleetRow } from "./overview.ts";
+import { missedText, rank, type FleetRow } from "./overview.ts";
 import { buildPanel, comparePorts, partState } from "./panel.ts";
 
 /** Newest night before the one on screen on which the device was collected; null within the 30 nights. */
@@ -381,4 +381,18 @@ export function linePath(values: readonly (number | null)[], max: number, width:
     open = true;
   });
   return path;
+}
+
+/** Ports named by the risks of the night: what is wrong, and how badly. */
+export function portFaults(row: FleetRow | undefined): { text: Map<string, string>; level: Map<string, string> } {
+  const text = new Map<string, string>();
+  const level = new Map<string, string>();
+  for (const line of row?.lines ?? []) {
+    const ports = line.row.ports?.length ? line.row.ports : line.row.port ? [line.row.port] : [];
+    for (const port of ports) {
+      text.set(port, text.has(port) ? `${text.get(port)}；${line.text}` : line.text);
+      if (rank(line.level) < rank(level.get(port))) level.set(port, line.level);
+    }
+  }
+  return { text, level };
 }
