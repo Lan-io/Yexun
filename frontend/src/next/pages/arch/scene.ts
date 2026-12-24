@@ -781,7 +781,7 @@ export class ArchScene {
         };
       });
       const lines = this.along.map(({ x, y, z }) => onScreen(x, y, z));
-      placeNames(names, lines, width, narrow ? height - 2 : height - 90).forEach((spot, i) => {
+      placeNames(names, lines, width, narrow ? height - 2 : height - 106).forEach((spot, i) => {
         const stand = this.stands[i];
         stand.place = spot.place;
         stand.wanted = { x: spot.x - names[i].x, y: spot.y - names[i].y };
