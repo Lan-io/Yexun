@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Changed**: a viewer stays signed in as long as a page is open (a wall screen); two hours without any request still end the session. No absolute limit for local viewers; viewers whose password RADIUS checks keep the 8 hours. Their cookie carries no lifetime and goes with the browser.
 - **Fixed**: the refresh of an open page no longer keeps an administrator signed in: two hours after the last press, key, wheel or page opened the session ends, 8 hours stay the limit. Both cockpits send `X-Aion-Idle` (seconds since then) with every request; the Q&A service passes it on. It can only end a session earlier: missing means now, as before, and junk means no act. The role is read from the account file each time.
 - **Unchanged**: kick, disable, role, password and second-factor changes end every session at once, however long it has been open.
+- **Fixed**: a downloaded file, risk code, vendor or device word called `constructor` or `toString` is shown as it was written. The tables that translate such words know only their own entries (`frontend/src/lib/words.ts`).
 - **Boundary**: no database change (going back needs none), no nginx change, no dependency; downloads, permissions, lock and audit are unchanged. Not deployed.
 - **Verified**: full `pytest` with nginx, pyright, frontend tests, Markdown lint; sessions of both roles over 2 hours, 8 hours and 26 to 100 hours on a false clock; 39 browser checks of the header in both cockpits.
 

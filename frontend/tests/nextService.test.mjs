@@ -2,11 +2,14 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { commandName, memberValue, sensorStatus } from "../src/next/lib/device.ts";
+import { kindName, vendorName } from "../src/next/lib/find.ts";
+import { partState, portState } from "../src/next/lib/panel.ts";
 import { auditTarget, auditTime, loginTime, matching, stateOf } from "../src/next/lib/accounts.ts";
 import { nodeOf } from "../src/next/lib/arch.ts";
 import { sourcesOf, textOf, turnState } from "../src/next/lib/ask.ts";
 import { idleSeconds } from "../src/lib/idle.ts";
-import { CODE_LABEL } from "../src/lib/status.ts";
+import { CODE_LABEL, codeLabel, roleLabel, typeLabel } from "../src/lib/status.ts";
 
 const at = (iso) => Date.parse(iso) / 1000;
 const NOW = at("2026-12-24T04:00:00+08:00");
@@ -127,6 +130,25 @@ test("a download in the audit names the file and its day (LAN-234)", () => {
   assert.equal(target("/registration.xlsx"), "/registration.xlsx");
   assert.equal(target("/export/other.zip?date=2026-12-22"), "/export/other.zip?date=2026-12-22");
   assert.equal(auditTarget({ kind: "export_denied", target: "/export/registration.xlsx?date=2026-12-22", detail: {} }, [], NOW), "登记表 12月22日");
+});
+
+test("a word from outside that every object knows is shown as it was written", () => {
+  for (const word of ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"]) {
+    const asked = `/export/${word}`;
+    assert.equal(auditTarget({ kind: "askeddenied", target: asked, detail: {} }, [], NOW), asked);
+    assert.equal(auditTarget({ kind: "export", target: `${asked}?date=2026-12-22`, detail: {} }, [], NOW), `${asked}?date=2026-12-22`);
+    assert.equal(auditTarget({ kind: "hold_add", target: `dev-07 ${word}`, detail: {} }, [], NOW), `dev-07 ${word}`);
+    assert.equal(codeLabel(word), word);
+    assert.equal(typeLabel(word), word);
+    assert.equal(roleLabel(word), word);
+    assert.equal(vendorName(word), word);
+    assert.equal(kindName({ role: word, device_type: word }), word);
+    assert.equal(sensorStatus(word), word);
+    assert.equal(commandName(word), word);
+    assert.equal(memberValue("role", word), word);
+    assert.equal(portState(word), "other");
+    assert.deepEqual(partState({ state: word }), { text: word, state: "plain" });
+  }
 });
 
 test("LAN-235: every request says how long ago the person did something", () => {

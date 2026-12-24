@@ -1,11 +1,12 @@
 /** LAN-243: the device finder. Pure. Vendor and role match in Chinese and English. */
 import type { DeviceCard } from "../../api/types";
+import { words } from "../../lib/words.ts";
 
-const VENDOR: Record<string, string> = { huawei: "华为", h3c: "华三", dptech: "迪普" };
+const VENDOR = words({ huawei: "华为", h3c: "华三", dptech: "迪普" });
 /** Other names people type for the same vendor. */
-const VENDOR_ALSO: Record<string, string> = { h3c: "新华三" };
+const VENDOR_ALSO = words({ h3c: "新华三" });
 
-const KIND: Record<string, string> = {
+const KIND = words({
   core: "核心",
   aggregation: "汇聚",
   access: "接入",
@@ -17,7 +18,7 @@ const KIND: Record<string, string> = {
   wlc: "无线控制器",
   wlan: "无线控制器",
   switch: "交换机",
-};
+});
 
 export function vendorName(vendor: string | null | undefined): string {
   if (!vendor) return "";
