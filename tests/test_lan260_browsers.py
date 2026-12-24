@@ -113,8 +113,8 @@ class Look:
         page.on("requestfailed", self._failed)
 
     def _failed(self, request: Any) -> None:
-        # Leaving a page ends what it was still asking for.
-        if not re.search(r"ERR_ABORTED|BINDING_ABORTED|cancel", request.failure or "", re.I):
+        # Leaving a page ends what it was still asking for, and an address that turns out to be a file opens no page.
+        if not re.search(r"ERR_ABORTED|BINDING_ABORTED|cancel|Frame load interrupted", request.failure or "", re.I):
             self.complaints.append(f"{request.failure} {request.url.removeprefix(self.site)}")
 
     def open(self, address: str) -> Any:
@@ -127,6 +127,16 @@ class Look:
         expect(self.page.locator("main").first).to_be_visible()
         expect(self.page.locator("main .loading")).to_have_count(0)
         self.page.wait_for_load_state("networkidle")
+
+    @property
+    def in_space(self) -> bool:
+        """Can this browser draw the architecture in space here? Firefox on the runner cannot."""
+        return self.page.evaluate("document.createElement('canvas').getContext('webgl2') !== null")
+
+    def had_no_errors(self) -> None:
+        # three.js reports on the console that it cannot draw; the page then shows its picture (its own test below).
+        known = () if self.in_space else ("console: THREE.WebGLRenderer: ",)
+        assert [said for said in self.complaints if not said.startswith(known)] == []
 
     @property
     def top(self) -> int:
@@ -209,7 +219,7 @@ def test_a_page_opens_and_fits(window: Any, name: str, width: str) -> None:
         # Down to the end: what comes into view late must fit too.
         page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
         assert page.evaluate(STICKING_OUT) == []
-        assert look.complaints == []
+        look.had_no_errors()
 
 
 @pytest.mark.parametrize("width", WIDTHS)
@@ -219,7 +229,7 @@ def test_signing_in_and_out(window: Any, width: str) -> None:
         page.goto(look.site + "/next/history")
         expect(page).to_have_url(re.compile(r"/_gate/"))
         assert page.evaluate(STICKING_OUT) == []
-        assert look.complaints == []
+        look.had_no_errors()
         page.get_by_label("用户名").fill(READER)
         page.get_by_label("密码").fill("not-the-password")
         page.get_by_role("button", name="登录").click()
@@ -229,6 +239,19 @@ def test_signing_in_and_out(window: Any, width: str) -> None:
         page.get_by_label("密码").fill(PW)
         page.get_by_role("button", name="登录").click()
         expect(page).to_have_url(re.compile(r"/deck"))
+
+
+def test_the_architecture_stands_in_space_or_as_a_picture(window: Any) -> None:
+    with window(ADMIN) as look:
+        page = look.open(PAGES["arch"])
+        mode = "space" if look.in_space else "flat"
+        expect(page.locator(".arch-page")).to_have_attribute("data-mode", mode)
+        picture = page.locator(".arch-view img")
+        if mode == "flat":
+            expect(page.locator(".arch-flat")).to_be_visible()
+            expect(picture).to_be_visible()
+            assert picture.evaluate("async img => { await img.decode(); return img.naturalWidth; }") > 1000
+        look.had_no_errors()
 
 
 # ---------------------------------------------------------------- where the page stands
@@ -259,7 +282,7 @@ def test_another_page_starts_at_its_top_and_back_returns(window: Any, width: str
         page.reload()
         look.settled()
         look.reaches(left)
-        assert look.complaints == []
+        look.had_no_errors()
 
 
 @pytest.mark.parametrize("width", WIDTHS)
@@ -277,7 +300,7 @@ def test_another_night_stays_in_place(window: Any, name: str, width: str) -> Non
         low = page.evaluate("document.documentElement.scrollHeight - innerHeight")
         look.reaches(min(left, low))
         assert left > 100 or (name, width) == ("overview", "desktop")  # that one fits the window
-        assert look.complaints == []
+        look.had_no_errors()
 
 
 def test_an_old_link_to_a_change_says_at_once_that_it_is_gone(window: Any) -> None:
@@ -297,7 +320,7 @@ def test_an_old_link_to_a_change_says_at_once_that_it_is_gone(window: Any) -> No
             note.get_by_role("button", name="看最近一次变化").click()
             expect(page.locator(".diff")).to_be_visible()
             expect(page.locator(".diff")).to_be_in_viewport()
-            assert look.complaints == []
+            look.had_no_errors()
 
 
 # ---------------------------------------------------------------- a finger
@@ -338,7 +361,7 @@ def test_a_phone_is_worked_with_a_finger(window: Any) -> None:
         expect(page.locator(".diff")).to_be_in_viewport()
         page.locator(".diff-back").tap()
         expect(square).to_be_in_viewport()
-        assert look.complaints == []
+        look.had_no_errors()
 
 
 def test_a_finger_opens_a_device(window: Any) -> None:
@@ -348,7 +371,7 @@ def test_a_finger_opens_a_device(window: Any) -> None:
         expect(page).to_have_url(re.compile(r"/next/device/dev-\d\d"))
         look.settled()
         look.reaches(0)
-        assert look.complaints == []
+        look.had_no_errors()
 
 
 # ---------------------------------------------------------------- a read-only account gets no file
@@ -370,7 +393,7 @@ def test_a_reader_sees_no_file_anywhere(window: Any, user: str) -> None:
         page.locator(".squares button").first.click()
         expect(page.locator(".diff")).to_be_visible()
         assert page.locator(FILES).count() == 0
-        assert look.complaints == []
+        look.had_no_errors()
 
 
 def test_a_reader_gets_no_file_by_its_address(window: Any) -> None:
@@ -386,7 +409,7 @@ def test_a_reader_gets_no_file_by_its_address(window: Any) -> None:
         with page.expect_download() as got:
             page.locator(FILES).first.click()
         assert got.value.path().stat().st_size > 0
-        assert look.complaints == []
+        look.had_no_errors()
     with window(READER) as look:
         page = look.open("/next")
         files: list[Any] = []
