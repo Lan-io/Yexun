@@ -4,7 +4,7 @@
 
 - 旧版视觉参考：`docs/designs/mockups/yexun-brand.html`。两份效果图为预览加载了 Google Fonts，正式驾驶舱不得这样做。
 - 标志文件：`docs/designs/assets/`。
-- 负责人 2026-12-24 改定深色方向（`DESIGN.md`），并选定新标志「点阵月」。`/next` 已换（`frontend/src/next/parts/Mark.tsx`，LAN-259），登录页和简报抬头随 LAN-250 换。线上的旧界面仍用旧标志：`frontend/src/components/YexunMark.tsx`、`frontend/public/favicon.svg` 和 `src/aion/demo/gate.py`，几何见 git 历史（`git show 21080ee:docs/designs/yexun-brand.md`）。
+- 负责人 2026-12-24 改定深色方向（`DESIGN.md`），并选定新标志「点阵月」。`/next` 已换（`frontend/src/next/parts/Mark.tsx`，LAN-259），登录页（`src/aion/demo/gate_mark.py`）、503 页和简报抬头也已换（LAN-250）。旧界面仍用旧标志：`frontend/src/components/YexunMark.tsx` 和 `frontend/public/favicon.svg`，几何见 git 历史（`git show 21080ee:docs/designs/yexun-brand.md`）。
 - 色值和字体的单一来源是 `frontend/src/next/styles/base.css`；本文件给出命名和用法。
 
 ## 命名
