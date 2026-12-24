@@ -30,6 +30,7 @@ import {
   type WebGLRenderTarget,
 } from "three";
 import {
+  EDGES,
   levelOf,
   litOf,
   MAP,
@@ -39,11 +40,12 @@ import {
   PLATES,
   toX,
   toZ,
+  type Box,
   type Lit,
   type Name,
   type Scope,
 } from "../../lib/arch";
-import { EDGES, MIN_W, NODES, STAGES, type ArchNode } from "../../../lib/archmap";
+import { MIN_W, NODES, STAGES, type ArchNode } from "../../../lib/archmap";
 import { buildBody, dimmer, materials, roundedBox, type Body } from "./shapes";
 import { buildWire, LAMP, paintWire, patrolPoints, type Wire } from "./wires";
 
@@ -113,6 +115,8 @@ export class ArchScene {
   private readonly now: View = { ...HOME, far: 40, x: 0, z: 0 };
   private readonly goal: View = { ...this.now };
   private readonly lean = { x: 0, y: 0 };
+  /** Turned, moved or zoomed by hand since the last time the scene chose where to stand. */
+  private own = false;
   private narrow = false;
   private width = 0;
   private height = 0;
@@ -165,9 +169,11 @@ export class ArchScene {
   /* ----------------------------------------------------------- what the page asks */
 
   show(view: ArchView): void {
+    const elsewhere = view.scope !== this.view.scope;
     this.view = view;
     this.relight();
-    this.aim();
+    if (elsewhere || (!view.picked && !this.own)) this.aim();
+    else if (view.picked) this.nudge(view.picked);
   }
   setHover(id: string | null): void {
     if (this.hover === id) return;
@@ -181,6 +187,7 @@ export class ArchScene {
   }
   zoom(factor: number): void {
     this.goal.far = clamp(this.goal.far * factor, ...FAR);
+    this.own = true;
     this.wake();
   }
   home(): void {
@@ -368,7 +375,8 @@ export class ArchScene {
     on("pointerdown", (event) => {
       canvas.setPointerCapture(event.pointerId);
       down.set(event.pointerId, [event.clientX, event.clientY]);
-      if (down.size === 1) moved = 0;
+      // Two fingers never pick, however still they are.
+      moved = down.size === 1 ? 0 : Infinity;
       apart = 0;
     });
     on("pointermove", (event) => {
@@ -384,6 +392,7 @@ export class ArchScene {
         const dy = event.clientY - from[1];
         moved += Math.abs(dx) + Math.abs(dy);
         down.set(event.pointerId, [event.clientX, event.clientY]);
+        if (moved > 4) this.own = true;
         if (down.size === 2) {
           const [a, b] = [...down.values()];
           const gap = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -419,7 +428,8 @@ export class ArchScene {
     on(
       "wheel",
       (event) => {
-        if (this.narrow) return;
+        // Where the page goes on below the picture, the wheel is the page's.
+        if (getComputedStyle(canvas).touchAction !== "none") return;
         event.preventDefault();
         this.zoom(Math.exp(event.deltaY * 0.0012));
       },
@@ -431,6 +441,7 @@ export class ArchScene {
       if (step) {
         goal.turn = clamp(goal.turn + step[0], -1.5, 1.5);
         goal.tilt = clamp(goal.tilt + step[1], 0.35, 1.3);
+        this.own = true;
         this.wake();
       } else if (event.key === "+" || event.key === "=") this.zoom(0.85);
       else if (event.key === "-") this.zoom(1 / 0.85);
@@ -484,17 +495,63 @@ export class ArchScene {
     return { left: 26, right: this.view.picked ? 346 : 26, top: all ? 48 : 92, bottom: all ? 100 : 140 };
   }
 
+  private cornersOf({ body, floor }: Stand): Vector3[] {
+    const { x, z } = body.group.position;
+    return [-0.85, 0.85].flatMap((side) =>
+      [-body.front, body.front].flatMap((depth) => [floor, floor + body.height].map((y) => new Vector3(x + side, y, z + depth))),
+    );
+  }
+
+  /** Where points would stand on the screen, looking at x and z from a distance: left, right, top, bottom. */
+  private boundsAt(points: Vector3[], x: number, z: number, far: number, camera: PerspectiveCamera): Box {
+    const { goal, width, height } = this;
+    const direction = new Vector3(Math.sin(goal.turn) * Math.cos(goal.tilt), Math.sin(goal.tilt), Math.cos(goal.turn) * Math.cos(goal.tilt));
+    camera.position.set(x, 0, z).addScaledVector(direction, far);
+    camera.lookAt(x, 0, z);
+    camera.updateMatrixWorld();
+    const spots = points.map((point) => point.clone().project(camera));
+    const across = spots.map((spot) => ((spot.x + 1) / 2) * width);
+    const down = spots.map((spot) => ((1 - spot.y) / 2) * height);
+    return [Math.min(...across), Math.max(...across), Math.min(...down), Math.max(...down)];
+  }
+
+  /** What to add to x and z so that the picture moves by so many pixels. */
+  private moveBy(aside: number, near: number, far: number): [number, number] {
+    const { turn, tilt } = this.goal;
+    const unit = this.unit(far);
+    const [right, front] = [aside * unit, (near * unit) / Math.sin(tilt)];
+    return [right * Math.cos(turn) + front * Math.sin(turn), -right * Math.sin(turn) + front * Math.cos(turn)];
+  }
+
+  /** Brings a component into sight, no further than needed and without coming nearer. */
+  private nudge(id: string): void {
+    const stand = this.stands.find(({ node }) => node.id === id);
+    if (!stand || !this.width) return;
+    const { goal, width, height } = this;
+    const margin = this.margins();
+    const points = this.cornersOf(stand);
+    const camera = this.camera.clone();
+    // Room for its name, whatever side that stands on.
+    const [beside, below] = this.narrow ? [16, 16] : [70, 26];
+    const over = (low: number, high: number, from: number, to: number) => (high > to ? high - to : low < from ? low - from : 0);
+    for (let round = 0; round < 7; round++) {
+      const [left, right, top, bottom] = this.boundsAt(points, goal.x, goal.z, goal.far, camera);
+      const aside = over(left - beside, right + beside, margin.left, width - margin.right);
+      const near = over(top - below, bottom + below, margin.top, height - margin.bottom);
+      const [x, z] = this.moveBy(aside, near, goal.far);
+      goal.x += x;
+      goal.z += z;
+    }
+    this.wake();
+  }
+
   /** Moves to where everything in scope is in the picture, as near as it fits. */
   private aim(at_once = false): void {
     if (!this.width) return;
+    this.own = false;
     const ids = nodesInScope(this.view.scope);
     const points: Vector3[] = [];
-    for (const { node, body, floor } of this.stands) {
-      if (!ids.includes(node.id)) continue;
-      const { x, z } = body.group.position;
-      for (const side of [-0.85, 0.85])
-        for (const depth of [-body.front, body.front]) points.push(new Vector3(x + side, floor, z + depth), new Vector3(x + side, floor + body.height, z + depth));
-    }
+    for (const stand of this.stands) if (ids.includes(stand.node.id)) points.push(...this.cornersOf(stand));
     if (ids.length === NODES.length)
       for (const { from, to, left } of PLATES)
         for (const x of [left - 14, MIN_W + 14]) for (const y of [from, to]) points.push(new Vector3(toX(x), levelOf(from) - (y === to ? 0.3 : 0), toZ(y)));
@@ -502,30 +559,17 @@ export class ArchScene {
     const { goal, width, height } = this;
     const margin = this.margins();
     const camera = this.camera.clone();
-    const direction = new Vector3(Math.sin(goal.turn) * Math.cos(goal.tilt), Math.sin(goal.tilt), Math.cos(goal.turn) * Math.cos(goal.tilt));
-    const spot = new Vector3();
     const centre = points.reduce((sum, point) => sum.add(point), new Vector3()).divideScalar(points.length);
     const tryAt = (far: number) => {
       let { x, z } = centre;
       let fits = false;
       // Looking elsewhere changes the perspective, so centring takes a few rounds.
       for (let round = 0; round < 7; round++) {
-        camera.position.set(x, 0, z).addScaledVector(direction, far);
-        camera.lookAt(x, 0, z);
-        camera.updateMatrixWorld();
-        let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
-        for (const point of points) {
-          spot.copy(point).project(camera);
-          const sx = ((spot.x + 1) / 2) * width;
-          const sy = ((1 - spot.y) / 2) * height;
-          [left, right, top, bottom] = [Math.min(left, sx), Math.max(right, sx), Math.min(top, sy), Math.max(bottom, sy)];
-        }
+        const [left, right, top, bottom] = this.boundsAt(points, x, z, far, camera);
         fits = right - left < width - margin.left - margin.right && bottom - top < height - margin.top - margin.bottom;
-        const unit = this.unit(far);
-        const aside = ((left + right) / 2 - (margin.left + width - margin.right) / 2) * unit;
-        const near = (((top + bottom) / 2 - (margin.top + height - margin.bottom) / 2) * unit) / Math.sin(goal.tilt);
-        x += aside * Math.cos(goal.turn) + near * Math.sin(goal.turn);
-        z += -aside * Math.sin(goal.turn) + near * Math.cos(goal.turn);
+        const [dx, dz] = this.moveBy((left + right) / 2 - (margin.left + width - margin.right) / 2, (top + bottom) / 2 - (margin.top + height - margin.bottom) / 2, far);
+        x += dx;
+        z += dz;
       }
       return { x, z, fits };
     };

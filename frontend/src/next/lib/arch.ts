@@ -1,5 +1,5 @@
 /** LAN-257: the LAN-211 map as the new cockpit shows it. Pure: what is lit, what flows where, where it stands in space. */
-import { EDGES, layerOf, layoutMap, MIN_W, NODES, PHASES, STAGES, type ArchEdge, type ArchNode, type Layer } from "../../lib/archmap.ts";
+import { EDGES as DRAWN, layerOf, layoutMap, MIN_W, NODES, PHASES, STAGES, type ArchEdge, type ArchNode, type Layer } from "../../lib/archmap.ts";
 
 export type Part = "all" | Layer;
 export const PARTS: [Part, string][] = [
@@ -8,6 +8,15 @@ export const PARTS: [Part, string][] = [
   ["ai", "本地 AI"],
   ["demo", "云端演示"],
 ];
+
+/**
+ * As `/deck/arch` draws it, but for the demo: the data set is published to the demo itself, and the
+ * gate stands before the visitors, not between the two.
+ */
+export const EDGES: ArchEdge[] = DRAWN.map((edge) => {
+  if (edge.id === "e-demo-gate") return { ...edge, id: "e-demo-cloud", to: "cloud" };
+  return edge.id === "e-gate-cloud" ? { ...edge, both: true } : edge;
+});
 
 const BY_ID = new Map(NODES.map((node) => [node.id, node]));
 
@@ -90,6 +99,14 @@ export const LIST = PARTS.filter(([part]) => part !== "all").map(([part, name]) 
 
 /** The map lies on three steps, x to the right, z towards the viewer. One unit is about one component. */
 export const MAP = layoutMap(MIN_W);
+{
+  // Around the front of the gate.
+  const { demo, gate, cloud } = MAP.boxes;
+  const front = 696;
+  const [out, back] = [(demo.x + demo.w + gate.x) / 2, (gate.x + gate.w + cloud.x) / 2];
+  const [leave, arrive] = [demo.y + demo.h / 2, cloud.y + cloud.h / 2 + 12];
+  MAP.paths["e-demo-cloud"] = [[demo.x + demo.w, leave], [out, leave], [out, front], [back, front], [back, arrive], [cloud.x, arrive]];
+}
 const SCALE_X = 0.0112;
 const SCALE_Z = 0.0236;
 export const toX = (x: number): number => (x - MIN_W / 2) * SCALE_X;

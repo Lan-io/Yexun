@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { EDGES, NODES, PHASES, STAGES } from "../src/lib/archmap.ts";
-import { cornersOf, flowsOf, levelOf, LIST, litOf, MAP, nodeOf, nodesOfPart, numberOf, ORDER, PATROL, placeNames, STEPS, toX, toZ } from "../src/next/lib/arch.ts";
+import { EDGES as DRAWN, NODES, PHASES, STAGES } from "../src/lib/archmap.ts";
+import { cornersOf, EDGES, flowsOf, levelOf, LIST, litOf, MAP, nodeOf, nodesOfPart, numberOf, ORDER, PATROL, placeNames, STEPS, toX, toZ } from "../src/next/lib/arch.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const ids = NODES.map((node) => node.id).sort();
@@ -21,6 +21,16 @@ test("a night has the steps of the map, and every line is used by one of them", 
   assert.deepEqual(STEPS.map((step) => step.at), PHASES.map((phase) => phase.at));
   for (const step of STEPS) assert.ok(step.edges.length > 0, step.name);
   assert.deepEqual([...new Set(STEPS.flatMap((step) => step.edges))].sort(), EDGES.map((edge) => edge.id).sort());
+});
+
+test("the demo gets its data past the gate, and the gate stands before its visitors", () => {
+  const titles = (nodes) => nodes.map((node) => node.id);
+  assert.deepEqual(titles(flowsOf("demo").to), ["cloud"]);
+  assert.deepEqual([titles(flowsOf("gate").from), titles(flowsOf("gate").to), titles(flowsOf("gate").both)], [[], [], ["cloud"]]);
+  // Everything else as in the map of /deck.
+  const kept = (edges) => edges.filter(({ id }) => !["e-demo-gate", "e-demo-cloud", "e-gate-cloud"].includes(id));
+  assert.deepEqual(kept(EDGES), kept(DRAWN));
+  assert.equal(EDGES.length, DRAWN.length);
 });
 
 test("a component stands in the light with its neighbours, a part without the others", () => {

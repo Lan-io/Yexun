@@ -24,6 +24,8 @@
   outline-offset: -3px;
   border-radius: var(--radius);
   cursor: grab;
+  /* The page goes on below: up and down is the page's. The scene leaves it the wheel as well. */
+  touch-action: pan-y;
   user-select: none;
 }
 .arch canvas:active {
@@ -210,6 +212,10 @@
   font-size: 18px;
   line-height: 26px;
   font-weight: 500;
+}
+/* It takes the focus when the card opens, but nothing can be done with it. */
+.arch-card h2:focus {
+  outline: none;
 }
 .arch-card p {
   margin: 8px 0 0;
@@ -437,6 +443,11 @@
     clip-path: inset(50%);
   }
 }
+@media (min-width: 901px) and (min-height: 674px) {
+  .arch canvas {
+    touch-action: none;
+  }
+}
 @keyframes arch-card {
   from {
     opacity: 0;
@@ -467,9 +478,6 @@
     position: relative;
     height: min(100vw, 66vh);
     min-height: 330px;
-  }
-  .arch canvas {
-    touch-action: pan-y;
   }
   .arch-zoom {
     position: absolute;

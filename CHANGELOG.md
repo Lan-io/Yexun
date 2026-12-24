@@ -15,8 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Changed**: the texts of the map say accounts instead of the gate code and the Q&A passcode, taken from #269. `/deck/arch` shares them, so its words change with it; nothing else there does.
 - **Kept light**: 30 frames a second when left alone, none out of sight or with less motion; fewer pixels, then no shadows, then a still picture on slow hardware. Leaving the page frees the graphics memory.
 - **Fixed**: the drawing of the run on the overview no longer covers the times below it for a moment when the panel gets lower.
-- **Boundary**: frontend and documents only; no API, permissions, risk levels or nightly batch. Not deployed.
-- **Verified**: frontend tests (251), Markdown lint; browser checks in Chromium with software drawing. Not tried: a real graphics card, Safari, Firefox, Windows.
+- **Fixed**: the read-only API names the type of `.webp` itself; Python 3.11 on aiom does not know it.
+- **Boundary**: frontend, documents and that one type; no permissions, risk levels or nightly batch. Not deployed.
+- **Verified**: frontend tests (252), cockpit tests, Markdown lint; browser checks in Chromium with software drawing, touch included. Not tried: a real graphics card, Safari, Firefox, Windows.
 
 ### LAN-256: Overview of the new cockpit as a board, with the device drawn (2026-12-24)
 

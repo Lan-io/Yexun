@@ -27,14 +27,14 @@ export function Arch() {
   /** What was pressed to open the details, to go back there when they close. */
   const from = useRef<HTMLElement | null>(null);
 
-  const pick = (id: string | null, by?: HTMLElement) => {
-    from.current = by ?? null;
+  const pick = (id: string | null, by: HTMLElement | null) => {
+    from.current = by;
     setPlaying(false);
     setPicked(id);
   };
   const close = () => {
     from.current?.focus();
-    pick(null);
+    pick(null, null);
   };
   const choose = (part: Part) => {
     setPlaying(false);
@@ -67,7 +67,7 @@ export function Arch() {
     holder.current!.prepend(canvas);
     let left = false;
     import("./arch/scene")
-      .then(({ openScene }) => (left ? null : openScene(canvas, names.current!, (id) => onPick.current(id), () => setMode("flat"))))
+      .then(({ openScene }) => (left ? null : openScene(canvas, names.current!, (id) => onPick.current(id, canvas), () => setMode("flat"))))
       .then((opened) => {
         if (left) return opened?.dispose();
         scene.current = opened;
@@ -128,7 +128,7 @@ export function Arch() {
         <div className="arch-view" ref={holder}>
           {mode === "flat" && (
             <>
-              <p className="arch-flat">这个浏览器打不开立体图，这是一张静态图。</p>
+              <p className="arch-flat">立体图没有打开，这是一张静态图。</p>
               <picture>
                 <source media="(max-width: 723px)" srcSet={phone} />
                 <img src={wide} alt="系统架构：夜间日批、本地 AI、云端演示三层，模块见下面的清单" />
@@ -156,7 +156,7 @@ export function Arch() {
           )}
         </div>
         <Night step={scope.step} playing={playing} onPlay={play} onStep={goTo} />
-        {picked && <Card key={picked} node={nodeOf(picked)} onPick={pick} onClose={close} />}
+        {picked && <Card key={picked} node={nodeOf(picked)} onPick={setPicked} onClose={close} />}
       </section>
       <nav className="arch-list" aria-label="模块清单">
         {LIST.map(({ part, name, stages }) => (
@@ -228,6 +228,9 @@ function Night({ step, playing, onPlay, onStep }: { step: number; playing: boole
 
 function Card({ node, onPick, onClose }: { node: ArchNode; onPick: (id: string) => void; onClose: () => void }) {
   const { from, to, both } = flowsOf(node.id);
+  // The card is what was asked for: from the list, and from one component to the next.
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus({ preventScroll: true }), []);
   const flows = (
     [
       ["从哪里来", from],
@@ -236,8 +239,10 @@ function Card({ node, onPick, onClose }: { node: ArchNode; onPick: (id: string) 
     ] as const
   ).filter(([, nodes]) => nodes.length > 0);
   return (
-    <article className="arch-card" aria-live="polite">
-      <h2>{node.title}</h2>
+    <article className="arch-card">
+      <h2 ref={title} tabIndex={-1}>
+        {node.title}
+      </h2>
       <button type="button" className="arch-close" aria-label="关闭" onClick={onClose}>
         <Icon name="close" />
       </button>
