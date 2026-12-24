@@ -48,7 +48,7 @@ Unlike live SNMP/agent pollers (e.g., Zabbix) or SaaS AIOps dashboards, **夜巡
 
 ## Brand Commitments
 
-- **Brand (`LAN-162`, D6)**: **夜巡** — a crescent moon with an orange patrol light on its orbit (`docs/designs/yexun-brand.md`, assets in `docs/designs/assets/`). Story: the patrol starts at 02:30 and the 拂晓简报 is ready at 04:00 ("夜里它巡，拂晓你看。"). On 2026-12-24 the owner chose 「点阵月」: the same moon and lamp built from squares of light, one of them orange; `/next` uses it, the live pages follow with the switch. keep honest Phase 6 runtime status (`NO MODEL AT RUNTIME` until Phase 7 lands). The `AXION · 枢轴` direction is superseded.
+- **Brand (`LAN-162`, D6)**: **夜巡** — a crescent moon with an orange patrol light on its orbit (`docs/designs/yexun-brand.md`, assets in `docs/designs/assets/`). Story: the patrol starts at 02:30 and the 拂晓简报 is ready at 04:00 ("夜里它巡，拂晓你看。"). On 2026-12-24 the owner chose 「点阵月」: the same moon and lamp built from squares of light, one of them orange; `/next` uses it, the live pages follow with the switch. Keep honest Phase 6 runtime status (`NO MODEL AT RUNTIME` until Phase 7 lands). The `AXION · 枢轴` direction is superseded.
 - **Protected Runtime Identifiers**: Internal Python package `src/aion/`, `AION_DATA_ROOT`, cookie `aion_gate`, and systemd/Task Scheduler unit names (`AION-web-*`, `aion-cockpit.service`) remain unchanged.
 
 ## Evidence on Hand
