@@ -462,6 +462,7 @@ class QaServer(ThreadingHTTPServer):
     daemon_threads = True
     # On Windows SO_REUSEADDR would let a second process share the port.
     allow_reuse_address = os.name != "nt"
+    request_queue_size = 128  # as the other services behind nginx (LAN-262)
 
 
 def build_parser() -> argparse.ArgumentParser:

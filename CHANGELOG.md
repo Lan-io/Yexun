@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### LAN-262: Several people can open the cockpit at the same moment (2026-12-24)
 
 - **Changed**: the read-only API works out one answer at a time (`src/aion/cockpit/turns.py`). Threads side by side only took the interpreter from each other. First come, first served, also while others keep asking. The same question asked while it waits is answered once; work that has begun is never joined, so no answer is older than its request and nothing is cached. Work of more than a second no longer holds the next one.
-- **Changed**: JSON without indent (a third smaller, written by the C encoder); 128 waiting connections instead of 5, for the sign-in service too, which nginx asks once per file.
+- **Changed**: JSON without indent (a third smaller, written by the C encoder); 128 waiting connections instead of 5, for the sign-in, gate and Q&A services too; nginx asks the first two once per file.
 - **Fixed**: files and downloads take no turn, and answers are sent outside of it. A client that says nothing is dropped after 30 s, one that takes nothing after 300 s; a closed page leaves no traceback in the log.
 - **Changed**: a first opening of the overview asks for 17 files and answers instead of 38: one shared script for what both cockpits use, and one font file for the characters of the interface instead of thirteen (207 KB for about 700 KB). Every glyph is drawn as before.
 - **Changed** (nginx on aiom): 100 requests at once and a burst of 160 per address (40 and 100). Five first openings at the same moment used to be refused 61 of 175 requests. Limits on signing in are unchanged. Works after `setup_aion_web.ps1` ran again.
