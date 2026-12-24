@@ -1,8 +1,9 @@
 import { memo, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { isHot, ageText } from "../lib/board";
-import { chipOf, fit, frontOf, hotPortsOf, markOf, NOTE, noteAt, onChip, placeOf, type Face, type Layout, type PlacedPart, type PlacedPort } from "../lib/chassis";
+import { chipOf, fit, frontOf, hotPortsOf, lampOf, markOf, NOTE, noteAt, onChip, placeOf, type Face, type Layout, type PlacedPart, type PlacedPort } from "../lib/chassis";
 import { rank, type RiskLine } from "../lib/overview";
 import type { Panel } from "../lib/panel";
+import { faultPlace } from "../lib/wording";
 import { RiskLines } from "./RiskLines";
 import { Severity } from "./Severity";
 import { useSize } from "./useSize";
@@ -14,7 +15,7 @@ const r = (value: number): number => Math.round(value * 10) / 10;
  * Up to two risks are pointed at. ``ghostOf``: only the outline, for a night without data, and the day it is taken from.
  * Too many ports for the room: the same ports as dots, and the two risks as a list. ``bare``: the page lists every risk
  * beside it, so none is written under it
- * and the notes are only a name. The line at the foot names the port, fan or power supply pointed at.
+ * and the notes are only a name. ``titled``: its one risk is the title above, so the note only names the part. The line at the foot names the port, fan or power supply pointed at.
  */
 export function Chassis({
   name,
@@ -23,6 +24,7 @@ export function Chassis({
   ghostOf,
   word,
   bare,
+  titled,
   active,
   onPick,
 }: {
@@ -31,6 +33,7 @@ export function Chassis({
   lines: readonly RiskLine[];
   ghostOf?: string;
   bare?: boolean;
+  titled?: boolean;
   word: string;
   /** Key of the risk that is explained elsewhere on the page. */
   active?: string;
@@ -46,21 +49,27 @@ export function Chassis({
   const ghost = ghostOf !== undefined;
   const hotPorts = useMemo(() => hotPortsOf(lines), [lines]);
   const units = useMemo(() => frontOf(panel), [panel]);
-  const { layout, pointed, listed } = useMemo(() => fit(units, width, height, lines), [units, width, height, lines]);
+  const { layout, pointed, listed } = useMemo(() => {
+    const found = fit(units, width, height, lines);
+    const { layout: at } = found;
+    // A name on the corner of the lid would point at the wrong place.
+    const placed = (line: RiskLine) => at !== null && faultPlace(line.row) !== "" && placeOf(line, at).join() !== lampOf(at).join();
+    return titled ? { ...found, pointed: found.pointed.filter(placed) } : found;
+  }, [units, width, height, lines, titled]);
   const high = bare ? NOTE - 18 : NOTE;
   return (
     <div className="chassis" ref={box} onPointerOver={say} onPointerDown={say} onPointerLeave={(event) => event.pointerType === "mouse" && setSaid("")}>
       {layout && (
         <>
-          <Front name={name} layout={layout} panel={panel} lines={lines} pointed={pointed} ghost={ghost} hotPorts={hotPorts} width={width} height={height} />
+          <Front name={name} titled={titled} layout={layout} panel={panel} lines={lines} pointed={pointed} ghost={ghost} hotPorts={hotPorts} width={width} height={height} />
           {pointed.map((line, i) => {
-            const note = noteAt(placeOf(line, layout), i === 0, layout, width);
+            const note = noteAt(placeOf(line, layout), i === 0, layout, width, titled ? wideOf(line) : undefined);
             const at: CSSProperties = { left: r(note.left), width: r(note.width), height: high, top: r(note.above ? note.edge - high : note.edge) };
             const inside = (
               <>
                 <b>
-                  {rank(line.level) < 4 && <Severity level={line.level} />}
-                  <span>{line.text}</span>
+                  {!titled && rank(line.level) < 4 && <Severity level={line.level} />}
+                  <span>{titled ? faultPlace(line.row) : line.text}</span>
                 </b>
                 {!bare && <span>{ageText(line, word)}</span>}
               </>
@@ -93,6 +102,9 @@ export function Chassis({
   );
 }
 
+/** Room for a note that only names the part. */
+const wideOf = (line: RiskLine): number => Math.max(56, 24 + [...faultPlace(line.row)].reduce((sum, char) => sum + (char > "\u2e80" ? 13.5 : 8.4), 0));
+
 /** Too many ports for the room: the same ports as plain dots, a line per group. */
 function Small({ panel, ghost, hotPorts }: { panel: Panel; ghost: boolean; hotPorts: ReadonlySet<string> }) {
   return (
@@ -120,6 +132,7 @@ function Small({ panel, ghost, hotPorts }: { panel: Panel; ghost: boolean; hotPo
 
 const Front = memo(function Front({
   name,
+  titled,
   layout,
   panel,
   lines,
@@ -130,6 +143,7 @@ const Front = memo(function Front({
   height,
 }: {
   name: string;
+  titled?: boolean;
   layout: Layout;
   panel: Panel;
   lines: readonly RiskLine[];
@@ -194,7 +208,7 @@ const Front = memo(function Front({
       ))}
       {!ghost && <rect fill="url(#cs-mirror)" x={r(x)} y={r(y + h + 2)} width={r(w)} height={r(Math.max(0, Math.min(40, height - y - h - 2)))} />}
       {pointed.map((line, i) => {
-        const { wire } = noteAt(placeOf(line, layout), i === 0, layout, width);
+        const { wire } = noteAt(placeOf(line, layout), i === 0, layout, width, titled ? wideOf(line) : undefined);
         return (
           <g key={line.key} className="cs-wire" data-hot={isHot(line) || undefined}>
             <path d={`M${wire.map((point) => point.map(r).join(" ")).join("L")}`} pathLength="1" />

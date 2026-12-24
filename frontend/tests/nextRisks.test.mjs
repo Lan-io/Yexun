@@ -4,8 +4,7 @@ import { buildOverview, linesOf } from "../src/next/lib/overview.ts";
 import { riskBand } from "../src/next/lib/nights.ts";
 import {
   NO_FILTER,
-  ageShort,
-  ageText,
+  ageOf,
   basisFacts,
   codesOf,
   evidence,
@@ -13,7 +12,6 @@ import {
   historyOf,
   historyText,
   holdLines,
-  holdsTitle,
   levelsOf,
   matching,
   portNote,
@@ -130,17 +128,17 @@ test("search and filters narrow the list, by device, address, port and level", (
 test("the age of a risk is the report's, and a recovery says how long it had been there", () => {
   const book = riskBook(fleetOf({ holds: [hold(4, FAN), hold(1, FAN, "expired")], resolved: [risk(5, FAN, "P1", undefined, 9, "风扇故障")] }));
   const at = (id) => book.items.find((item) => item.id === id);
-  assert.equal(ageShort(at("dev-02/collect_fail"), "昨夜"), "新增");
-  assert.equal(ageShort(at("dev-03/cpu_critical"), "昨夜"), "3 夜");
-  assert.equal(ageShort(at("dev-05/env_fan_fault"), "昨夜"), "昨夜恢复");
-  assert.equal(ageText(at("dev-03/cpu_critical"), null, "昨夜"), "已持续 3 夜");
-  assert.match(ageText(at("dev-04/env_fan_fault"), null, "昨夜"), /^已持续 30 夜，已挂起：等备件/);
-  assert.match(ageText(at("dev-01/env_fan_fault"), null, "昨夜"), /^已持续 30 夜，挂起已到期：等备件/);
+  const age = (id, nights = null) => ageOf(at(id), nights, "昨夜");
+  assert.deepEqual(age("dev-02/collect_fail"), { label: "昨夜新增", nights: null, unit: "夜", more: [] });
+  assert.deepEqual(age("dev-03/cpu_critical"), { label: "已持续", nights: 3, unit: "夜", more: [] });
+  assert.match(age("dev-04/env_fan_fault").more[0], /^已挂起：等备件/);
+  assert.match(age("dev-01/env_fan_fault").more[0], /^挂起已到期：等备件/);
   const nights = (text) => [...text].map((c) => ({ date: "", state: c === "1" ? "present" : c === "0" ? "absent" : "no_report", severity: null, ports: [] }));
-  assert.equal(ageText(at("dev-05/env_fan_fault"), nights("0011110"), "昨夜"), "持续 4 夜，昨夜恢复");
-  assert.equal(ageText(at("dev-05/env_fan_fault"), nights("1111110"), "昨夜"), "持续 6 夜以上，昨夜恢复");
-  assert.equal(ageText(at("dev-05/env_fan_fault"), nights("111??10"), "昨夜"), "持续 1 夜以上，昨夜恢复");
-  assert.equal(ageText(at("dev-05/env_fan_fault"), null, "昨夜"), "昨夜恢复");
+  const gone = (text) => age("dev-05/env_fan_fault", text && nights(text));
+  assert.deepEqual(gone("0011110"), { label: "昨夜恢复", nights: 4, unit: "夜", more: [] });
+  assert.deepEqual([gone("1111110").nights, gone("1111110").unit], [6, "夜以上"]);
+  assert.deepEqual([gone("111??10").nights, gone("111??10").unit], [1, "夜以上"]);
+  assert.equal(gone(null).nights, null);
 });
 
 test("another port in place of the old one is said, so is a port that came or went", () => {
@@ -177,9 +175,6 @@ test("the hold list puts what is due first and what has ended last", () => {
   assert.deepEqual(lines.map((line) => line.text), ["0/FAN0 风扇故障", "CPU 使用率 91%，阈值 90%", "1/FAN1 风扇故障", "风扇故障"]);
   assert.deepEqual([lines[3].level, lines[0].level, lines[0].ip], ["", "P1", "192.0.2.1"]);
   assert.deepEqual(lines[0].history, [true, null, false]);
-  assert.equal(holdsTitle(lines), "1 条挂起已到复核日");
-  assert.equal(holdsTitle(lines.slice(1)), "挂起中 2 条");
-  assert.equal(holdsTitle(lines.slice(3)), "没有挂起中的风险");
   // The list is shown even when the night on screen is not there.
   assert.deepEqual(holdLines(rows, null).map((line) => [line.name, line.history])[0], ["dev-01", null]);
   assert.equal(historyText([true, true, null, false]), "近 4 夜，2 夜有这个问题，1 夜不知道");

@@ -257,7 +257,7 @@ export function markOf(port: Port, hotPorts: ReadonlySet<string>, ghost: boolean
 }
 
 /** The corner of the lid beside the vents: for what has no place of its own, as a clock or a failed collection. */
-const lampOf = (layout: Layout): Point => [layout.x + layout.w * 0.035 + 9, layout.y - layout.lid * 0.5];
+export const lampOf = (layout: Layout): Point => [layout.x + layout.w * 0.035 + 9, layout.y - layout.lid * 0.5];
 /** The chip under the lid: processor, memory, heat. */
 export const chipOf = (layout: Layout): Point => [layout.x + layout.w / 2, layout.y - layout.lid * 0.72];
 export const onChip = (code: string | undefined): boolean => /^(?:cpu|mem|temp)/.test(code ?? "");
@@ -290,8 +290,8 @@ export interface Note {
 }
 
 /** A note above the device for the first risk, below it for the second. */
-export function noteAt([x, y]: Point, above: boolean, layout: Layout, width: number): Note {
-  const w = Math.min(layout.narrow ? 230 : 262, width - 24);
+export function noteAt([x, y]: Point, above: boolean, layout: Layout, width: number, wide = layout.narrow ? 230 : 262): Note {
+  const w = Math.min(wide, width - 24);
   const left = Math.min(width - w - 12, Math.max(12, x - (x > width / 2 ? w * 0.72 : w * 0.28)));
   const edge = above ? layout.y - layout.lid - 14 : layout.y + layout.h + 14;
   const joint = Math.min(left + w - 14, Math.max(left + 14, x));

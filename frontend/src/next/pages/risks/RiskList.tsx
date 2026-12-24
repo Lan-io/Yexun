@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
+import { isHot } from "../../lib/board";
 import { rank } from "../../lib/overview";
-import { ageShort, codesOf, groupTitle, levelsOf, RISK_GROUPS, riskPath, type RiskBook, type RiskFilter, type RiskItem } from "../../lib/risks";
+import { codesOf, groupTitle, levelsOf, RISK_GROUPS, riskPath, type RiskBook, type RiskFilter, type RiskItem } from "../../lib/risks";
 import { Severity } from "../../parts/Severity";
 import { useNext } from "../../state";
 
@@ -50,7 +51,14 @@ export function RiskList({
   const level = levels.includes(filter.level) ? filter.level : "";
   const code = kinds.some((kind) => kind.code === filter.code) ? filter.code : "";
   return (
-    <div className="risk-list" ref={box}>
+    <div className="pane risk-list" ref={box}>
+      <header className="risk-sum">
+        <strong className="num">{book.total}</strong>
+        <div>
+          <p>条风险</p>
+          <Squares items={book.items} />
+        </div>
+      </header>
       <div className="risk-filters filters">
         <input
           type="search"
@@ -63,6 +71,7 @@ export function RiskList({
           {["", ...levels].map((key) => (
             <button key={key} type="button" aria-pressed={level === key} onClick={() => onFilter({ ...filter, level: key })}>
               {key || "全部"}
+              {key && <span>{book.items.filter((item) => item.level === key).length}</span>}
             </button>
           ))}
         </div>
@@ -96,6 +105,27 @@ export function RiskList({
   );
 }
 
+/** One square per risk of the night: brighter is worse, orange is waiting, hatched is on hold. */
+function Squares({ items }: { items: readonly RiskItem[] }) {
+  return (
+    <div className="risk-squares" aria-hidden="true">
+      {items.map(({ id, level, line }) => line && <i key={id} data-level={level} data-hot={isHot(line) || undefined} data-held={line.held || undefined} />)}
+    </div>
+  );
+}
+
+export function Age({ item, word }: { item: RiskItem; word: string }) {
+  const { line } = item;
+  if (!line) return <span className="risk-days" data-back>{word}恢复</span>;
+  if (line.fresh && !line.held) return <span className="risk-days" data-hot={isHot(line) || undefined}>新增</span>;
+  if (line.days === null) return <span />;
+  return (
+    <span className="risk-days">
+      <b className="num">{line.days}</b> 夜
+    </span>
+  );
+}
+
 function Line({ item, current, chosen }: { item: RiskItem; current: boolean; chosen: boolean }) {
   const { link, word } = useNext();
   const [device, ...code] = item.id.split("/");
@@ -110,7 +140,7 @@ function Line({ item, current, chosen }: { item: RiskItem; current: boolean; cho
       >
         {rank(item.level) < 4 ? <Severity level={item.level} /> : <span />}
         <b>{item.text.split("，")[0]}</b>
-        <span>{ageShort(item, word)}</span>
+        <Age item={item} word={word} />
         <span className="risk-where">
           {item.name}（{item.ip}）{item.line?.due && <b>挂起已到期</b>}
         </span>

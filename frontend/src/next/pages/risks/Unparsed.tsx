@@ -27,9 +27,9 @@ export function Unparsed({ rows, fleet }: { rows: ParseWarning[]; fleet: FleetPa
     { key: "file", head: "文件", label: "文件", cell: (row) => <span className="mono nowrap">{row.file || "—"}</span> },
     { key: "text", head: "说明", label: "说明", cell: (row) => row.message || "—" },
   ];
-  if (!lines.length) return <p className="note">{word}没有解析提示。</p>;
+  if (!lines.length) return <p className="pane risk-note">{word}没有解析提示。</p>;
   return (
-    <div className="risk-tables">
+    <div className="pane risk-tables">
       <p className="quiet">命令失败、输出未识别，或该型号不支持此项查询。这些项目按「未评估」处理，不能当作正常；不定级，也不影响健康设备率。</p>
       <Table caption="解析提示" columns={columns} rows={lines} rowKey={(row) => row.key} />
     </div>

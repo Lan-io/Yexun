@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react";
 
-/** A soft light on the edge of the panel under the mouse. */
-export function useEdgeLight(page: RefObject<HTMLElement | null>) {
+/** A soft light on the edge of the panel under the mouse. ``ready``: the page is there, not a line that it loads. */
+export function useEdgeLight(page: RefObject<HTMLElement | null>, ready = true) {
   useEffect(() => {
     const el = page.current;
     if (!el) return;
@@ -26,5 +26,5 @@ export function useEdgeLight(page: RefObject<HTMLElement | null>) {
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerleave", onLeave);
     };
-  }, [page]);
+  }, [page, ready]);
 }
