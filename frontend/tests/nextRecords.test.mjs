@@ -418,13 +418,50 @@ test("baseline: by rule, with what was not checked", () => {
 
 test("collection: a batch log that could not be read is not a night without records", () => {
   const bare = night({ analysis: null, runs: { basic: null, standard: null }, day: { exports: { registration_xlsx: false } }, devices: [card("a", null, null)] });
-  const lost = stagesOf(bare, null, NO_AI, true);
+  const lost = stagesOf(bare, null, NO_AI, "lost");
   assert.deepEqual(lost.slice(0, 2).map((one) => one.state), ["未取到", "未取到"]);
-  assert.deepEqual(headOf(bare, null, { logLost: true }), { title: "昨夜的采集情况未取到", text: "" });
+  assert.deepEqual(headOf(bare, null, { log: "lost" }), { title: "昨夜的采集情况未取到", text: "" });
   // What the files do hold stands, with or without the log.
   const half = night({ runs: { basic: night().runs.basic, standard: null } });
-  assert.deepEqual(stagesOf(half, null, NO_AI, true).slice(0, 2).map((one) => one.state), ["完成，失败 1 台", "未取到"]);
+  assert.deepEqual(stagesOf(half, null, NO_AI, "lost").slice(0, 2).map((one) => one.state), ["完成，失败 1 台", "未取到"]);
   assert.deepEqual(stagesOf(half, null, NO_AI).slice(0, 2).map((one) => one.state), ["完成，失败 1 台", "没有记录"]);
+});
+
+test("collection: while the batch log is read or lost, no sentence says that there was nothing", () => {
+  const all = (fleet, log) => {
+    const stages = stagesOf(fleet, null, NO_AI, log);
+    const rows = deviceRows(fleet, null);
+    const head = collectHead({ stages, rows, word: "昨夜", runs: fleet.runs, notStarted: "", log });
+    return { head, figure: collectFigure(stages, rows), text: [head.title, head.text, ...stages.slice(0, 2).map((one) => one.state)].join(" ") };
+  };
+  const bare = night({ analysis: null, runs: { basic: null, standard: null }, devices: [card("a", null, null)] });
+  const good = run("02:30:00", "02:31:40", [ok("a")]);
+  const basicOnly = night({ runs: { basic: good, standard: null }, devices: [card("a", stats("02:30:00", "02:30:50"), null)] });
+  const failedOnly = night({ runs: { basic: night().runs.basic, standard: null } });
+  for (const fleet of [bare, basicOnly, failedOnly]) for (const log of ["reading", "lost"]) assert.doesNotMatch(all(fleet, log).text, /没有|全部/);
+  assert.equal(all(bare, "reading").text, "正在读取昨夜的采集情况  读取中 读取中");
+  assert.equal(all(bare, "lost").text, "昨夜的采集情况未取到  未取到 未取到");
+  assert.equal(all(basicOnly, "reading").head.title, "正在读取昨夜的标准巡检情况");
+  assert.equal(all(basicOnly, "lost").head.title, "昨夜的标准巡检情况未取到");
+  assert.deepEqual(all(basicOnly, "lost").figure, { value: 1, total: 1, label: "采集成功" }, "the title does not say what is counted");
+  assert.deepEqual(all(failedOnly, "lost").head, { title: "1 台设备采集失败", text: "" });
+  // The log is there and has nothing more to say: then the missing end is a fact.
+  assert.deepEqual(all(basicOnly, "").head, { title: "昨夜全部采集成功", text: "没有标准巡检的结束记录。" });
+  assert.equal(all(bare, "").head.title, "昨夜没有采集记录");
+});
+
+test("collection: a round that was stopped ends when the batch log says", () => {
+  const p = batch(DONE.stages[0], stage("standard", "failed", "timeout", "02:32:00", "02:51:30"), stage("report", "blocked"), stage("registration", "blocked"));
+  const byHand = stats("09:00:00", "09:00:40");
+  const fleet = night({ runs: { basic: night().runs.basic, standard: null }, devices: [card("a", stats("02:30:00", "02:30:50"), stats("02:32:00", "02:32:50")), card("b", null, byHand)] });
+  const session = (log) => deviceRows(fleet, log).find((row) => row.card.device_id === "b").sessions.standard;
+  assert.deepEqual([session(p).state, session(p).bar], ["none", null]);
+  assert.ok(stagesOf(fleet, p, NO_AI)[1].lines.includes("成功 1 台，未采集 1 台"));
+  // Nobody knows when it ended: the files stand.
+  assert.equal(session(null).state, "ok");
+  assert.equal(session(batch(DONE.stages[0], stage("standard", "running", "start_without_exit", "02:32:00"))).state, "ok");
+  // It never began: a file is from somebody's hand.
+  for (const state of ["missing", "skipped"]) assert.equal(session(batch(DONE.stages[0], stage("standard", state))).state, "none", state);
 });
 
 test("collection: sessions stand in the order they started, whatever the devices are numbered", () => {

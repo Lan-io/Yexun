@@ -9,12 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### LAN-258: Four fixes after the review of collection and backups (2026-12-24)
 
-- **Fixed**: `/next/collect` says when the batch log of last night could not be read, with the reason and a retry. A round without a run file is then 「未取到」, not 「没有记录」.
+- **Fixed**: `/next/collect` says when the batch log of last night could not be read, with the reason and a retry. While it is still being read, at the first opening or after the retry, that is said too. A round without a run file is then 「读取中」 or 「未取到」, not 「没有记录」, its sessions read 「—」, not 「未采集」, and the title does not call the night a good one.
 - **Fixed**: the sessions stand in the order they started, not by device id, so they make a staircase whatever the devices are numbered.
 - **Fixed**: `/next/backups?diff=…` for a change that is not there (older than the 30 nights, no change that night, unknown device, damaged link) says so. It used to show the newest change, which may be of another device. It is said above the wall on a narrow screen, beside it on a wide one.
-- **Fixed**: a device collected again by hand later that day no longer changes the night on `/next/collect`: failures are counted from the run files like the counts of the rounds, and such a session has no bar.
+- **Fixed**: a device collected again by hand later that day no longer changes the result of the night on `/next/collect`: failures are counted from the run files like the counts of the rounds, and such a session has no bar. A round that was stopped has no run file; its end is then the one in the batch log. The folded table of commands and sizes still shows the files as they are now.
 - **Boundary**: frontend and documents only; no API or dependency change; `/deck` is unchanged. Not deployed.
-- **Verified**: frontend tests (277, one new test per fix), Markdown lint; checks in a browser at 390, 1100 and 1440 px.
+- **Verified**: frontend tests (279), Markdown lint; checks in a browser at 390, 1100 and 1440 px.
 
 ### LAN-248: Questions and accounts of the new cockpit on the board (2026-12-24)
 
