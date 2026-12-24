@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { EDGES, NODES, PHASES } from "../src/lib/archmap.ts";
+import { EDGES, NODES, PHASES, STAGES } from "../src/lib/archmap.ts";
 import { cornersOf, flowsOf, levelOf, LIST, litOf, MAP, nodeOf, nodesOfPart, numberOf, ORDER, PATROL, placeNames, STEPS, toX, toZ } from "../src/next/lib/arch.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -12,6 +12,8 @@ test("the list holds every component once, with the number that stands in the pi
   assert.deepEqual(listed.map((node) => node.id).sort(), ids);
   assert.deepEqual(listed.map((node) => numberOf(node.id)), ORDER.map((_, i) => i + 1));
   assert.throws(() => nodeOf("nowhere"));
+  // The stages belong to the nightly batch: a model does not "collect" and a gate does not "judge".
+  assert.deepEqual(LIST.map(({ stages }) => stages.map(({ stage }) => stage).filter(Boolean).length), [STAGES.length, 0, 0]);
 });
 
 test("a night has the steps of the map, and every line is used by one of them", () => {
@@ -64,10 +66,14 @@ test("a line in space reaches both bodies and keeps to the height of the plates"
 
 test("names stay in the picture and off each other", () => {
   const name = (x, y, first = 0) => ({ x, y, body: [x - 30, x + 30, y - 40, y], width: 70, height: 19, first, lit: true, was: null });
-  const placed = placeNames([name(200, 200, 1), name(230, 205), name(20, 100), name(390, 296)], 400, 300);
+  const placed = placeNames([name(200, 200, 1), name(230, 205), name(20, 100), name(390, 296)], [], 400, 300);
   for (const { x, y } of placed) assert.ok(x >= 4 && x + 70 <= 396 && y >= 4 && y + 19 <= 300);
   const [a, b] = placed;
   assert.ok(Math.abs(a.x - b.x) >= 70 || Math.abs(a.y - b.y) >= 19);
+  // A line under the usual place sends the name elsewhere.
+  const line = [170, 180, 190, 200, 210, 220, 230].map((x) => [x, 212]);
+  assert.equal(placeNames([name(200, 200)], [], 400, 300)[0].place, 0);
+  assert.notEqual(placeNames([name(200, 200)], line, 400, 300)[0].place, 0);
 });
 
 test("three.js comes only with the architecture, in one version, with its licence", () => {

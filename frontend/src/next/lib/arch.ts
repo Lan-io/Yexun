@@ -78,13 +78,13 @@ export function flowsOf(id: string): { from: ArchNode[]; to: ArchNode[]; both: A
   };
 }
 
-export const LIST = PARTS.filter(([part]) => part !== "all").map(([part, name]) => ({
-  part: part as Layer,
-  name,
-  stages: STAGES.map((stage, c) => ({ stage: stage.name, nodes: ORDER.filter((node) => node.c === c && layerOf(node) === part) })).filter(
-    (group) => group.nodes.length > 0,
-  ),
-}));
+/** The stages are those of the nightly batch. The two other parts have none: their components follow the data. */
+export const LIST = PARTS.filter(([part]) => part !== "all").map(([part, name]) => {
+  const own = ORDER.filter((node) => layerOf(node) === part);
+  const groups: { stage: string | null; nodes: ArchNode[] }[] =
+    part === "main" ? STAGES.map((stage, c) => ({ stage: stage.name, nodes: own.filter((node) => node.c === c) })) : [{ stage: null, nodes: own }];
+  return { part: part as Layer, name, stages: groups.filter(({ nodes }) => nodes.length > 0) };
+});
 
 /* ---------------------------------------------------------------- in space */
 
@@ -190,8 +190,12 @@ const overlap = (a: Box, b: Box): number =>
 /** Dearer the further a place is from where one looks for a name: under the front edge. */
 const COST = [0, 26, 30, 34, 38, 30, 34, 60];
 
-/** Puts every name where it covers the least: below the component, beside it, at a corner, above. */
-export function placeNames(names: Name[], width: number, bottom: number): { x: number; y: number; place: number }[] {
+/** Closer than this two names read as one, and a name seems to belong to the next component. */
+const APART = 12;
+const grown = ([left, right, top, low]: Box): Box => [left - APART, right + APART, top - APART, low + APART];
+
+/** Puts every name where it covers the least: below the component, beside it, at a corner, above. `lines` are points along the lines. */
+export function placeNames(names: Name[], lines: [number, number][], width: number, bottom: number): { x: number; y: number; place: number }[] {
   const out: { x: number; y: number; place: number }[] = names.map(() => ({ x: 0, y: 0, place: 0 }));
   const taken: Box[] = [];
   const order = names.map((_, i) => i).sort((a, b) => names[b].first - names[a].first || a - b);
@@ -215,8 +219,10 @@ export function placeNames(names: Name[], width: number, bottom: number): { x: n
       let cost = COST[place] - (was === place ? 22 : 0);
       names.forEach((other, j) => {
         cost += overlap(box, other.body) * (j === i ? 0.25 : other.lit ? 1.1 : 0.35);
+        if (j !== i) cost += overlap(box, grown(other.body)) * 0.12;
       });
-      for (const other of taken) cost += overlap(box, other) * 2.2;
+      for (const other of taken) cost += overlap(box, other) * 2.2 + overlap(box, grown(other)) * 0.4;
+      for (const [px, py] of lines) if (px > box[0] && px < box[1] && py > box[2] && py < box[3]) cost += 9;
       if (sx < 4 || sx + w > width - 4 || sy < 4 || sy + h > bottom) cost += 6000;
       if (cost < least) {
         least = cost;

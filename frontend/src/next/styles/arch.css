@@ -293,6 +293,9 @@
   padding: 4px 0;
   border-top: 1px solid var(--line);
 }
+.arch-list h2 + div:last-child {
+  grid-template-columns: minmax(0, 1fr);
+}
 .arch-list h3 {
   margin: 0;
   font-size: 13px;

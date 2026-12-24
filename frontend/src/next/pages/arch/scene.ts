@@ -101,6 +101,8 @@ export class ArchScene {
   private readonly key = new DirectionalLight(0xffffff, 2.5);
   private readonly stands: Stand[];
   private readonly wires: Wire[];
+  /** Points along all lines, close enough that a name on a line covers some. */
+  private readonly along: Vector3[];
   private readonly lamp: { bulb: Mesh; halo: Sprite; light: PointLight; path: CatmullRomCurve3; length: number };
   private readonly watch: { disconnect(): void }[] = [];
   private readonly unhook: (() => void)[] = [];
@@ -155,6 +157,7 @@ export class ArchScene {
     this.stands = NODES.map((node) => this.stand(node));
     this.wires = EDGES.map(buildWire);
     for (const wire of this.wires) this.root.add(wire.tube, wire.halo);
+    this.along = this.wires.flatMap(({ curve, length }) => curve.getSpacedPoints(Math.ceil(length / 0.18)));
     this.lamp = this.buildLamp();
     this.listen(onLost);
   }
@@ -732,7 +735,8 @@ export class ArchScene {
           was: stand.place,
         };
       });
-      placeNames(names, width, narrow ? height - 2 : height - 90).forEach((spot, i) => {
+      const lines = this.along.map(({ x, y, z }) => onScreen(x, y, z));
+      placeNames(names, lines, width, narrow ? height - 2 : height - 90).forEach((spot, i) => {
         const stand = this.stands[i];
         stand.place = spot.place;
         stand.wanted = { x: spot.x - names[i].x, y: spot.y - names[i].y };

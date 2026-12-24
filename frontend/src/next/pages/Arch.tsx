@@ -164,7 +164,7 @@ export function Arch() {
             <h2>{name}</h2>
             {stages.map(({ stage, nodes }) => (
               <div key={stage}>
-                <h3>{stage}</h3>
+                {stage && <h3>{stage}</h3>}
                 <ul>
                   {nodes.map((node) => (
                     <li key={node.id}>
