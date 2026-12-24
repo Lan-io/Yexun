@@ -7,6 +7,7 @@ import http.client
 import io
 import json
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,6 @@ from aion.demo.gate import (  # noqa: E402
     GateError,
     GateState,
     Policy,
-    _YEXUN_WORDMARK_PATH,  # pyright: ignore[reportPrivateUsage]
     build_parser,
     hash_code,
     issue_session,
@@ -44,9 +44,34 @@ from aion.demo.gate import (  # noqa: E402
     time_phase,
     verify_code,
 )
+from aion.demo.gate_mark import HERO_SVG, WORDMARK_SVG  # noqa: E402
 from aion.demo.publish import DEMO_GATE_MARKERS  # noqa: E402
 
+_ASSETS = _ROOT / "docs" / "designs" / "assets"
+
 CODE = "Demo-7Q4K-M2"
+
+
+def late_body(port: int, path: str, headers: str, size: int) -> tuple[int, bytes]:
+    """POST with a body that only leaves after the answer is in: (status, what the connection gives last).
+
+    The service has to be there still when the body arrives. Closing first is what made the system reset
+    the connection now and then on Windows (WinError 10053) and lose the answer.
+    """
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as conn:
+        head = f"POST {path} HTTP/1.1\r\nHost: x\r\nX-Real-IP: 203.0.113.7\r\n{headers}Content-Length: {size}\r\n\r\n"
+        conn.sendall(head.encode("ascii"))
+        reply = http.client.HTTPResponse(conn, method="POST")
+        reply.begin()
+        reply.read()
+        conn.settimeout(0.3)
+        try:
+            raise AssertionError(f"closed before the body came: {conn.recv(1)!r}")
+        except TimeoutError:
+            pass  # still open
+        conn.settimeout(5)
+        conn.sendall(b"x" * size)
+        return reply.status, conn.recv(1)
 
 
 class Clock:
@@ -257,6 +282,38 @@ class TestHttp(GateCase):
         self.assertEqual(self._req("GET", "/api/days")[0], 404)
         self.assertEqual(GateState.load(self.state).fails, {})
 
+    def test_a_refused_form_is_taken_in_before_the_connection_closes(self) -> None:
+        for path in ("/_gate/login", "/_gate/logout", "/api/days"):
+            with self.subTest(path):
+                status, rest = late_body(self.port, path, "Content-Type: application/x-www-form-urlencoded\r\n", 4096)
+                self.assertEqual((status, rest), ({"/_gate/login": 400, "/_gate/logout": 303}.get(path, 404), b""))
+
+    def test_a_body_that_never_comes_does_not_hold_the_gate(self) -> None:
+        with patch("aion.demo.gate.LEFTOVER_TIMEOUT_S", 0.2), socket.create_connection(("127.0.0.1", self.port)) as conn:
+            conn.sendall(b"POST /_gate/logout HTTP/1.1\r\nContent-Length: 999999999\r\n\r\n")
+            self.assertEqual(self._req("GET", "/_gate/auth")[0], 401)
+
+    def test_a_body_that_drips_does_not_hold_the_gate(self) -> None:
+        # Each byte would start a socket timeout anew: 8 KB could then block every sign-in for hours.
+        stop = threading.Event()
+
+        def drip(conn: socket.socket) -> None:
+            while not stop.wait(0.05):
+                try:
+                    conn.sendall(b"x")
+                except OSError:
+                    return
+
+        with patch("aion.demo.gate.LEFTOVER_TIMEOUT_S", 0.3), socket.create_connection(("127.0.0.1", self.port)) as conn:
+            conn.sendall(b"POST /_gate/logout HTTP/1.1\r\nContent-Length: 8000\r\n\r\n")
+            dripping = threading.Thread(target=drip, args=(conn,), daemon=True)
+            dripping.start()
+            try:
+                self.assertEqual(self._req("GET", "/_gate/auth")[0], 401)
+            finally:
+                stop.set()
+                dripping.join()
+
     def test_malformed_requests_get_an_answer(self) -> None:
         """LAN-172: a non-ASCII cookie and a 5-field form used to drop the connection (nginx 502)."""
         self.assertEqual(self._req("GET", "/_gate/auth", headers={"Cookie": "aion_gate=1.a.\u00e9"})[0], 401)
@@ -323,9 +380,8 @@ class TestGateModesAndTemplates(_GatePageCase):
         for page in (demo_html, prod_html):
             self.assertIn("<title>夜巡 · 网络巡检驾驶舱</title>", page)
             self.assertIn("网络巡检驾驶舱", page)
-            self.assertIn("NIGHTWATCH", page)
             self.assertIn("多次输错将锁定当前网络地址，需联系管理员解锁。", page)
-            self.assertIn(_YEXUN_WORDMARK_PATH, page)
+            self.assertIn(WORDMARK_SVG, page)
             self.assertNotIn("AION · 访问验证", page)
             self.assertNotIn("AION 网络运维驾驶舱", page)
             self.assertNotIn("暂时锁定", page)
@@ -371,13 +427,6 @@ class TestGateModesAndTemplates(_GatePageCase):
         finally:
             httpd.shutdown()
             httpd.server_close()
-
-    def test_wordmark_path_matches_frontend_source(self) -> None:
-        tsx = (_ROOT / "frontend" / "src" / "components" / "YexunWordmark.tsx").read_text(encoding="utf-8")
-        match = re.search(r'const\s+YEXUN_PATH\s*=\s*"([^"]+)"', tsx)
-        self.assertIsNotNone(match)
-        assert match is not None
-        self.assertEqual(_YEXUN_WORDMARK_PATH, match.group(1))
 
     def test_aiom_nginx_gate_down_and_setup_script(self) -> None:
         conf = (_ROOT / "deploy" / "aiom" / "nginx-aion-aiom.conf").read_text(encoding="utf-8")
@@ -491,14 +540,13 @@ class TestGatePageLan171(_GatePageCase):
                     raw = render_page(Policy(), status, remaining=2, mode=mode, now=_at(hour))
                     page = raw.decode("utf-8")
                     self._assert_safe_html(page)
-                    self.assertLess(len(raw), 80_000)
+                    self.assertLess(len(raw), 48_000)
                     self.assertNotIn("<link rel=\"stylesheet\"", page)
                     self.assertIn("<title>夜巡 · 网络巡检驾驶舱</title>", page)
-                    self.assertIn(_YEXUN_WORDMARK_PATH, page)
-                    self.assertIn("NIGHTWATCH", page)
+                    self.assertIn(WORDMARK_SVG, page)
                     self.assertIn("多次输错将锁定当前网络地址，需联系管理员解锁。", page)
-                    self.assertIn('© 夜巡</footer>', page)
-                    self.assertIn("@media (prefers-reduced-motion:reduce)", page)
+                    foot = "内网生产环境" if mode == "prod" else "© 夜巡"
+                    self.assertIn(f'<footer class="ground"><span>{foot}</span></footer>', page)
                     if status == "locked":
                         self.assertNotIn("<form", page)
                     else:
@@ -516,45 +564,63 @@ class TestGatePageLan171(_GatePageCase):
             page = render_page(Policy(), status, remaining=2, mode="prod").decode("utf-8")
             self.assertIn(f'<div class="msg" role="alert">{message}</div>', page)
             self.assertIn(f'<body class="is-prod is-bad is-{status}">', page)
-        self.assertIn('<body class="is-demo">', render_page(Policy(), mode="demo").decode("utf-8"))
+        self.assertIn('<body class="is-demo lit">', render_page(Policy(), mode="demo").decode("utf-8"))
 
-    def test_only_the_lamp_moves_and_it_stops_for_reduced_motion(self) -> None:
+    def test_the_mark_lights_up_once_and_only_where_motion_is_wanted(self) -> None:
         page = render_page(Policy(), mode="prod").decode("utf-8")
         blocks = re.findall(r"@keyframes\s+([\w-]+)\{((?:[^{}]*\{[^{}]*\})*)\}", page)
-        self.assertEqual([name for name, _ in blocks], ["lamp"])
-        self.assertEqual(set(re.findall(r"([\w-]+)\s*:", blocks[0][1])), {"opacity"})
-        self.assertEqual(page.count('class="lampg"'), 1)
-        self.assertRegex(page, r"@media \(prefers-reduced-motion:reduce\)\{[^}]*animation:none !important")
+        self.assertEqual(blocks, [("yx-on", "from{opacity:0}")])  # the finished mark is the page without the animation
+        self.assertNotIn("infinite", page)
+        # Every rule that starts it stands inside the media query, and only for a page nothing went wrong on.
+        start = page.index("@media (prefers-reduced-motion:no-preference){")
+        self.assertNotIn("animation", page[:start])
+        rules = page[start : page.index("@keyframes")]
+        self.assertEqual(rules.count("animation"), 26)
+        self.assertEqual(rules.count(".lit .yx-"), 26)
+        # The same steps as the brand file.
+        css = (_ASSETS / "yexun-mark-hero.css").read_text(encoding="utf-8")
+        for stage, delay in re.findall(r"\.yx-s(\d+) \{ animation-delay: (\d+)ms; \}", css):
+            self.assertIn(f".lit .yx-s{stage}{{animation-delay:{delay}ms}}", rules)
 
-    def test_horizon_and_sunrise_belong_to_the_footer(self) -> None:
-        """LAN-250: they were placed by a share of the window height and crossed the form on low windows."""
+    def test_horizon_belongs_to_the_footer(self) -> None:
+        """LAN-250: it was placed by a share of the window height and crossed the form on low windows."""
         page = render_page(Policy(), mode="prod", now=_at(5)).decode("utf-8")
-        self.assertRegex(page, r'</main>\s*<footer class="ground"><i aria-hidden="true"></i>')
-        self.assertIn(".ground i{position:absolute;left:50%;bottom:100%", page)
-        self.assertIn("calc(var(--arc) + 16px)", page)
+        self.assertRegex(page, r'</main>\s*<footer class="ground">')
+        self.assertIn(".ground::before{content:\"\";position:absolute;inset:0 0 44px", page)
         self.assertNotIn("position:fixed", page)
 
     def test_marks_are_the_brand_files(self) -> None:
-        """LAN-250: every shape and gradient of the brand files is on the page, unchanged."""
-        assets = _ROOT / "docs" / "designs" / "assets"
+        """LAN-250: the page writes the 467 cells of the mark in a shorter way; colour, place and stage are the file's."""
 
-        def shapes(svg: str) -> list[str]:
-            return re.findall(r"<(?!/|svg|title)[^>]+>", svg)
+        def groups(svg: str) -> list[tuple[str, str]]:
+            return re.findall(r'<g(?: class="([^"]*)")?>(.*?)</g>', svg)
+
+        def cells(svg: str, corner: float) -> list[tuple[str, str, str, str]]:
+            """``corner``: how far the first point of a cell is from its left upper corner, downwards."""
+            return [
+                (stage, colour, f"{float(x) - 1.6:g}", f"{float(y) - corner:g}")
+                for stage, body in groups(svg)
+                for colour, path in re.findall(r'<path fill="(#\w+)"[^>]* d="([^"]*)"', body)
+                for x, y in re.findall(r"M([\d.]+) ([\d.]+)h4\.8", path)
+            ]
+
+        hero = (_ASSETS / "yexun-mark-hero.svg").read_text(encoding="utf-8")
+        drawn = HERO_SVG.replace('<g stroke-width="3.2" stroke-linejoin="round">', "")
+        self.assertEqual(len(cells(hero, 0)), 467)
+        self.assertEqual(cells(drawn, 1.6), cells(hero, 0))
+        self.assertIn(hero[hero.index("<defs>") : hero.index("</defs>")], drawn)
+        lamp = re.search(r"<rect [^>]*>", hero)
+        assert lamp is not None
+        self.assertIn(lamp.group(0), drawn)
+
+        wordmark = (_ASSETS / "yexun-wordmark.svg").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r' d="([^"]*)"', WORDMARK_SVG), re.findall(r' d="([^"]*)"', wordmark))
 
         page = render_page(Policy(), mode="prod").decode("utf-8")
-        hero = shapes((assets / "yexun-mark-hero.svg").read_text(encoding="utf-8"))
-        self.assertGreater(len(hero), 20)
-        inline = page[page.index('<svg class="mk"') : page.index("</svg>", page.index('<svg class="mk"'))]
-        added = [tag for tag in shapes(inline) if tag not in hero]
-        self.assertEqual([re.findall(r'class="(\w+)"', tag) for tag in added], [["track"], ["trail"]])
-        self.assertEqual([tag for tag in shapes(inline) if tag in hero], hero)
-
-        favicon = (assets / "favicon.svg").read_text(encoding="utf-8").strip()
         encoded = re.search(r'href="data:image/svg\+xml;base64,([^"]+)"', page)
         assert encoded is not None
+        favicon = (_ASSETS / "favicon.svg").read_text(encoding="utf-8").strip()
         self.assertEqual(base64.b64decode(encoded.group(1)).decode("utf-8"), favicon)
-        for path in ("frontend/public/favicon.svg", "frontend/dist/favicon.svg"):
-            self.assertEqual((_ROOT / path).read_text(encoding="utf-8").strip(), favicon, msg=path)
 
     def test_page_shows_no_runtime_information(self) -> None:
         for status in self.STATUSES:
@@ -563,7 +629,7 @@ class TestGatePageLan171(_GatePageCase):
             self.assertIsNone(re.search(r"\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}|台设备|v\d+\.\d+", text), msg=status)
 
     def test_gate_down_pages_share_one_page_with_the_standard_mark(self) -> None:
-        mark = (_ROOT / "docs" / "designs" / "assets" / "yexun-mark.svg").read_text(encoding="utf-8")
+        mark = (_ASSETS / "yexun-mark-small.svg").read_text(encoding="utf-8")
         payloads = set()
         for name in ("aiom/nginx-aion-aiom.conf", "aiom/nginx-aion-aiom-accounts.conf", "cloud-demo/nginx-aion-demo.conf"):
             conf = (_ROOT / "deploy" / name).read_text(encoding="utf-8")
@@ -572,7 +638,7 @@ class TestGatePageLan171(_GatePageCase):
             payloads.add(payload_match.group(1))
         self.assertEqual(len(payloads), 1)
         payload = payloads.pop()
-        self.assertIn(mark[mark.index("<defs>") :].strip(), payload)
+        self.assertIn(mark[mark.index("</title>") + 8 :].strip(), payload)
         self.assertIn("© 夜巡", payload)
         self.assertIn("服务暂不可用，请稍后再试或联系管理员。", payload)
         # nginx reads a config token into a 4096-byte buffer (NGX_CONF_BUFFER); a longer

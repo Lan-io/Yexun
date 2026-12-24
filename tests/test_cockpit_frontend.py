@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 _ROOT = Path(__file__).resolve().parents[1]
 _TESTS = Path(__file__).resolve().parent
@@ -20,7 +21,7 @@ if str(_SRC) not in sys.path:
 if str(_TESTS) not in sys.path:
     sys.path.insert(0, str(_TESTS))
 
-from aion.cockpit.api import BIND_HOST, dispatch, serve  # noqa: E402
+from aion.cockpit.api import BIND_HOST, _content_type_for, dispatch, serve  # noqa: E402
 from aion.cockpit.cli import main as rebuild_main  # noqa: E402
 from aion.cockpit.serve import main as serve_main  # noqa: E402
 
@@ -139,6 +140,38 @@ class TestFrontendStaticHost(unittest.TestCase):
 
 
 class TestFrontendHttpHeaders(unittest.TestCase):
+    def test_only_files_named_by_their_content_are_kept(self) -> None:
+        # LAN-255: fonts were fetched again on every reload. A name without a digest must never be kept for good.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_dist(root)
+            dist = root / "frontend" / "dist"
+            for name in ("assets/NotoSansSC-007-5jX7iNMC.woff2", "assets/index-_a-Bc9Zz.js", "assets/plain.woff2", "icon-5jX7iNMC.svg"):
+                (dist / name).write_bytes(b"x")
+            keep = "private, max-age=31536000, immutable"
+            expected = {
+                "/assets/NotoSansSC-007-5jX7iNMC.woff2": keep,
+                "/assets/index-_a-Bc9Zz.js": keep,
+                "/assets/app.js": "no-cache",
+                "/assets/plain.woff2": "no-cache",
+                "/icon-5jX7iNMC.svg": "no-cache",
+                "/": "no-cache",
+                "/index.html": "no-cache",
+                "/next/risks": "no-cache",
+                "/assets/Gone-5jX7iNMC.woff2": None,  # a 404 is not kept either
+            }
+            for path, value in expected.items():
+                self.assertEqual(dict(dispatch(root, "GET", path).extra_headers).get("Cache-Control"), value, msg=path)
+
+    def test_every_file_of_the_dist_has_a_type_of_our_own(self) -> None:
+        # The table of the system differs between Python versions and machines.
+        dist = _ROOT / "frontend" / "dist"
+        with patch("aion.cockpit.api.mimetypes.guess_type", return_value=(None, None)):
+            for path in dist.rglob("*"):
+                if path.is_file():
+                    self.assertNotEqual(_content_type_for(path), "application/octet-stream", msg=path.name)
+            self.assertEqual(_content_type_for(Path("arch-wide.webp")), "image/webp")
+
     def test_host_flag_rejected(self) -> None:
         code = serve_main(["--host", "0.0.0.0"])
         self.assertEqual(code, 2)
@@ -204,6 +237,14 @@ class TestCommittedFrontendDist(unittest.TestCase):
         self.assertNotIn(b"AXION", response.body)
         self.assertNotIn(b"frontend_missing", response.body)
 
+    def test_every_shipped_asset_is_named_by_its_content(self) -> None:
+        # The browser keeps these for a year, so a file put there by hand under a fixed name would never update.
+        dist = _ROOT / "frontend" / "dist"
+        self.assertFalse((_ROOT / "frontend" / "public" / "assets").exists())
+        for path in sorted((dist / "assets").iterdir()):
+            headers = dict(dispatch(_ROOT, "GET", f"/assets/{path.name}").extra_headers)
+            self.assertIn("immutable", headers.get("Cache-Control", ""), msg=path.name)
+
     def test_repo_get_wall_returns_index_html(self) -> None:
         index_bytes = (_ROOT / "frontend" / "dist" / "index.html").read_bytes()
         for path in ("/wall", "/wall?scene=fleet&lock=1"):
@@ -246,8 +287,8 @@ class TestCommittedFrontendDist(unittest.TestCase):
         old = [text for text in sheets if ".rail-brand" in text]
         self.assertEqual((len(new), len(old)), (1, 1))
         self.assertNotIn(".rail-brand", new[0])
-        self.assertIn("Yexun Sans", new[0])
-        self.assertNotIn("Yexun Sans", old[0])
+        self.assertIn("Host Grotesk", new[0])
+        self.assertNotIn("Host Grotesk", old[0])
         self.assertNotIn("http", new[0], "the new cockpit must not fetch anything from outside")
 
     def test_dist_favicon_is_yexun_mark(self) -> None:
@@ -255,7 +296,7 @@ class TestCommittedFrontendDist(unittest.TestCase):
         self.assertTrue(favicon.is_file(), "frontend/dist/favicon.svg must ship in the repo")
         svg = favicon.read_text(encoding="utf-8")
         self.assertIn("<title>夜巡</title>", svg)
-        self.assertIn("#FF6A2B", svg)
+        self.assertIn("#ff6a2b", svg)
 
     def test_dist_ships_yexun_fonts_without_legacy_fonts(self) -> None:
         assets = _ROOT / "frontend" / "dist" / "assets"
@@ -265,15 +306,15 @@ class TestCommittedFrontendDist(unittest.TestCase):
             "NotoSerifSC-Black-Subset",
             "YexunMono-Regular-Subset",
             "YexunMono-Medium-Subset",
-            "YexunSans-Regular-Subset",
-            "YexunSans-Medium-Subset",
-            "YexunSans-SemiBold-Subset",
+            "HedvigLettersSerif-Latin",
+            "HostGrotesk-Latin",
+            "NotoSansSC-",
         ):
             self.assertTrue(
                 any(name.startswith(required_prefix) for name in woff2_names),
                 f"missing {required_prefix} woff2 in {woff2_names}",
             )
-        for legacy in ("Geist", "AionDisplay", "Oxanium"):
+        for legacy in ("Geist", "AionDisplay", "Oxanium", "YexunSans"):
             self.assertFalse(
                 any(legacy in name for name in woff2_names),
                 f"legacy font {legacy} must not ship in {woff2_names}",

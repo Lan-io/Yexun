@@ -60,6 +60,11 @@ DEFAULT_PORT = 8766
 _RISKS_PATH_RE = re.compile(r"^/api/device/([A-Za-z0-9_-]+)/risks$")
 _DEVICE_PATH_RE = re.compile(r"^/api/device/([A-Za-z0-9_-]+)(/trend)?$")
 _BACKUP_EXPORT_PREFIX = "/export/backup/"
+# Vite puts a digest of the content into every file name under assets/, so such a file never changes:
+# the browser may keep it. "private" because it was served behind the sign-in. Everything else keeps
+# its name when its content changes and is asked for again on each visit.
+_HASHED_ASSET_RE = re.compile(r"assets/[^/]+-[A-Za-z0-9_-]{8}\.[a-z0-9]+")
+_KEEP = "private, max-age=31536000, immutable"
 _BACKUP_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _EXPORT_TYPES = {
     "daily_inspection.html": ("text/html; charset=utf-8", daily_inspection_html_file),
@@ -284,6 +289,8 @@ def _content_type_for(path: Path) -> str:
         ".svg": "image/svg+xml",
         ".ico": "image/x-icon",
         ".png": "image/png",
+        # Not in the table of Python 3.11, and the page is served with nosniff.
+        ".webp": "image/webp",
         ".woff": "font/woff",
         ".woff2": "font/woff2",
         ".map": "application/json",
@@ -294,12 +301,17 @@ def _content_type_for(path: Path) -> str:
     return guessed or "application/octet-stream"
 
 
-def _file_response(path: Path) -> ApiResponse:
+def _file_response(path: Path, *, keep: bool = False) -> ApiResponse:
     try:
         body = path.read_bytes()
     except OSError:
         return _error(404, "not_found", "path not found")
-    return ApiResponse(status=200, body=body, content_type=_content_type_for(path))
+    return ApiResponse(
+        status=200,
+        body=body,
+        content_type=_content_type_for(path),
+        extra_headers=(("Cache-Control", _KEEP if keep else "no-cache"),),
+    )
 
 
 def serve_frontend(root: Path, path: str) -> ApiResponse:
@@ -329,7 +341,9 @@ def serve_frontend(root: Path, path: str) -> ApiResponse:
         return _error(404, "not_found", "path not found", path=path)
 
     if candidate.is_file():
-        return _file_response(candidate)
+        # The path of the file itself, so another spelling of the address decides nothing.
+        found = candidate.relative_to(dist).as_posix()
+        return _file_response(candidate, keep=_HASHED_ASSET_RE.fullmatch(found) is not None)
 
     suffix = Path(rel).suffix.lower()
     if suffix in _ASSET_SUFFIXES:

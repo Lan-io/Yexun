@@ -68,3 +68,6 @@ export function neighbours(days: readonly DayWithData[], ymd: string): { older: 
   }
   return { older, newer };
 }
+
+/** Whole days from one date to a later one; negative when it is past. */
+export const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);

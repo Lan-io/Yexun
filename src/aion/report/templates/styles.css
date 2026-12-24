@@ -51,25 +51,41 @@ body {
   border-radius: 6px;
 }
 
+.masthead-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ink);
+}
+
+/* The marks have a grid of their own: these sizes, never scaled. */
+.masthead-lockup {
+  display: block;
+  flex: none;
+  width: 113px;
+  height: 36px;
+}
+
 .masthead-head {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 8px;
+  gap: 12px;
+  margin-bottom: 6px;
 }
 
 .masthead-mark {
-  flex: 0 0 auto;
-  width: 44px;
-  height: 44px;
   display: block;
+  flex: none;
+  width: 36px;
+  height: 36px;
 }
 
 .masthead .eyebrow {
-  margin: 0 0 4px;
-  letter-spacing: 0.14em;
-  font-size: 11px;
-  text-transform: uppercase;
+  margin: 0;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -396,7 +412,7 @@ footer .brand-en {
     padding: 0 0 14px;
   }
 
-  .masthead-mark, .card, table, .kpi {
+  .masthead svg, .card, table, .kpi {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

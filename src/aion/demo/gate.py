@@ -44,6 +44,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from aion.demo.gate_mark import FAVICON_SVG, HERO_SVG, LIGHT_UP_CSS, WORDMARK_SVG
+
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8767
 DEFAULT_MODE = "demo"
@@ -56,6 +58,9 @@ MIN_CODE_LENGTH = 6
 MAX_CODE_LENGTH = 128
 MAX_BODY_BYTES = 2048
 SOCKET_TIMEOUT_S = 10
+# What a refused request may still send before the connection closes (nginx lets 4 KB through).
+MAX_LEFTOVER_BYTES = 8192
+LEFTOVER_TIMEOUT_S = 2
 
 
 @dataclass(frozen=True)
@@ -296,13 +301,14 @@ class Gate:
 # --------------------------------------------------------------------- HTTP
 
 # ------------------------------------------------------------- gate page (LAN-171)
-# Design: docs/designs/yexun-login.md (direction A 巡轨). One self-contained document:
+# What it says: docs/cockpit-content.md「登录」. How it feels: DESIGN.md. One self-contained document:
 # inline <style> and SVG, base64 data: images only, zero script (CSP script-src 'self').
 
 # Ambient time phases are chosen from the clock only, never from job state, so the
 # page says nothing about the system. Fixed UTC+8: the owner's local time, and no
 # tzdata dependency on Windows (aiom).
 GATE_TZ = timezone(timedelta(hours=8))
+PLACE = "内网生产环境"
 PHASES = ("night", "patrol", "dawn", "day")
 
 
@@ -324,183 +330,67 @@ def time_phase(now: datetime) -> str:
     return "night"
 
 
-_MODE_COPY: dict[str, dict[str, str]] = {
-    "prod": {"subtitle": "内网生产环境"},
-    "demo": {"subtitle": "<b>DEMO</b>演示环境 · 脱敏数据"},
+# Said above the form, and at the foot of the page.
+_MODE_COPY: dict[str, tuple[str, str]] = {
+    "prod": ("", PLACE),
+    "demo": ("<b>DEMO</b>演示环境 · 脱敏数据", "© 夜巡"),
 }
 
-# Mark for the sign-in pages. Shapes and gradients are copied from
-# docs/designs/assets/yexun-mark-hero.svg, which stays their only source (a test compares them).
-# Added here only: the orbit track, and the trail behind the light during the patrol.
-_HERO_DEFS = (
-    '<defs><radialGradient id="yhm" gradientUnits="userSpaceOnUse" cx="53.66" cy="13.74" r="52">'
-    '<stop offset="0.36" stop-color="#FFB388"/><stop offset="0.56" stop-color="#FFD2B6"/>'
-    '<stop offset="0.7" stop-color="#F6EDE5"/><stop offset="0.8" stop-color="#E3E3E1"/>'
-    '<stop offset="1" stop-color="#8E929B"/></radialGradient><radialGradient id="yhl">'
-    '<stop offset="0" stop-color="#FFE0BF"/><stop offset="0.36" stop-color="#FF9A63"/>'
-    '<stop offset="0.74" stop-color="#FF6A2B"/><stop offset="1" stop-color="#EA5216"/></radialGradient>'
-    '<radialGradient id="yhe" gradientUnits="userSpaceOnUse" cx="53.66" cy="13.74" r="46">'
-    '<stop offset=".1" stop-color="#FFB48A" stop-opacity=".12"/><stop offset=".6" stop-color="#C9CEDA" stop-opacity=".07"/>'
-    '<stop offset="1" stop-color="#C9CEDA" stop-opacity=".045"/></radialGradient>'
-    '<radialGradient id="yhr" gradientUnits="userSpaceOnUse" cx="53.66" cy="13.74" r="42">'
-    '<stop offset=".4" stop-color="#FFF0E2"/><stop offset="1" stop-color="#FFE3CC" stop-opacity=".25"/></radialGradient>'
-    '<clipPath id="yhc">'
-    '<path d="M22.78 4.82A27.89 27.89 0 1 0 55.63 45.83A0.89 0.89 0 0 0 54.40 44.61A24.72 24.72 0 0 1 23.70 6.29A0.89 0.89 0 0 0 22.78 4.82Z"/>'
-    '</clipPath><filter id="yhb" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".5"/></filter>'
-    '<radialGradient id="yhg"><stop offset="0" stop-color="#FF6A2B" stop-opacity=".62"/>'
-    '<stop offset=".22" stop-color="#FF6A2B" stop-opacity=".34"/><stop offset=".5" stop-color="#FF6A2B" stop-opacity=".1"/>'
-    '<stop offset=".75" stop-color="#FF6A2B" stop-opacity=".025"/><stop offset="1" stop-color="#FF6A2B" stop-opacity="0"/>'
-    '</radialGradient></defs>'
-)
-_HERO_SHAPES = (
-    '<circle cx="31.90" cy="31.18" r="27.74" fill="url(#yhe)"/>'
-    '<circle class="lampg" cx="53.66" cy="13.74" r="27" fill="url(#yhg)"/>'
-    '<path d="M22.78 4.82A27.89 27.89 0 1 0 55.63 45.83A0.89 0.89 0 0 0 54.40 44.61A24.72 24.72 0 0 1 23.70 6.29A0.89 0.89 0 0 0 22.78 4.82Z" fill="url(#yhm)"/>'
-    '<g clip-path="url(#yhc)">'
-    '<path d="M54.40 44.61A24.72 24.72 0 0 1 23.70 6.29" fill="none" stroke="url(#yhr)" stroke-width="1.700" filter="url(#yhb)"/>'
-    '</g><circle cx="53.66" cy="13.74" r="6.34" fill="url(#yhl)"/>'
-)
-_TRACK = (
-    '<path class="track" d="M22.78 4.82A27.89 27.89 0 0 1 45.2 7.2M57.8 22.8A27.89 27.89 0 0 1 55.63 45.83"'
-    ' fill="none" stroke="#555b68" stroke-width=".65" stroke-linecap="round"/>'
-    '<path class="trail" d="M57.8 22.8A27.89 27.89 0 0 1 58.8 35.6" fill="none" stroke="#ff6a2b" stroke-width="1.6" stroke-linecap="round"/>'
-)
-_YEXUN_HERO_MARK_SVG = (
-    f'<svg class="mk" viewBox="0 0 64 64" aria-hidden="true" focusable="false">{_HERO_DEFS}{_TRACK}{_HERO_SHAPES}</svg>'
-)
+_FAVICON_DATA_URI = "data:image/svg+xml;base64," + base64.b64encode(FAVICON_SVG.encode("utf-8")).decode("ascii")
 
-# Synced from frontend/src/components/YexunWordmark.tsx (Noto Serif SC 900, 0.14em tracking).
-_YEXUN_WORDMARK_VIEWBOX = "0 0 2095.0 958.5"
-_YEXUN_WORDMARK_PATH = (
-    "M357.0 0.5Q436.0 -2.5 480.5 12.5Q525.0 27.5 542.5 52.5Q560.0 77.5 556.0 103.0Q552.0 128.5 532.5 147.0"
-    "Q513.0 165.5 483.5 168.5Q454.0 171.5 421.0 149.5Q418.0 122.5 408.0 95.5Q398.0 68.5 383.0 45.0"
-    "Q368.0 21.5 351.0 5.5ZM446.0 455.5Q480.0 554.5 549.5 623.0Q619.0 691.5 723.5 733.0"
-    "Q828.0 774.5 966.0 793.5L965.0 805.5Q913.0 822.5 887.0 859.0Q861.0 895.5 853.0 952.5"
-    "Q727.0 914.5 646.0 848.0Q565.0 781.5 516.5 687.0Q468.0 592.5 437.0 470.5ZM713.0 332.5 787.0 258.5 "
-    "910.0 369.5Q905.0 377.5 896.0 381.5Q887.0 385.5 868.0 387.5Q841.0 487.5 797.0 576.0"
-    "Q753.0 664.5 684.5 738.5Q616.0 812.5 517.0 868.0Q418.0 923.5 282.0 958.5L275.0 947.5"
-    "Q410.0 885.5 502.0 792.5Q594.0 699.5 648.5 582.5Q703.0 465.5 726.0 332.5ZM637.0 247.5"
-    "Q634.0 257.5 624.0 263.0Q614.0 268.5 597.0 268.5Q546.0 398.5 474.5 494.0Q403.0 589.5 311.0 654.5"
-    "L300.0 647.5Q332.0 591.5 361.5 517.5Q391.0 443.5 415.0 360.5Q439.0 277.5 452.0 193.5ZM797.0 332.5"
-    "V360.5H481.0L494.0 332.5ZM505.0 411.5Q569.0 425.5 602.5 447.5Q636.0 469.5 646.0 494.0"
-    "Q656.0 518.5 648.5 540.0Q641.0 561.5 622.0 574.0Q603.0 586.5 578.5 584.5Q554.0 582.5 530.0 559.5"
-    "Q531.0 533.5 526.5 508.0Q522.0 482.5 514.0 458.5Q506.0 434.5 496.0 416.5ZM384.0 257.5"
-    "Q380.0 267.5 369.5 272.0Q359.0 276.5 342.0 275.5Q277.0 393.5 192.5 477.0Q108.0 560.5 10.0 614.5"
-    "L0.0 606.5Q39.0 557.5 78.0 490.5Q117.0 423.5 151.0 345.5Q185.0 267.5 207.0 187.5ZM311.0 450.5"
-    "Q306.0 464.5 280.0 470.5V920.5Q279.0 925.5 261.5 934.0Q244.0 942.5 217.5 949.5Q191.0 956.5 163.0 956.5"
-    "H136.0V446.5L172.0 399.5ZM805.0 54.5Q805.0 54.5 819.0 66.0Q833.0 77.5 854.0 95.5Q875.0 113.5 898.5 133.5"
-    "Q922.0 153.5 940.0 171.5Q936.0 187.5 911.0 187.5H15.0L7.0 159.5H729.0ZM2072.0 75.5"
-    "Q2069.0 85.5 2059.5 91.0Q2050.0 96.5 2033.0 95.5Q2019.0 114.5 1993.0 149.0Q1967.0 183.5 1935.0 224.5"
-    "Q1903.0 265.5 1870.0 306.0Q1837.0 346.5 1809.0 378.5Q1909.0 423.5 1967.5 475.5"
-    "Q2026.0 527.5 2051.0 578.0Q2076.0 628.5 2075.5 671.0Q2075.0 713.5 2056.0 741.0"
-    "Q2037.0 768.5 2007.5 774.0Q1978.0 779.5 1945.0 756.5Q1942.0 715.5 1929.0 664.5"
-    "Q1916.0 613.5 1894.0 561.5Q1872.0 509.5 1843.5 463.0Q1815.0 416.5 1780.0 383.5"
-    "Q1795.0 341.5 1811.5 290.5Q1828.0 239.5 1843.5 188.5Q1859.0 137.5 1870.0 94.0Q1881.0 50.5 1886.0 22.5Z"
-    "M1885.0 72.5Q1882.0 82.5 1872.5 88.0Q1863.0 93.5 1846.0 92.5Q1833.0 112.5 1808.5 147.0"
-    "Q1784.0 181.5 1753.5 223.0Q1723.0 264.5 1692.0 305.0Q1661.0 345.5 1634.0 378.5"
-    "Q1729.0 425.5 1783.5 478.0Q1838.0 530.5 1860.5 581.0Q1883.0 631.5 1881.5 673.5"
-    "Q1880.0 715.5 1861.0 742.0Q1842.0 768.5 1813.0 774.0Q1784.0 779.5 1753.0 755.5"
-    "Q1752.0 715.5 1741.0 665.5Q1730.0 615.5 1710.5 563.0Q1691.0 510.5 1664.5 463.5"
-    "Q1638.0 416.5 1606.0 382.5Q1620.0 340.5 1635.0 289.5Q1650.0 238.5 1664.0 187.5"
-    "Q1678.0 136.5 1688.0 93.0Q1698.0 49.5 1702.0 22.5ZM1705.0 70.5Q1698.0 93.5 1666.0 90.5"
-    "Q1653.0 110.5 1630.0 145.5Q1607.0 180.5 1578.5 222.0Q1550.0 263.5 1520.5 304.5"
-    "Q1491.0 345.5 1465.0 378.5Q1555.0 426.5 1606.5 479.5Q1658.0 532.5 1678.0 583.0"
-    "Q1698.0 633.5 1694.5 675.5Q1691.0 717.5 1671.0 744.0Q1651.0 770.5 1621.5 774.5"
-    "Q1592.0 778.5 1562.0 754.5Q1562.0 715.5 1553.5 665.5Q1545.0 615.5 1529.0 564.0"
-    "Q1513.0 512.5 1490.0 465.0Q1467.0 417.5 1438.0 382.5Q1451.0 339.5 1464.0 288.5"
-    "Q1477.0 237.5 1488.0 186.5Q1499.0 135.5 1507.0 92.5Q1515.0 49.5 1518.0 22.5ZM1338.0 705.5"
-    "Q1353.0 705.5 1360.5 709.0Q1368.0 712.5 1378.0 721.5Q1417.0 758.5 1469.0 780.0"
-    "Q1521.0 801.5 1598.0 809.5Q1675.0 817.5 1786.0 817.5Q1868.0 817.5 1940.5 815.5"
-    "Q2013.0 813.5 2095.0 809.5V820.5Q2055.0 830.5 2032.5 864.0Q2010.0 897.5 2005.0 939.5"
-    "Q1974.0 939.5 1927.5 939.5Q1881.0 939.5 1832.0 939.5Q1783.0 939.5 1742.0 939.5"
-    "Q1635.0 939.5 1565.5 920.5Q1496.0 901.5 1449.5 862.0Q1403.0 822.5 1364.0 760.5"
-    "Q1354.0 743.5 1345.0 744.5Q1336.0 745.5 1327.0 760.5Q1318.0 778.5 1300.5 807.5"
-    "Q1283.0 836.5 1263.5 869.0Q1244.0 901.5 1228.0 932.5Q1231.0 946.5 1217.0 956.5L1127.0 816.5"
-    "Q1154.0 802.5 1186.5 784.0Q1219.0 765.5 1250.5 747.5Q1282.0 729.5 1305.5 717.5"
-    "Q1329.0 705.5 1338.0 705.5ZM1188.0 29.5Q1271.0 45.5 1319.5 74.5Q1368.0 103.5 1388.5 136.5"
-    "Q1409.0 169.5 1407.0 200.0Q1405.0 230.5 1386.5 250.5Q1368.0 270.5 1339.5 272.5"
-    "Q1311.0 274.5 1278.0 250.5Q1271.0 212.5 1255.5 174.0Q1240.0 135.5 1220.5 99.5"
-    "Q1201.0 63.5 1180.0 34.5ZM1385.0 730.5 1253.0 763.5V404.5H1139.0L1133.0 376.5H1237.0"
-    "L1302.0 290.5L1437.0 399.5Q1431.0 406.5 1419.0 412.5Q1407.0 418.5 1385.0 422.5Z"
-)
-
-_YEXUN_WORDMARK_SVG = (
-    f'<svg class="wm" viewBox="{_YEXUN_WORDMARK_VIEWBOX}" aria-hidden="true" focusable="false">'
-    f'<path d="{_YEXUN_WORDMARK_PATH}" fill="currentColor"/>'
-    "</svg>"
-)
-
-# docs/designs/assets/favicon.svg, also served by the cockpit (frontend/public/favicon.svg).
-_FAVICON_SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>夜巡</title><rect width="64" height="64" rx="14" fill="#0E1116"/>'
-    '<g transform="translate(5 5) scale(.84375)">'
-    '<path d="M26.12 4.93A27.28 27.28 0 1 0 56.29 42.59A1.12 1.12 0 0 0 54.62 41.23A22.07 22.07 0 0 1 27.08 6.85A1.12 1.12 0 0 0 26.12 4.93Z" fill="#F2F1EC"/>'
-    '<circle cx="52.56" cy="14.66" r="7.44" fill="#FF6A2B"/></g></svg>'
-)
-_FAVICON_DATA_URI = "data:image/svg+xml;base64," + base64.b64encode(_FAVICON_SVG.encode("utf-8")).decode("ascii")
-
-# Drawn from docs/designs/mockups/yexun-final.html (login). The horizon and the sunrise arc belong to the
-# footer, so no line can run through the word mark, the form or a hint; a low window scrolls instead.
+# The dark board of DESIGN.md with nothing from outside. The horizon belongs to the footer: its light is a field of the
+# same squares the mark is made of, so no line can run through the form; a low window scrolls instead.
 _PAGE_CSS = """
-:root{--moon:#f2f1ec;--lamp:#ff6a2b;
---sans:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;
---mono:ui-monospace,"Cascadia Mono","Consolas","SFMono-Regular",Menlo,monospace;
---arc:clamp(24px,7vh,64px);--form-w:372px}
-:root,.ph-night{--sky:#131a2c;--sky-op:.92;--glow:#4a2616;--glow-op:.12;--line:rgba(246,194,139,.07);--sun:0;--halo:.78;--track:.5;--trail:0}
-.ph-patrol{--sky-op:.95;--glow-op:.24;--line:rgba(246,194,139,.13);--halo:1;--track:.92;--trail:.65}
-.ph-dawn{--sky:#151e33;--sky-op:.72;--glow-op:.9;--line:rgba(246,194,139,.4);--sun:.26;--halo:.65}
-.ph-day{--sky:#1a2432;--sky-op:.9;--glow:#4b5b6b;--glow-op:.34;--line:rgba(138,155,171,.24);--halo:.38;--track:.36}
+:root{--ink:#f4f4f3;--ink-2:#b9b9b8;--ink-3:#959594;--line-2:rgba(255,255,255,.17);
+--sans:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif;
+--mono:ui-monospace,"Cascadia Mono","Consolas","SFMono-Regular",Menlo,monospace;--form-w:352px;
+--glow:#fff;--glow-op:.1;--halo:1}
+.ph-patrol{--glow:#ffb27a;--glow-op:.2}
+.ph-dawn{--glow:#ff8f52;--glow-op:.4;--halo:.8}
+.ph-day{--glow-op:.2;--halo:.55}
 *{box-sizing:border-box}
-html{background:#0a0c11}
+html{background:#0b0b0b}
 body{position:relative;margin:0;min-height:100vh;min-height:100dvh;display:grid;grid-template:1fr auto/minmax(0,1fr);overflow-x:hidden;
-background:#0a0c11;color:var(--moon);font:13px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
-body::before{content:"";position:absolute;inset:0;background:radial-gradient(50% 46% at 50% 30%,var(--sky),transparent);opacity:var(--sky-op)}
+background:radial-gradient(60% 56% at 50% 32%,#181817,#0b0b0b);color:var(--ink);font:14px/1.7 var(--sans);-webkit-font-smoothing:antialiased}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
-.stage{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;
-padding:clamp(20px,5vh,48px) 24px calc(var(--arc) + 16px)}
-.brand{display:flex;flex-direction:column;align-items:center;text-align:center}
-.mk{display:block;width:clamp(96px,19vh,168px);height:auto;margin-bottom:clamp(10px,2vh,18px);overflow:visible}
-.track{opacity:var(--track)}
-.trail{opacity:var(--trail)}
-.lampg{opacity:var(--halo);animation:lamp 7s ease-in-out infinite}
-.wm{display:block;width:91.8px;height:42px}
-.t1{margin:12px 0 0;padding-left:.3em;font:600 14px/1.6 var(--sans);letter-spacing:.3em;color:#c7c9d1}
-.t2{margin-top:4px;padding-left:.44em;font:12px/1.6 var(--mono);letter-spacing:.44em;color:#8a8f9c}
-.mode{display:flex;align-items:center;gap:8px;margin:clamp(14px,3vh,28px) 0 12px;text-align:center;color:#c5c7cf}
-.mode b{padding:1px 6px;border:1px solid #3d4454;border-radius:4px;font:400 12px/1.5 var(--mono);letter-spacing:.14em;color:#a0a5b1}
-.card{width:var(--form-w);max-width:100%;margin:0;border:1px solid rgba(242,241,236,.14);border-radius:10px;background:#11151d;
-box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 24px 48px -18px rgba(0,0,0,.85);overflow:hidden}
-.is-bad .card{border-color:rgba(255,106,43,.75)}
-.row{display:flex;height:46px;border-bottom:1px solid rgba(242,241,236,.09)}
-.row:focus-within{background:rgba(255,255,255,.03);box-shadow:inset 0 -2px 0 var(--moon)}
-.row label{display:flex;flex:none;align-items:center;width:92px;padding-left:16px;color:#a3a8b3}
-.row input{flex:1;min-width:0;padding:0 14px;border:0;outline:0;background:none;color:var(--moon);font:16px/1 var(--sans)}
-.card button{display:block;width:calc(100% - 16px);height:40px;margin:8px;border:0;border-radius:6px;background:var(--moon);color:#0e1116;
-font:600 14px/1 var(--sans);letter-spacing:.14em;cursor:pointer}
-.card button:hover{background:#fff}
-.card button:focus-visible{outline:2px solid var(--moon);outline-offset:2px}
-.strip{display:flex}
-.strip .row{flex:1;min-width:0;border:0}
-.strip .row label{width:auto;padding-right:2px}
-.strip button{flex:none;width:auto;height:36px;margin:5px;padding:0 16px;letter-spacing:.06em}
-.msg{display:flex;align-items:center;gap:8px;max-width:min(100%,560px);margin-top:12px}
-.msg::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--lamp)}
-.hint{max-width:var(--form-w);margin:12px 0 0;text-align:center;text-wrap:balance;color:#969ba6}
-.ground{position:relative;z-index:1;display:grid;place-items:center;height:clamp(76px,14vh,136px);
-background:linear-gradient(rgba(5,6,9,.55),rgba(5,6,9,.92));font-size:12px;letter-spacing:.2em;color:#8a8f9c}
-.ground::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;
-background:linear-gradient(90deg,transparent 4%,var(--line) 32%,var(--line) 68%,transparent 96%)}
-.ground::after{content:"";position:absolute;left:0;right:0;bottom:100%;height:220px;
-background:radial-gradient(46% 100% at 50% 100%,var(--glow),transparent);opacity:var(--glow-op);pointer-events:none}
-.ground i{position:absolute;left:50%;bottom:100%;width:min(78vw,520px);height:var(--arc);transform:translateX(-50%);
-border:1px solid rgba(246,194,139,.6);border-bottom:0;border-radius:50% 50% 0 0/100% 100% 0 0;opacity:var(--sun)}
-@keyframes lamp{50%{opacity:.5}}
-@media (max-height:740px){.mk{width:92px}.stage{padding-top:16px}.ground{height:64px}}
+.stage{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(28px,6vh,64px) 24px 12px}
+.brand{display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:28px}
+.mk{display:block;width:200px;height:200px;overflow:visible}
+.halo{opacity:var(--halo)}
+.wm{display:block;width:134px;height:64px;margin-top:12px}
+h1{margin:4px 0 0;font:400 15px/1.6 var(--sans);color:var(--ink-2)}
+.mode{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:15px;text-align:center}
+.mode b{padding:1px 6px;border:1px solid var(--line-2);border-radius:5px;font:400 12px/1.5 var(--mono);letter-spacing:.1em;color:var(--ink-2)}
+.card{display:grid;gap:10px;width:var(--form-w);max-width:100%;margin:0}
+.row{display:flex;height:48px;border:1px solid var(--line-2);border-radius:11px;background:#151515;overflow:hidden}
+.row:focus-within{border-color:var(--ink);background:#1b1b1b}
+.is-bad .row{border-color:rgba(255,106,43,.7)}
+.is-bad .row:focus-within{border-color:#ff6a2b}
+.row label{display:flex;flex:none;align-items:center;width:92px;padding-left:16px;color:var(--ink-3)}
+.row input{flex:1;min-width:0;padding:0 14px 0 0;border:0;outline:0;background:none;color:var(--ink);font:16px/1 var(--sans)}
+.row input:-webkit-autofill{-webkit-text-fill-color:var(--ink);box-shadow:inset 0 0 0 60px #1b1b1b;caret-color:var(--ink)}
+.card button{height:48px;border:0;border-radius:11px;background:linear-gradient(180deg,#fff,#e6e6e4);color:#111;
+font:600 15px/1 var(--sans);cursor:pointer}
+.card button:hover{background:linear-gradient(180deg,#ebebe9,#d6d6d4)}
+.card button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.strip{grid-template-columns:minmax(0,1fr) 84px}
+.strip .row label{width:auto;padding-right:14px}
+.msg{display:flex;align-items:baseline;gap:9px;max-width:min(100%,560px);margin-top:14px}
+.msg::before{content:"";flex:none;width:7px;height:7px;border-radius:2px;background:#ff6a2b;transform:translateY(-1px)}
+.hint{max-width:var(--form-w);margin:14px 0 0;font-size:13px;text-align:center;text-wrap:balance;color:var(--ink-3)}
+.ground{position:relative;display:grid;align-items:end;justify-items:center;height:clamp(96px,20vh,200px);font-size:12px;line-height:44px;color:var(--ink-3)}
+.ground::before{content:"";position:absolute;inset:0 0 44px;opacity:var(--glow-op);
+background:radial-gradient(56% 100% at 50% 100%,var(--glow),transparent);
+--grid:repeating-linear-gradient(90deg,#000 0 8px,transparent 8px 10px),repeating-linear-gradient(0deg,#000 0 8px,transparent 8px 10px);
+-webkit-mask-image:var(--grid);-webkit-mask-composite:source-in;mask-image:var(--grid);mask-composite:intersect}
+.ground::after{content:"";position:absolute;left:0;right:0;bottom:43px;height:1px;
+background:linear-gradient(90deg,transparent 8%,rgba(255,255,255,.34) 50%,transparent 92%)}
+@media (max-height:760px){.mk{width:100px;height:100px}.wm{width:100px;height:48px;margin-top:8px}.brand{margin-bottom:18px}
+.stage{padding-top:20px}.ground{height:84px}}
 @media (forced-colors:active){
-.card,.card button{border:1px solid CanvasText}
+.row,.card button{border:1px solid CanvasText}
 .row:focus-within,.card button:focus-visible{outline:2px solid Highlight;outline-offset:-2px}}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important}}
-""".strip()
+""".strip() + LIGHT_UP_CSS
 
 _FORM = (
     f'<form class="card strip" method="post" action="{GATE_PREFIX}/login" autocomplete="off">'
@@ -520,8 +410,14 @@ _MESSAGES = {
 _LOCK_HINT = "多次输错将锁定当前网络地址，需联系管理员解锁。"
 
 
-def page_shell(*, phase: str, classes: list[str], subtitle: str, content: str, extra_css: str = "") -> bytes:
-    """The whole document around a form. Also used by the personal sign-in pages (LAN-215)."""
+def page_shell(
+    *, phase: str, classes: list[str], subtitle: str, content: str, foot: str = PLACE, extra_css: str = ""
+) -> bytes:
+    """The whole document around a form. Also used by the personal sign-in pages (LAN-215).
+
+    ``subtitle``: the step or the demo badge above the form; empty where the page is just the way in.
+    The mark lights up where nothing has gone wrong and no step is under way (class ``lit``).
+    """
     page = (
         "<!doctype html>\n"
         f'<html lang="zh-CN" class="ph-{phase}">\n<head>\n<meta charset="utf-8">\n'
@@ -532,12 +428,11 @@ def page_shell(*, phase: str, classes: list[str], subtitle: str, content: str, e
         f"<style>{_PAGE_CSS}{extra_css}</style>\n</head>\n"
         f'<body class="{" ".join(classes)}">\n'
         '<main class="stage">\n<header class="brand">\n'
-        f"{_YEXUN_HERO_MARK_SVG}\n{_YEXUN_WORDMARK_SVG}\n"
-        '<h1 class="t1"><span class="sr-only">夜巡 · </span>网络巡检驾驶舱</h1>\n'
-        '<div class="t2" aria-hidden="true">NIGHTWATCH</div>\n</header>\n'
-        f'<p class="mode">{subtitle}</p>\n'
+        f"{HERO_SVG}\n{WORDMARK_SVG}\n"
+        '<h1><span class="sr-only">夜巡 · </span>网络巡检驾驶舱</h1>\n</header>\n'
+        + (f'<p class="mode">{subtitle}</p>\n' if subtitle else "")
         + content
-        + '\n</main>\n<footer class="ground"><i aria-hidden="true"></i>© 夜巡</footer>\n</body>\n</html>\n'
+        + f'\n</main>\n<footer class="ground"><span>{foot}</span></footer>\n</body>\n</html>\n'
     )
     return page.encode("utf-8")
 
@@ -556,15 +451,15 @@ def render_page(
         raise ValueError(f"unsupported gate mode: {mode}")
     phase = time_phase(now if now is not None else datetime.now(GATE_TZ))
     body_classes = [f"is-{mode}"]
-    if status in _MESSAGES:
-        body_classes += ["is-bad", f"is-{status}"]
+    body_classes += ["is-bad", f"is-{status}"] if status in _MESSAGES else ["lit"]
     parts: list[str] = []
     if status != "locked":
         parts.append(_FORM)
     if status in _MESSAGES:
         parts.append(f'<div class="msg" role="alert">{html.escape(_MESSAGES[status].format(remaining=remaining))}</div>')
     parts.append(f'<p class="hint">{_LOCK_HINT}</p>')
-    return page_shell(phase=phase, classes=body_classes, subtitle=_MODE_COPY[mode]["subtitle"], content="\n".join(parts))
+    subtitle, foot = _MODE_COPY[mode]
+    return page_shell(phase=phase, classes=body_classes, subtitle=subtitle, content="\n".join(parts), foot=foot)
 
 
 def client_ip(handler: BaseHTTPRequestHandler) -> str:
@@ -576,6 +471,43 @@ def client_ip(handler: BaseHTTPRequestHandler) -> str:
         return handler.client_address[0]
 
 
+class FormHandler(BaseHTTPRequestHandler):
+    """Takes in what is left of a request body before the connection closes.
+
+    A form that is refused by its length or type is answered without being read. Closing with those
+    bytes still unread makes the system reset the connection, and the reset can overtake the answer:
+    the browser, or nginx, then sees a broken connection in place of the 400 page. The answer is out
+    by the time this runs, so nobody waits for it.
+    """
+
+    _taken = 0
+
+    def take_body(self, length: int) -> bytes:
+        self._taken = length
+        return self.rfile.read(length)
+
+    def handle_one_request(self) -> None:
+        super().handle_one_request()
+        headers = getattr(self, "headers", None)  # absent when no request came in
+        announced = (headers.get("Content-Length") or "") if headers is not None else ""
+        if not (announced.isascii() and announced.isdigit()):
+            return
+        left = min(int(announced[:12]), MAX_LEFTOVER_BYTES) - self._taken
+        if left <= 0:
+            return
+        # The limit is for all of it: a socket timeout alone starts over with every byte that arrives.
+        end = time.monotonic() + LEFTOVER_TIMEOUT_S
+        try:
+            while left > 0 and (wait := end - time.monotonic()) > 0:
+                self.connection.settimeout(wait)
+                part = self.rfile.read1(left)
+                if not part:
+                    return
+                left -= len(part)
+        except OSError:
+            pass  # the visitor has gone, or never sends the rest
+
+
 def make_handler(
     gate: Gate, *, secure_cookie: bool = True, mode: str = DEFAULT_MODE
 ) -> type[BaseHTTPRequestHandler]:
@@ -583,7 +515,7 @@ def make_handler(
         raise ValueError(f"unsupported gate mode: {mode}")
     status_codes = {"wrong": 401, "locked": 403, "paused": 503, "invalid": 400}
 
-    class GateHandler(BaseHTTPRequestHandler):
+    class GateHandler(FormHandler):
         server_version = "aion-gate"
         sys_version = ""
         # The server is single-threaded. A connection that stops sending would
@@ -646,7 +578,7 @@ def make_handler(
                 self._send(400, render_page(gate.policy, "invalid", mode=mode, now=self._now()))
                 return
             try:
-                form = parse_qs(self.rfile.read(length).decode("utf-8", errors="replace"), max_num_fields=4)
+                form = parse_qs(self.take_body(length).decode("utf-8", errors="replace"), max_num_fields=4)
             except ValueError:  # LAN-172: more than 4 fields; answer instead of dropping the request
                 self._send(400, render_page(gate.policy, "invalid", mode=mode, now=self._now()))
                 return

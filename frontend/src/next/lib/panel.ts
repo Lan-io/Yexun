@@ -1,5 +1,5 @@
 /**
- * LAN-245: the device panel, made from interface names only (DESIGN.md「设备」). Pure.
+ * LAN-245: the device panel, made from interface names only (docs/cockpit-content.md「设备」). Pure.
  * One set of rules for every model: a block per stack member or chassis, a line per slot, a group per
  * kind of port. Nothing here guesses a board or where a port sits on the front.
  */
@@ -273,7 +273,7 @@ export function buildPanel(device: Pick<DevicePayload, "interfaces" | "environme
     };
   };
 
-  const units = several ? ids.map((id) => unit(id, `${id} 号${deep ? "框" : "机"}`)) : [unit(null, "")];
+  const units = several ? ids.map((id) => unit(id, `${id} 号${deep || (!ports.length && device.stack?.stack_type === "css") ? "框" : "机"}`)) : [unit(null, "")];
   if (several) {
     const rest = unit(null, "");
     const loose = rest.parts.length > 0 || rest.empty.length > 0 || rest.slots.some((slot) => slot.key !== "management");

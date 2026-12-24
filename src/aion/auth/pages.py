@@ -15,12 +15,13 @@ from aion.demo.gate import GATE_PREFIX, page_shell, time_phase
 # The form, the rows and the message line come from the shared page; these are only for the account pages.
 _CSS = """
 .row input[type=password],.row input[inputmode=numeric]{letter-spacing:.12em}
-.hint a,.hint button,.steps a{padding:0;border:0;background:none;color:#c7c9d1;font:inherit;text-decoration:underline;
+.hint a,.hint button,.steps a{padding:0;border:0;background:none;color:var(--ink-2);font:inherit;text-decoration:underline;
 text-underline-offset:3px;cursor:pointer}
-.hint a:focus-visible,.hint button:focus-visible,.steps a:focus-visible{outline:2px solid var(--moon);outline-offset:2px}
+.hint a:hover,.hint button:hover,.steps a:hover{color:var(--ink)}
+.hint a:focus-visible,.hint button:focus-visible,.steps a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .back{margin:0}
-.steps{width:var(--form-w);max-width:100%;margin:0 0 12px;padding-left:20px;color:#c5c7cf;line-height:1.8}
-.key{width:var(--form-w);max-width:100%;margin:0 0 12px;padding:10px 12px;border:1px solid rgba(242,241,236,.14);border-radius:8px;background:#0d1117;
+.steps{width:var(--form-w);max-width:100%;margin:0 0 14px;padding-left:20px;font-size:13px;line-height:1.8;color:var(--ink-2)}
+.key{width:var(--form-w);max-width:100%;margin:0 0 10px;padding:12px 14px;border-radius:11px;background:#262626;
 font:13px/1.7 var(--mono);letter-spacing:.04em;text-align:center;text-wrap:balance;overflow-wrap:anywhere;user-select:all}
 @media (forced-colors:active){.key{border:1px solid CanvasText}}
 """
@@ -72,7 +73,7 @@ def _page(now: datetime, subtitle: str, problem: str | None, *content: str) -> b
     if problem:
         form = next(i for i, part in enumerate(parts) if part.startswith('<form class="card"'))
         parts.insert(form + 1, f'<div class="msg" role="alert">{MESSAGES.get(problem, MESSAGES["invalid"])}</div>')
-    classes = ["is-prod", "is-bad"] if problem else ["is-prod"]
+    classes = ["is-prod", "is-bad"] if problem else ["is-prod"] if subtitle else ["is-prod", "lit"]
     return page_shell(
         phase=time_phase(now), classes=classes, subtitle=subtitle, content="\n".join(parts), extra_css=_CSS
     )
@@ -87,7 +88,7 @@ def login(now: datetime, problem: str | None = None) -> bytes:
     )
     return _page(
         now,
-        "内网生产环境",
+        "",
         problem,
         form,
         '<p class="hint">忘记密码或没有账号，请联系管理员。</p>',

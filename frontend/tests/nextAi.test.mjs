@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { aiView, stampText } from "../src/next/lib/ai.ts";
-import { failReason, faultText, faultyParts } from "../src/next/lib/wording.ts";
+import { failReason, faultPlace, faultText, faultyParts } from "../src/next/lib/wording.ts";
 
 const TODAY = "2026-12-23";
 const run = (extra = {}) => ({
@@ -74,4 +74,14 @@ test("the same reason of two runs is said once", () => {
   assert.equal(failReason("basic：SSH connect timed out；standard：SSH connect timed out"), "SSH connect timed out");
   assert.equal(failReason("basic：认证失败；standard：超时"), "基础巡检 认证失败；标准巡检 超时");
   assert.deepEqual(faultyParts("温度异常 1 项"), []);
+});
+
+test("a drawing beside the title names only the part", () => {
+  const place = (problem, code, extra = {}) => faultPlace({ problem, code, ...extra });
+  assert.equal(place("风扇故障（环境表）：1/FAN1、2/FAN1", "env_fan_fault"), "1/FAN1、2/FAN1");
+  assert.equal(place("端口近期 Down（当日 3 次 up/down），GE0/0/9", "alarm_port_down", { ports: ["GE0/0/9"] }), "GE0/0/9");
+  assert.equal(place("光模块收光偏低", "alarm_optical_rx_low", { port: "XGE0/0/1" }), "XGE0/0/1");
+  assert.deepEqual([place("CPU 使用率 91%（≥90%）", "cpu_critical"), place("内存使用率 92%（≥90%）", "memory_critical")], ["CPU", "内存"]);
+  // No place on the device: nothing is pointed at.
+  assert.deepEqual([place("NTP 未同步（stratum=16）", "ntp_unsync"), place("采集失败（timeout）", "collect_fail"), place(undefined, undefined)], ["", "", ""]);
 });

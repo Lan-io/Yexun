@@ -7,21 +7,106 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-250: Sign-in pages, outage page and report header in the new look (2026-12-24)
+
+- **Changed**: every sign-in page (account, second factor, first and later password change, TOTP set-up, gate code of aiom and of the demo) is the dark board with the dot moon. The moon lights up once, cell by cell, on the way in; not after a wrong password, not on a later step, not where the system asks for less motion.
+- **Changed**: the four times of day stay, as light on the horizon in a field of the same squares. Horizon and light belong to the footer, so on a low window the page scrolls and nothing runs through the form.
+- **Changed**: 「内网生产环境」 moved to the foot of the page; the slogan-like small print is gone. All messages are unchanged.
+- **Changed**: the 503 page of the three nginx templates is the same page with the 36 px mark, one text in all three.
+- **Changed**: 拂晓简报 opens with the mark and name for a light ground, then its own mark and title. Nothing below the header changes.
+- **Added**: `src/aion/demo/gate_mark.py`: the marks of these pages in a short form (3 KB for the 61 KB file), compared cell by cell with the brand files by a test.
+- **Boundary**: looks only: no change to accounts, locking, sessions, form fields, addresses, headers or CSP; no script on the pages; no dependency. The tab icon of `/deck` is unchanged. Not deployed.
+- **Verified**: full tests, pyright, Markdown lint; 95 views (1440 to 320 px, low windows) without overflow; 39 checks through the three real nginx templates and services with test accounts. Not checked: Safari, Windows with 微软雅黑, aiom.
+
+### LAN-258: Risks and hold list of the new cockpit on the board (2026-12-24)
+
+- **Changed**: a risk opens with its device drawn and this one place pointed at, then how many nights it has been there, its 30 nights, what it means, what it was judged by and the guidance. The list beside it keeps its place while a long risk is read; its head counts the risks, one square each.
+- **Changed**: 较前日变化 puts what is new, gone and unconfirmed on the left and what goes on beside them, each with its nights in a row. Alarms and unread items stand in panels.
+- **Changed**: `/next/holds` shows one panel per hold with the days left to its review and its 30 nights; ended holds are one line each below, with the night they really ended.
+- **Fixed**: on the hold list, nights that could not be read, a problem on none of the 30 reports and a device list that did not load are said instead of leaving a gap.
+- **Fixed**: the numbers on the level and kind filters no longer count recovered risks, so they add up to the number above the list.
+- **Moved**: what decides whether a front can be drawn from the overview to `parts/useFront.ts`, shared with the risks.
+- **Boundary**: frontend and documents only; no API, permissions, risk levels, hold rules, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (258), Markdown lint; 156 browser checks of risks and holds, those of the overview and the device page, 25 states with missing data, no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
+
+### LAN-257: The night on the architecture page as a line of small bodies (2026-12-24)
+
+- **Changed**: the bar under the map of `/next/arch` shows the seven steps as small bodies in the shading of the map, joined by a line that lights up while the night plays. Under each only its name: no times, no 「随后」「随时」「手动」. The button is an icon, and pauses instead of starting over.
+- **Changed**: on a phone all seven fit on the screen; the bar no longer scrolls sideways.
+- **Fixed**: the bar and the details of a component let nothing of the map shine through.
+- **Changed**: `DESIGN.md` names rows of empty words as a sign of going off course.
+- **Boundary**: frontend and documents only; `/deck/arch` keeps its bar. Not deployed.
+- **Verified**: frontend tests (255), Markdown lint, browser checks of the page from 320 to 1920 px in both themes, with and without WebGL. Not checked: Safari, Windows.
+
+### LAN-258: Device page of the new cockpit on the board (2026-12-24)
+
+- **Changed**: `/next/device/<id>` leads with the device itself, drawn as on the overview with the two most urgent risks pointed at; the risks with their own nights and the hardware stand beside it. Below: score, CPU, memory, highest temperature and nights with a risk, each with 30 nights on one axis; alarms and logs always open; the other sections as a row of buttons, one open at a time.
+- **Changed**: a night without data shows the dashed outline of the last collected night with its date instead of no panel. Where no front can be drawn (part of the ports kept, no port data) one line says why and the page closes up.
+- **Fixed**: a failed read of the 30 nights is said once, and only for what is missing: the figures keep their nights when only the risks could not be read, and the other way round.
+- **Moved**: `Figure`, `Curve`, the light on the edges and the picking of a night from the overview to `parts/`; `device/Panel.tsx` and `device/Trends.tsx` are gone.
+- **Changed**: on the architecture page the picture makes room for the details again while nobody has moved it; a distance set by hand stays.
+- **Boundary**: frontend and documents only; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (255), Markdown lint; 164 browser checks of the device page (every device, missing data, viewer, keyboard, touch, 320 to 2560 px), those of the overview and the risks, no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
+
+### LAN-257: The architecture of the new cockpit in space (2026-12-24)
+
+- **Added**: `/next/arch` shows the platform on three plates in space (`pages/arch/`, three.js): bodies for every component, lines that carry light where data runs, a lamp that walks from the devices to the cockpit. A component lights up with its neighbours and says what it does; one part or one step of the night can be shown alone.
+- **Added**: the same components as a list for keyboard, screen reader and phone; still pictures with that list where WebGL is missing, the file did not load or the graphics card took the context back.
+- **Added**: dependency `three` 0.187.0 (MIT, no dependencies of its own; evaluation in the PR) with its licence. It is a file of its own (578 kB, 148 kB packed) that only this page loads. Types for development: `@types/three`.
+- **Changed**: the texts of the map say accounts instead of the gate code and the Q&A passcode, taken from #269. `/deck/arch` shares them, so its words change with it; nothing else there does.
+- **Kept light**: 30 frames a second when left alone, none out of sight or with less motion; fewer pixels, then no shadows, then a still picture on slow hardware. Leaving the page frees the graphics memory.
+- **Fixed**: the drawing of the run on the overview no longer covers the times below it for a moment when the panel gets lower.
+- **Fixed**: the read-only API names the type of `.webp` itself; Python 3.11 on aiom does not know it.
+- **Boundary**: frontend, documents and that one type; no permissions, risk levels or nightly batch. Not deployed.
+- **Verified**: frontend tests (252), cockpit tests, Markdown lint; browser checks in Chromium with software drawing, touch included. Not tried: a real graphics card, Safari, Firefox, Windows.
+
+### LAN-256: Overview of the new cockpit as a board, with the device drawn (2026-12-24)
+
+- **Changed**: `/next` opens on a board of panels in the dark look: load of every device as a dot matrix, four figures with their 30 nights, what to handle, one device in full, device states, AI 解读, 30 nights of every device, and the run of the night session by session. Pointing at a night in any chart shows its figures everywhere, a click opens it. The table and the drawer are gone.
+- **Added**: `parts/Chassis.tsx` with `lib/chassis.ts`: the front of a device laid out from the interface names, fans and power supplies of the night, with the faulty port, fan, power supply or processor lit and named. A device without data shows a dashed outline of its last collected night, with that date. A chassis is drawn card by card with the slot numbers of its port names. When ports would become specks it falls back to plain dots under the same rules, with every risk listed. The device page takes the same part later.
+- **Changed**: the page shows the most urgent device that has data first and keeps a device picked by hand over nights. The number of ports in use is no longer marked for a port that is down; the port itself is. AI 解读 is always open.
+- **Changed**: what is missing is said as missing: a round that is running, stopped or without a record is named and never called done, the length of the night counts only finished rounds, and a failed read of the 30 nights says so while the night's own figures stay.
+- **Changed**: the line on the batch stands in the board's first panel on the overview, under the top bar elsewhere.
+- **Boundary**: frontend and documents only, drawn with SVG and CSS; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (243), Markdown lint; 113 browser checks (no report, batch running or failed, quiet night, no devices, API errors, viewer, keyboard, touch, less motion, 320 to 2560 px), no text under 4.5:1 in both themes; the browser checks of LAN-245 to LAN-247. Not checked: Safari, Windows, production data.
+
+### LAN-250: A refused sign-in form no longer breaks the connection (2026-12-24)
+
+- **Fixed**: the gate, the sign-in service and the Q&A service answered a form that was too long or of the wrong type without reading it, then closed the connection with those bytes unread. The system may then reset the connection before the answer is read. This made `test_rejects_bad_bodies` fail now and then on Windows (WinError 10053); behind nginx a visitor could get 「暂不可用」 in place of the note that the form was refused.
+- **How**: the answer goes out at once as before; what is left of the body, at most 8 KB and 2 seconds, is taken in before the connection closes (`FormHandler` in `src/aion/demo/gate.py`).
+- **Boundary**: what is accepted or refused, the lock, sessions and the length limits are unchanged. Not deployed.
+- **Verified**: the new tests fail on the old code each time and pass now, for all three services; the old test in a loop; pyright, Markdown lint.
+
+### LAN-255: The browser keeps fonts and scripts between visits (2026-12-24)
+
+- **Fixed**: the cockpit service sent no caching header with its files, so every reload fetched the fonts and scripts again. Files under `assets/` carry a digest of their content in the name and are now sent with `private, max-age=31536000, immutable`.
+- **Kept fresh**: every other file, `index.html` and the tab icons among them, keeps its name when it changes and is sent with `no-cache`. A test fails when a file without a digest is put under `assets/`. API answers and 404s are as before.
+- **Boundary**: `src/aion/cockpit/api.py` only. The nginx templates pass the header through and did not need a change. Not deployed.
+- **Verified**: cockpit tests, pyright, Markdown lint; through a running service a browser fetched 1.28 MB on the first visit and nothing on the reload.
+
+### LAN-259: The dot-matrix moon as the mark of the new cockpit (2026-12-24)
+
+- **Changed**: `/next` shows the mark the owner chose, a moon of light squares with one orange cell: 36 px in the rail and on the phone's top bar, 16 px on the 拂晓简报 button (half a sun of the same squares). Drawn at its own size on whole pixels, never scaled.
+- **Changed**: the tab icon of `/next` follows the system's light or dark tab strip. Two files and a few lines of script, because the style sheet inside `favicon.svg` is stopped by the header of a cockpit started without nginx.
+- **Added**: all brand files in `docs/designs/assets/`; the rules in `docs/designs/yexun-brand.md`「标志」. A test holds the drawn cells and colours to those files.
+- **Boundary**: `/next` and documents only. `/deck`, its tab icon, the sign-in page and the report header keep the old mark; the last two follow with LAN-250. Not deployed.
+- **Verified**: frontend tests (225), Markdown lint; positions and pixels in a browser at 1440, 390 and 360 px, both themes; tab icons under the strict header of a cockpit without nginx.
+
+### LAN-255: Dark look, fonts and icon rail of the new cockpit under /next (2026-12-24)
+
+- **Changed**: `/next` is dark by default, black, white and grey. The lamp orange only marks what last night left to do, green only what recovered; levels read by height, hatching and the written level. The light theme stays as a choice in the account menu. Values live in `src/next/styles/base.css`.
+- **Changed**: the menu is a 60 px icon rail with names on hover and focus; the risk count moved into its name, no orange dot. The top bar has the breadcrumb and a white 拂晓简报 button. A switch in the rail stops all motion.
+- **Added**: Hedvig Letters Serif for big numbers, Host Grotesk for Latin, Noto Sans SC for Chinese in 97 slices by `unicode-range` (4.4 MB in the repository, a browser takes only the slices it needs, none where PingFang SC is installed). All SIL OFL 1.1, licences beside them, copied by `frontend/tools/build_next_fonts.py`; no new npm dependency. **Removed**: Yexun Sans.
+- **Changed**: `DESIGN.md` fixes the look (owner, 2026-12-24): eight traits with what counts as off track, four reference pictures in `docs/designs/baseline/`, a checklist of ten; layout and drawing stay free. What pages say and how states read moved to `docs/cockpit-content.md`.
+- **Removed**: explanatory lines under titles (hold list, backups).
+- **Boundary**: frontend and documents only; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. The new mark follows on its own. Not deployed.
+- **Verified**: frontend tests (224), Python tests (1571), Markdown lint; 10 page states in both themes with no text under 4.5:1; 390, 1440 and 1920 px; the browser checks of LAN-243 to LAN-247; `/deck` and `/wall` pixel-equal to main at 16 views. Not checked: Safari, Windows, production data.
+
 ### LAN-243: A page of the new cockpit starts at its top (2026-12-24)
 
 - **Fixed**: opening another page or device from further down kept the old scroll position, so the new page began in its middle. It starts at its top now. Another night, risk or tab does not count as another page, and going back is left to the browser.
 - **Boundary**: `/next` only. Not deployed.
 - **Verified**: frontend tests (212), Markdown lint; before and after in a browser at 1440 and 390 px.
-
-### LAN-250: Sign-in pages, outage page, report header and tab icon with the new mark (2026-12-24)
-
-- **Changed**: sign-in, two-step code, first and later password change, two-step setup and the access code share one layout: mark, word mark, one line, form. Four phases as before, rendered by the server at UTC+8, no script. The only motion is the slow glow of the lamp, still under reduced motion; the entrance, the grain and the moving trail are gone.
-- **Fixed**: horizon and sunrise belong to the footer now. They were placed by a share of the window height and ran through the form in low windows; the page scrolls instead.
-- **Changed**: the three nginx templates return one 503 page with the standard mark (2.0 KB, limit 4096 bytes). `favicon.svg` is the brand file.
-- **Changed**: the report header stands on white with the light-ground mark. Text, levels and numbers are the same, `daily_inspection.md` is byte-identical.
-- **Changed**: shorter hints; the access-code page says 「内网生产环境」 or 「演示环境 · 脱敏数据」 without 「请输入门禁码」, which the field says already. `publish_demo.py` looks for the kept part.
-- **Boundary**: sign-in, lockout, sessions, audit, two-step codes, routes and form fields are unchanged. No dependency. Not deployed: takes effect with the next deploy, there is no `/next` step for these pages.
-- **Verified**: pytest 1573, pyright 0 errors, Markdown lint; 95 renders (four phases, every state, 320 to 1920 px wide, down to 390 px high) with no crossing, clipping or sideways scroll; 37 browser checks behind nginx 1.24 with these templates and the real services: right and wrong password, lockout, first change, two-step, access code, service down. Not checked: Windows with 微软雅黑, aiom, printing on paper.
 
 ### LAN-247: History, collection and backups of the new cockpit under /next (2026-12-24)
 
@@ -41,6 +126,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Changed**: `inspected[].ntp_synchronized` is new in `analysis.json`, because an unreadable NTP state left no trace there. Under /next such risks are listed as 未确认. A power alarm that takes the place of 电源故障 in the report no longer ends a hold on the latter.
 - **Boundary**: no change to risk levels, scores, healthy rate, report text, permissions, nightly order or dependencies; `/deck` pages are unchanged, but their hold list follows the same fix. Not deployed.
 - **Verified**: 34 new tests write the reports with the real report code; frontend tests (193), full pytest, pyright, Markdown lint; about 40 browser views (light, dark, 390 to 1920 px) compared with the mockup; 156 browser checks, among them the body of every hold request and what a viewer sees; the sample data through the real API; `/deck` pixel-compared at 28 views. Not checked: production data, Windows with 微软雅黑, a screen reader.
+
+### LAN-243: Back and forward in the new cockpit return to where a page was left (2026-12-24)
+
+- **Fixed**: going back to a page whose data was still loading ended at its top, because the browser restores the position while the page is short. `/next` keeps the position per history entry itself, waits until the page is long enough (20 s at most) and holds it there for 3 s, so a part above that comes late does not push it down.
+- **Kept**: a link starts at the top; another night, risk or tab moves nothing. Any scrolling, press or scroll key of the reader ends the wait. A page that fails to load shows its top.
+- **Also**: a reload, and coming back from a page outside `/next`, return to the place too (session storage of the tab, 50 places; without it they start at the top).
+- **Boundary**: `/next` only (`lib/scroll.ts`, `parts/useScrollPlace.ts`); the current cockpit keeps the browser's behaviour. Not deployed.
+- **Verified**: frontend tests (220), Markdown lint; 18 browser checks each at 1440 and 390 px, 11 and 12 of them passed before; the earlier page checks still pass.
+- **Known**: a long list opened before leaving is closed again on the way back; if the page is then too short for the place, its top is shown.
+
+### LAN-243: Another night in the new cockpit stays where the reader is (2026-12-24)
+
+- **Fixed**: another night, or 30/90 nights on the history page, shortened the page while its data loaded, and it then stayed at its top. `/next` now returns to the position once the page is long enough; a shorter night stops at the lowest position it has.
+- **Also**: the same when the newest night moves on by itself in a page left open, and for several nights in a row while the first still loads.
+- **Kept**: scrolling of the reader, the scroll bar included, ends it. A failed load shows its message; retry moves nothing.
+- **Boundary**: `/next` only (`lib/scroll.ts`, `parts/useScrollPlace.ts`); the current cockpit is unchanged. The device page has no 90 nights. Not deployed.
+- **Verified**: frontend tests (224), Markdown lint; 51 browser checks each at 1440 and 390 px over all pages, 14 and 13 of them passed before; the earlier page checks still pass.
 
 ### LAN-245: Device page of the new cockpit under /next (2026-12-24)
 

@@ -19,7 +19,7 @@ const STAGE_NAME: Record<PipelineStage["stage"], string> = {
   registration: "登记表与索引",
 };
 
-/** How the dot is drawn: DESIGN.md「历史、采集、备份」. */
+/** How the dot is drawn: docs/cockpit-content.md「历史、采集、备份」. */
 export type Dot = "done" | "part" | "bad" | "blocked" | "go" | "wait";
 
 export interface Stage {
