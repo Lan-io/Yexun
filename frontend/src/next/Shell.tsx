@@ -56,6 +56,8 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [older, newer, setDate]);
 
+  // The overview draws its own panels on the ground and says itself how the batch went.
+  const home = current === "overview" && pathname.replace(/\/+$/, "") === HOME;
   const personal = <Personal theme={theme} onTheme={toggleTheme} />;
   return (
     <div className="app">
@@ -78,9 +80,9 @@ export function Shell() {
         <Account>{personal}</Account>
       </aside>
       <div className="stage">
-        <TopBar name={name} home={current === "overview" && pathname.replace(/\/+$/, "") !== HOME} />
-        <main className="sheet pane" id="sheet" tabIndex={-1}>
-          {current !== "collect" && <Batch />}
+        <TopBar name={name} home={current === "overview" && !home} />
+        <main className={home ? "board-page" : "sheet pane"} id="sheet" tabIndex={-1}>
+          {current !== "collect" && !home && <Batch />}
           <Guard at={`${pathname}?${date}`}>
             {date ? (
               <Outlet />

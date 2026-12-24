@@ -95,6 +95,26 @@
   --enter: 700ms;
   --quick: 200ms;
 
+  /* A raised piece on a panel, and the edge under the mouse. */
+  --raise-1: #2e2e2e;
+  --raise-2: #232323;
+  --raise-edge: rgba(255, 255, 255, 0.11);
+  --edge-lit: rgba(255, 255, 255, 0.42);
+  /* Shades of the charts, from the ground up. */
+  --dot: #242424;
+  --dot-1: #4f4f4f;
+  --dot-2: #878786;
+  --off-now: #383838;
+  --bar-2: #bcbcbb;
+  --bar-3: #3a3a3a;
+  --run-1: #555554;
+  --cell-3: #6b6b6a;
+  --stripe-1: #333333;
+  --stripe-2: #dcdcdb;
+  --faint-1: #1d1d1d;
+  --faint-2: #6c6c6b;
+  --cs-shade: 0.6;
+
   /* 30-night band: column and gap. */
   --night-w: 9px;
   --night-gap: 2px;
@@ -140,6 +160,23 @@
   --glow: none;
   --float: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 18px 44px -8px rgba(0, 0, 0, 0.3);
   --drop: 0 0 0 1px var(--line) inset, 0 10px 24px -20px rgba(0, 0, 0, 0.5);
+  --raise-1: #ffffff;
+  --raise-2: #efefed;
+  --raise-edge: rgba(0, 0, 0, 0.12);
+  --edge-lit: rgba(0, 0, 0, 0.35);
+  --dot: #ebebe9;
+  --dot-1: #cfcfcd;
+  --dot-2: #a1a19f;
+  --off-now: #d2d2d0;
+  --bar-2: #5a5a59;
+  --bar-3: #c6c6c4;
+  --run-1: #a8a8a6;
+  --cell-3: #b2b2b0;
+  --stripe-1: #dddddb;
+  --stripe-2: #3a3a39;
+  --faint-1: #f2f2f0;
+  --faint-2: #b5b5b3;
+  --cs-shade: 0.16;
 }
 
 @media (min-width: 1640px) {

@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-256: Overview of the new cockpit as a board, with the device drawn (2026-12-24)
+
+- **Changed**: `/next` opens on a board of panels in the dark look: load of every device as a dot matrix, four figures with their 30 nights, what to handle, one device in full, device states, AI 解读, 30 nights of every device, and the run of the night session by session. Pointing at a night in any chart shows its figures everywhere, a click opens it. The table and the drawer are gone.
+- **Added**: `parts/Chassis.tsx` with `lib/chassis.ts`: the front of a device laid out from the interface names, fans and power supplies of the night, with the faulty port, fan, power supply or processor lit and named. A device without data shows a dashed outline of its last collected night, with that date. A chassis is drawn card by card with the slot numbers of its port names. When ports would become specks it falls back to plain dots under the same rules, with every risk listed. The device page takes the same part later.
+- **Changed**: the page shows the most urgent device that has data first and keeps a device picked by hand over nights. The number of ports in use is no longer marked for a port that is down; the port itself is. AI 解读 is always open.
+- **Changed**: what is missing is said as missing: a round that is running, stopped or without a record is named and never called done, the length of the night counts only finished rounds, and a failed read of the 30 nights says so while the night's own figures stay.
+- **Changed**: the line on the batch stands in the board's first panel on the overview, under the top bar elsewhere.
+- **Boundary**: frontend and documents only, drawn with SVG and CSS; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (243), Markdown lint; 113 browser checks (no report, batch running or failed, quiet night, no devices, API errors, viewer, keyboard, touch, less motion, 320 to 2560 px), no text under 4.5:1 in both themes; the browser checks of LAN-245 to LAN-247. Not checked: Safari, Windows, production data.
+
 ### LAN-250: A refused sign-in form no longer breaks the connection (2026-12-24)
 
 - **Fixed**: the gate, the sign-in service and the Q&A service answered a form that was too long or of the wrong type without reading it, then closed the connection with those bytes unread. The system may then reset the connection before the answer is read. This made `test_rejects_bad_bodies` fail now and then on Windows (WinError 10053); behind nginx a visitor could get 「暂不可用」 in place of the note that the form was refused.

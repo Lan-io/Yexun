@@ -6,7 +6,7 @@ import type { DeviceCard, FleetPayload, ParseWarning, RiskHold, RiskRow } from "
 import { dayChanges } from "../../lib/changes.ts";
 import { kindName, vendorName } from "./find.ts";
 import type { DeviceBand, Night } from "./nights.ts";
-import { failReason, faultText, faultyParts, placesOf } from "./wording.ts";
+import { failReason, faultText, placesOf } from "./wording.ts";
 
 /** hot 待处理, held 已挂起, watch 关注, ok 正常. Without a report: 采集失败, none, 未采集, 已采集. */
 export type Group = "hot" | "held" | "watch" | "ok";
@@ -163,7 +163,6 @@ function reviewText(hold: RiskHold): string {
 }
 
 export const holdText = (hold: RiskHold): string => `${hold.reason}，${reviewText(hold)}`;
-export const heldMark = (hold: RiskHold): string => `已挂起，${reviewText(hold)}`;
 
 function groupOf(card: DeviceCard, lines: RiskLine[], hasReport: boolean): Group {
   const failed = card.status === "collect_failed";
@@ -194,9 +193,9 @@ function noteOf(row: Omit<FleetRow, "note">, fleet: FleetPayload, hasReport: boo
   return kind;
 }
 
-/** A device without data that night. Without a report its note only says what it is. */
-export const missedText = (row: Pick<FleetRow, "note" | "card">, hasReport: boolean): string =>
-  hasReport || row.card.enabled === false ? `${row.note}。` : "当夜没有巡检这台设备，风险未评定。";
+/** A device without data that night. Without a report its note only says what it is; while the batch runs it may still come. */
+export const missedText = (row: Pick<FleetRow, "note" | "card">, hasReport: boolean, running = false): string =>
+  hasReport || row.card.enabled === false ? `${row.note}。` : running ? "日批进行中，还没有采到这台设备。" : "当夜没有巡检这台设备，风险未评定。";
 
 export function buildOverview(fleet: FleetPayload, word: string): Overview {
   const analysis = fleet.analysis;
@@ -317,103 +316,53 @@ export function nightCaption(night: NightBlocks, day: string): string {
   return `${day}有 P0–P2 风险的设备 ${night.blocks.length} 台。`;
 }
 
-// ------------------------------------------------------------------ values of a row
-
-export interface Value {
-  text: string;
-  /** Level whose ground marks the value; only a risk on the report sets it. */
-  level?: string;
-  title?: string;
-}
-
-export interface Values {
-  cpu: Value;
-  memory: Value;
-  temperature: Value;
-  /** Power and fans; two values when both have a fault. */
-  hardware: Value[];
-  ports: Value;
-  backup: Value;
-}
-
-const NONE: Value = { text: "—" };
+// ------------------------------------------------------------------ readings of a device
 
 /** Same words as ``_ENV_FAULT_TOKENS`` in src/aion/analysis/load_day.py; a test compares them. */
 export const FAULT_WORDS = ["fault", "fail", "abnormal", "error"];
 
-type Unit = { count?: number | null; states: Record<string, number> } | null | undefined;
-
-const tally = (unit: Unit, match: (state: string) => boolean): number =>
-  Object.entries(unit?.states ?? {}).reduce((sum, [state, n]) => (match(state.toLowerCase()) ? sum + n : sum), 0);
-const installed = (unit: Unit): number => (unit?.count ?? 0) - tally(unit, (state) => state.includes("absent"));
-
-function hardwareOf(row: FleetRow, hasReport: boolean, unparsed: boolean): Value[] {
-  const { power, fans } = row.card;
-  const out: Value[] = [];
-  for (const [name, unit, code] of [
-    ["电源", power, "env_power_fault"],
-    ["风扇", fans, "env_fan_fault"],
-  ] as const) {
-    const line = row.lines.find((item) => item.row.code === code);
-    const bad = line ? faultyParts(line.row.problem).length : hasReport ? 0 : tally(unit, (s) => FAULT_WORDS.some((w) => s.includes(w)));
-    if (!bad) continue;
-    const all = Math.max(installed(unit), bad);
-    out.push({ text: `${name} ${all - bad}/${all}`, level: line?.level, title: `${name} ${all} 个，正常 ${all - bad} 个` });
-  }
-  if (out.length) return out;
-  const alarm = row.lines.find((item) => item.row.code === "alarm_power_fault" || item.row.code === "alarm_chassis_fail");
-  if (alarm) return [{ text: "有告警", level: alarm.level, title: alarm.text }];
-  if (unparsed) return [{ text: "未评估", title: "电源或风扇的输出未解析，不能当作正常" }];
-  if (installed(power) + installed(fans) <= 0) return [NONE];
-  return [{ text: "正常", title: `电源 ${installed(power)} 个，风扇 ${installed(fans)} 个` }];
-}
-
-export const BACKUP_TEXT: Record<string, string> = {
-  changed: "有变化",
-  unchanged: "一致",
-  present: "已备份",
-  missing_today: "缺失",
-};
-
-function backupOf(card: DeviceCard): Value {
-  const known = BACKUP_TEXT[card.backup?.status ?? ""];
-  if (known) return { text: known, title: card.backup.change_summary || undefined };
-  if (card.backup?.collected === true) return { text: "已备份", title: "没有简报，未和上一次比较" };
-  return card.backup?.collected === false || card.status === "collect_failed" ? { text: "缺失" } : NONE;
+/** A figure of the night, what it is counted in, and its share of the scale; null when nothing was read. */
+export interface Reading {
+  value: number;
+  unit: string;
+  share: number;
+  /** What the figure holds beyond its name. */
+  note?: string;
 }
 
 /** Physical ports when the night has them (LAN-242); older nights keep the count with logical ones. */
-export function portsInUse(card: Pick<DeviceCard, "interfaces">): Value {
+export function portsInUse(card: Pick<DeviceCard, "interfaces">): { up: number; total: number; logical?: true } | null {
   const ports = card.interfaces;
   if (typeof ports?.physical_up === "number" && typeof ports.physical_total === "number" && ports.physical_total > 0) {
-    return { text: `${ports.physical_up}/${ports.physical_total}`, title: `物理口 ${ports.physical_total} 个，Up ${ports.physical_up} 个` };
+    return { up: ports.physical_up, total: ports.physical_total };
   }
-  if (typeof ports?.up !== "number" || typeof ports.total !== "number") return NONE;
-  return { text: `${ports.up}/${ports.total}`, title: `接口 ${ports.total} 个，Up ${ports.up} 个，含逻辑口` };
+  return typeof ports?.up === "number" && typeof ports.total === "number" ? { up: ports.up, total: ports.total, logical: true } : null;
 }
 
-export function valuesOf(row: FleetRow, view: Overview, warnings: readonly ParseWarning[] = []): Values {
-  const { card } = row;
-  const backup = backupOf(card);
-  if (!row.measured) return { cpu: NONE, memory: NONE, temperature: NONE, hardware: [NONE], ports: NONE, backup };
-  const marked = (value: Value, match: (code: string) => boolean): Value => {
-    const line = value === NONE ? undefined : row.lines.find((item) => match(item.row.code ?? ""));
-    return line ? { ...value, level: line.level, title: line.text } : value;
-  };
-  const percent = (value: number | null | undefined): Value =>
-    typeof value === "number" ? { text: `${Math.round(value)}%` } : NONE;
-  const hottest = card.temperature?.max_c;
-  const unparsed = warnings.some(
-    (item) => item.device_id === row.id && item.code === "environment_unparsed" && /^(电源|风扇)/.test(item.message ?? ""),
-  );
+/** CPU, memory, highest temperature and ports in use. A night that was not collected shows no older value. */
+export function readingsOf(row: Pick<FleetRow, "card" | "measured">): Record<"cpu" | "memory" | "temperature" | "ports", Reading | null> {
+  const { card, measured } = row;
+  const of = (value: number | null | undefined, unit: string): Reading | null =>
+    measured && typeof value === "number" && Number.isFinite(value) ? { value: Math.round(value), unit, share: value / 100 } : null;
+  const ports = measured ? portsInUse(card) : null;
   return {
-    cpu: marked(percent(card.cpu), (code) => code.startsWith("cpu_")),
-    memory: marked(percent(card.memory), (code) => code.startsWith("mem")),
-    temperature: marked(typeof hottest === "number" ? { text: `${Math.round(hottest)}°` } : NONE, (code) => code.startsWith("temp")),
-    hardware: hardwareOf(row, view.hasReport, unparsed),
-    ports: marked(portsInUse(card), (code) => code === "alarm_port_down" || code === "alarm_half_duplex" || code.startsWith("alarm_optical_")),
-    backup,
+    cpu: of(card.cpu, "%"),
+    memory: of(card.memory, "%"),
+    temperature: of(card.temperature?.max_c, "°C"),
+    ports: ports && { value: ports.up, unit: `/${ports.total}`, share: ports.up / Math.max(1, ports.total), note: ports.logical && "含逻辑口" },
   };
+}
+
+/** What is worth a word beside the model: the configuration of the night, and parts that could not be read. */
+export function remarksOf(row: FleetRow, word: string, warnings: readonly ParseWarning[]): string[] {
+  const { card } = row;
+  const missing = card.backup?.status === "missing_today" || card.backup?.collected === false || (!card.backup?.status && row.failed);
+  const unread = warnings.some((item) => item.device_id === row.id && item.code === "environment_unparsed" && /^(电源|风扇)/.test(item.message ?? ""));
+  return [
+    card.backup?.status === "changed" ? "配置有变化" : missing ? `${word}没有配置备份` : "",
+    // Not parsed is not normal.
+    row.measured && unread ? "电源风扇未评估" : "",
+  ].filter(Boolean);
 }
 
 // ------------------------------------------------------------------ filters

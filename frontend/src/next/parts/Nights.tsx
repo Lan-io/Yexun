@@ -36,31 +36,3 @@ export function NightsAxis({ dates, end }: { dates: readonly string[]; end: stri
     </span>
   );
 }
-
-const LEGEND: [Night, string, boolean?][] = [
-  ["p0", "P0"],
-  ["p1", "P1"],
-  ["p2", "P2"],
-  ["p3", "P3"],
-  ["failed", "采集失败"],
-  ["p1", "已挂起", true],
-  ["unrated", "未评估"],
-  ["no-report", "没有简报"],
-  ["ok", "正常"],
-];
-
-/** Always at the foot of a table with bands. */
-export function NightsLegend() {
-  return (
-    <ul className="legend" aria-label="图例">
-      {LEGEND.map(([night, text, held]) => (
-        <li key={text}>
-          <span className="nights" data-held={held || undefined} aria-hidden="true">
-            <i data-night={night} />
-          </span>
-          {text}
-        </li>
-      ))}
-    </ul>
-  );
-}
