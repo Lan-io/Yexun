@@ -28,6 +28,4 @@
   .yx-s23 { animation-delay: 1546ms; }
   .yx-lamp { animation: yx-on .7s ease-out 1700ms both; }
 }
-/* 页面自己的「关闭动效」开关 */
-.still .yx-s, .still .yx-lamp { animation: none; }
 @keyframes yx-on { from { opacity: 0; } }

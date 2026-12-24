@@ -4,7 +4,6 @@ import { api, useBehind } from "../api/client";
 import { batchNotice } from "./lib/batch";
 import { clockText, neighbours, monthDay } from "./lib/dates";
 import { demoData, HOME, identity, MAIN, OTHER, sectionOf, visible, type Section, type SectionKey } from "./lib/sections";
-import { setStill, stillBySystem } from "./lib/motion";
 import { readTheme, saveTheme, type Theme } from "./lib/theme";
 import { DayPicker } from "./parts/DayPicker";
 import { Finder } from "./parts/Finder";
@@ -14,7 +13,6 @@ import { DawnMark, Mark } from "./parts/Mark";
 import { Empty, Loading, Missing } from "./parts/Notes";
 import { useDismiss } from "./parts/useDismiss";
 import { useScrollPlace } from "./parts/useScrollPlace";
-import { useStill } from "./parts/useStill";
 import { useNext } from "./state";
 
 /** On a phone these four sit in the bottom bar; the rest is under 更多. */
@@ -83,7 +81,6 @@ export function Shell() {
             <Entry key={section.key} section={section} current={current} tip />
           ))}
         </nav>
-        <Motion tip />
         <Account>{personal}</Account>
       </aside>
       <div className="stage">
@@ -113,7 +110,6 @@ export function Shell() {
             <Entry key={section.key} section={section} current={current} />
           ))}
           <hr />
-          <Motion />
           {personal}
         </More>
       </nav>
@@ -146,26 +142,6 @@ function Entry({ section, current, tip = false }: { section: Section; current: S
       <Icon name={section.key} />
       {!tip && section.name}
     </Link>
-  );
-}
-
-/** Stops everything that moves. Where the system already asks for that, there is nothing to switch. */
-function Motion({ tip = false }: { tip?: boolean }) {
-  const still = useStill();
-  const text = stillBySystem() ? "系统已关闭动效" : still ? "动效已停" : "动效开着";
-  return (
-    <button
-      type="button"
-      className={tip ? "motion" : undefined}
-      aria-pressed={!still}
-      aria-label={tip ? `动效，${still ? "已停" : "开着"}` : undefined}
-      data-tip={tip ? text : undefined}
-      disabled={stillBySystem()}
-      onClick={() => setStill(!still)}
-    >
-      <Icon name={still ? "still" : "moving"} />
-      {!tip && text}
-    </button>
   );
 }
 
