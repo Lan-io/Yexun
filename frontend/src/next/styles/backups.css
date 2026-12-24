@@ -1,62 +1,122 @@
-/* LAN-247: configuration backups. */
+/* LAN-247, on the board since LAN-258: 30 nights of backups as one wall, one change beside it, the baseline below. */
 :root {
-  --backed: #656564;
+  --backed: #4b4b4a;
 }
 :root[data-theme="light"] {
-  --backed: #949492;
+  --backed: #b9b9b7;
 }
-.backup-filters {
-  padding-bottom: 6px;
+.board > .backup-wall {
+  grid-column: span 15;
+  padding: 16px 18px 12px;
 }
-.backup-filters .quiet {
-  font-size: 13px;
+.board > .backup-wall[data-alone] {
+  grid-column: span 24;
 }
-.segments button:disabled {
-  opacity: 0.55;
-  cursor: default;
+.board > .backup-read {
+  position: sticky;
+  top: 10px;
+  grid-column: span 9;
+  align-self: start;
+}
+.backup-wall > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.backup-wall h1 {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 500;
+}
+.backup-wall h1 .num {
+  font-size: 92px;
+  line-height: 78px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+}
+.backup-wall h1 small {
+  font-size: 0.42em;
+  letter-spacing: 0;
 }
 .backup {
-  --band: calc(30 * var(--night-w) + 29 * var(--night-gap));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--band) 158px 76px;
-  column-gap: 18px;
+  grid-template-columns: 214px minmax(0, 1fr) 62px;
+  column-gap: 16px;
   align-items: center;
-  min-height: 42px;
-  border-bottom: 1px solid var(--line);
+  height: 26px;
+  font-size: 13px;
 }
 [data-download] .backup {
-  grid-template-columns: minmax(0, 1fr) var(--band) 158px 76px 52px;
+  grid-template-columns: 214px minmax(0, 1fr) 62px 22px;
+}
+.backup:not(.backup-head):hover {
+  background: var(--hover);
 }
 .backup-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  min-height: 34px;
-  border-color: var(--line-2);
-  background: var(--sheet);
   font-size: 12px;
   color: var(--ink-3);
 }
 .backup .right {
-  font-size: 13px;
   text-align: right;
   white-space: nowrap;
+  color: var(--ink-3);
 }
-.backup-head .right {
-  font-size: 12px;
+.backup .right b {
+  font-weight: 500;
+  color: var(--ink);
 }
 .backup-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--ink-2);
 }
-.backup-name b {
-  font-weight: 400;
+.backup-name span {
+  color: var(--ink-3);
+}
+.backup-name:hover,
+.diff h2 a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
 }
 .squares {
   display: grid;
-  grid-template-columns: repeat(30, var(--night-w));
-  column-gap: var(--night-gap);
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  column-gap: 3px;
+}
+.download {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--ink-3);
+}
+.download:hover {
+  background: var(--well);
+  color: var(--ink);
+}
+.download svg,
+.diff .btn svg {
+  width: 15px;
+  height: 15px;
+}
+.backup-wall > footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 18px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.backup-wall .legend {
+  margin: 0;
 }
 [data-square-state] {
   display: block;
@@ -86,10 +146,26 @@
   border-radius: 0;
   background: none;
 }
-.squares button:hover,
-.squares button[aria-expanded="true"] {
-  outline: 2px solid var(--p3);
-  outline-offset: 1px;
+/* What changed is lit. */
+.squares button {
+  position: relative;
+  cursor: pointer;
+}
+.squares [data-square-state="changed"] {
+  background: linear-gradient(180deg, #fff, #dcdcda);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.28);
+}
+:root[data-theme="light"] .squares [data-square-state="changed"] {
+  background: linear-gradient(180deg, #2c2c2c, #111);
+  box-shadow: none;
+}
+.squares button:hover {
+  outline: 1px solid var(--ink-3);
+  outline-offset: 2px;
+}
+.squares button[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .squares button:focus-visible {
   border-radius: 2px;
@@ -110,71 +186,64 @@
   height: 14px;
   align-self: center;
 }
-.backup-state {
-  font-size: 13px;
-  white-space: nowrap;
-}
-.backup-state:is([data-state="missing"], [data-state="none"], [data-state="changed"], [data-state="first"]) {
-  font-weight: 600;
-}
-.backup-state:is([data-state="missing"], [data-state="changed"])::before {
-  content: "";
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 7px;
-  border-radius: 2px;
-  background: var(--ink);
-}
-.backup-state[data-state="missing"]::before {
-  border: 1.5px solid var(--ink-3);
-  background: none;
-}
-.download {
-  color: var(--ink-2);
-  text-decoration: underline;
-  text-decoration-color: var(--line-2);
-  text-underline-offset: 3px;
-}
-.download:hover {
-  color: var(--ink);
-  text-decoration-color: currentColor;
-}
 
-/* Difference under its line */
-.diff {
-  margin: 10px 0 16px;
-  border-radius: 12px;
-  background: var(--well);
-  overflow: hidden;
-}
+/* One change, line by line */
 .diff header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px 14px;
-  padding: 12px 16px;
+  padding: 16px 18px 14px;
 }
-.diff header b span {
-  margin-left: 14px;
+.diff h2 {
+  font-family: var(--num);
+  font-size: 34px;
+  line-height: 40px;
+  font-weight: 400;
 }
-.diff header p {
-  flex: 1 1 200px;
-  font-size: 13px;
+.diff h2 a {
+  display: block;
+  overflow-wrap: anywhere;
+  font: 500 14px/21px var(--sans);
+}
+.diff h2 a span {
+  font-weight: 400;
   color: var(--ink-3);
 }
-.diff .btn {
-  background: var(--sheet);
+.diff header > :is(p, div) {
+  grid-column: 1 / -1;
+}
+.diff header p {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.diff header div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.diff-back {
+  display: none;
 }
 .diff > .note {
-  margin: 0 16px;
-  padding: 12px 0 18px;
+  margin: 0 18px 18px;
 }
 .diff-lines {
-  max-height: 520px;
-  padding-bottom: 12px;
+  max-height: min(520px, 56vh);
+  padding: 8px 0 10px;
+  border-block: 1px solid var(--line);
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  background: rgba(0, 0, 0, 0.18);
   font: 13px/1.75 var(--mono);
+}
+:root[data-theme="light"] .diff-lines {
+  background: rgba(0, 0, 0, 0.025);
+}
+.diff-lines:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
 }
 .diff-lines:focus-visible {
   outline-offset: -2px;
@@ -182,46 +251,84 @@
 .diff-lines > div {
   width: max-content;
   min-width: 100%;
-  padding: 0 16px;
+  padding: 0 18px;
   white-space: pre;
+  color: var(--ink-3);
 }
 .diff-lines > div > span:not(.sr) {
   display: inline-block;
   width: 2ch;
 }
 .diff-lines [data-kind="add"] {
-  background: var(--line-2);
+  background: linear-gradient(90deg, var(--line-2), var(--line));
+  box-shadow: inset 2px 0 0 var(--ink);
   color: var(--ink);
 }
 .diff-lines [data-kind="del"] {
-  background: var(--line);
-  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-2);
 }
 .diff-lines :is([data-kind="at"], [data-kind="note"]) {
-  font-family: var(--sans);
-  color: var(--ink-3);
+  font: 12px/24px var(--sans);
 }
 .diff-lines :is([data-kind="at"], [data-kind="note"]) > span {
   display: none !important;
 }
 .diff footer {
-  padding: 12px 16px;
-  border-top: 1px solid var(--line-2);
+  padding: 12px 18px 16px;
   overflow-wrap: anywhere;
 }
 .diff footer b,
 .baseline-ai b {
   font-size: 13px;
+  font-weight: 500;
 }
 .diff footer :is(p, li) {
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--ink-2);
 }
 
 /* Baseline */
 .baseline {
-  margin-top: 10px;
-  border-top: 1px solid var(--line-2);
+  padding: 14px 18px 8px;
+}
+.baseline > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding-bottom: 10px;
+}
+.baseline h2 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.baseline > header p {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.baseline > .baseline-ai {
+  margin: 0 0 12px;
+}
+.rule-bricks {
+  display: flex;
+  gap: 3px;
+  margin-left: auto;
+}
+.baseline summary .rule-bricks + em {
+  width: 44px;
+  margin-left: 0;
+  text-align: right;
+}
+.rule-bricks i {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--backed);
+}
+.rule-bricks i[data-hit] {
+  background: var(--ink);
 }
 .baseline details {
   border-bottom: 1px solid var(--line);
@@ -286,40 +393,69 @@
   color: var(--ink);
 }
 
-@media (max-width: 1240px) {
+
+@media (min-width: 1500px) {
   .backup,
   [data-download] .backup {
-    grid-template-columns: minmax(0, 1fr) var(--band) 150px 52px;
+    grid-template-columns: 300px minmax(0, 1fr) 62px 22px;
   }
-  .backup-size {
+}
+@media (max-width: 1499px) and (min-width: 901px) {
+  .backup-name span {
     display: none;
   }
 }
+@media (max-width: 1240px) {
+  .board > :is(.backup-wall, .backup-read) {
+    position: relative;
+    top: 0;
+    grid-column: span 24;
+  }
+  .backup-read {
+    scroll-margin-top: 10px;
+  }
+  .diff-back {
+    display: inline-flex;
+  }
+  .backup-wall h1 .num {
+    font-size: 76px;
+    line-height: 66px;
+  }
+}
 @media (max-width: 900px) {
+  .board > .backup-wall {
+    padding: 14px;
+  }
   .backup,
   [data-download] .backup {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    row-gap: 7px;
-    padding: 9px 0;
+    grid-template-columns: minmax(0, 1fr) auto 34px;
+    height: auto;
+    padding: 5px 0;
+    row-gap: 5px;
   }
-  .backup-head,
-  .backup .right:empty {
+  .backup:not(:has(.download)) > .right {
+    grid-column: 2 / -1;
+  }
+  .backup > .right + span,
+  .backup-head > :not(.nights-axis) {
     display: none;
+  }
+  .backup-head > .nights-axis {
+    grid-column: 1 / -1;
+  }
+  .download {
+    height: 32px;
+    margin: -5px 0;
   }
   .squares {
     grid-column: 1 / -1;
     order: 3;
-    grid-template-columns: repeat(30, minmax(0, 1fr));
+    column-gap: 2px;
   }
   .squares [data-square-state] {
     height: 24px;
   }
-  .backup-name span {
-    display: block;
-    margin: 0;
-  }
-  .diff header p {
-    flex-basis: 100%;
-    order: 1;
+  .rule-bricks {
+    display: none;
   }
 }

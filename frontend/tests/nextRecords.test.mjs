@@ -1,7 +1,7 @@
 // LAN-247: history, collection and backups of the new cockpit. Pure parts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backupHead, backupLines, baselineText, changeComment, diffLines, diffText, ruleHits, squareOf } from "../src/next/lib/backups.ts";
+import { backupHead, backupLines, baselineText, changeComment, diffLines, diffText, latestChange, ruleHits, squareOf } from "../src/next/lib/backups.ts";
 import { aiStage, axisOf, beforeText, collectFigure, collectHead, deviceRows, stagesOf, stored, ticksOf } from "../src/next/lib/collect.ts";
 import { addDays } from "../src/next/lib/dates.ts";
 import { filesOf, heldLevels, historyNights, periodText, rateFloor, recordsOf } from "../src/next/lib/history.ts";
@@ -326,14 +326,22 @@ test("backups: squares and lines across two months", () => {
     ["d", "none", "changed-size"],
     ["a", "changed", "same"],
   ]);
-  assert.deepEqual(backupHead(lines, "昨夜"), { title: "昨夜已备份 2/3 台", text: "配置有变化 1 台，缺失 1 台。" });
+  assert.deepEqual(backupHead(lines, "昨夜"), { title: "昨夜已备份", figure: { done: 2, total: 3 } });
 });
 
 test("backups: headline without a backup, and with a first one", () => {
   const line = (last) => ({ id: last, name: "", ip: "", squares: [last], cells: [], last, cell: undefined });
-  assert.deepEqual(backupHead([line("none")], "当夜"), { title: "当夜没有备份", text: "当夜没有采集。" });
-  assert.equal(backupHead([line("same"), line("first"), line("none")], "昨夜").text, "配置无变化，未采集 1 台，首次备份 1 台。");
-  assert.equal(backupHead([line("missing")], "昨夜").text, "缺失 1 台。");
+  assert.deepEqual(backupHead([line("none")], "当夜"), { title: "当夜没有采集", figure: null });
+  assert.deepEqual(backupHead([], "当夜"), { title: "没有设备", figure: null });
+  assert.deepEqual(backupHead([line("same"), line("first"), line("none")], "昨夜").figure, { done: 2, total: 3 }, "a first backup is one");
+  assert.deepEqual(backupHead([line("missing")], "昨夜").figure, { done: 0, total: 1 });
+});
+
+test("backups: the newest change is the one to read", () => {
+  const line = (id, ...squares) => ({ id, name: "", ip: "", squares, cells: [], last: squares.at(-1), cell: undefined });
+  const lines = [line("a", "changed", "same", "same"), line("b", "same", "changed-size", "same"), line("c", "changed", "changed", "missing")];
+  assert.deepEqual([latestChange(lines).line.id, latestChange(lines).at], ["b", 1], "of two in one night the first in the list");
+  assert.equal(latestChange([line("a", "same", "missing", "first")]), null);
 });
 
 const difference = (more = {}) => ({
@@ -387,5 +395,5 @@ test("baseline: by rule, with what was not checked", () => {
     ruleHits(data, assist).map((row) => [row.rule.id, row.hits.map((one) => one.id).join(), row.comment]),
     [["r3", "a,b", "因为。"], ["r2", "a", ""], ["r1", "", ""]],
   );
-  assert.equal(baselineText(data), "检查每台设备最近一份备份，只作提示，不定级。已检查 2 台，其中 1 台用旧备份，暂不检查 1 台（迪普）。");
+  assert.equal(baselineText(data), "已检查 2 台，其中 1 台用旧备份，暂不检查 1 台（迪普）");
 });
