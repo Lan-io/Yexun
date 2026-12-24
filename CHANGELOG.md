@@ -33,8 +33,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Changed**: words that repeated are gone: no 「已备份」 on every line, no sentence with the counts that stand on the filters, a small icon instead of 「下载」 twenty times. The legend lists only what the 30 nights have.
 - **Changed**: a baseline rule shows the devices that were checked, one brick each, with those it caught lit; what a hit means moved to the heading as a tooltip that screen readers read.
 - **Boundary**: frontend and documents only; no API, permissions (downloads stay with administrators), masking, baseline rules, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
-- **Verified**: frontend tests (262), Markdown lint; 62 browser checks (filters, address, keyboard, touch, viewer, demo, 320 to 1920 px) and 13 states with missing data, no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
-
 - **Verified**: frontend tests (259), Markdown lint; 62 browser checks (filters, address, keyboard, touch, viewer, demo, 320 to 1920 px) and 13 states with missing data, no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
 
 ### LAN-258: Collection of the new cockpit on the board (2026-12-24)
@@ -44,8 +42,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Changed**: steps that wait are dark and no longer repeat 「上一段结束后」; the two times of a device are named 「基础用时」 and 「标准用时」.
 - **Fixed**: AI 解读 on a night without a report says 「没有内容可解读」 instead of 「已完成」 with a duration; a round without a run file is no longer said to have no end where the batch log has it.
 - **Boundary**: frontend and documents only; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
-- **Verified**: frontend tests (261), Markdown lint; 99 browser checks (running, failed, timed out and missing batches, an older night, viewer, demo, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
-
 - **Verified**: frontend tests (260), Markdown lint; 99 browser checks (running, failed, timed out and missing batches, an older night, viewer, demo, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
 
 ### LAN-258: History of the new cockpit on the board (2026-12-24)
@@ -55,8 +51,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Fixed**: a device whose risks are all on hold is striped, not lit; a failed collection of an earlier night is no longer orange.
 - **Removed**: `useNightAxis` and `linePath`, replaced by the curve and the picking of a night that the overview uses.
 - **Boundary**: frontend and documents only; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
-- **Verified**: frontend tests (258), Markdown lint; 66 browser checks (30 and 90 nights, viewer, touch, nights without a report or data, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
-
 - **Verified**: frontend tests (259), Markdown lint; 66 browser checks (30 and 90 nights, viewer, touch, nights without a report or data, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
 
 ### LAN-183: No cancelled pr-lint run on a pull request (2026-12-24)
