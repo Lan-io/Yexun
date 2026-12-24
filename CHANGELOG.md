@@ -14,6 +14,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Boundary**: what is accepted or refused, the lock, sessions and the length limits are unchanged. Not deployed.
 - **Verified**: the new tests fail on the old code each time and pass now, for all three services; the old test in a loop; pyright, Markdown lint.
 
+### LAN-255: The browser keeps fonts and scripts between visits (2026-12-24)
+
+- **Fixed**: the cockpit service sent no caching header with its files, so every reload fetched the fonts and scripts again. Files under `assets/` carry a digest of their content in the name and are now sent with `private, max-age=31536000, immutable`.
+- **Kept fresh**: every other file, `index.html` and the tab icons among them, keeps its name when it changes and is sent with `no-cache`. A test fails when a file without a digest is put under `assets/`. API answers and 404s are as before.
+- **Boundary**: `src/aion/cockpit/api.py` only. The nginx templates pass the header through and did not need a change. Not deployed.
+- **Verified**: cockpit tests, pyright, Markdown lint; through a running service a browser fetched 1.28 MB on the first visit and nothing on the reload.
+
 ### LAN-259: The dot-matrix moon as the mark of the new cockpit (2026-12-24)
 
 - **Changed**: `/next` shows the mark the owner chose, a moon of light squares with one orange cell: 36 px in the rail and on the phone's top bar, 16 px on the 拂晓简报 button (half a sun of the same squares). Drawn at its own size on whole pixels, never scaled.
