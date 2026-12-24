@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-258: Backups of the new cockpit on the board (2026-12-24)
+
+- **Changed**: `/next/backups` is one wall: a line per device, a square per night, lit where the configuration changed. One change is read beside it, the newest until another square is pressed; before, the page opened without any and the difference pushed the list apart.
+- **Changed**: words that repeated are gone: no 「已备份」 on every line, no sentence with the counts that stand on the filters, a small icon instead of 「下载」 twenty times. The legend lists only what the 30 nights have.
+- **Changed**: a baseline rule shows the devices that were checked, one brick each, with those it caught lit; what a hit means moved to the heading as a tooltip that screen readers read.
+- **Boundary**: frontend and documents only; no API, permissions (downloads stay with administrators), masking, baseline rules, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (259), Markdown lint; 62 browser checks (filters, address, keyboard, touch, viewer, demo, 320 to 1920 px) and 13 states with missing data, no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
+
 ### LAN-258: Risks and hold list of the new cockpit on the board (2026-12-24)
 
 - **Changed**: a risk opens with its device drawn and this one place pointed at, then how many nights it has been there, its 30 nights, what it means, what it was judged by and the guidance. The list beside it keeps its place while a long risk is read; its head counts the risks, one square each.
