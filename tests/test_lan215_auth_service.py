@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest import mock
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
@@ -121,6 +121,34 @@ class LoginTests(ServiceCase):
         code, headers, _ = self.call("POST", "/_gate/logout", cookie=cookie)
         self.assertEqual((code, headers["Location"], self.cookie(headers)), (303, "/_gate/", ""))
         self.assertEqual(self.check("auth", cookie), 401)  # ended on the server, not only in the browser
+
+    def test_back_to_the_page_asked_for(self) -> None:
+        """LAN-261: through every step of the sign-in, and never to another site."""
+        page = "/next/history?date=2026-12-23&days=90"
+        field = 'name="to" value="/next/history?date=2026-12-23&amp;days=90"'
+        self.assertIn(field, self.call("GET", f"/_gate/?to={page}")[2])
+        form = {"username": "ann", "password": ANN_PW, "to": page}
+        self.assertIn(field, self.call("POST", "/_gate/login", {**form, "password": "nope"})[2])
+        code, headers, _ = self.call("POST", "/_gate/login", form)
+        self.assertEqual((code, headers["Location"]), (303, page))
+        self.assertEqual(self.call("GET", f"/_gate/?to={page}", cookie=self.cookie(headers))[1]["Location"], page)
+
+        self.store.reset_password("ann", "temporary-pw-1", actor="boss")
+        code, headers, _ = self.call("POST", "/_gate/login", {**form, "password": "temporary-pw-1"})
+        self.assertEqual(headers["Location"], f"/_gate/?to={page}")
+        cookie = self.cookie(headers)
+        self.assertIn(field, self.call("GET", headers["Location"], cookie=cookie)[2])
+        new = {"new": NEW_PW, "repeat": "other", "to": page}
+        self.assertIn(field, self.call("POST", "/_gate/password", new, cookie)[2])
+        code, headers, _ = self.call("POST", "/_gate/password", {**new, "repeat": NEW_PW}, cookie)
+        self.assertEqual((code, headers["Location"]), (303, page))
+
+        for bad in ("https://example.com/next", "//example.com", "/next/../export/x", '/next/"><b>'):
+            shown = self.call("GET", f"/_gate/?to={quote(bad, safe='/:.')}")[2]
+            self.assertNotIn(bad, shown)
+            self.assertEqual('name="to"' in shown, "<b>" in bad, bad)  # %22 stays %22
+            code, headers, _ = self.call("POST", "/_gate/login", {**form, "password": NEW_PW, "to": bad})
+            self.assertEqual((code, headers["Location"]), (303, "/"), bad)
 
     def test_wrong_unknown_and_disabled_look_the_same(self) -> None:
         self.store.update_account("ann", enabled=False, actor="boss")
@@ -359,8 +387,10 @@ class SecondFactorTests(ServiceCase):
         self.assertEqual(self.call("POST", "/_gate/totp", {"code": self.code(secret)}, cookie)[0], 401)
         self.assertEqual(self.call("POST", "/_gate/password", {"new": NEW_PW, "repeat": NEW_PW}, cookie)[0], 401)
         self.now += 30
-        code, headers, _ = self.call("POST", "/_gate/totp", {"code": self.code(secret)}, cookie)
-        self.assertEqual((code, headers["Location"]), (303, "/"))
+        wrong = self.call("POST", "/_gate/totp", {"code": "000000", "to": "/next/collect"}, cookie)[2]
+        self.assertIn('name="to" value="/next/collect"', wrong)
+        code, headers, _ = self.call("POST", "/_gate/totp", {"code": self.code(secret), "to": "/next/collect"}, cookie)
+        self.assertEqual((code, headers["Location"]), (303, "/next/collect"))
         self.assertEqual(self.check("auth", self.cookie(headers)), 204)
         self.assertEqual(self.check("auth", cookie), 401)
 

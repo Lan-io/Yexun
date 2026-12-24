@@ -39,6 +39,17 @@ function hasRecord(cell: MatrixCell | undefined): cell is MatrixCell {
   return cell !== undefined && cell.status !== "no_data" && cell.status !== "not_run";
 }
 
+/**
+ * Devices of today's inventory that were not collected yet on the last of these nights, nor ever before: they are
+ * not missed there. One that was collected long ago is (``seen_before``). The history page counts the same way.
+ * None while nobody was collected at all.
+ */
+export function newcomers(timeline: Pick<TimelinePayload, "matrix"> | null): ReadonlySet<string> {
+  const devices = timeline?.matrix.devices ?? [];
+  const fresh = devices.filter((device) => device.seen_before === false && !device.cells.some(hasRecord));
+  return new Set(fresh.length < devices.length ? fresh.map((device) => device.device_id) : []);
+}
+
 /** One device, one night with a record of it. */
 function judged(cell: MatrixCell, hasReport: boolean): Night {
   if (cell.status === "collect_failed") return hasReport && cell.risk_level === "P0" ? "failed-p0" : "failed";

@@ -121,7 +121,8 @@ def _state(status: Any, iid: str) -> tuple[str, str | None]:
         if isinstance(row, dict) and row.get("id") == iid:
             raw = row.get("state")
             state = raw if raw in _STATES else "none"
-            return state, _text(row.get("last_error"), 120) if state == "failed" else None
+            # Queued with an error: it was tried, and is tried again on the next run (LAN-261).
+            return state, _text(row.get("last_error"), 120) if state in ("failed", "queued") else None
     return "none", None
 
 

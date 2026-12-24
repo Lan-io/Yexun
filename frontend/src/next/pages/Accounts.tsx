@@ -4,7 +4,7 @@ import { authCall } from "../../api/client";
 import { ROLE_LABEL, SOURCE_LABEL, type AccountRow, type AccountsPayload } from "../../lib/accounts";
 import { loginTime, matching, stateOf } from "../lib/accounts";
 import { HOME } from "../lib/sections";
-import { Empty, Loading, Unread } from "../parts/Notes";
+import { Empty, Loading, Missing, Unread } from "../parts/Notes";
 import { Table, type Column } from "../parts/Table";
 import { useDrawerEscape } from "../parts/useDismiss";
 import { useEdgeLight } from "../parts/useEdgeLight";
@@ -16,10 +16,11 @@ import { AdminOnly, NotFound } from "./Fallback";
 
 /** LAN-217 in the new cockpit: who may come in, and what they did. Administrators only; the server checks every request. */
 export function Accounts() {
-  const { access, signIn } = useNext();
+  const { access, signIn, signInState } = useNext();
   const { tab = "" } = useParams();
   if (access.admin && access.me) return tab === "" || tab === "audit" ? <Manage own={access.me.username} audit={tab === "audit"} /> : <NotFound />;
   if (signIn === "loading") return <Loading what="账号" />;
+  if (signIn === "failed" && signInState.error) return <Missing what="登录身份" error={signInState.error} onRetry={signInState.retry} />;
   return access.accounts ? <AdminOnly name="账号" /> : <Empty>这里没有启用个人账号。</Empty>;
 }
 

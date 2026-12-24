@@ -19,6 +19,8 @@ export interface HoldsPayload {
   items: HoldRow[];
   errors: string[];
   damaged: boolean;
+  /** Nothing of the file could be read: then there is no telling how many holds there are. */
+  unread?: boolean;
   /** The new file exists and the old config/risk-holds.yaml is still on disk. */
   legacy_retired?: boolean;
 }

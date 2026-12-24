@@ -6,7 +6,7 @@ import { explained, type HoldsPayload } from "../../lib/holds";
 import { addDays, daysBetween, monthDay, taipeiToday } from "../lib/dates";
 import { endedOn, HOLD_TEXT, historyOf, historyText, historyWord, holdLines, reviewDay, riskPath, type HoldLine } from "../lib/risks";
 import { HoldDialog, type HoldAsk } from "../parts/HoldDialog";
-import { Empty, Loading } from "../parts/Notes";
+import { Empty, Loading, Missing } from "../parts/Notes";
 import { NightsAxis } from "../parts/Nights";
 import { Severity } from "../parts/Severity";
 import { useEdgeLight } from "../parts/useEdgeLight";
@@ -18,9 +18,10 @@ const reasonOf = (error: unknown): string =>
 
 /** LAN-230 in the new cockpit: the hold list. Administrators only; the server checks every request. */
 export function Holds() {
-  const { access, signIn } = useNext();
+  const { access, signIn, signInState } = useNext();
   if (access.admin && access.me) return <List />;
   if (signIn === "loading") return <Loading what="挂起清单" />;
+  if (signIn === "failed" && signInState.error) return <Missing what="登录身份" error={signInState.error} onRetry={signInState.retry} />;
   return access.accounts ? <AdminOnly name="挂起" /> : <Empty>这里没有启用个人账号，不能查看和修改挂起清单。</Empty>;
 }
 
@@ -110,8 +111,8 @@ function List() {
     <div className="board holds-page" ref={page}>
       <section className="pane hold-sum">
         <h1>
-          <strong className="num">{due || now.length}</strong>
-          <span data-hot={due > 0 || undefined}>{due ? "条已到复核日" : "条挂起中"}</span>
+          {!data.unread && <strong className="num">{due || now.length}</strong>}
+          <span data-hot={due > 0 || undefined}>{data.unread ? "清单没有读到" : due ? "条已到复核日" : "条挂起中"}</span>
         </h1>
         {due > 0 && now.length > due && <p>另有 {now.length - due} 条挂起中</p>}
         {date !== latest && <p>清单是现在的，30 夜到所选的那一夜为止。</p>}

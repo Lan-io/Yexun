@@ -22,6 +22,7 @@ import json
 import math
 import os
 import posixpath
+import re
 import sqlite3
 import sys
 import time
@@ -121,6 +122,17 @@ def default_holds_roots() -> tuple[Path, Path]:
     return resolve_data_root(), PROJECT_ROOT
 
 
+# Where a person may be sent after signing in: a page of the cockpit, nothing else. The text comes from outside,
+# so it is held against what such an address looks like, not searched for what is wrong with it.
+_PAGE = re.compile(r"/(?:next|deck|wall)(?:[/?][\w\-./~%=&@+,:?]*)?", re.ASCII)
+_UP = re.compile(r"\.\.|%2e", re.IGNORECASE)
+
+
+def page_of(text: str) -> str:
+    """The address asked for before the sign-in, or nothing when it is not one of a page here (LAN-261)."""
+    return text if len(text) <= 600 and _PAGE.fullmatch(text) and not _UP.search(text) else ""
+
+
 def make_handler(
     accounts: Accounts,
     *,
@@ -209,7 +221,9 @@ def make_handler(
             if path.startswith(f"{GATE_PREFIX}/") and name in checks:
                 self._guarded(lambda store: self._check(store, name, checks[name]))
             elif path in (GATE_PREFIX, f"{GATE_PREFIX}/"):
-                self._guarded(lambda store: self._home(self._session(store)))
+                # nginx adds the address as it came, "&" included, so all of the query is it.
+                to = page_of(self.path.partition("?")[2].removeprefix("to="))
+                self._guarded(lambda store: self._home(self._session(store), to))
             elif path in (f"{GATE_PREFIX}/password", f"{GATE_PREFIX}/totp-setup"):
                 self._guarded(lambda store: self._own(store, name))
             else:
@@ -363,15 +377,15 @@ def make_handler(
 
         # ----------------------------------------------------------- pages
 
-        def _home(self, session: Session | None) -> None:
+        def _home(self, session: Session | None, to: str = "") -> None:
             if session is None:
-                self._send(200, pages.login(self._now()))
+                self._send(200, pages.login(self._now(), to=to))
             elif session.stage == "totp":
-                self._send(200, pages.second_factor(self._now()))
+                self._send(200, pages.second_factor(self._now(), to=to))
             elif session.stage == "change":
-                self._send(200, pages.forced_change(self._now()))
+                self._send(200, pages.forced_change(self._now(), to=to))
             else:
-                self._go("/")
+                self._go(to or "/")
 
         def _own(self, store: Store, name: str) -> None:
             """Pages of a signed-in person about the own account."""
@@ -390,33 +404,36 @@ def make_handler(
         def _expired(self) -> None:
             self._send(401, pages.login(self._now(), "expired"))
 
-        def _enter(self, store: Store, account: Account, *, code_checked: bool, **detail: Any) -> None:
+        def _enter(self, store: Store, account: Account, to: str, *, code_checked: bool, **detail: Any) -> None:
             """Open the session for the next stage; the one used so far is void."""
             store.close_session(self._token(), client_ip(self))
             stage = next_stage(account, code_checked=code_checked)
             token = store.open_session(account.username, client_ip(self), stage, **detail)
-            self._go("/" if stage == "full" else f"{GATE_PREFIX}/", token, stays=stage == "full" and account.stays)
+            where = (to or "/") if stage == "full" else f"{GATE_PREFIX}/" + (f"?to={to}" if to else "")
+            self._go(where, token, stays=stage == "full" and account.stays)
 
         def _login(self, store: Store, form: dict[str, str]) -> None:
+            to = page_of(form.get("to", ""))
             result = store.authenticate(form.get("username", ""), form.get("password", ""), client_ip(self))
             if result.account is None:
-                self._send(_STATUS[result.status], pages.login(self._now(), result.status))
+                self._send(_STATUS[result.status], pages.login(self._now(), result.status, to=to))
                 return
-            self._enter(store, result.account, code_checked=False)
+            self._enter(store, result.account, to, code_checked=False)
 
         def _totp(self, store: Store, form: dict[str, str]) -> None:
             session = self._session(store)
             if session is None or session.stage != "totp":
                 self._expired()
                 return
+            to = page_of(form.get("to", ""))
             result = store.check_totp(session.account.username, form.get("code", ""), client_ip(self))
             if result.account is not None:
-                self._enter(store, result.account, code_checked=True)
+                self._enter(store, result.account, to, code_checked=True)
             elif result.status == "wrong":
-                self._send(401, pages.second_factor(self._now(), "code_wrong"))
+                self._send(401, pages.second_factor(self._now(), "code_wrong", to=to))
             else:
                 store.close_session(self._token())
-                self._send(_STATUS[result.status], pages.login(self._now(), result.status))
+                self._send(_STATUS[result.status], pages.login(self._now(), result.status, to=to))
 
         def _confirm(self, store: Store, session: Session, form: dict[str, str]) -> str | None:
             """The password again, before a change to the own account; counts towards the lock."""
@@ -431,7 +448,7 @@ def make_handler(
             if session.account.source != "local":
                 self._send(403, pages.password_elsewhere(self._now()))
                 return
-            page = pages.change if session.stage == "full" else pages.forced_change
+            to = page_of(form.get("to", ""))
             new, why = form.get("new", ""), None
             if new != form.get("repeat", ""):
                 why = "password_mismatch"
@@ -447,11 +464,13 @@ def make_handler(
                         raise
                     why = str(exc)
             if why is not None:
-                self._send(_STATUS.get(why, 400), page(self._now(), why))
+                own = session.stage == "full"
+                page = pages.change(self._now(), why) if own else pages.forced_change(self._now(), why, to=to)
+                self._send(_STATUS.get(why, 400), page)
                 return
             # Both stages are past the second factor. Every old session is gone; this browser gets a new one.
             token = store.open_session(session.account.username, client_ip(self))
-            self._go("/", token, stays=session.account.stays)
+            self._go(to or "/", token, stays=session.account.stays)
 
         def _bind(self, store: Store, form: dict[str, str]) -> None:
             session = self._session(store)

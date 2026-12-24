@@ -294,7 +294,7 @@ def test_accounts_who_may_open_what(stack: Callable[[str], int], tmp_path: Path)
     nobody = Visitor(port)
     code, page, headers = nobody.call("GET", "/_gate/")
     assert (code, headers["X-Aion-Gate"]) == (200, "accounts") and "用户名" in page
-    assert headers["Location"] is None and nobody.call("GET", "/deck")[2]["Location"].endswith("/_gate/")
+    assert headers["Location"] is None and nobody.call("GET", "/deck?a=1&b=2")[2]["Location"].endswith("/_gate/?to=/deck?a=1&b=2")
     for path in ("/api/days", "/api/auth/me", "/api/auth/accounts", "/api/qa/status", *ODD_EXPORTS):
         assert nobody.get(path) in (302, 401, 404), path
     for path in ("/_gate/auth", "/_gate/auth-export", "/_gate/auth-ask", "/_gate/auth-admin", "/_gate/anything"):
@@ -360,6 +360,18 @@ def test_accounts_an_open_page_is_nothing_done(stack: Callable[[str], int], tmp_
         assert boss.call("GET", path, X_Aion_Idle="1")[0] == 200
         assert seen("boss") > before[0] + 3000, path
     db.close()
+
+
+def test_too_many_sign_ins_are_told_so_in_words(stack: Callable[[str], int]) -> None:
+    """LAN-261: one address may try five times at once and then every ten seconds. It used to end on a page in English."""
+    for mode, tries in (("accounts", 6), ("gate", 3)):
+        visitor = Visitor(stack(mode))
+        codes = [visitor.call("POST", "/_gate/login", {"username": "x", "code": "x"})[0] for _ in range(tries)]
+        assert 429 not in codes, codes
+        code, page, headers = visitor.call("POST", "/_gate/login", {"username": "x", "code": "x"})
+        assert code == 429 and "操作太频繁，请过一分钟再试。" in page and "<html lang=\"zh-CN\">" in page
+        assert headers["Content-Type"].startswith("text/html") and headers["X-Frame-Options"] == "DENY"
+        assert mode == "gate" or visitor.get("/_gate/") == 200  # the page itself stays there
 
 
 def test_accounts_without_an_account_file_lets_nobody_in(stack: Callable[[str], int], tmp_path: Path) -> None:

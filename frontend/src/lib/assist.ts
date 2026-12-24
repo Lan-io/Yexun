@@ -19,8 +19,12 @@ const STATE_NOTE: Record<string, string> = {
   none: "尚未排队：下次运行解读任务时会排队解读",
 };
 
+/** Queued again after a try: the model host was there, so "once it is there" would be wrong. */
+const TRIED = "上次没有成功，下次运行时再解读";
+
 interface Section {
   state: AssistState;
+  last_error?: string | null;
   model?: string | null;
 }
 
@@ -36,7 +40,7 @@ function sectionView(p: AssistPayload, b: Section | undefined, hasAnswer: boolea
     show: true,
     tone: b.state === "queued" ? "wait" : "muted",
     head: p.label,
-    note: b.state === "none" ? none : (STATE_NOTE[b.state] ?? none),
+    note: b.state === "none" ? none : b.state === "queued" && b.last_error ? TRIED : (STATE_NOTE[b.state] ?? none),
   };
 }
 

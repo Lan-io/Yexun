@@ -232,7 +232,7 @@ def test_a_page_opens_and_fits(window: Any, name: str, width: str) -> None:
 def test_signing_in_and_out(window: Any, width: str) -> None:
     with window(None, width) as look:
         page = look.page
-        page.goto(look.site + "/next/history")
+        page.goto(look.site + "/next/history?days=90")
         expect(page).to_have_url(re.compile(r"/_gate/"))
         assert page.evaluate(STICKING_OUT) == []
         look.had_no_errors()
@@ -244,7 +244,9 @@ def test_signing_in_and_out(window: Any, width: str) -> None:
         page.get_by_label("用户名").fill(READER)
         page.get_by_label("密码").fill(PW)
         page.get_by_role("button", name="登录").click()
-        expect(page).to_have_url(re.compile(r"/deck"))
+        # After a wrong try too: back to the page that was asked for, with what was chosen on it (LAN-261).
+        expect(page).to_have_url(re.compile(r"/next/history\?days=90$"))
+        expect(page.get_by_role("main")).to_contain_text("健康设备率")
 
 
 def test_the_architecture_stands_in_space_or_as_a_picture(window: Any) -> None:

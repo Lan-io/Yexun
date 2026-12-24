@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ApiError } from "../../api/client";
+import { statusText } from "../lib/wording";
 
 /** Shown late (CSS), so a quick answer does not flash it. */
 export function Loading({ what }: { what: string }) {
@@ -14,7 +15,8 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="note">{children}</p>;
 }
 
-export const reasonOf = (error: Error): string => (error instanceof ApiError ? `${error.message || error.code}（${error.status}）` : "连不上驾驶舱服务");
+/** Its own words where they are Chinese; otherwise what the number means. Codes and English stay out. */
+export const reasonOf = (error: Error): string => (error instanceof ApiError ? `${/[\u4e00-\u9fff]/.test(error.message) ? error.message : statusText(error.status)}（${error.status}）` : "连不上驾驶舱服务");
 
 /** Names what is missing. A value that could not be read never shows as 0 or as normal. */
 export function Missing({ what, error, onRetry }: { what: string; error: Error; onRetry: () => void }) {
