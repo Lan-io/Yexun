@@ -3,6 +3,8 @@ import type { ArchNode } from "../../lib/archmap";
 import wide from "../assets/arch-wide.webp";
 import phone from "../assets/arch-phone.webp";
 import { flowsOf, LIST, litOf, nodeOf, numberOf, PARTS, STEPS, type Part, type Scope } from "../lib/arch";
+import { SPOTS } from "../lib/archStill";
+import { canSpace } from "../lib/space";
 import { Icon } from "../parts/Icon";
 import { useStill } from "../parts/useStill";
 import type { ArchScene } from "./arch/scene";
@@ -11,7 +13,7 @@ import { StepIcon } from "../parts/StepIcon";
 /** How long one step of the night stays before the next. */
 const STEP_MS = 5200;
 
-/** "flat": no WebGL, the scene did not load, or the browser took it back. Then a picture taken in advance stands there. */
+/** "flat": no graphics card, no WebGL, the scene did not load, or the browser took it back. Then a picture taken in advance stands there. */
 type Mode = "opening" | "space" | "flat";
 
 /** LAN-257: the platform on three plates in space. The list holds the same components for keyboard, reader and phone. */
@@ -19,7 +21,7 @@ export function Arch() {
   const [scope, setScope] = useState<Scope>({ part: "all", step: -1 });
   const [playing, setPlaying] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>("opening");
+  const [mode, setMode] = useState<Mode>(() => (canSpace() ? "opening" : "flat"));
   const still = useStill();
   const frame = useRef<HTMLElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -59,8 +61,10 @@ export function Arch() {
     onPick.current = pick;
   });
 
-  // The scene is a part of its own: nobody loads it who does not come here.
+  // The scene is a part of its own: nobody loads it who does not come here, or whose computer cannot draw it.
+  const [spacious] = useState(mode === "opening");
   useEffect(() => {
+    if (!spacious) return;
     // A canvas that lost its context cannot be used again, so every opening brings its own.
     const canvas = document.createElement("canvas");
     canvas.tabIndex = 0;
@@ -84,7 +88,7 @@ export function Arch() {
       scene.current = null;
       canvas.remove();
     };
-  }, []);
+  }, [spacious]);
 
   useEffect(() => {
     if (mode !== "flat") return;
@@ -131,10 +135,29 @@ export function Arch() {
           {mode === "flat" && (
             <>
               <p className="arch-flat">立体图没有打开，这是一张静态图。</p>
-              <picture>
-                <source media="(max-width: 723px)" srcSet={phone} />
-                <img src={wide} alt="系统架构：夜间日批、本地 AI、云端演示三层，模块见下面的清单" />
-              </picture>
+              <div className="arch-still">
+                <div>
+                  <picture>
+                    <source media="(max-width: 723px)" srcSet={phone} />
+                    <img src={wide} alt="系统架构：夜间日批、本地 AI、云端演示三层，模块见下面的清单" />
+                  </picture>
+                  {/* For the pointer only, like the components in space: keyboard and readers have the list. */}
+                  <div aria-hidden="true" data-narrowed={scope.part !== "all" || scope.step >= 0 || picked !== null || undefined}>
+                    {Object.entries(SPOTS).map(([id, [x, y, px, py]]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        tabIndex={-1}
+                        title={nodeOf(id).title}
+                        data-lit={lit.has(id) || undefined}
+                        data-on={id === picked || undefined}
+                        style={{ "--x": `${x}%`, "--y": `${y}%`, "--px": `${px}%`, "--py": `${py}%` } as CSSProperties}
+                        onClick={(event) => pick(id === picked ? null : id, event.currentTarget)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
             </>
           )}
           {mode === "opening" && (

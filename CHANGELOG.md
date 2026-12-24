@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-263: The architecture page without a graphics card shows its picture at once (2026-12-24)
+
+- **Changed**: before anything of the 3D part is loaded, the page asks the browser whether this computer has a graphics card (`frontend/src/next/lib/space.ts`: the browser's own word on slow graphics, then the name of the renderer). Without a card or without WebGL 2 the still picture stands there from the start: no 578 KB of three.js, no computing, nothing on the console. In doubt it counts as a card.
+- **Added**: the components on the still picture can be pressed like those in space, and the part or step chosen is marked on it (`frontend/src/next/lib/archStill.ts`).
+- **Fixed**: the backup page no longer counts a device as missed on nights before it was first collected; its figure is that of the overview, the collection and the history page.
+- **Added** to the browser tests: the three cases (card, software, no 3D); all pages in the light look, at 1920 and at 768 px, checked for what sticks out, errors and text with a contrast under 4.5. About 30 s more per browser.
+- **Boundary**: computers with a card see no change. `/deck` is unchanged. No dependency. Not deployed.
+- **Verified**: full `pytest`, pyright, frontend tests; pictures at 1440 and 390 px compared with the view in space: the same 26 components and names.
+
 ### LAN-262: Several people can open the cockpit at the same moment (2026-12-24)
 
 - **Changed**: the read-only API works out one answer at a time (`src/aion/cockpit/turns.py`). Threads side by side only took the interpreter from each other. The same question asked while it waits is answered once; work that has begun is never joined, so no answer is older than its request and nothing is cached. Work of more than a second no longer holds the next one.

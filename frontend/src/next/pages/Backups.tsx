@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api } from "../../api/client";
+import { api, useResource } from "../../api/client";
+import type { TimelinePayload } from "../../api/types";
 import { formatDiffParam } from "../../lib/backups";
 import { askedChange, backupHead, backupLines, bandLabel, countOf, FILTER_NAME, FILTERS, filterOf, hasChange, latestChange, SQUARE_LEGEND, SQUARE_TEXT, type BackupFilter, type BackupLine } from "../lib/backups";
 import { addDays, monthDay } from "../lib/dates";
+import { newcomers } from "../lib/nights";
 import { HOME } from "../lib/sections";
 import { sizeText } from "../lib/units";
 import { Icon } from "../parts/Icon";
@@ -22,7 +24,8 @@ export function Backups() {
   const { date } = useNext();
   const dates = useMemo(() => (date ? Array.from({ length: NIGHTS }, (_, i) => addDays(date, i - NIGHTS + 1)) : []), [date]);
   const { months, error, retry } = useBackupMonths(dates);
-  const lines = useMemo(() => (months ? backupLines(months, dates) : null), [months, dates]);
+  const { data: timeline } = useResource<TimelinePayload>(date ? api.timeline(date, NIGHTS) : null);
+  const lines = useMemo(() => (months ? backupLines(months, dates, newcomers(timeline?.end === date ? timeline : null)) : null), [months, dates, timeline, date]);
   const page = useRef<HTMLDivElement>(null);
   useEdgeLight(page, lines !== null);
   if (error) return <Missing what="配置备份" error={error} onRetry={retry} />;

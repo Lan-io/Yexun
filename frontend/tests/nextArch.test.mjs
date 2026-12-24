@@ -3,6 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { EDGES as DRAWN, NODES, PHASES, STAGES } from "../src/lib/archmap.ts";
 import { cornersOf, EDGES, flowsOf, levelOf, LIST, litOf, MAP, nodeOf, nodesOfPart, numberOf, ORDER, PATROL, placeNames, STEPS, toX, toZ } from "../src/next/lib/arch.ts";
+import { SPOTS } from "../src/next/lib/archStill.ts";
+import { canSpace, drawnInSoftware } from "../src/next/lib/space.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const ids = NODES.map((node) => node.id).sort();
@@ -102,4 +104,59 @@ test("without WebGL there is a picture, and page and scene change shape at the s
   for (const name of ["wide", "phone"]) assert.ok(existsSync(new URL(`../src/next/assets/arch-${name}.webp`, import.meta.url)));
   const narrow = Number(read("../src/next/pages/arch/scene.ts").match(/NARROW = (\d+)/)[1]);
   assert.match(read("../src/next/styles/arch.css"), new RegExp(`min-width: ${narrow}px`));
+});
+
+test("only a real graphics card draws in space; in doubt it is one (LAN-263)", () => {
+  const software = [
+    "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "Google SwiftShader",
+    "ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "llvmpipe (LLVM 15.0.7, 256 bits)",
+    "softpipe",
+    "Apple Software Renderer",
+  ];
+  const cards = [
+    "ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "ANGLE (NVIDIA, NVIDIA GeForce GT 710 Direct3D11 vs_5_0 ps_5_0)",
+    "ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics Direct3D11 vs_5_0 ps_5_0)",
+    "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+    "Apple GPU",
+    "Adreno (TM) 740",
+    "Mali-G78",
+    "SVGA3D; build: RELEASE;  LLVM;",
+    "WebKit WebGL",
+    "",
+  ];
+  for (const name of software) assert.equal(drawnInSoftware(name), true, name);
+  for (const name of cards) assert.equal(drawnInSoftware(name), false, name);
+
+  // As Chrome, which tells the card only through the extension, and as Firefox, which tells it at once.
+  let lost = 0;
+  const canvas = (plain, more, asked = []) => ({
+    asked,
+    getContext: (kind, wishes) => {
+      assert.deepEqual([kind, wishes], ["webgl2", { failIfMajorPerformanceCaveat: true }]);
+      return {
+        RENDERER: 7937,
+        getParameter: (what) => (what === 7937 ? plain : more),
+        getExtension: (name) => (asked.push(name), name === "WEBGL_lose_context" ? { loseContext: () => lost++ } : more === undefined ? null : { UNMASKED_RENDERER_WEBGL: 37446 }),
+      };
+    },
+  });
+  assert.equal(canSpace(canvas("WebKit WebGL", cards[0])), true);
+  assert.equal(canSpace(canvas("WebKit WebGL", software[0])), false);
+  assert.equal(canSpace(canvas("WebKit WebGL")), true, "a browser that keeps the name to itself");
+  const firefox = canvas("llvmpipe (LLVM 15.0.7, 256 bits)");
+  assert.equal(canSpace(firefox), false);
+  assert.deepEqual(firefox.asked, ["WEBGL_lose_context"], "Firefox complains about the extension");
+  assert.equal(lost, 4, "each time the graphics are given back");
+  assert.equal(canSpace({ getContext: () => null }), false);
+});
+
+test("every component can be pressed on the still pictures", () => {
+  assert.deepEqual(Object.keys(SPOTS).sort(), ids);
+  const spots = Object.values(SPOTS);
+  assert.ok(spots.flat().every((at) => at > 0 && at < 100));
+  for (const [i, a] of spots.entries())
+    for (const b of spots.slice(i + 1)) for (const k of [0, 2]) assert.ok(Math.hypot(a[k] - b[k], a[k + 1] - b[k + 1]) > 7, `${a} ${b}`);
 });

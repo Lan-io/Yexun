@@ -36,6 +36,31 @@
   font-size: 13px;
   color: var(--ink-2);
 }
+.arch-still img {
+  display: block;
+  width: 100%;
+}
+.arch-still button {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 7.5%;
+  aspect-ratio: 1.15;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+.arch-still button:hover,
+.arch-still [data-narrowed] button[data-lit] {
+  border-color: rgb(255 255 255 / 0.28);
+  background: rgb(255 255 255 / 0.05);
+}
+.arch-still [data-narrowed] button[data-on] {
+  border-color: #fff;
+}
 .arch-names {
   position: absolute;
   inset: 0;
@@ -449,15 +474,21 @@
   .arch[data-picked] .arch-zoom {
     right: 338px;
   }
-  .arch picture img {
+  .arch-still {
     position: absolute;
     inset: 84px 26px 100px;
-    width: calc(100% - 52px);
-    height: calc(100% - 184px);
-    object-fit: contain;
+    container-type: size;
   }
-  .arch[data-picked] picture img {
-    width: calc(100% - 378px);
+  .arch[data-picked] .arch-still {
+    right: 352px;
+  }
+  /* As large as it goes, and no larger than the picture itself: the places on it are per cents of it. */
+  .arch-still > div {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(100cqw, 100cqh * 2000 / 1192);
+    height: min(100cqh, 100cqw * 1192 / 2000);
   }
 }
 @media (min-width: 901px) {
@@ -530,11 +561,16 @@
     height: auto;
     min-height: 0;
   }
-  .arch picture img {
-    display: block;
-    width: 100%;
+  .arch-still {
     padding: 14px;
-    object-fit: contain;
+  }
+  .arch-still > div {
+    position: relative;
+  }
+  .arch-still button {
+    left: var(--px);
+    top: var(--py);
+    width: 9.5%;
   }
   .arch-night {
     gap: 4px;

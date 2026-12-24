@@ -333,7 +333,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cockpit_api.ps
 - **PR 正文**：按 `.github/pull_request_template.md` 填满四节：What changed、Related ticket（`Fixes` / `Refs` / `Part of LAN-<n>`）、How it was verified（勾上实际跑过的检查，写命令和结果）、Scope。
 - **开 PR 的方式**：网页会自动带模板；`gh pr create` 要先把模板复制成文件填好，再用 `--body-file` 传入，`--body` 会跳过模板。
 - **开 PR 前自查**：本地跑测试、类型检查和 Markdown lint（`AGENTS.md`「Commands」），再跑 `python scripts/check_pr.py --title "<标题>" --body-file <正文文件>`，与 CI 的 `pr-lint` 是同一个检查。
-- **真浏览器测试**（LAN-260）：CI 的 `browsers` 用示例数据、aiom 的 nginx 模板和真的登录服务，把 `/next` 每页和登录页在 Chromium、Firefox、WebKit（Linux）与 Edge（Windows）里走一遍，桌面和手机宽度都有。
+- **真浏览器测试**（LAN-260）：CI 的 `browsers` 用示例数据、aiom 的 nginx 模板和真的登录服务，把 `/next` 每页和登录页在 Chromium、Firefox、WebKit（Linux）与 Edge（Windows）里走一遍，桌面和手机宽度都有；浅色界面、1920 宽的大屏和 768 宽的平板另查一遍横向溢出、报错和文字对比度（不低于 4.5）。
   失败时在该次运行的附件里留下截图和操作记录。暂不设为必过项。本地跑：装 `playwright`（版本见 `ci.yml`，只作开发用，不进 `requirements.txt`、不上 aiom）、`nginx` 和 `openssl`，再执行
   `AION_BROWSER=chromium python -m pytest tests/test_lan260_browsers.py`；不设 `AION_BROWSER` 时整个文件跳过。
 - **必过检查**：`main` 合并前要 `tests`、`frontend`、`pr-lint` 和 CodeQL 全部通过。Dependabot 的 PR 不查标题和模板，按「依赖与兼容范围」处理；外部贡献者没有 Linear 票，写 `Fixes #<issue>` 即可。
