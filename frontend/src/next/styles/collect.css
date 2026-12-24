@@ -98,7 +98,7 @@
   --b: #6a6a6a;
   --c: #4a4a4a;
   --on: #fff;
-  filter: drop-shadow(0 0 10px var(--glow));
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.3));
 }
 .stages [data-dot="wait"] b {
   color: var(--ink-3);
