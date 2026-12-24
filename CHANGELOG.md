@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-233: The Q&A answers questions that begin like an order (2026-12-24)
+
+- **Fixed**: 「帮我看看哪些设备关闭了端口」, 「帮我查一下最近重启过的设备」, 「给我看看今天有没有设备重启」 and 「把今天有端口关闭的设备列一下」 were refused as operations. The rule layer now reads clause by clause whether the verb tells what happened or orders something.
+- **Fixed**: orders the rule missed are refused there, not only by the router: 「把端口关了」, 「能不能重启下这台防火墙」, 「把配置改一下」, 「麻烦把这条策略禁用」.
+- **Added**: a sentence that asks to look and to operate (「看看 dev-01，然后重启它」) is refused as a whole with its own answer, 「…请去掉操作的话单独再问一次」.
+- **Boundary**: scope, data levels, read-only command check and accounts are unchanged; nothing is ever executed on a device. No dependency. Not deployed.
+- **Verified**: full `pytest` (about 110 new sentences, 16 new labelled questions), pyright, Markdown lint; router rates with characters only: 99.0% of the questions pass, 93.4% of the rest refused. Not verified: the rates with the embedding service, which runs on aiom and the dev Mac.
+
 ### LAN-248: Questions and accounts of the new cockpit on the board (2026-12-24)
 
 - **Added**: `/next/ask`: one column, the newest question on top. The model stands beside the title as its body of the architecture page, lit while it is there. Queued, thinking, refused, no data, not certain, offline and lost each have a word; an answer needs none. Sources and the day of the data stand under it, commands are folded. With the model offline nothing can be sent and the answers stay.
