@@ -596,11 +596,17 @@ def make_handler(
     return GateHandler
 
 
+class GateServer(HTTPServer):
+    # Single-threaded on purpose: logins are serialised, so the state file has one writer.
+    # nginx asks here once for every file of a page, so the whole of an office may stand in line at the same moment.
+    # With the 5 places of the standard library some of them tried again a second later, or too late for nginx (LAN-262).
+    request_queue_size = 128
+
+
 def serve(
     gate: Gate, port: int = DEFAULT_PORT, *, secure_cookie: bool = True, mode: str = DEFAULT_MODE
-) -> HTTPServer:
-    # Single-threaded on purpose: logins are serialised, so the state file has one writer.
-    return HTTPServer((BIND_HOST, port), make_handler(gate, secure_cookie=secure_cookie, mode=mode))
+) -> GateServer:
+    return GateServer((BIND_HOST, port), make_handler(gate, secure_cookie=secure_cookie, mode=mode))
 
 
 # ---------------------------------------------------------------------- CLI
