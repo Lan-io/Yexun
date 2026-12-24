@@ -38,7 +38,7 @@ MAX_DISPLAY_NAME = 32
 UNKNOWN = "(unknown)"
 SEEN_EVERY_S = 60  # how often a session's last activity is written
 # LAN-235: a wall screen of a viewer stays signed in as long as its page keeps asking. Everybody else has the
-# absolute limit too. RADIUS viewers do: a password withdrawn there reaches nobody here before the next sign-in.
+# absolute limit as well, RADIUS viewers too: a password withdrawn there reaches nobody here before the next sign-in.
 _STAYS = "a.role = 'viewer' AND a.source = 'local' AND s.stage = 'full'"
 _LIVE = f"s.seen_at > :idle AND (s.expires_at > :now OR ({_STAYS}))"
 

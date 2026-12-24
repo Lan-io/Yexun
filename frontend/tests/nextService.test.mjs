@@ -1,10 +1,11 @@
 // LAN-248: questions and accounts of the new cockpit.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { auditTarget, auditTime, loginTime, matching, stateOf } from "../src/next/lib/accounts.ts";
 import { nodeOf } from "../src/next/lib/arch.ts";
 import { sourcesOf, textOf, turnState } from "../src/next/lib/ask.ts";
+import { idleSeconds } from "../src/lib/idle.ts";
 import { CODE_LABEL } from "../src/lib/status.ts";
 
 const at = (iso) => Date.parse(iso) / 1000;
@@ -128,6 +129,19 @@ test("a download in the audit names the file and its day (LAN-234)", () => {
   assert.equal(auditTarget({ kind: "export_denied", target: "/export/registration.xlsx?date=2026-12-22", detail: {} }, [], NOW), "登记表 12月22日");
 });
 
+test("LAN-235: every request says how long ago the person did something", () => {
+  const at = (wall, page = wall) => ({ wall, page });
+  assert.equal(idleSeconds(at(7_201_999), at(1_000)), 7200);
+  assert.equal(idleSeconds(at(1_000), at(1_000)), 0);
+  assert.equal(idleSeconds(at(-9_000_000, 61_000), at(0, 0)), 61, "the clock was set back");
+  assert.equal(idleSeconds(at(3_600_000, 5_000), at(0, 0)), 3600, "the computer slept");
+  // Both cockpits ask through one file; a request that forgets the header would count as something done.
+  const files = readdirSync(new URL("../src", import.meta.url), { recursive: true }).filter((name) => /\.tsx?$/.test(name));
+  const asking = files.flatMap((name) => [...readFileSync(new URL(`../src/${name.replaceAll("\\", "/")}`, import.meta.url), "utf8").matchAll(/\bfetch\((?:[^;]|;(?!\n))*?headers: \{[^\n]*|\bfetch\(|XMLHttpRequest|sendBeacon|EventSource/g)].map((hit) => [name.replaceAll("\\", "/"), hit[0]]));
+  assert.deepEqual(asking.map(([name]) => name), ["api/client.ts", "api/client.ts"]);
+  for (const [, call] of asking) assert.match(call, /\.\.\.idleHeader\(\)/);
+});
+
 test("LAN-236: the numbers and services on the map are those of the back end", () => {
   const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
   const policy = read("src/aion/auth/store.py");
@@ -137,7 +151,7 @@ test("LAN-236: the numbers and services on the map are those of the back end", (
   };
   const { role } = nodeOf("entry");
   assert.ok(role.includes(`${value("fail_window_s") / 3600} 小时内连错 ${value("user_max_fails")} 次锁 ${value("user_lock_s") / 60} 分钟`), role);
-  assert.ok(role.includes(`最长 ${value("session_s") / 3600} 小时`) && role.includes(`${value("idle_s") / 3600} 小时没有操作`), role);
+  assert.ok(role.includes(`管理员登录最长 ${value("session_s") / 3600} 小时`) && role.includes(`${value("idle_s") / 3600} 小时没有操作`), role);
   const port = /^DEFAULT_PORT = (\d+)/m;
   assert.ok(role.includes(`:${port.exec(read("src/aion/auth/service.py"))[1]}`), "sign-in service");
   assert.ok(nodeOf("qa").role.includes(`:${/127\.0\.0\.1:(\d+)/.exec(read("deploy/aiom/setup_qa.ps1").match(/.*embed.*127\.0\.0\.1:\d+.*/i)[0])[1]}`), "embedding service");

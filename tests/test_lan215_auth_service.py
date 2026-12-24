@@ -226,6 +226,61 @@ class RoleTests(ServiceCase):
                 row = self.store.read_audit(kind="export")[0]
                 self.assertEqual((row["target"], row["detail"]), ("/export/registration.xlsx", {"bad_date": True}))
 
+    def test_an_open_page(self) -> None:
+        """LAN-235: a viewer's page may stay open, an administrator's ends two hours after the last thing done."""
+        ann, _ = self.sign_in("ann", ANN_PW)
+        code, headers, _ = self.call("POST", "/_gate/login", {"username": "boss", "password": BOSS_PW})
+        boss = self.cookie(headers)
+        self.assertIn("Max-Age=28800;", headers["Set-Cookie"])
+        code, headers, _ = self.call("POST", "/_gate/login", {"username": "ann", "password": ANN_PW})
+        self.assertNotIn("Max-Age", headers["Set-Cookie"])  # as long as the browser is open; the service still ends it
+        for flag in ("Path=/;", "HttpOnly", "SameSite=Strict", "Secure"):
+            self.assertIn(flag, headers["Set-Cookie"])
+        start, ended = self.now, None
+        while self.now - start < 26 * 3600:  # over 2 hours, over 8 hours, into the next day
+            self.now += 300
+            idle = str(int(self.now - start))
+            self.assertEqual(self.check("auth", ann, X_Aion_Idle=idle), 204)
+            if ended is None and self.check("auth", boss, X_Aion_Idle=idle) == 401:
+                ended = self.now - start
+        self.assertEqual(ended, 2 * 3600)
+        self.assertEqual(self.call("GET", "/api/auth/me", cookie=ann, X_Aion_Idle="1")[0], 200)
+        self.now += 2 * 3600 + 1
+        self.assertEqual(self.check("auth", ann), 401)
+
+    def test_what_a_page_says_of_itself_is_not_trusted(self) -> None:
+        # Junk, a negative or a huge number is no act; and saying "viewer" in a header makes nobody one.
+        for said in ("-5", "abc", "", "1e9", "\u00b2", "9" * 40, "0x0", " "):
+            with self.subTest(said=said):
+                boss, _ = self.sign_in("boss", BOSS_PW)
+                self.now += 3600
+                self.assertEqual(self.check("auth", boss, X_Aion_Idle=said), 204)
+                self.now += 3601
+                self.assertEqual(self.check("auth", boss), 401)
+        boss, _ = self.sign_in("boss", BOSS_PW)
+        for _ in range(9):
+            self.now += 3000
+            self.check("auth", boss, X_Aion_Idle="0", X_Aion_User="ann", X_Aion_Role="viewer")
+        self.assertEqual(self.check("auth", boss), 204)
+        self.now += 1801
+        self.assertEqual(self.check("auth", boss, X_Aion_Idle="0"), 401)  # eight hours, whatever it says
+
+    def test_a_long_open_page_is_signed_out_at_once(self) -> None:
+        boss, _ = self.sign_in("boss", BOSS_PW)
+        for change in (
+            lambda: self.store.kick("ann", actor="boss"),
+            lambda: self.store.update_account("ann", enabled=False, actor="boss"),
+            lambda: self.store.update_account("ann", role="admin", actor="boss"),
+            lambda: self.store.reset_password("ann", ANN_PW, must_change=False, actor="boss"),
+        ):
+            self.store.update_account("ann", enabled=True, role="viewer", actor="boss")
+            ann, _ = self.sign_in("ann", ANN_PW)
+            for _ in range(20):
+                self.now += 3600
+                self.assertEqual(self.check("auth", ann, X_Aion_Idle="99999"), 204)
+            change()
+            self.assertEqual(self.check("auth", ann, X_Aion_Idle="0"), 401)
+
     def test_admin_and_question_switch(self) -> None:
         ann, _ = self.sign_in("ann", ANN_PW)
         self.assertEqual(self.check("auth-admin", ann), 403)

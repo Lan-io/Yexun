@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-235: A viewer's open page stays signed in, an administrator's ends after two idle hours (2026-12-24)
+
+- **Changed**: a viewer stays signed in as long as a page is open (a wall screen); two hours without any request still end the session. No absolute limit for local viewers; viewers whose password RADIUS checks keep the 8 hours. Their cookie carries no lifetime and goes with the browser.
+- **Fixed**: the refresh of an open page no longer keeps an administrator signed in: two hours after the last press, key, wheel or page opened the session ends, 8 hours stay the limit. Both cockpits send `X-Aion-Idle` (seconds since then) with every request; the Q&A service passes it on. It can only end a session earlier: missing means now, as before, and junk means no act. The role is read from the account file each time.
+- **Unchanged**: kick, disable, role, password and second-factor changes end every session at once, however long it has been open.
+- **Boundary**: no database change (going back needs none), no nginx change, no dependency; downloads, permissions, lock and audit are unchanged. Not deployed.
+- **Verified**: full `pytest` with nginx, pyright, frontend tests, Markdown lint; sessions of both roles over 2 hours, 8 hours and 26 to 100 hours on a false clock; 39 browser checks of the header in both cockpits.
+
 ### LAN-234, LAN-236: The day of a download in the audit; sign-in on the architecture page (2026-12-24)
 
 - **Fixed** (LAN-234): the audit keeps the day of a downloaded report or registration table: `/export/registration.xlsx?date=2026-12-23`. It used to drop it. The day is read as the read-only API reads it (none means today); one that is no date is marked `bad_date` and its text is not kept. Leading slashes are folded before the address is read, so `//export/…` keeps its path, and `//api/qa/ask` is an asked question too.
