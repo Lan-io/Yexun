@@ -2,10 +2,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { problemText } from "../src/lib/accounts.ts";
+import { askProblem, loginProblem, statusProblem } from "../src/lib/ask.ts";
 import { assistView } from "../src/lib/assist.ts";
+import { startProblem } from "../src/lib/assistRun.ts";
 import { Behind } from "../src/lib/behind.ts";
 import { clockText } from "../src/next/lib/dates.ts";
 import { EXTRA } from "../src/next/lib/history.ts";
+import { explained } from "../src/lib/holds.ts";
 import { newcomers } from "../src/next/lib/nights.ts";
 import { buildOverview, inGroup, missedText } from "../src/next/lib/overview.ts";
 import { statusText } from "../src/next/lib/wording.ts";
@@ -97,4 +101,17 @@ test("the sign-in page is told which page was asked for, wherever a session ends
   const client = readFileSync(new URL("../src/api/client.ts", import.meta.url), "utf8");
   assert.equal((client.match(/location\.assign\(/g) ?? []).length, 1);
   assert.match(client, /_gate\/\?to=\$\{window\.location\.pathname\}\$\{window\.location\.search\}/);
+});
+
+test("too many requests are told in the same words everywhere (LAN-262)", () => {
+  const wanted = "请求太频繁，请稍后再试。";
+  const failure = { status: 429, code: "too_many" }; // what client.ts makes of a 429 of nginx, which is a page
+  for (const said of [explained(failure.code), problemText(failure.code), startProblem(failure.code), askProblem(failure), loginProblem(failure), statusProblem(failure)]) {
+    assert.equal(said, wanted);
+  }
+  assert.equal(`${statusText(429)}。`, wanted);
+  assert.match(askProblem({ status: 429, code: "rate" }), /问得太快/, "the Q&A service's own limit keeps its words");
+  assert.match(statusProblem({ status: 502, code: "http_error" }), /没有响应/);
+  const client = readFileSync(new URL("../src/api/client.ts", import.meta.url), "utf8");
+  assert.match(client, /data\?\.error \?\? \(res\.status === 429 \? "too_many" : "http_error"\)/);
 });

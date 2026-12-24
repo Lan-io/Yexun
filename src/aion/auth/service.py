@@ -497,6 +497,8 @@ def make_handler(
 
 
 class AuthServer(ThreadingHTTPServer):
+    # nginx asks here once for every file and every answer, so a few pages opened at once are a hundred questions (LAN-262).
+    request_queue_size = 128
     daemon_threads = True
     # On Windows SO_REUSEADDR would let a second process share the port.
     allow_reuse_address = os.name != "nt"

@@ -26,6 +26,13 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     assetsInlineLimit: 0,
+    // LAN-262: what both cockpits use, in one file instead of ten small ones, each a request of a first opening.
+    // Pages that are loaded on their own, and three.js with the architecture page, stay apart.
+    rollupOptions: {
+      output: {
+        manualChunks: (id) => (/\/node_modules\/(?!three\/)|\/src\/(?:lib|api)\//.test(id) ? "shared" : undefined),
+      },
+    },
   },
   server: {
     host: "127.0.0.1",

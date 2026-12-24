@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { askedChange, backupHead, backupLines, baselineText, changeComment, diffLines, diffText, latestChange, ruleHits, squareOf } from "../src/next/lib/backups.ts";
 import { aiStage, axisOf, beforeText, byStart, collectFigure, collectHead, deviceRows, stagesOf, stored, ticksOf } from "../src/next/lib/collect.ts";
 import { addDays } from "../src/next/lib/dates.ts";
+import { buildOverview } from "../src/next/lib/overview.ts";
 import { filesOf, heldLevels, historyNights, periodText, rateFloor, recordsOf } from "../src/next/lib/history.ts";
 import { clock, durationText, roundDuration, secondsBetween, sizeText } from "../src/next/lib/units.ts";
 
@@ -208,6 +209,27 @@ test("collection: a device collected again by hand later that day changes nothin
   assert.deepEqual(broken.map((row) => row.failed), [true, false]);
 });
 
+test("collection: a device that both rounds skipped is not collected, as on the overview", () => {
+  const skip = (id) => ({ device_id: id, status: "skipped", message: "profile not supported" });
+  const devices = (...both) => [ok("a"), ok("b"), ...both];
+  const fleet = (rows, second = rows) =>
+    night({
+      runs: { basic: run("02:30:00", "02:31:40", rows), standard: run("02:32:00", "02:33:40", second) },
+      devices: rows.map(({ device_id }) => card(device_id, null, null)),
+    });
+  const seen = (one) => {
+    const { value, total } = collectFigure(stagesOf(one, DONE, NO_AI), deviceRows(one, DONE));
+    return [`${value}/${total}`, headOf(one, DONE).title, headOf(one, DONE).text.split("。")[0]];
+  };
+  assert.deepEqual(seen(fleet(devices(skip("c")))).slice(0, 2), ["2/3", "昨夜采集完成，1 台跳过"]);
+  assert.deepEqual(seen(fleet(devices(skip("c")), devices(ok("c")))).slice(0, 2), ["3/3", "昨夜全部采集成功"], "one of the two is enough");
+  assert.deepEqual(seen(fleet(devices(skip("c"), fail("d", TIMEOUT)))), ["2/4", "1 台设备采集失败", "另有 1 台跳过"]);
+  // The same night on the overview: the status of the device there comes from the same two words.
+  const cards = [["a", "healthy"], ["b", "healthy"], ["c", "not_run"], ["d", "collect_failed"]].map(([id, status]) => ({ ...card(id, null, null), status, data_present: true }));
+  const view = buildOverview({ date: DAY, day: { counts: {} }, analysis: null, holds: { items: [], errors: [] }, devices: cards }, "昨夜");
+  assert.equal(`${view.collected}/${view.total}`, "2/4");
+});
+
 test("collection: stages of tonight with their real times", () => {
   const stages = stagesOf(night(), DONE, NO_AI);
   assert.deepEqual(stages.map((one) => one.name), ["基础巡检", "标准巡检", "拂晓简报", "登记表与索引", "AI 解读"]);
@@ -353,6 +375,14 @@ test("backups: squares and lines across two months", () => {
     ["a", "changed", "same"],
   ]);
   assert.deepEqual(backupHead(lines, "昨夜"), { title: "昨夜已备份", figure: { done: 2, total: 3 } });
+});
+
+test("backups: a device never collected up to that night is not missed there, as on the other pages (LAN-263)", () => {
+  const months = [month("2026-12", ["a", [backup("2026-12-03", "unchanged")]], ["b", [backup("2026-12-03", "none")]], ["new", []])];
+  const figure = (unborn) => backupHead(backupLines(months, ["2026-12-03"], unborn), "当夜").figure;
+  assert.deepEqual(figure(new Set()), { done: 1, total: 3 });
+  assert.deepEqual(figure(new Set(["new"])), { done: 1, total: 2 }, "the one that was collected before is still missed");
+  assert.deepEqual(figure(new Set(["a", "new"])), { done: 1, total: 2 }, "a backup is never dropped");
 });
 
 test("backups: headline without a backup, and with a first one", () => {

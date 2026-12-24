@@ -51,7 +51,8 @@ export const FILTERS: BackupFilter[] = ["missing", "none", "changed", "first", "
 
 export const filterOf = (square: Square): BackupFilter => (square === "changed-size" ? "changed" : square);
 
-export function backupLines(months: readonly BackupsPayload[], dates: readonly string[]): BackupLine[] {
+/** ``unborn``: devices never collected up to that night. They are not missed there, as on the other pages. */
+export function backupLines(months: readonly BackupsPayload[], dates: readonly string[], unborn: ReadonlySet<string> = new Set()): BackupLine[] {
   const newest = months[months.length - 1];
   return (newest?.devices ?? [])
     .map((device) => {
@@ -69,7 +70,7 @@ export function backupLines(months: readonly BackupsPayload[], dates: readonly s
         cell: own[own.length - 1],
       };
     })
-    .filter((line) => line.enabled || line.last !== "none")
+    .filter((line) => (line.enabled && !unborn.has(line.id)) || line.last !== "none")
     .sort((a, b) => FILTERS.indexOf(filterOf(a.last)) - FILTERS.indexOf(filterOf(b.last)) || a.id.localeCompare(b.id));
 }
 

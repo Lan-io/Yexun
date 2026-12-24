@@ -215,6 +215,8 @@ export interface DeviceRow {
   failed: boolean;
   /** Not one session, though a round ran. */
   missed: boolean;
+  /** At least one session went well: this is what counts as collected, as on the overview and in the history. */
+  collected: boolean;
   /** Under a device that failed. */
   reason: string;
 }
@@ -316,6 +318,7 @@ export function deviceRows(fleet: FleetPayload, p: PipelinePayload | null): Devi
         sessions,
         failed: states.includes("failed"),
         missed: ran && states.every((state) => state === "none"),
+        collected: !states.includes("failed") && states.includes("ok"),
         reason: reasonText(sessions),
       };
     })
@@ -379,11 +382,14 @@ export function collectHead({
       : ROUNDS.filter((_, i) => lengths[i] === null && !stages[i]?.unknown && !stages[i]?.state.startsWith("完成"))
           .map((round) => `没有${ROUND_NAME[round]}的结束记录。`)
           .join("");
-  if (failed) return { title: `${failed} 台设备采集失败`, text: `${missed ? `另有 ${missed} 台未采集。` : ""}${time}` };
-  if (missed) return { title: `${missed} 台设备未采集`, text: time };
+  // Skipped by both rounds, by a rule of the inventory: no fault, and not collected either.
+  const skipped = unknown.length ? 0 : rows.filter((row) => !row.collected && !row.failed && !row.missed).length;
+  const others = [missed ? `${missed} 台未采集` : "", skipped ? `${skipped} 台跳过` : ""].filter(Boolean).join("，");
+  if (failed) return { title: `${failed} 台设备采集失败`, text: `${others ? `另有 ${others}。` : ""}${time}` };
+  if (missed) return { title: `${missed} 台设备未采集`, text: `${skipped ? `另有 ${skipped} 台跳过。` : ""}${time}` };
   // One round went well and nobody knows of the other: that is not a good night yet.
   if (unknown.length) return { title: log === "reading" ? `正在读取${untold}` : `${untold}未取到`, text: time };
-  return { title: `${word}全部采集成功`, text: time };
+  return { title: skipped ? `${word}采集完成，${skipped} 台跳过` : `${word}全部采集成功`, text: time };
 }
 
 /**
@@ -398,7 +404,7 @@ export function collectFigure(stages: readonly Stage[], rows: readonly DeviceRow
   const known = ROUNDS.filter((_, i) => !stages[i]?.unknown);
   if (known.length === 1) return { value: rows.filter((row) => row.sessions[known[0]].state === "ok").length, total: rows.length, label: `${ROUND_NAME[known[0]]}成功` };
   const told = !stages.slice(0, 4).some((stage) => stage.fault || stage.unknown || stage.dot === "go");
-  return { value: rows.filter((row) => !row.failed && !row.missed).length, total: rows.length, label: told ? "" : "采集成功" };
+  return { value: rows.filter((row) => row.collected).length, total: rows.length, label: told ? "" : "采集成功" };
 }
 
 const sum = (values: (number | null | undefined)[]): number | null => {

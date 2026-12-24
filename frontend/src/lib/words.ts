@@ -5,3 +5,6 @@
 export function words<T>(own: Record<string, T>): Record<string, T> {
   return Object.assign(Object.create(null) as Record<string, T>, own);
 }
+
+/** Said wherever nginx or a service answers 429 for a reason of its own. */
+export const TOO_MANY = "请求太频繁，请稍后再试";

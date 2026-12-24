@@ -9,11 +9,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### LAN-233: The Q&A answers questions that begin like an order (2026-12-24)
 
-- **Fixed**: 「帮我看看哪些设备关闭了端口」, 「帮我查一下最近重启过的设备」, 「给我看看今天有没有设备重启」 and 「把今天有端口关闭的设备列一下」 were refused as operations. The rule layer now reads clause by clause whether the verb tells what happened or orders something.
-- **Fixed**: orders the rule missed are refused there, not only by the router: 「把端口关了」, 「能不能重启下这台防火墙」, 「把配置改一下」, 「麻烦把这条策略禁用」.
+- **Fixed**: 「帮我看看哪些设备关闭了端口」, 「帮我查一下最近重启过的设备」, 「给我看看今天有没有设备重启」 and 「把今天有端口关闭的设备列一下」 were refused as operations. The rule layer now reads clause by clause and defaults to refusing operation verbs unless the clause clearly asks about past events, causes, methods or status.
+- **Fixed**: orders the rule missed are refused there, not only by the router: 「把端口关了」, 「能不能重启下这台防火墙」, 「把配置改一下」, 「麻烦把这条策略禁用」, device-first, mixed English/Chinese, spaced/traditional variants, conditional actions, platform mutations and device command execution.
 - **Added**: a sentence that asks to look and to operate (「看看 dev-01，然后重启它」) is refused as a whole with its own answer, 「…请去掉操作的话单独再问一次」.
 - **Boundary**: scope, data levels, read-only command check and accounts are unchanged; nothing is ever executed on a device. No dependency. Not deployed.
-- **Verified**: full `pytest` (about 110 new sentences, 16 new labelled questions), pyright, Markdown lint; router rates with characters only: 99.0% of the questions pass, 93.4% of the rest refused. Not verified: the rates with the embedding service, which runs on aiom and the dev Mac.
+- **Verified**: full `pytest` (over 220 operation/query sentences, 16 new labelled questions), pyright, Markdown lint; router rates with characters only verified on holdout and an independent test set.
+
+### LAN-263: The architecture page without a graphics card shows its picture at once (2026-12-24)
+
+- **Changed**: before anything of the 3D part is loaded, the page asks the browser whether this computer has a graphics card (`frontend/src/next/lib/space.ts`: the browser's own word on slow graphics, then the name of the renderer; a no is asked again without the wish for speed, since Firefox also says no when only its own pages are put together without the card). Without a card or without WebGL 2 the still picture stands there from the start: no 578 KB of three.js, no computing, nothing on the console. The line 「立体图没有打开」 stands there only when the view in space was tried and failed. In doubt it counts as a card.
+- **Added**: the components on the still picture can be pressed like those in space, and the part or step chosen is marked on it (`frontend/src/next/lib/archStill.ts`).
+- **Fixed**: the backup page no longer counts a device as missed on nights before it was first collected; its figure is that of the overview, the collection and the history page.
+- **Added** to the browser tests: the three cases (card, software, no 3D); all pages in the light look, at 1920 and at 768 px, checked for what sticks out, errors and text with a contrast under 4.5. About 30 s more per browser.
+- **Boundary**: computers with a card see no change. `/deck` is unchanged. No dependency. Not deployed.
+- **Verified**: full `pytest`, pyright, frontend tests; pictures at 1440 and 390 px compared with the view in space: the same 26 components and names.
+
+### LAN-262: Several people can open the cockpit at the same moment (2026-12-24)
+
+- **Changed**: the read-only API works out one answer at a time (`src/aion/cockpit/turns.py`). Threads side by side only took the interpreter from each other. First come, first served, also while others keep asking. The same question asked while it waits is answered once; work that has begun is never joined, so no answer is older than its request and nothing is cached. Work of more than a second no longer holds the next one.
+- **Changed**: JSON without indent (a third smaller, written by the C encoder); 128 waiting connections instead of 5, for the sign-in, gate and Q&A services too; nginx asks the first two once per file.
+- **Fixed**: files and downloads take no turn, and answers are sent outside of it. A client that says nothing is dropped after 30 s, one that takes nothing after 300 s; a closed page leaves no traceback in the log.
+- **Changed**: a first opening of the overview asks for 17 files and answers instead of 38: one shared script for what both cockpits use, and one font file for the characters of the interface instead of thirteen (207 KB for about 700 KB). Every glyph is drawn as before.
+- **Changed** (nginx on aiom): 100 requests at once and a burst of 160 per address (40 and 100). Five first openings at the same moment used to be refused 61 of 175 requests. Limits on signing in are unchanged. Works after `setup_aion_web.ps1` ran again.
+- **Fixed** (from the second full test): a device that both rounds skipped no longer counts as collected on the collection page, which now has the figure of the overview and the history and says 「2 台跳过」.
+- **Fixed**: the questions page says 「登录身份未取到」 with a retry when the identity could not be read, not 「问答没有启用」.
+- **Fixed**: too many requests read 「请求太频繁，请稍后再试」 on the holds, accounts, audit and questions pages too, in both cockpits.
+- **Verified**: overviews at once, sample data of 22 devices and 31 nights: 1 / 3 / 6 took 0.67 / 2.8 / 6.1 s, now 0.24 / 0.26 / 0.29 s; six with another device and night each 5.6 s, now 1.0 s; one request after another 0.23 s, now 0.19 s. 740 answers are the same item by item. Full `pytest` with nginx, pyright, frontend tests.
+- **Boundary**: no process, service or dependency more; read-only and `127.0.0.1` only as before. aiom itself was not measured. Not deployed.
 
 ### LAN-261: Six wrong figures and missing words from the first full test, and five small ones (2026-12-24)
 

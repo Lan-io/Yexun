@@ -170,7 +170,9 @@ async function serviceCall<T>(path: string, body?: Record<string, unknown>): Pro
   if (res.status === 401) toSignIn();
   const message = typeof data?.message === "string" ? data.message : undefined;
   const errors = Array.isArray(data?.errors) ? data.errors.filter((item: unknown) => typeof item === "string") : undefined;
-  throw new QaError({ status: res.status, code: data?.error ?? "http_error", remaining: data?.remaining, message, errors });
+  // A 429 without a code of the service is nginx's: too many requests from this address (LAN-262).
+  const code = data?.error ?? (res.status === 429 ? "too_many" : "http_error");
+  throw new QaError({ status: res.status, code, remaining: data?.remaining, message, errors });
 }
 
 export interface Resource<T> {

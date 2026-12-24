@@ -11,6 +11,7 @@ A failed test leaves a picture and a trace in ``AION_BROWSER_OUT`` (default ``te
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -36,7 +37,7 @@ if not BROWSER:
 sync_api: Any = __import__("importlib").import_module("playwright.sync_api")
 expect = sync_api.expect
 
-from test_lan218_web_stack import NGINX, OPENSSL, PW, web_stack  # noqa: E402
+from test_lan218_web_stack import FIRST_OPENING, NGINX, OPENSSL, PW, web_stack  # noqa: E402
 
 from aion.cockpit import api as cockpit  # noqa: E402
 from aion.demo.sample import build_sample_dataset  # noqa: E402
@@ -44,6 +45,7 @@ from aion.demo.sample import build_sample_dataset  # noqa: E402
 OUT = Path(os.environ.get("AION_BROWSER_OUT") or REPO / "temp" / "browsers")
 TODAY = datetime.now(timezone(timedelta(hours=8))).date()  # Taipei, wherever the runner is
 WIDTHS = {"desktop": (1440, 900), "phone": (390, 844)}
+SIZES = {**WIDTHS, "screen": (1920, 1080), "tablet": (768, 1024)}
 ADMIN, READER, ASKER = "boss", "ann", "bob"
 PAGES = {
     "overview": "/next",
@@ -75,6 +77,56 @@ STICKING_OUT = """() => {
     if (!framed) found.push(`${e.tagName}.${e.className} ${Math.round(r.left)}..${Math.round(r.right)}`);
   }
   return found.slice(0, 5);
+}"""
+
+# Words too faint on their ground: contrast under 4.5 (WCAG AA). Layers and opacity are laid over each other; of a
+# gradient the first colour counts. Pictures and buttons that cannot be pressed are left out.
+FAINT = """() => {
+  const read = text => {
+    const inside = /rgba?\\(([^)]+)\\)/.exec(text);
+    if (!inside) return null;
+    const [r, g, b, a = 1] = inside[1].split(/[ ,/]+/).map(Number);
+    return [r, g, b, a];
+  };
+  const over = (top, under) => [0, 1, 2].map(i => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  const light = colour => {
+    const [r, g, b] = colour.map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ground = element => {
+    const layers = [];
+    for (let e = element; e && layers.at(-1)?.[3] !== 1; e = e.parentElement) {
+      const style = getComputedStyle(e), found = read(style.backgroundImage) ?? read(style.backgroundColor);
+      if (found && found[3]) layers.push(found);
+    }
+    return layers.reduceRight((under, top) => over(top, under), [255, 255, 255, 1]);
+  };
+  const found = [];
+  for (const e of document.querySelectorAll("body *")) {
+    const said = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data.trim()).join("");
+    if (!said || !e.offsetParent || e.closest("svg, .sr, :disabled")) continue;
+    if (getComputedStyle(e).visibility === "hidden") continue;
+    const back = ground(e), ink = read(getComputedStyle(e).color);
+    for (let up = e; up; up = up.parentElement) ink[3] *= Number(getComputedStyle(up).opacity);
+    if (ink[3] === 0) continue;
+    const [a, b] = [light(over(ink, back)), light(back)];
+    const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (contrast < 4.5) found.push(`${e.tagName}.${e.className} ${said.slice(0, 20)} ${contrast.toFixed(1)}`);
+  }
+  return found.slice(0, 5);
+}"""
+
+# What a computer says of its graphics (LAN-263). The runner has no card, so each kind is told here, not found.
+CARD, SOFTWARE = "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11)", "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))"
+GRAPHICS = """(name) => {
+  const { getContext } = HTMLCanvasElement.prototype, { getParameter } = WebGL2RenderingContext.prototype;
+  HTMLCanvasElement.prototype.getContext = function (kind, wishes) {
+    if (!kind.startsWith("webgl")) return getContext.call(this, kind, wishes);
+    return name && getContext.call(this, kind, { ...wishes, failIfMajorPerformanceCaveat: false });
+  };
+  WebGL2RenderingContext.prototype.getParameter = function (what) {
+    return what === this.RENDERER || what === 0x9246 ? name : getParameter.call(this, what);
+  };
 }"""
 
 
@@ -129,20 +181,13 @@ class Look:
     def settled(self) -> None:
         """The page has its data: a heading, and nothing says any more that it is being read."""
         expect(self.page.locator("main").first).to_be_visible()
-        # The runner has no graphics card, so the first picture of the architecture is computed: about ten seconds.
+        # Where the runner draws the architecture in space, it computes the picture: about ten seconds.
         slow = {"timeout": 15_000} if "/next/arch" in self.page.url else {}
         expect(self.page.locator("main .loading")).to_have_count(0, **slow)
         self.page.wait_for_load_state("networkidle")
 
-    @property
-    def in_space(self) -> bool:
-        """Can this browser draw the architecture in space here? Firefox on the runner cannot."""
-        return self.page.evaluate("document.createElement('canvas').getContext('webgl2') !== null")
-
     def had_no_errors(self) -> None:
-        # three.js reports on the console that it cannot draw; the page then shows its picture (its own test below).
-        known = () if self.in_space else ("console: THREE.WebGLRenderer: ",)
-        assert [said for said in self.complaints if not said.startswith(known)] == []
+        assert self.complaints == []
 
     @property
     def top(self) -> int:
@@ -185,12 +230,12 @@ def signed_in(browser: Any, site: str) -> Callable[[str], Any]:
 def window(browser: Any, site: str, signed_in: Callable[[str], Any], request: pytest.FixtureRequest) -> Any:
     @contextmanager
     def opened(user: str | None, width: str = "desktop") -> Iterator[Look]:
-        across, down = WIDTHS[width]
+        across, down = SIZES[width]
         context = browser.new_context(
             ignore_https_errors=True,
             storage_state=signed_in(user) if user else None,
             viewport={"width": across, "height": down},
-            has_touch=width == "phone",
+            has_touch=width in ("phone", "tablet"),
             locale="zh-CN",
             timezone_id="America/New_York",  # the cockpit goes by Taipei all the same
         )
@@ -228,6 +273,20 @@ def test_a_page_opens_and_fits(window: Any, name: str, width: str) -> None:
         look.had_no_errors()
 
 
+@pytest.mark.parametrize(("theme", "size"), [("light", "desktop"), ("dark", "screen"), ("dark", "tablet")], ids=["light", "screen", "tablet"])
+def test_every_page_fits_and_can_be_read(window: Any, theme: str, size: str) -> None:
+    """The light look, a large screen and a tablet: one window goes through all pages, to stay quick."""
+    with window(ADMIN, size) as look:
+        look.page.add_init_script(f"localStorage.setItem('yexun-theme', '{theme}'); localStorage.setItem('yexun-still', '1')")
+        wrong = {}
+        for name, address in PAGES.items():
+            page = look.open(address)
+            expect(page.locator("html")).to_have_attribute("data-theme", theme)
+            wrong[name] = page.evaluate(STICKING_OUT) + page.evaluate(FAINT)
+        assert {name: found for name, found in wrong.items() if found} == {}
+        look.had_no_errors()
+
+
 @pytest.mark.parametrize("width", WIDTHS)
 def test_signing_in_and_out(window: Any, width: str) -> None:
     with window(None, width) as look:
@@ -249,17 +308,50 @@ def test_signing_in_and_out(window: Any, width: str) -> None:
         expect(page.get_by_role("main")).to_contain_text("健康设备率")
 
 
-def test_the_architecture_stands_in_space_or_as_a_picture(window: Any) -> None:
+def test_a_first_opening_asks_for_little(window: Any) -> None:
+    """LAN-262: an office behind one address shares one limit, so no page may load what others need."""
     with window(ADMIN) as look:
-        page = look.open(PAGES["arch"])
-        mode = "space" if look.in_space else "flat"
-        expect(page.locator(".arch-page")).to_have_attribute("data-mode", mode)
-        picture = page.locator(".arch-view img")
+        asked: list[str] = []
+        look.page.on("request", lambda request: asked.append(request.resource_type))
+        look.open(PAGES["device"])  # the page with the most figures
+        early = [kind for kind in asked if kind in ("script", "stylesheet")]
+        assert len(early) <= FIRST_OPENING[1], asked
+        assert len(asked) <= sum(FIRST_OPENING), asked
+
+
+@pytest.mark.parametrize(("graphics", "mode"), [(CARD, "space"), (SOFTWARE, "flat"), (None, "flat")], ids=["card", "software", "none"])
+def test_the_architecture_stands_in_space_only_with_a_card(window: Any, graphics: str | None, mode: str) -> None:
+    with window(ADMIN) as look:
+        page = look.page
+        if mode == "space" and not page.evaluate("document.createElement('canvas').getContext('webgl2') !== null"):
+            pytest.skip("this browser draws nothing in space on this machine, whatever it is told")
+        page.add_init_script(f"({GRAPHICS})({json.dumps(graphics)})")
+        parts: list[str] = []
+        page.on("request", lambda request: "/scene-" in request.url and parts.append(request.url))
+        look.open(PAGES["arch"])
+        expect(page.locator(".arch-page")).to_have_attribute("data-mode", mode, timeout=60_000)
+        assert len(parts) == (1 if mode == "space" else 0), "the 3D part is loaded only where it is used"
         if mode == "flat":
-            expect(page.locator(".arch-flat")).to_be_visible()
-            expect(picture).to_be_visible()
+            expect(page.locator(".arch-flat")).to_have_count(0)  # nothing is missing, so nothing is explained
+            picture = page.locator(".arch-view img")
             assert picture.evaluate("async img => { await img.decode(); return img.naturalWidth; }") > 1000
+            # The components open on the picture and in the list below it.
+            page.locator('.arch-still button[title="问答服务"]').click()
+            expect(page.locator(".arch h2", has_text="问答服务")).to_be_visible()
+            page.locator(".arch-list button", has_text="拂晓简报").click()
+            expect(page.locator(".arch h2", has_text="拂晓简报")).to_be_visible()
         look.had_no_errors()
+
+
+def test_a_view_in_space_that_does_not_load_says_so(window: Any) -> None:
+    with window(ADMIN) as look:
+        page = look.page
+        card = f"{{RENDERER: 7937, getParameter: () => {json.dumps(CARD)}, getExtension: () => null}}"
+        page.add_init_script(f"HTMLCanvasElement.prototype.getContext = () => ({card})")
+        page.route(re.compile(r"/scene-"), lambda route: route.abort())
+        look.open(PAGES["arch"])
+        expect(page.locator(".arch-flat")).to_have_text("立体图没有打开，这是一张静态图。")
+        expect(page.locator(".arch-view img")).to_be_visible()
 
 
 # ---------------------------------------------------------------- where the page stands
