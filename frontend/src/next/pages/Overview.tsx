@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Link } from "react-router";
 import { api, useResource } from "../../api/client";
 import type { FleetPayload, TimelinePayload } from "../../api/types";
@@ -12,6 +12,8 @@ import { blocksOf, buildOverview, GROUPS, groupName, headline, inGroup, isKind, 
 import { HOME } from "../lib/sections";
 import { HoldDialog, type HoldAsk } from "../parts/HoldDialog";
 import { Loading, Missing } from "../parts/Notes";
+import { useEdgeLight } from "../parts/useEdgeLight";
+import type { NightPick } from "../parts/useNightPick";
 import { useNext } from "../state";
 import { AiBox } from "./overview/AiBox";
 import { Figures } from "./overview/Figures";
@@ -21,7 +23,6 @@ import { Matrix } from "./overview/Matrix";
 import { RunBoard } from "./overview/RunBoard";
 import { State } from "./overview/State";
 import { Todo } from "./overview/Todo";
-import type { NightPick } from "./overview/useNightPick";
 
 interface Kept {
   group: Group | "";
@@ -199,33 +200,4 @@ function Lead({ fleet, caption }: { fleet: FleetPayload; caption: string }) {
       {notice && <Link to={link(`${HOME}/collect`)}>查看采集</Link>}
     </section>
   );
-}
-
-/** A soft light on the edge of the panel under the mouse. */
-function useEdgeLight(page: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const el = page.current;
-    if (!el) return;
-    let lit: HTMLElement | null = null;
-    const onMove = (event: globalThis.PointerEvent) => {
-      const pane = event.pointerType === "mouse" && event.target instanceof Element ? event.target.closest<HTMLElement>(".pane") : null;
-      if (pane !== lit) lit?.style.removeProperty("--light");
-      lit = pane;
-      if (!pane) return;
-      const { left, top } = pane.getBoundingClientRect();
-      pane.style.setProperty("--light", "1");
-      pane.style.setProperty("--light-x", `${event.clientX - left}px`);
-      pane.style.setProperty("--light-y", `${event.clientY - top}px`);
-    };
-    const onLeave = () => {
-      lit?.style.removeProperty("--light");
-      lit = null;
-    };
-    el.addEventListener("pointermove", onMove);
-    el.addEventListener("pointerleave", onLeave);
-    return () => {
-      el.removeEventListener("pointermove", onMove);
-      el.removeEventListener("pointerleave", onLeave);
-    };
-  }, [page]);
 }

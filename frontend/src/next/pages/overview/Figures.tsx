@@ -1,27 +1,14 @@
-import { useMemo, useRef, type PointerEvent, type ReactNode } from "react";
-import { changedCount, changeText, curveRange, lengthOf, openRound, roundText, type Bar, type Trend } from "../../lib/board";
+import { useMemo, type PointerEvent, type ReactNode } from "react";
+import { changedCount, changeText, lengthOf, openRound, roundText, type Bar, type Trend } from "../../lib/board";
 import { monthDay } from "../../lib/dates";
 import type { HistoryNight } from "../../lib/history";
 import type { Overview } from "../../lib/overview";
+import { Curve, Figure, rangeText } from "../../parts/Figure";
 import { Roll } from "../../parts/Roll";
 import { Tip, useTip } from "../../parts/Tip";
-import { useSize } from "../../parts/useSize";
-import { useNightPick, type NightPick } from "./useNightPick";
+import { useNightPick, type NightPick } from "../../parts/useNightPick";
 
 const PAD = 14;
-
-function Figure({ name, value, note, hot, children }: { name: string; value: ReactNode; note: ReactNode; hot?: boolean; children: ReactNode }) {
-  return (
-    <section className="pane figure" aria-label={name}>
-      <header>
-        <p>{name}</p>
-        <strong className="num">{value}</strong>
-        <p data-hot={hot || undefined}>{note}</p>
-      </header>
-      {children}
-    </section>
-  );
-}
 
 /** The four figures of the night; pointing at an earlier night puts its figures here. */
 export function Figures({
@@ -127,66 +114,6 @@ export function Figures({
         <Curve none={none} dashed values={nights.map((item) => item.seconds)} pick={pick} label={rangeText(nights.map((item) => item.seconds), " 秒")} />
       </Figure>
     </>
-  );
-}
-
-function rangeText(values: (number | null)[], unit: string): string {
-  const known = values.filter((value): value is number => value !== null).map(Math.round);
-  return known.length ? `近 ${values.length} 夜，最低 ${Math.min(...known)}${unit}，最高 ${Math.max(...known)}${unit}` : "没有数据";
-}
-
-/** A value a night as a line over fine strokes. It breaks where a night has no value. */
-function Curve({ values, none, dashed, pick, label }: { values: (number | null)[]; none: string; dashed?: boolean; pick: NightPick; label: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [width, height] = useSize(box);
-  const handlers = useNightPick(pick);
-  const id = dashed ? "curve-b" : "curve-a";
-  const { line, strokes, points } = useMemo(() => {
-    const [low, high] = curveRange(values);
-    const step = width / Math.max(1, values.length);
-    const at = values.map((value, i) => (value === null ? null : ([(i + 0.5) * step, 10 + (1 - (value - low) / (high - low)) * (height - 16)] as const)));
-    let path = "";
-    let fine = "";
-    at.forEach((point, i) => {
-      if (!point) return;
-      const [x, y] = point;
-      const next = at[i + 1];
-      const [first, final] = [!at[i - 1], !next];
-      // The first and the last night reach the edge of the panel.
-      path += `${first ? `M${(i ? x : 0).toFixed(1)} ${y.toFixed(1)}L` : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
-      if (final) path += `L${(i === at.length - 1 ? width : x + 0.1).toFixed(1)} ${y.toFixed(1)}`;
-      for (const part of [0, 0.5]) {
-        const y2 = next ? y + (next[1] - y) * part : y;
-        if (!part || next) fine += `M${(x + step * part).toFixed(1)} ${y2.toFixed(1)}V${height}`;
-      }
-    });
-    return { line: path, strokes: fine, points: at };
-  }, [values, width, height]);
-  const point = pick.at === null ? null : points[pick.at];
-  return (
-    <div className="figure-plot" ref={box} role="img" aria-label={none || label} {...handlers}>
-      {none && <p>{none}</p>}
-      {width > 0 && values.length > 0 && (
-        <svg width={width} height={height}>
-          <defs>
-            <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2={height}>
-              <stop className="fade-from" />
-              <stop className="fade-to" offset=".96" />
-            </linearGradient>
-          </defs>
-          <g className="wipe">
-            <path d={strokes} stroke={`url(#${id})`} strokeWidth="1.15" />
-            <path className="curve" d={line} data-dashed={dashed || undefined} />
-          </g>
-          {pick.at !== null && (
-            <g className="curve-at" transform={`translate(${((pick.at + 0.5) * width) / values.length} 0)`}>
-              <path d={`M0 0V${height}`} />
-              {point && <circle r="3.6" cy={point[1]} />}
-            </g>
-          )}
-        </svg>
-      )}
-    </div>
   );
 }
 

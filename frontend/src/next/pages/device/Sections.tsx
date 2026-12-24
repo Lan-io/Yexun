@@ -30,12 +30,16 @@ import { useNext } from "../../state";
 
 const FIRST = 20;
 
-/** The rest of the page. A closed section still says in one line whether anything is wrong. */
+/**
+ * The rest of the page as drawers. A closed one still says in one line whether anything is wrong; one is open at a time.
+ * ``open``: the drawer chosen by hand, empty for none, null for the one the night calls for.
+ */
 export function Sections({
   device,
   before,
   members,
   levelOf,
+  more,
   open,
   onOpen,
 }: {
@@ -45,8 +49,10 @@ export function Sections({
   members: Members | null;
   /** Port name → level of its risk. */
   levelOf: ReadonlyMap<string, string>;
-  open: Record<string, boolean>;
-  onOpen: (next: Record<string, boolean>) => void;
+  /** The trends that are looked at less often. */
+  more: ReactNode;
+  open: string | null;
+  onOpen: (next: string) => void;
 }) {
   const { word } = useNext();
   const failed = device.card.status === "collect_failed";
@@ -54,30 +60,17 @@ export function Sections({
   const levels = useMemo(() => new Map([...levelOf].map(([name, level]) => [portKey(name), level])), [levelOf]);
   const ports = useMemo(() => portRows(device, (name) => levels.get(portKey(name)) ?? ""), [device, levels]);
   const hurt = ports.some((row) => row.level);
-  const alarms = alarmView(device);
   const { interfaces, environment, resources } = device;
   const temps = environment?.temperature?.items ?? [];
   const identity = device.identity ?? before?.identity ?? null;
   const serial = text(identity?.serial_number);
 
-  const section = (key: string, name: string, summary: string, byDefault: boolean, body: ReactNode) => (
-    <Section key={key} name={name} summary={summary} open={open[key] ?? byDefault} onToggle={(next) => onOpen({ ...open, [key]: next })}>
-      {body}
-    </Section>
-  );
-  return (
-    <div className="sections">
-      {section("alarms", "告警与日志", alarms?.summary ?? "—", true, alarms ? <Alarms device={device} /> : none)}
-      {section(
-        "ports",
-        "接口",
-        portsSummary(device),
-        hurt || portsCut(device) !== null,
-        interfaces ? <Interfaces rows={ports} cut={portsCut(device)} /> : none,
-      )}
-      {section(
-        "heat",
-        "温度与内存",
+  const drawers: { key: string; name: string; summary: string; body: () => ReactNode }[] = [
+    { key: "ports", name: "接口", summary: portsSummary(device), body: () => (interfaces ? <Interfaces rows={ports} cut={portsCut(device)} /> : none) },
+    {
+      key: "heat",
+      name: "温度与内存",
+      summary:
         environment || resources
           ? [
               environment ? temperatureSummary(temps, environment.temperature?.max_c) : "温度未取到",
@@ -86,149 +79,145 @@ export function Sections({
               .filter(Boolean)
               .join("，")
           : "—",
-        false,
-        environment || resources ? <Heat device={device} temps={temps} /> : none,
+      body: () => (environment || resources ? <Heat device={device} temps={temps} /> : none),
+    },
+    ...(members
+      ? [
+          {
+            key: "members",
+            name: members.title,
+            summary: members.badge.includes("台") ? `${members.rows.length} 台` : members.rows.map((row) => memberValue("role", row.role)).join("、"),
+            body: () => (
+              <Table
+                caption={members.title}
+                columns={members.columns.map(({ key, name }) => ({
+                  key,
+                  head: name,
+                  label: name,
+                  cell: (row: Record<string, unknown>) => memberValue(key, row[key]),
+                }))}
+                rows={members.rows}
+                rowKey={(row) => JSON.stringify(row)}
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      key: "identity",
+      name: "身份与资产",
+      summary: serial ? `序列号 ${serial}` : "—",
+      body: () => <Identity device={device} identity={identity} from={!device.identity && before ? before.date : null} />,
+    },
+    { key: "commands", name: "命令执行", summary: runsSummary(device.commands), body: () => <Commands device={device} /> },
+    { key: "more", name: "更多趋势", summary: "接口、告警、日志、配置大小", body: () => more },
+  ];
+  const chosen = open ?? (failed ? "commands" : hurt || portsCut(device) ? "ports" : "");
+  const current = drawers.find(({ key }) => key === chosen);
+  return (
+    <>
+      <div className="drawers">
+        {drawers.map(({ key, name, summary }) => (
+          <button key={key} type="button" className="pane" aria-expanded={key === chosen} aria-controls={key === chosen ? "drawer" : undefined} onClick={() => onOpen(key === chosen ? "" : key)}>
+            <b>{name}</b>
+            <span>{summary}</span>
+          </button>
+        ))}
+      </div>
+      {current && (
+        <section className="pane drawer" id="drawer" aria-label={current.name} key={current.key}>
+          <h2>{current.name}</h2>
+          {current.body()}
+        </section>
       )}
-      {members &&
-        section(
-          "members",
-          members.title,
-          members.badge.includes("台") ? `${members.rows.length} 台` : members.rows.map((row) => memberValue("role", row.role)).join("、"),
-          false,
-          <Table
-            caption={members.title}
-            columns={members.columns.map(({ key, name }) => ({
-              key,
-              head: name,
-              label: name,
-              cell: (row: Record<string, unknown>) => memberValue(key, row[key]),
-            }))}
-            rows={members.rows}
-            rowKey={(row) => JSON.stringify(row)}
-          />,
-        )}
-      {section(
-        "identity",
-        "身份与资产",
-        serial ? `序列号 ${serial}` : "—",
-        false,
-        <Identity device={device} identity={identity} from={!device.identity && before ? before.date : null} />,
-      )}
-      {section("commands", "命令执行", runsSummary(device.commands), failed, <Commands device={device} />)}
-    </div>
+    </>
   );
 }
 
 const text = (value: unknown): string => (value === null || value === undefined ? "" : String(value).trim());
 
-function Section({
-  name,
-  summary,
-  open,
-  onToggle,
-  children,
-}: {
-  name: string;
-  summary: string;
-  open: boolean;
-  onToggle: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <details open={open}>
-      <summary
-        onClick={(event) => {
-          // React keeps the state; the browser would open it a second time.
-          event.preventDefault();
-          onToggle(!open);
-        }}
-      >
-        <h2>{name}</h2>
-        <span>{summary}</span>
-      </summary>
-      <div>{open && children}</div>
-    </details>
-  );
-}
-
-function Alarms({ device }: { device: DevicePayload }) {
-  const { link } = useNext();
+/** Alarms on the left, the log on the right. Always open: it is where one looks next. */
+export function Alarms({ device }: { device: DevicePayload }) {
+  const { link, word } = useNext();
   const [filter, setFilter] = useState("");
   const view = alarmView(device);
   const { alarms, analysis, card } = device;
-  if (!view || !alarms) return null;
+  if (!view || !alarms) {
+    return (
+      <section className="pane alarms">
+        <div>
+          <h2>告警与日志</h2>
+          <p className="quiet">{card.status === "collect_failed" ? `${word}采集失败，没有数据。` : `${word}没有数据。`}</p>
+        </div>
+      </section>
+    );
+  }
   const words = filter.trim().toLowerCase();
   const events = alarms.events.filter((line) => line.toLowerCase().includes(words));
   const judged = analysis.alarm_lines ?? [];
   return (
-    <>
-      {view.unrated && (
-        <div className="section-warn">
-          <span>活跃告警未评估：告警命令输出未识别，不能当作正常。</span>
-          <Link to={link(`${HOME}/risks`)}>查看解析提示</Link>
-        </div>
-      )}
-      <div className="columns">
-        <div>
-          <h3>活跃告警</h3>
-          {alarms.active_sample.length > 0 ? (
-            <div className="source">
-              {alarms.active_sample.map((line, i) => (
-                <div key={i}>{line}</div>
-              ))}
-            </div>
-          ) : (
-            <p className="quiet">{view.unrated ? "未评估" : view.none ? "这个型号没有活跃告警命令，看下面的日志。" : view.active === "0" ? "无" : `${view.active} 条，没有留下原文`}</p>
-          )}
-          <p className="count">
-            {[
-              alarms.max_severity ? `最高级别 ${alarms.max_severity}` : "",
-              `Trap ${view.traps}`,
-              `日志缓冲 ${view.logs}`,
-              `近 24 小时 ${view.last24}`,
-            ]
-              .filter(Boolean)
-              .map((item) => (
-                <span key={item}>{item}</span>
-              ))}
-          </p>
-        </div>
-        <div>
-          <h3>简报判读</h3>
-          {!analysis.present && <p className="quiet">没有简报，未判读。</p>}
-          {analysis.present && judged.length === 0 && <p className="quiet">简报没有从这台设备判读出告警。</p>}
-          {judged.map((row, i) => (
-            <div key={i} className="judged">
-              <p>
-                {row.severity && <Severity level={row.severity} />}
-                <span>{faultText(row)}</span>
-                <span className="quiet">
-                  {[row.native_level ? `设备告警级别 ${row.native_level}` : "", row.repeat_count ? `重复 ${row.repeat_count} 次` : ""].filter(Boolean).join("，")}
-                </span>
-              </p>
-              {(row.sample_full ?? row.sample) && <div className="source">{row.sample_full ?? row.sample}</div>}
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="section-line">
-        <h3>近期日志</h3>
-        {card.clock_unreliable && <span className="chip">设备时间不可信</span>}
-        {alarms.events.length > 0 && (
-          <input type="search" placeholder="过滤日志" aria-label="过滤日志" value={filter} onChange={(event) => setFilter(event.target.value)} />
+    <section className="pane alarms" aria-label="告警与日志">
+      <div>
+        <h2>活跃告警</h2>
+        {view.unrated ? (
+          <div className="section-warn">
+            <span>活跃告警未评估：告警命令输出未识别，不能当作正常。</span>
+            <Link to={link(`${HOME}/risks`)}>查看解析提示</Link>
+          </div>
+        ) : (
+          alarms.active_sample.length === 0 && (
+            <p className="quiet">{view.none ? "这个型号没有活跃告警命令，看旁边的日志。" : view.active === "0" ? "无" : `${view.active} 条，没有留下原文`}</p>
+          )
         )}
-      </div>
-      {events.length > 0 ? (
-        <div className="source log" tabIndex={0} role="region" aria-label="近期日志">
-          {events.map((line, i) => (
-            <div key={i}>{line}</div>
+        {alarms.active_sample.length > 0 && (
+          <div className="source">
+            {alarms.active_sample.map((line, i) => (
+              <div key={i}>{line}</div>
+            ))}
+          </div>
+        )}
+        <h2>简报判读</h2>
+        {!analysis.present && <p className="quiet">没有简报，未判读。</p>}
+        {analysis.present && judged.length === 0 && <p className="quiet">简报没有从这台设备判读出告警。</p>}
+        {judged.map((row, i) => (
+          <div key={i} className="judged">
+            <p>
+              {row.severity && <Severity level={row.severity} />}
+              <span>{faultText(row)}</span>
+              <span className="quiet">
+                {[row.native_level ? `设备告警级别 ${row.native_level}` : "", row.repeat_count ? `重复 ${row.repeat_count} 次` : ""].filter(Boolean).join("，")}
+              </span>
+            </p>
+            {(row.sample_full ?? row.sample) && <div className="source">{row.sample_full ?? row.sample}</div>}
+          </div>
+        ))}
+        <p className="count">
+          {[alarms.max_severity ? `最高级别 ${alarms.max_severity}` : "", `Trap ${view.traps}`, `日志缓冲 ${view.logs}`].filter(Boolean).map((item) => (
+            <span key={item}>{item}</span>
           ))}
+        </p>
+      </div>
+      <div>
+        <div className="section-line">
+          <h2>近期日志</h2>
+          <span className="quiet">{view.last24 === "—" ? "未取到" : `近 24 小时 ${view.last24} 条`}</span>
+          {card.clock_unreliable && <span className="chip">设备时间不可信</span>}
+          {alarms.events.length > 0 && (
+            <input type="search" placeholder="过滤日志" aria-label="过滤日志" value={filter} onChange={(event) => setFilter(event.target.value)} />
+          )}
         </div>
-      ) : (
-        <p className="quiet">{alarms.events.length ? "没有符合的日志。" : view.last24 === "—" ? "近期日志未取到，不能当作没有。" : "近 24 小时没有日志。"}</p>
-      )}
-      {alarms.events.length > 0 && <p className="count">采集账号自身的登录和命令记录也会出现在日志里。</p>}
-    </>
+        {events.length > 0 ? (
+          <div className="source log" tabIndex={0} role="region" aria-label="近期日志">
+            {events.map((line, i) => (
+              <div key={i}>{line}</div>
+            ))}
+          </div>
+        ) : (
+          <p className="quiet">{alarms.events.length ? "没有符合的日志。" : view.last24 === "—" ? "近期日志未取到，不能当作没有。" : "近 24 小时没有日志。"}</p>
+        )}
+        {alarms.events.length > 0 && <p className="count">采集账号自身的登录和命令记录也会出现在日志里。</p>}
+      </div>
+    </section>
   );
 }
 

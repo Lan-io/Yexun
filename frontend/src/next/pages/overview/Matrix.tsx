@@ -4,7 +4,7 @@ import { nightText, type Night } from "../../lib/nights";
 import { nightCaption, type FleetRow, type NightBlocks } from "../../lib/overview";
 import { Tip, useTip } from "../../parts/Tip";
 import { useSize } from "../../parts/useSize";
-import { useNightPick, type NightPick } from "./useNightPick";
+import { useNightPick, type NightPick } from "../../parts/useNightPick";
 
 /** What the cell of the last night says beyond its level: still to be handled, or on hold. */
 type Mark = "hot" | "held" | undefined;
