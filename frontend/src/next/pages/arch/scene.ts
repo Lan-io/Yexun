@@ -795,7 +795,7 @@ export class ArchScene {
         stand.offset.y += (wanted.y - stand.offset.y) * glide;
       }
       const on = lit.nodes.has(stand.node.id);
-      const covered = !narrow && at.y > height - 84;
+      const covered = !narrow && at.y > height - 100;
       name.style.opacity = this.entry * 2.2 - stand.node.c * 0.17 - (stand.floor < 0 ? 0.35 : 0) < 1 ? "0" : on ? "1" : narrow || covered ? "0" : "0.25";
       name.style.transform = `translate(${(at.x + stand.offset.x).toFixed(1)}px, ${(at.y + stand.offset.y).toFixed(1)}px)`;
       name.style.zIndex = stand.node.id === focus ? "3" : on ? "2" : "1";
