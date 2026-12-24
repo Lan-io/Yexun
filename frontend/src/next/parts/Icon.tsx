@@ -10,6 +10,8 @@ const FILLED = {
   arch: "M10 1.8 17.6 5.7 10 9.6 2.4 5.7zM2.4 8.4 10 12.3l7.6-3.9v2.3L10 14.6l-7.6-3.9zM2.4 12.7 10 16.6l7.6-3.9V15L10 18.9 2.4 15z",
   holds: "M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM7 6.7v6.6h2.1V6.7zm3.9 0v6.6H13V6.7z",
   accounts: "M10 2.4a3.9 3.9 0 1 1 0 7.8 3.9 3.9 0 0 1 0-7.8zM2.8 17.5c.4-4 3.3-6 7.2-6s6.8 2 7.2 6z",
+  play: "M5 2.8 16.5 10 5 17.2z",
+  stop: "M4.5 4.5h11v11h-11z",
 } as const;
 
 /** Line icons on the same grid. */
@@ -22,6 +24,9 @@ const LINES = {
   more: "M4 10h.1M10 10h.1M16 10h.1",
   moving: "M1.5 10c2-5.5 4-5.5 5.7 0s3.7 5.5 5.6 0 3.7-5.5 5.7 0",
   still: "M2 10h16",
+  plus: "M10 4v12M4 10h12",
+  minus: "M4 10h12",
+  fit: "M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4",
 } as const;
 
 export type IconName = keyof typeof FILLED | keyof typeof LINES;

@@ -58,6 +58,8 @@ export function Shell() {
 
   // The overview draws its own panels on the ground and says itself how the batch went.
   const home = current === "overview" && pathname.replace(/\/+$/, "") === HOME;
+  // The architecture stands on the ground too, and is the same on every night.
+  const arch = current === "arch";
   const personal = <Personal theme={theme} onTheme={toggleTheme} />;
   return (
     <div className="app">
@@ -81,10 +83,10 @@ export function Shell() {
       </aside>
       <div className="stage">
         <TopBar name={name} home={current === "overview" && !home} />
-        <main className={home ? "board-page" : "sheet pane"} id="sheet" tabIndex={-1}>
+        <main className={home || arch ? "board-page" : "sheet pane"} id="sheet" tabIndex={-1}>
           {current !== "collect" && !home && <Batch />}
           <Guard at={`${pathname}?${date}`}>
-            {date ? (
+            {date || arch ? (
               <Outlet />
             ) : daysState.error ? (
               <Missing what="巡检日期" error={daysState.error} onRetry={daysState.retry} />

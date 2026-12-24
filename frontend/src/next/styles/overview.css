@@ -1057,6 +1057,8 @@
   flex: 1;
   position: relative;
   min-height: 260px;
+  /* The drawing follows a new height one frame later. */
+  overflow: hidden;
 }
 .runs-plot svg {
   position: absolute;
