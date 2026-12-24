@@ -3,6 +3,8 @@
  * The service is a separate process (/api/qa/*); without it the page says so and the rest
  * of the cockpit is unaffected.
  */
+import { TOO_MANY } from "./words.ts";
+
 export interface QaStatus {
   enabled: boolean;
   /** LAN-218: the account decides, there is no passcode. */
@@ -98,11 +100,17 @@ export function isModelText(turn: Turn): boolean {
   return turn.answer?.status === "answered";
 }
 
+/** Why the state of the service could not be read. */
+export function statusProblem(f: QaFailure): string {
+  return f.status === 429 ? `${TOO_MANY}。` : "问答服务没有响应，其它页面不受影响。";
+}
+
 export function askProblem(f: QaFailure): string {
   if (f.code === "ask_off") return "您的账号现在不能使用问答，请找管理员开通。";
   if (f.status === 403) return "登录已过期，请重新输入问答口令。";
   if (f.code === "pending") return "还有问题没答完，等前面的答完再问。";
-  if (f.code === "rate" || f.status === 429) return "问得太快了，请过几分钟再问。";
+  if (f.code === "rate") return "问得太快了，请过几分钟再问。";
+  if (f.status === 429) return `${TOO_MANY}。`;
   if (f.code === "unknown_id") return "问答服务重启过，这题没有答完，请再问一次。";
   return "问答服务没有响应，请稍后再试。";
 }
@@ -111,6 +119,6 @@ export function loginProblem(f: QaFailure): string {
   if (f.code === "wrong") return f.remaining ? `口令不对，还可以试 ${f.remaining} 次。` : "口令不对。";
   if (f.code === "locked") return "输错次数太多，已锁定，请 1 小时后再试。";
   if (f.code === "paused") return "登录暂停，请稍后再试。";
-  if (f.status === 429) return "操作太快，请稍等再试。";
+  if (f.status === 429) return `${TOO_MANY}。`;
   return "问答服务没有响应，请稍后再试。";
 }

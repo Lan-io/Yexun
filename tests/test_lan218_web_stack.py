@@ -224,7 +224,7 @@ def web_stack(tmp_path: Path, backend: HTTPServer, *, rate: str = "20r/s") -> It
     )
     servers: list[Any] = [
         backend,
-        HTTPServer(("127.0.0.1", 0), gate.make_handler(gate.Gate(tmp_path / "gate.json", tmp_path / "state.json"))),
+        gate.serve(gate.Gate(tmp_path / "gate.json", tmp_path / "state.json"), 0),
         qa.QaServer(("127.0.0.1", 0), asks),
         sign_in,
     ]
@@ -360,6 +360,52 @@ def test_accounts_an_open_page_is_nothing_done(stack: Callable[[str], int], tmp_
         assert boss.call("GET", path, X_Aion_Idle="1")[0] == 200
         assert seen("boss") > before[0] + 3000, path
     db.close()
+
+
+# What a browser that has nothing kept asks for, in the order in which it learns of it: the page, its scripts and
+# styles, then figures and fonts. At most this many per step; the browsers of LAN-260 count them on the real pages.
+FIRST_OPENING = (1, 5, 18)
+
+
+@pytest.mark.parametrize("mode", TEMPLATES)
+def test_five_people_behind_one_address_open_the_cockpit_at_once(stack: Callable[[str], int], mode: str) -> None:
+    """LAN-262: all of them for the first time and at the same moment. Nobody is refused; the limit on sign-ins stays."""
+    port = stack(mode)
+    first = Visitor(port)
+    if mode == "accounts":
+        first.login("ann")
+    else:
+        assert first.call("POST", "/_gate/login", {"code": CODE})[0] in (302, 303)
+    count = sum(FIRST_OPENING)
+    steps, codes = threading.Barrier(5 * count), []
+
+    def ask(person: int, step: int) -> None:
+        visitor = Visitor(port)
+        visitor.cookies = dict(first.cookies)
+        for now in range(len(FIRST_OPENING)):
+            steps.wait(30)
+            if now == step:
+                codes.append(visitor.get(f"/assets/{person}-{step}.js" if step == 1 else "/api/days" if step else "/next"))
+
+    threads = [
+        threading.Thread(target=ask, args=(person, step), daemon=True)
+        for person in range(5) for step, size in enumerate(FIRST_OPENING) for _ in range(size)
+    ]  # fmt: skip
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+    assert codes == [200] * (5 * count), {code: codes.count(code) for code in set(codes)}
+    text = _active(TEMPLATES[mode])
+    assert "zone=aion_login:10m rate=6r/m;" in text
+    assert set(re.findall(r"zone=aion_login burst=(\d+)", text)) == ({"5"} if mode == "accounts" else {"2", "4"})
+
+
+def test_every_service_behind_nginx_lets_as_many_wait_as_nginx_sends() -> None:
+    """LAN-262: with 5 places the gate, one thread for everybody, let a hundred requests wait six seconds or fail."""
+    most = max(int(n) for path in TEMPLATES.values() for n in re.findall(r"limit_conn aion_conn (\d+)", _active(path)))
+    for server in (cockpit.CockpitServer, auth.AuthServer, qa.QaServer, gate.GateServer):
+        assert server.request_queue_size >= most, server
 
 
 def test_too_many_sign_ins_are_told_so_in_words(stack: Callable[[str], int]) -> None:

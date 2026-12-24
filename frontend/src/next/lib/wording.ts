@@ -3,6 +3,7 @@
  * Every word comes from the nightly report (`src/aion/analysis/`); only the order changes. A sentence
  * this file does not know is shown as the report wrote it.
  */
+import { TOO_MANY } from "../../lib/words.ts";
 import type { RiskRow } from "../../api/types";
 import { codeLabel } from "../../lib/status.ts";
 
@@ -13,7 +14,7 @@ const SHOWN = 3;
 
 /** What the number of a refused or failed request means. The services answer in English or with a code. */
 export function statusText(status: number): string {
-  if (status === 429) return "请求太频繁，请稍后再试";
+  if (status === 429) return TOO_MANY;
   if (status === 403) return "这个账号不能查看";
   if (status === 404) return "没有这项数据";
   if (status === 502 || status === 503 || status === 504) return "驾驶舱服务没有运行或正忙";
