@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-250: A refused sign-in form no longer breaks the connection (2026-12-24)
+
+- **Fixed**: the gate, the sign-in service and the Q&A service answered a form that was too long or of the wrong type without reading it, then closed the connection with those bytes unread. The system may then reset the connection before the answer is read. This made `test_rejects_bad_bodies` fail now and then on Windows (WinError 10053); behind nginx a visitor could get 「暂不可用」 in place of the note that the form was refused.
+- **How**: the answer goes out at once as before; what is left of the body, at most 8 KB and 2 seconds, is taken in before the connection closes (`FormHandler` in `src/aion/demo/gate.py`).
+- **Boundary**: what is accepted or refused, the lock, sessions and the length limits are unchanged. Not deployed.
+- **Verified**: the new tests fail on the old code each time and pass now, for all three services; the old test in a loop; pyright, Markdown lint.
+
 ### LAN-259: The dot-matrix moon as the mark of the new cockpit (2026-12-24)
 
 - **Changed**: `/next` shows the mark the owner chose, a moon of light squares with one orange cell: 36 px in the rail and on the phone's top bar, 16 px on the 拂晓简报 button (half a sun of the same squares). Drawn at its own size on whole pixels, never scaled.

@@ -56,6 +56,9 @@ MIN_CODE_LENGTH = 6
 MAX_CODE_LENGTH = 128
 MAX_BODY_BYTES = 2048
 SOCKET_TIMEOUT_S = 10
+# What a refused request may still send before the connection closes (nginx lets 4 KB through).
+MAX_LEFTOVER_BYTES = 8192
+LEFTOVER_TIMEOUT_S = 2
 
 
 @dataclass(frozen=True)
@@ -628,6 +631,37 @@ def client_ip(handler: BaseHTTPRequestHandler) -> str:
         return handler.client_address[0]
 
 
+class FormHandler(BaseHTTPRequestHandler):
+    """Takes in what is left of a request body before the connection closes.
+
+    A form that is refused by its length or type is answered without being read. Closing with those
+    bytes still unread makes the system reset the connection, and the reset can overtake the answer:
+    the browser, or nginx, then sees a broken connection in place of the 400 page. The answer is out
+    by the time this runs, so nobody waits for it.
+    """
+
+    _taken = 0
+
+    def take_body(self, length: int) -> bytes:
+        self._taken = length
+        return self.rfile.read(length)
+
+    def handle_one_request(self) -> None:
+        super().handle_one_request()
+        headers = getattr(self, "headers", None)  # absent when no request came in
+        announced = (headers.get("Content-Length") or "") if headers is not None else ""
+        if not (announced.isascii() and announced.isdigit()):
+            return
+        left = min(int(announced[:12]), MAX_LEFTOVER_BYTES) - self._taken
+        if left <= 0:
+            return
+        try:
+            self.connection.settimeout(LEFTOVER_TIMEOUT_S)
+            self.rfile.read(left)
+        except OSError:
+            pass  # the visitor has gone, or never sends the rest
+
+
 def make_handler(
     gate: Gate, *, secure_cookie: bool = True, mode: str = DEFAULT_MODE
 ) -> type[BaseHTTPRequestHandler]:
@@ -635,7 +669,7 @@ def make_handler(
         raise ValueError(f"unsupported gate mode: {mode}")
     status_codes = {"wrong": 401, "locked": 403, "paused": 503, "invalid": 400}
 
-    class GateHandler(BaseHTTPRequestHandler):
+    class GateHandler(FormHandler):
         server_version = "aion-gate"
         sys_version = ""
         # The server is single-threaded. A connection that stops sending would
@@ -698,7 +732,7 @@ def make_handler(
                 self._send(400, render_page(gate.policy, "invalid", mode=mode, now=self._now()))
                 return
             try:
-                form = parse_qs(self.rfile.read(length).decode("utf-8", errors="replace"), max_num_fields=4)
+                form = parse_qs(self.take_body(length).decode("utf-8", errors="replace"), max_num_fields=4)
             except ValueError:  # LAN-172: more than 4 fields; answer instead of dropping the request
                 self._send(400, render_page(gate.policy, "invalid", mode=mode, now=self._now()))
                 return
