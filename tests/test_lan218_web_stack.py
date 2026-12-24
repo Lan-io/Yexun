@@ -362,6 +362,41 @@ def test_accounts_an_open_page_is_nothing_done(stack: Callable[[str], int], tmp_
     db.close()
 
 
+# What a browser that has nothing kept asks for, in the order in which it learns of it: the page, its scripts and
+# styles, then figures and fonts. At most this many per step; the browsers of LAN-260 count them on the real pages.
+FIRST_OPENING = (1, 5, 18)
+
+
+def test_five_people_behind_one_address_open_the_cockpit_at_once(stack: Callable[[str], int]) -> None:
+    """LAN-262: all of them for the first time and at the same moment. Nobody is refused; the limit on sign-ins stays."""
+    port = stack("accounts")
+    first = Visitor(port).login("ann")
+    count = sum(FIRST_OPENING)
+    steps, codes = threading.Barrier(5 * count), []
+
+    def ask(person: int, step: int) -> None:
+        visitor = Visitor(port)
+        visitor.cookies = dict(first.cookies)
+        for now in range(len(FIRST_OPENING)):
+            steps.wait(30)
+            if now == step:
+                codes.append(visitor.get(f"/assets/{person}-{step}.js" if step == 1 else "/api/days" if step else "/next"))
+
+    threads = [
+        threading.Thread(target=ask, args=(person, step), daemon=True)
+        for person in range(5) for step, size in enumerate(FIRST_OPENING) for _ in range(size)
+    ]  # fmt: skip
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+    assert codes == [200] * (5 * count), {code: codes.count(code) for code in set(codes)}
+    for mode, bursts in (("gate", {"2", "4"}), ("accounts", {"5"})):
+        text = _active(TEMPLATES[mode])
+        assert "zone=aion_login:10m rate=6r/m;" in text
+        assert set(re.findall(r"zone=aion_login burst=(\d+)", text)) == bursts
+
+
 def test_too_many_sign_ins_are_told_so_in_words(stack: Callable[[str], int]) -> None:
     """LAN-261: one address may try five times at once and then every ten seconds. It used to end on a page in English."""
     for mode, tries in (("accounts", 6), ("gate", 3)):

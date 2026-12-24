@@ -255,6 +255,10 @@ npm run build
 - 其余路径：旧界面，入口 `frontend/src/deck.tsx`，旧样式只在这里引入。
 - 两套共用 `src/api/` 和 `src/lib/`，不共用样式；互相跳转用普通链接（整页加载）。旧界面不放新界面的入口。
 
+第一次打开要少要文件（LAN-262）：同一个办公出口的人共用 nginx 的一份限额。两套界面共用的脚本合成一个 `shared-*.js`（`vite.config.ts`）；
+界面自己写的汉字合成一个字体文件 `NotoSansSC-Interface.woff2`，由 `frontend/tools/build_next_fonts.py` 从源码里收集。新写的字不在里面也能正常显示，只是多要一个分片，不必每次重做。
+`tests/test_lan260_browsers.py` 数第一次打开的请求数，`tests/test_lan218_web_stack.py` 按这个数同时开 5 份，不许出现 429。
+
 提交的 dist 以 `/` 为根；云端挂子路径时用 `AION_BASE=/aion/ npm run build` 另行构建，不提交该产物。
 
 根目录 `.gitignore` 用 `/dist/` 只忽略仓库根 Python 打包产物，不误伤 `frontend/dist`。`node_modules/` 仍不入库。本机之后只跑 Python：

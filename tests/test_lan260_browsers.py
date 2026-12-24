@@ -36,7 +36,7 @@ if not BROWSER:
 sync_api: Any = __import__("importlib").import_module("playwright.sync_api")
 expect = sync_api.expect
 
-from test_lan218_web_stack import NGINX, OPENSSL, PW, web_stack  # noqa: E402
+from test_lan218_web_stack import FIRST_OPENING, NGINX, OPENSSL, PW, web_stack  # noqa: E402
 
 from aion.cockpit import api as cockpit  # noqa: E402
 from aion.demo.sample import build_sample_dataset  # noqa: E402
@@ -247,6 +247,17 @@ def test_signing_in_and_out(window: Any, width: str) -> None:
         # After a wrong try too: back to the page that was asked for, with what was chosen on it (LAN-261).
         expect(page).to_have_url(re.compile(r"/next/history\?days=90$"))
         expect(page.get_by_role("main")).to_contain_text("健康设备率")
+
+
+def test_a_first_opening_asks_for_little(window: Any) -> None:
+    """LAN-262: an office behind one address shares one limit, so no page may load what others need."""
+    with window(ADMIN) as look:
+        asked: list[str] = []
+        look.page.on("request", lambda request: asked.append(request.resource_type))
+        look.open(PAGES["device"])  # the page with the most figures
+        early = [kind for kind in asked if kind in ("script", "stylesheet")]
+        assert len(early) <= FIRST_OPENING[1], asked
+        assert len(asked) <= sum(FIRST_OPENING), asked
 
 
 def test_the_architecture_stands_in_space_or_as_a_picture(window: Any) -> None:
