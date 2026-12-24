@@ -1,20 +1,14 @@
-/* LAN-243: colours, type and page ground of the new cockpit. Values from DESIGN.md「色彩」「字体」. */
+/* LAN-255: colours, type and page ground of the new cockpit. Direction in DESIGN.md; the values live here. */
 @font-face {
-  font-family: "Yexun Sans";
-  src: url("../../assets/fonts/YexunSans-Regular-Subset.woff2") format("woff2");
+  font-family: "Hedvig Letters Serif";
+  src: url("../../assets/fonts/HedvigLettersSerif-Latin.woff2") format("woff2");
   font-weight: 400;
-  font-display: swap;
+  font-display: block;
 }
 @font-face {
-  font-family: "Yexun Sans";
-  src: url("../../assets/fonts/YexunSans-Medium-Subset.woff2") format("woff2");
-  font-weight: 500;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Yexun Sans";
-  src: url("../../assets/fonts/YexunSans-SemiBold-Subset.woff2") format("woff2");
-  font-weight: 600;
+  font-family: "Host Grotesk";
+  src: url("../../assets/fonts/HostGrotesk-Latin.woff2") format("woff2");
+  font-weight: 300 800;
   font-display: swap;
 }
 @font-face {
@@ -31,79 +25,121 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
   /* Frame, the same in both themes. */
-  --night: #0e1116;
-  --night-2: #171b22;
-  --night-line: #262b35;
-  --moon: #f2f1ec;
-  --moon-2: #a3a6af;
+  --night: #0b0b0b;
+  --night-2: #1f1f1f;
+  --night-line: #323232;
+  --moon: #f4f4f3;
+  --moon-2: #959594;
   --lamp: #ff6a2b;
 
-  --sheet: #ffffff;
-  --well: #f5f6f7;
-  --hover: #f7f8f9;
-  --line: #e6e7ea;
-  --line-2: #d3d5da;
-  --ink: #15171b;
-  --ink-2: #44464d;
-  --ink-3: #6b6d74;
-  --tick: #d5d7dc;
+  /* Ground, panels (top to bottom), what lies on them. */
+  --bg: #0b0b0b;
+  --panel-1: #1b1b1b;
+  --panel-2: #141414;
+  --edge: rgba(255, 255, 255, 0.34);
+  --sheet: #181818;
+  --well: #262626;
+  --hover: #202020;
+  --pop: #212121;
+  --line: rgba(255, 255, 255, 0.075);
+  --line-2: rgba(255, 255, 255, 0.17);
+  --ink: #f4f4f3;
+  --ink-2: #b9b9b8;
+  --ink-3: #959594;
+  --tick: #656564;
+  --off: #2a2a2a;
 
-  /* Risk levels: last night, earlier nights (-past), ground of an abnormal value (-ground). */
-  --p0: #960f34;
-  --p1: #c94208;
-  --p2: #d6980f;
-  --p3: #4a74bd;
-  --p0-past: #d9a3b2;
-  --p1-past: #efb79c;
-  --p2-past: #efd49a;
-  --p3-past: #b5c6e3;
-  --p1-ground: #fcebe2;
-  --p2-ground: #fbf1db;
-  --p3-ground: #e9eff8;
-  --on-p0: #ffffff;
-  --on-p1: #ffffff;
-  --on-p2: #15171b;
-  --on-p3: #ffffff;
+  /* Orange is what last night left to do, green is what recovered. As text: --hot and --back. */
+  --hot: #ff8d5c;
+  --hot-line: rgba(255, 106, 43, 0.42);
+  --back: #4fbf7d;
 
-  --float: 0 14px 34px -10px rgba(14, 17, 22, 0.35);
+  /* Risk levels: last night, earlier nights (-past), ground of an abnormal value (-ground). Height, pattern and
+     the written level tell them apart; colour only says whether it is of last night. */
+  --p0: var(--lamp);
+  --p1: var(--lamp);
+  --p2: var(--lamp);
+  --p3: #8f8f8e;
+  --p0-past: #f1f1f0;
+  --p1-past: #f1f1f0;
+  --p2-past: #a4a4a3;
+  --p3-past: #7c7c7b;
+  --p1-ground: rgba(255, 106, 43, 0.13);
+  --p2-ground: rgba(255, 106, 43, 0.13);
+  --p3-ground: rgba(255, 255, 255, 0.055);
 
-  --sans: "Yexun Sans", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  /* Level tags. */
+  --tag: #f4f4f3;
+  --on-tag: #111111;
+  --tag-2: #6a6a6a;
+  --tag-2b: #3c3c3c;
+  --on-tag-2: #f4f4f3;
+
+  --float: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.7);
+  --drop: 0 0 0 1px var(--line) inset, 0 1px 2px rgba(0, 0, 0, 0.6), 0 14px 30px -18px #000;
+  --radius: 10px;
+
+  --sans: "Host Grotesk", "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   --mono: "Yexun Mono", Consolas, monospace;
+  /* Big figures. */
+  --num: "Hedvig Letters Serif", "Noto Sans SC", Georgia, serif;
+
+  /* The hand of the look (DESIGN.md): space between panels, hatching, light of a fault, pace. */
+  --gap: 10px;
+  --stripe: repeating-linear-gradient(135deg, #d6d6d5 0 1.5px, #3b3b3b 1.5px 3.6px);
+  --glow: 0 0 8px rgba(255, 106, 43, 0.6);
+  --ease: cubic-bezier(0.2, 0.75, 0.2, 1);
+  --enter: 700ms;
+  --quick: 200ms;
 
   /* 30-night band: column and gap. */
   --night-w: 9px;
   --night-gap: 2px;
 }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --sheet: #15181e;
-  --well: #1c2027;
-  --hover: #1b1f26;
-  --line: #272c35;
-  --line-2: #3a404c;
-  --ink: #f2f1ec;
-  --ink-2: #c6c8ce;
-  --ink-3: #969aa4;
-  --tick: #3a404c;
-  --p0: #d11d5f;
-  --p1: #f2682c;
-  --p2: #ddbb55;
-  --p3: #6e98e0;
-  --p0-past: #6b2340;
-  --p1-past: #85452a;
-  --p2-past: #7a6a3a;
-  --p3-past: #3f5680;
-  --p1-ground: #3a2118;
-  --p2-ground: #352d18;
-  --p3-ground: #1d2838;
-  --on-p1: #0e1116;
-  --on-p2: #0e1116;
-  --on-p3: #0e1116;
-  --float: 0 14px 34px -8px rgba(0, 0, 0, 0.7);
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ececea;
+  --panel-1: #ffffff;
+  --panel-2: #fbfbfa;
+  --edge: rgba(255, 255, 255, 0.9);
+  --sheet: #fdfdfc;
+  --well: #eeeeec;
+  --hover: #f5f5f3;
+  --pop: #ffffff;
+  --line: rgba(0, 0, 0, 0.09);
+  --line-2: rgba(0, 0, 0, 0.2);
+  --ink: #141414;
+  --ink-2: #444443;
+  --ink-3: #6a6a69;
+  --tick: #949492;
+  --off: #dededc;
+  --hot: #b8430f;
+  --hot-line: rgba(226, 86, 28, 0.45);
+  --back: #1d7a45;
+  --p0: #e2561c;
+  --p1: #e2561c;
+  --p2: #e2561c;
+  --p3: #7d7d7c;
+  --p0-past: #2b2b2b;
+  --p1-past: #2b2b2b;
+  --p2-past: #7b7b7a;
+  --p3-past: #adadab;
+  --p1-ground: rgba(226, 86, 28, 0.11);
+  --p2-ground: rgba(226, 86, 28, 0.11);
+  --p3-ground: rgba(0, 0, 0, 0.045);
+  --tag: #1a1a1a;
+  --on-tag: #ffffff;
+  --tag-2: #c2c2c0;
+  --tag-2b: #e2e2e0;
+  --on-tag-2: #141414;
+  --stripe: repeating-linear-gradient(135deg, #4a4a49 0 1.5px, #cfcfcd 1.5px 3.6px);
+  --glow: none;
+  --float: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 18px 44px -8px rgba(0, 0, 0, 0.3);
+  --drop: 0 0 0 1px var(--line) inset, 0 10px 24px -20px rgba(0, 0, 0, 0.5);
 }
 
 @media (min-width: 1640px) {
@@ -122,6 +158,11 @@
     --night-w: 8px;
   }
 }
+@media (max-width: 360px) {
+  :root {
+    --night-w: 6px;
+  }
+}
 
 *,
 *::before,
@@ -136,7 +177,7 @@ html {
 body {
   margin: 0;
   min-height: 100%;
-  background: var(--night);
+  background: var(--bg);
   color: var(--ink);
   font: 400 14px/1.5 var(--sans);
   font-variant-numeric: tabular-nums;
@@ -169,7 +210,6 @@ b {
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
-  border-radius: 6px;
 }
 
 /* Read out, not shown. */
@@ -180,4 +220,36 @@ b {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* A big figure. */
+.num {
+  font-family: var(--num);
+  font-weight: 400;
+  letter-spacing: -0.022em;
+  font-variant-numeric: lining-nums;
+}
+
+/* The one raised surface: a light top edge over a soft gradient. */
+.pane {
+  position: relative;
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--panel-1), var(--panel-2));
+  box-shadow: var(--drop);
+}
+.pane::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--radius) auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--edge) var(--edge-at, 38%), transparent 94%);
+  pointer-events: none;
+}
+
+/* Less motion: by the system or by the switch in the menu. */
+:root[data-still] *,
+:root[data-still] *::before,
+:root[data-still] *::after {
+  animation: none !important;
+  transition: none !important;
 }

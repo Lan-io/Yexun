@@ -1,5 +1,5 @@
 /**
- * LAN-246: the risk page and the hold list as data (DESIGN.md「风险」「挂起」). Pure. Levels, days and what
+ * LAN-246: the risk page and the hold list as data (docs/cockpit-content.md「风险」「挂起」). Pure. Levels, days and what
  * is new or gone are the report's; the rows are the ones the overview shows, in another order.
  */
 import type { FleetPayload, RiskHold, RiskNight, RiskRow } from "../../api/types";

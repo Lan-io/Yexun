@@ -1,7 +1,7 @@
-/* LAN-243: night-dark frame, white sheet, top bar, phone bar. */
+/* LAN-255: a narrow bar of icons, the top bar, the page, the phone bar. */
 .app {
   display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
+  grid-template-columns: 60px minmax(0, 1fr);
   min-height: 100vh;
 }
 .skip {
@@ -27,96 +27,149 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.icon[data-filled] {
+  fill: currentColor;
+  stroke: none;
+}
 
 /* Menu */
 .rail {
   position: sticky;
   top: 0;
+  z-index: 10;
   height: 100vh;
-  padding: 20px 12px 16px;
+  padding: 12px 0;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
-  color: var(--moon-2);
+  align-items: center;
+  background: var(--night);
+  color: #8b8b8a;
 }
 .rail :focus-visible,
 .tabbar :focus-visible {
   outline-color: var(--moon);
 }
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 24px;
-  padding: 0 8px;
-  color: var(--moon);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 16px;
+  transition: transform 0.35s var(--ease);
+}
+.brand:hover {
+  transform: rotate(-9deg);
+}
+.menu {
+  display: grid;
+  gap: 5px;
 }
 .menu + .menu {
-  margin-top: 20px;
+  margin-top: 13px;
+  padding-top: 13px;
+  background: linear-gradient(var(--night-line), var(--night-line)) center top / 22px 1px no-repeat;
 }
-.menu a {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.rail :is(.menu a, .motion) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
   height: 38px;
-  padding: 0 10px;
-  border-radius: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  transition:
+    color var(--quick),
+    background var(--quick);
 }
-.menu a:hover {
+.rail :is(.menu a, .motion):hover:enabled,
+.rail .menu a:hover {
   color: var(--moon);
 }
-.menu a[aria-current] {
-  background: var(--night-2);
+.rail .menu a[aria-current] {
+  background: linear-gradient(180deg, #2d2d2d, #202020);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.11) inset,
+    0 4px 12px rgba(0, 0, 0, 0.5);
   color: var(--moon);
+}
+.rail .motion {
+  margin-top: auto;
+}
+.rail .motion:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* The name of an icon, beside it. */
+.rail [data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  z-index: 12;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #f4f4f3;
+  color: #111;
+  font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-4px, -50%);
+  transition:
+    opacity 0.16s,
+    transform 0.16s;
 }
-.menu b {
-  margin-left: auto;
-  font-weight: 500;
-  color: var(--moon);
+.rail [data-tip]:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  transform: translate(0, -50%);
 }
 .account {
-  position: sticky;
-  bottom: 0;
-  margin-top: auto;
-  padding-top: 16px;
-  background: var(--night);
+  position: relative;
+  margin-top: 8px;
 }
 .account > button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 8px 10px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--moon);
-  text-align: left;
+  border-radius: 9px;
+  background: linear-gradient(160deg, #4c4c4c, #232323);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14) inset;
+  color: #e4e4e3;
 }
 .account > button:hover,
 .account > button[aria-expanded="true"] {
-  background: var(--night-2);
-}
-.account > button > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.account small {
-  display: block;
-  font-size: 12px;
-  line-height: 1.3;
-  color: var(--moon-2);
+  color: #fff;
+  background: linear-gradient(160deg, #5c5c5c, #2c2c2c);
 }
 .night-pop {
   position: absolute;
-  z-index: 7;
+  z-index: 11;
   padding: 5px;
-  border: 1px solid var(--night-line);
-  border-radius: 10px;
-  background: var(--night-2);
+  border-radius: 11px;
+  background: #202020;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 24px 60px rgba(0, 0, 0, 0.7);
   color: var(--moon);
+}
+.night-pop > p {
+  margin: 0 0 5px;
+  padding: 7px 10px 9px;
+  border-bottom: 1px solid var(--night-line);
+  overflow-wrap: anywhere;
+}
+.night-pop small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--moon-2);
 }
 .night-pop > a,
 .night-pop > button,
@@ -135,16 +188,45 @@
   background: var(--night-line);
 }
 .account .night-pop {
-  left: 0;
-  right: 0;
-  bottom: calc(100% - 10px);
+  left: calc(100% + 10px);
+  bottom: 0;
+  width: 176px;
+}
+@media (max-height: 620px) {
+  .rail {
+    padding: 6px 0;
+  }
+  .rail :is(.menu a, .motion) {
+    height: 32px;
+  }
+  .brand {
+    margin-bottom: 4px;
+  }
+  .menu {
+    gap: 2px;
+  }
+  .menu + .menu {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
 }
 
-/* Sheet */
+/* Page */
+.stage {
+  padding: 0 14px 14px 0;
+}
+/* The rail stays dark: on a light ground the page keeps clear of it. */
+@media (min-width: 901px) {
+  :root[data-theme="light"] .stage {
+    padding-left: 14px;
+  }
+}
 .sheet {
-  margin: 8px 8px 8px 0;
-  padding: 0 32px 40px;
-  border-radius: 14px;
+  display: flow-root;
+  min-height: calc(100vh - 74px);
+  --x: 28px;
+  --end: 36px;
+  padding: 10px var(--x) var(--end);
   background: var(--sheet);
 }
 .sheet:focus {
@@ -158,6 +240,30 @@
   align-items: center;
   gap: 8px;
   height: 60px;
+  z-index: 9;
+}
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 14px;
+  font-size: 15px;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+.crumb .icon {
+  width: 14px;
+  height: 14px;
+}
+.crumb b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.crumb a {
+  color: var(--ink-2);
+}
+.crumb a:hover {
+  color: var(--ink);
 }
 .icon-btn {
   display: inline-grid;
@@ -190,7 +296,7 @@
   border-radius: 8px;
   background: none;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 .day-now:hover,
@@ -229,14 +335,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
+  height: 36px;
   padding: 0 10px;
   border-radius: 8px;
-  background: var(--well);
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--line) inset;
   color: var(--ink-3);
 }
 .finder label:focus-within {
-  outline: 2px solid var(--ink);
+  box-shadow: 0 0 0 1.5px var(--ink-3) inset;
 }
 .finder input {
   flex: 1;
@@ -250,16 +357,18 @@
   opacity: 1;
 }
 .finder kbd {
-  font: 12px var(--mono);
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--well);
+  font: 500 12px/18px var(--sans);
   white-space: nowrap;
 }
 .pop {
   position: absolute;
   z-index: 8;
   padding: 6px;
-  border: 1px solid var(--line-2);
-  border-radius: 10px;
-  background: var(--sheet);
+  border-radius: 11px;
+  background: var(--pop);
   box-shadow: var(--float);
 }
 .finder-list {
@@ -346,7 +455,7 @@
 }
 .month-grid button[aria-current] {
   background: var(--ink);
-  color: var(--sheet);
+  color: var(--bg);
   font-weight: 600;
 }
 /* A night that ran without a report: the same dotted line as in the band. */
@@ -389,14 +498,18 @@
   .app {
     display: block;
   }
-  .rail {
+  .rail,
+  .crumb {
     display: none;
   }
+  .stage {
+    padding: 0 12px calc(88px + env(safe-area-inset-bottom));
+  }
   .sheet {
-    min-height: 100vh;
-    margin: 0;
-    padding: 0 16px calc(96px + env(safe-area-inset-bottom));
-    border-radius: 0;
+    --x: 14px;
+    --end: 24px;
+    min-height: 0;
+    padding-top: 10px;
   }
   .bar {
     gap: 4px;
@@ -457,7 +570,8 @@
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
-    background: var(--night);
+    background: rgba(12, 12, 12, 0.985);
+    box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.08);
     color: var(--moon-2);
   }
   .tabbar > a,
@@ -475,7 +589,7 @@
   }
   .tabbar > a[aria-current],
   .more > button[data-active] {
-    background: var(--night-2);
+    background: linear-gradient(180deg, #2b2b2b, #1f1f1f);
     color: var(--moon);
   }
   .more {

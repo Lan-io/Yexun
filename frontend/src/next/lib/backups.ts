@@ -18,7 +18,7 @@ export const SQUARE_TEXT: Record<Square, string> = {
 
 export const SQUARE_LEGEND: [Square, string][] = [
   ["same", "已备份，无变化"],
-  ["changed", "有变化"],
+  ["changed", "有变化，点开看对比"],
   ["changed-size", "有变化，没有简报时按文件大小判断"],
   ["first", "首次备份"],
   ["missing", "缺失"],

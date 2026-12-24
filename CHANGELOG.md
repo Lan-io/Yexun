@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-255: Dark look, fonts and icon rail of the new cockpit under /next (2026-12-24)
+
+- **Changed**: `/next` is dark by default, black, white and grey. The lamp orange only marks what last night left to do, green only what recovered; levels read by height, hatching and the written level. The light theme stays as a choice in the account menu. Values live in `src/next/styles/base.css`.
+- **Changed**: the menu is a 60 px icon rail with names on hover and focus; the risk count moved into its name, no orange dot. The top bar has the breadcrumb and a white 拂晓简报 button. A switch in the rail stops all motion.
+- **Added**: Hedvig Letters Serif for big numbers, Host Grotesk for Latin, Noto Sans SC for Chinese in 97 slices by `unicode-range` (4.4 MB in the repository, a browser takes only the slices it needs, none where PingFang SC is installed). All SIL OFL 1.1, licences beside them, copied by `frontend/tools/build_next_fonts.py`; no new npm dependency. **Removed**: Yexun Sans.
+- **Changed**: `DESIGN.md` fixes the look (owner, 2026-12-24): eight traits with what counts as off track, four reference pictures in `docs/designs/baseline/`, a checklist of ten; layout and drawing stay free. What pages say and how states read moved to `docs/cockpit-content.md`.
+- **Removed**: explanatory lines under titles (hold list, backups).
+- **Boundary**: frontend and documents only; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. The new mark follows on its own. Not deployed.
+- **Verified**: frontend tests (224), Python tests (1571), Markdown lint; 10 page states in both themes with no text under 4.5:1; 390, 1440 and 1920 px; the browser checks of LAN-243 to LAN-247; `/deck` and `/wall` pixel-equal to main at 16 views. Not checked: Safari, Windows, production data.
+
 ### LAN-243: A page of the new cockpit starts at its top (2026-12-24)
 
 - **Fixed**: opening another page or device from further down kept the old scroll position, so the new page began in its middle. It starts at its top now. Another night, risk or tab does not count as another page, and going back is left to the browser.

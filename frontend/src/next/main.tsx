@@ -1,7 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { NextApp } from "./App";
+import { startMotion } from "./lib/motion";
 import { applyTheme, readTheme } from "./lib/theme";
+import "./styles/noto-sans-sc.css";
 import "./styles/base.css";
 import "./styles/shell.css";
 import "./styles/parts.css";
@@ -15,6 +17,7 @@ import "./styles/backups.css";
 /** LAN-243: the new cockpit under /next. Shares the API client and `src/lib` with /deck, no styles. */
 export function mount(root: HTMLElement): void {
   applyTheme(readTheme());
+  startMotion();
   createRoot(root).render(
     <StrictMode>
       <NextApp />

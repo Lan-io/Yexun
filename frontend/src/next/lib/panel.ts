@@ -1,5 +1,5 @@
 /**
- * LAN-245: the device panel, made from interface names only (DESIGN.md「设备」). Pure.
+ * LAN-245: the device panel, made from interface names only (docs/cockpit-content.md「设备」). Pure.
  * One set of rules for every model: a block per stack member or chassis, a line per slot, a group per
  * kind of port. Nothing here guesses a board or where a port sits on the front.
  */

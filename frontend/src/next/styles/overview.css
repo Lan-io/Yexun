@@ -48,9 +48,9 @@
   padding: 14px 0 18px;
 }
 .overview-top h1 {
-  font-size: 32px;
+  font-size: 30px;
   line-height: 1.2;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
 }
 .overview-caption {
@@ -85,10 +85,11 @@
 }
 .figures dd {
   margin: 0;
-  font-size: 40px;
+  font-family: var(--num);
+  font-weight: 400;
+  font-size: 42px;
   line-height: 1.05;
-  font-weight: 500;
-  font-variant-numeric: proportional-nums;
+  font-variant-numeric: lining-nums;
   letter-spacing: -0.02em;
   white-space: nowrap;
 }

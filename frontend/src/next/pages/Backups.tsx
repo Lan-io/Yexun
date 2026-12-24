@@ -52,7 +52,6 @@ function Night({ dates, lines }: { dates: readonly string[]; lines: readonly Bac
   const shownFilter = filter && countOf(lines, filter) ? filter : "";
   const rows = shownFilter ? lines.filter((line) => filterOf(line.last) === shownFilter) : lines;
   const names = FILTERS.filter((name) => name === "missing" || name === "changed" || name === "same" || countOf(lines, name) > 0);
-  const anyChange = lines.some((line) => line.squares.some(hasChange));
   return (
     <>
       <header className="page-head">
@@ -70,9 +69,7 @@ function Night({ dates, lines }: { dates: readonly string[]; lines: readonly Bac
             </button>
           ))}
         </div>
-        <p className="quiet">
-          {[anyChange && "点有变化的格子看改了什么", demo && access.canDownload && "演示环境不提供下载"].filter(Boolean).join("。")}
-        </p>
+        {demo && access.canDownload && <p className="quiet">演示环境不提供下载</p>}
       </div>
       <div ref={list} className="backups" data-download={canDownload || undefined}>
         <div className="backup backup-head" aria-hidden="true">

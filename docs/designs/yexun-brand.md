@@ -4,8 +4,8 @@
 
 - 旧版视觉参考：`docs/designs/mockups/yexun-brand.html`。两份效果图为预览加载了 Google Fonts，正式驾驶舱不得这样做。
 - 标志文件：`docs/designs/assets/`。
-- 标志、配色和字体已于 2026-12-23 由负责人定稿，效果图见 `docs/designs/mockups/yexun-day.html`「标志」页。线上代码还是旧版，落地前以 `frontend/src/components/YexunMark.tsx` 和 `src/aion/demo/gate.py` 为准；旧几何见 git 历史（`git show 21080ee:docs/designs/yexun-brand.md`）。
-- 色板与字体 token 的单一来源是根目录 `DESIGN.md`；本文件给出命名和用法，不重复定义数值以外的规则。
+- 负责人 2026-12-24 改定深色方向（`DESIGN.md`），并选定新标志「点阵月」：亮度方格拼成的月亮，其中一格是橙灯。定稿入库时整节更新「标志」；在那之前界面用下面 2026-12-23 的几何，深色底上不垫底块。线上代码还是更早的版本，落地前以 `frontend/src/components/YexunMark.tsx` 和 `src/aion/demo/gate.py` 为准；旧几何见 git 历史（`git show 21080ee:docs/designs/yexun-brand.md`）。
+- 色值和字体的单一来源是 `frontend/src/next/styles/base.css`；本文件给出命名和用法。
 
 ## 命名
 
@@ -54,7 +54,7 @@
 
 - 同一页面放多枚带渐变的标志时，每枚的渐变 id 必须不同，否则隐藏其中一枚会让另一枚失色。
 - 光晕在大图文件里是 class 为 `lampg` 的圆，登录页只对它做明暗动画；系统设为减少动态时静止。
-- LAN-171 的巡轨细线只用在登录和门禁页的大图上，四个时相也只用在这两页（见 `DESIGN.md`「登录」）。
+- LAN-171 的巡轨细线只用在登录和门禁页的大图上，四个时相也只用在这两页（见 `docs/cockpit-content.md`「登录」）。
 
 ### 拂晓简报子标志
 
@@ -72,32 +72,32 @@
 
 ## 色彩命名
 
-数值见 `DESIGN.md`。品牌名只是给 token 起的别名，方便设计沟通：
+数值以 `frontend/src/next/styles/base.css` 为准。品牌名只是给 token 起的别名，方便设计沟通：
 
-| 品牌名 | DESIGN.md token | 用途 |
+| 品牌名 | 色值 | 用途 |
 | --- | --- | --- |
-| 夜幕 | `--night` `#0E1116` | 外框、导航、登录页夜空 |
-| 夜幕面 | `--night-2` `#171B22` | 夜色上的当前项 |
-| 白昼纸 | `--sheet` `#FFFFFF`（深色 `#15181E`） | 内容纸面 |
-| 月白 | `--moon` `#F2F1EC` | 标志、夜色上的主文字 |
-| 雾灰 | `--moon-2` `#A3A6AF` | 夜色上的说明文字 |
-| 巡灯 | `--lamp` `#FF6A2B` | 标志里的灯，和夜色面上的故障件 |
+| 夜幕 | `--bg` `#0B0B0B` | 页面的底、导航；登录页的夜空另用 `#0E1116` |
+| 夜幕面 | `--panel-1` `#1B1B1B` 到 `--panel-2` `#141414` | 面板 |
+| 月白 | `--ink` `#F4F4F3` | 主文字；标志用 `#F2F1EC` |
+| 雾灰 | `--ink-3` | 说明文字 |
+| 巡灯 | `--lamp` `#FF6A2B` | 标志里的灯，和昨夜要处理的事 |
 | 晓光 | `dawn` `#F6C28B` | 只用于拂晓简报与展示模式最后一屏，不进工作台日常界面 |
 
 规则：
 
-- 巡灯橙不做装饰色，不用于按钮、链接和选中态。白纸上的 P1 用 `DESIGN.md` 的 P1 色，不用巡灯橙。
-- P0–P3 语义色按 `DESIGN.md`「等级」使用，语义以 `docs/reporting.md` 为准，不得用品牌色替代或新造等级。
-- 工作台默认浅色，可切深色；登录页的夜空始终深色。
+- 巡灯橙不做装饰色，不用于按钮、链接和选中态。
+- P0–P3 的语义以 `docs/reporting.md` 为准，不新造等级。
+- 工作台默认深色，可切浅色；登录页的夜空始终深色。
 
 ## 字体
 
 | 角色 | 字体 | 说明 |
 | --- | --- | --- |
 | 字标 | Noto Serif SC 900 | SIL OFL。只以 SVG 路径出现，不再为大标题打包宋体子集 |
-| 界面里的拉丁字母和数字 | IBM Plex Sans 400 / 500 / 600 | SIL OFL，Latin 子集，表格数字用 `tabular-nums` |
+| 大数字 | Hedvig Letters Serif | SIL OFL |
+| 界面里的拉丁字母和小号数字 | Host Grotesk | SIL OFL，可变字重，表格数字用 `tabular-nums` |
 | 地址、命令 | IBM Plex Mono 400 / 500 | SIL OFL，Latin 子集 |
-| 中文 | 系统黑体 | `"Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif`，不打包 |
+| 中文 | 苹方，没有时用 Noto Sans SC | SIL OFL，按 unicode-range 切片打包，浏览器只取用到的几片 |
 
 替换 LAN-162 草稿里的 Atkinson Hyperlegible 与 B612 Mono。字体文件放 `frontend/src/assets/fonts/`，附 LICENSE 文本；子集化方式沿用仓库已有的 `frontend/tools/subset_display_font.py` 思路，不新增运行时依赖。
 
