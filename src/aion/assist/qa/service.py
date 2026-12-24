@@ -48,9 +48,8 @@ from aion.assist.qa.router import Router, build_router
 from aion.assist.qa.rules import redact
 from aion.assist.run import AssistRefused
 from aion.assist.settings import AssistSettings, parse_assist
-from aion.auth import IDLE_HEADER
 from aion.config import PROJECT_ROOT, ConfigError, inventory_path, load_settings, resolve_data_root
-from aion.demo.gate import FormHandler, Gate, GateError, LoginResult, Policy, client_ip, read_cookie, session_valid
+from aion.demo.gate import IDLE_HEADER, FormHandler, Gate, GateError, LoginResult, Policy, client_ip, read_cookie, session_valid
 from aion.inventory import InventoryError, load_inventory
 from aion.license import enforce_license
 

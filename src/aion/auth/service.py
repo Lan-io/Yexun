@@ -32,13 +32,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from aion.auth import IDLE_HEADER, api, pages, radius
+from aion.auth import api, pages, radius
 from aion.auth.assist_run import AUDIT_TARGET, AssistRunControl
 from aion.auth.assist_run import bad_value as assist_run_bad_value
 from aion.auth.cli import DEFAULT_DB
 from aion.auth.store import Account, AuthError, Policy, Session, Store
 from aion.config import PROJECT_ROOT, ConfigError, resolve_data_root
-from aion.demo.gate import GATE_PREFIX, GATE_TZ, FormHandler, client_ip, read_cookie
+from aion.demo.gate import GATE_PREFIX, GATE_TZ, IDLE_HEADER, FormHandler, client_ip, read_cookie
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
