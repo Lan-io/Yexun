@@ -44,7 +44,7 @@ test("a refused request is told in Chinese, without its code", () => {
   assert.notEqual(statusText(503), statusText(500));
 });
 
-const row = (device_id, ...states) => ({ device_id, hostname: device_id, cells: states.map((status, i) => ({ date: `2026-12-2${i}`, status })) });
+const row = (device_id, ...states) => ({ seen_before: false, device_id, hostname: device_id, cells: states.map((status, i) => ({ date: `2026-12-2${i}`, status })) });
 const seen = (...devices) => [...newcomers({ matrix: { dates: [], devices } })];
 
 test("a device that was never collected yet is new, not missed", () => {
@@ -52,6 +52,10 @@ test("a device that was never collected yet is new, not missed", () => {
   assert.deepEqual(seen(row("a", "healthy", "warning"), row("b", "not_run", "collect_failed")), [], "tried and failed is a record");
   assert.deepEqual(seen(row("a", "no_data", "not_run"), row("b", "no_data", "not_run")), [], "nobody was collected: that is no news of one device");
   assert.deepEqual([...newcomers(null)], []);
+  const long = { ...row("long", "not_run", "not_run"), seen_before: true };
+  assert.deepEqual(seen(row("a", "healthy", "healthy"), long), [], "collected before these nights: missed, not new");
+  const unsaid = { ...row("unsaid", "not_run", "not_run"), seen_before: undefined };
+  assert.deepEqual(seen(row("a", "healthy", "healthy"), unsaid), [], "new only when that is known");
 });
 
 const card = (device_id, status, extra = {}) => ({

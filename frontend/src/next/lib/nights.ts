@@ -40,12 +40,13 @@ function hasRecord(cell: MatrixCell | undefined): cell is MatrixCell {
 }
 
 /**
- * Devices of today's inventory that were not collected yet on the last of these nights, nor before: they are
- * not missed there. The history page counts the same way. None while nobody was collected at all.
+ * Devices of today's inventory that were not collected yet on the last of these nights, nor ever before: they are
+ * not missed there. One that was collected long ago is (``seen_before``). The history page counts the same way.
+ * None while nobody was collected at all.
  */
 export function newcomers(timeline: Pick<TimelinePayload, "matrix"> | null): ReadonlySet<string> {
   const devices = timeline?.matrix.devices ?? [];
-  const fresh = devices.filter((device) => !device.cells.some(hasRecord));
+  const fresh = devices.filter((device) => device.seen_before === false && !device.cells.some(hasRecord));
   return new Set(fresh.length < devices.length ? fresh.map((device) => device.device_id) : []);
 }
 
