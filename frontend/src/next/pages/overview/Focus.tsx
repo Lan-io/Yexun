@@ -2,19 +2,19 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api, useResource } from "../../../api/client";
 import type { DevicePayload, ParseWarning } from "../../../api/types";
-import { isHot } from "../../lib/board";
-import { frontOf } from "../../lib/chassis";
+import { isHot, type Trend } from "../../lib/board";
+import { frontOf, NOTED } from "../../lib/chassis";
 import { monthDay } from "../../lib/dates";
 import { panelNote, portFaults, portsCut } from "../../lib/device";
 import { kindName, vendorName } from "../../lib/find";
 import type { Night } from "../../lib/nights";
-import { missedText, rank, readingsOf, remarksOf, type FleetRow, type Overview, type Reading, type RiskLine } from "../../lib/overview";
+import { missedText, readingsOf, remarksOf, type FleetRow, type Overview, type Reading, type RiskLine } from "../../lib/overview";
 import { buildPanel } from "../../lib/panel";
 import { HOME } from "../../lib/sections";
 import { Chassis } from "../../parts/Chassis";
 import { HoldButton, type HoldAsk } from "../../parts/HoldDialog";
 import { Missing } from "../../parts/Notes";
-import { Severity } from "../../parts/Severity";
+import { RiskLines } from "../../parts/RiskLines";
 import { useNext } from "../../state";
 
 const COLLECTED = new Set<Night>(["ok", "p0", "p1", "p2", "p3", "unrated"]);
@@ -24,6 +24,8 @@ export function Focus({
   row,
   view,
   nights,
+  trend,
+  running,
   dates,
   warnings,
   onHold,
@@ -31,6 +33,9 @@ export function Focus({
   row: FleetRow;
   view: Overview;
   nights: readonly Night[] | undefined;
+  trend: Trend;
+  /** The batch of the night has not come to its end. */
+  running: boolean;
   dates: readonly string[];
   warnings: readonly ParseWarning[];
   /** Null for everyone who may not put a risk on hold. */
@@ -66,7 +71,7 @@ export function Focus({
           </Link>
         </div>
       </header>
-      {date && <Front key={row.id} row={row} date={date} word={word} nights={nights} dates={dates} active={line?.key} onPick={setKey} />}
+      {date && <Front key={row.id} row={row} date={date} word={word} nights={nights} trend={trend} dates={dates} active={line?.key} onPick={setKey} />}
       <dl className="specs">
         {specs.map(([name, reading, bad]) => (
           <div key={name}>
@@ -83,7 +88,7 @@ export function Focus({
           </div>
         ))}
       </dl>
-      <Advice row={row} view={view} line={line} word={word} />
+      <Advice row={row} view={view} running={running} line={line} word={word} />
     </div>
   );
 }
@@ -100,12 +105,12 @@ function Ticks({ part, hot }: { part: number | null; hot: boolean }) {
   );
 }
 
-function Advice({ row, view, line, word }: { row: FleetRow; view: Overview; line: RiskLine | undefined; word: string }) {
+function Advice({ row, view, running, line, word }: { row: FleetRow; view: Overview; running: boolean; line: RiskLine | undefined; word: string }) {
   if (!line) {
     const text = row.failed
       ? `${row.note}。${view.hasReport ? "" : "等级待简报评定。"}`
       : !row.measured
-        ? missedText(row, view.hasReport)
+        ? missedText(row, view.hasReport, running)
         : !view.hasReport
           ? "没有简报，暂无风险评定。"
           : row.unparsed
@@ -143,6 +148,7 @@ function Front({
   date,
   word,
   nights,
+  trend,
   dates,
   active,
   onPick,
@@ -151,11 +157,12 @@ function Front({
   date: string;
   word: string;
   nights: readonly Night[] | undefined;
+  trend: Trend;
   dates: readonly string[];
   active: string | undefined;
   onPick: (key: string) => void;
 }) {
-  const own = useResource<DevicePayload>(api.device(row.id, date));
+  const ghost = !row.measured;
   const last = useMemo<string | null>(() => {
     let day: string | null = null;
     nights?.slice(0, -1).forEach((night, i) => {
@@ -163,40 +170,29 @@ function Front({
     });
     return day;
   }, [nights, dates]);
-  const before = useResource<DevicePayload>(!row.measured && last ? api.device(row.id, last) : null);
-  const ghost = !row.measured;
-  const device = ghost ? before.data : own.data;
+  const own = useResource<DevicePayload>(ghost ? null : api.device(row.id, date));
+  const before = useResource<DevicePayload>(ghost && last ? api.device(row.id, last) : null);
+  const { data, error, loading, retry } = ghost ? before : own;
   const panel = useMemo(() => {
-    if (!device || portsCut(device)) return null;
-    const built = buildPanel(device, ghost ? new Map() : portFaults(row).text);
+    if (!data || portsCut(data)) return null;
+    const built = buildPanel(data, ghost ? new Map() : portFaults(row).text);
     return frontOf(built).length ? built : null;
-  }, [device, ghost, row]);
-  const waiting = own.loading || (ghost && before.loading);
-  const notes = !panel || row.lines.length > 2;
-  if (own.error) {
-    return (
-      <div className="focus-front">
-        <Missing what="设备面板" error={own.error} onRetry={own.retry} />
-      </div>
-    );
-  }
+  }, [data, ghost, row]);
+  const waiting = loading || (ghost && trend === "loading");
+  const why = ghost ? (trend === "missing" ? "近 30 夜未取到，没有可参照的面板。" : "没有可参照的面板。") : data ? noFront(data, word, last) : "";
+  // What is wrong with the device is known without its drawing.
+  const rest = panel ? row.lines.slice(NOTED) : row.lines;
   return (
     <div className="focus-front">
-      {panel ? <Chassis key={row.id} name={row.name} panel={panel} lines={row.lines} ghost={ghost} word={word} active={active} onPick={onPick} /> : <div className="chassis" />}
-      {!panel && !waiting && <p className="focus-note">{ghost ? "没有可参照的面板。" : own.data ? noFront(own.data, word, last) : ""}</p>}
-      {ghost && panel && last && <p className="focus-note">外形按 {monthDay(last)} 的数据画</p>}
-      {notes && row.lines.length > 0 && !waiting && (
-        <ul className="focus-lines" aria-label="风险">
-          {(panel ? row.lines.slice(2) : row.lines).map((line) => (
-            <li key={line.key}>
-              <button type="button" aria-pressed={line.key === active} title={line.source || undefined} onClick={() => onPick(line.key)}>
-                {rank(line.level) < 4 && <Severity level={line.level} />}
-                {line.text}
-              </button>
-            </li>
-          ))}
-        </ul>
+      {error ? (
+        <Missing what={ghost && last ? `${monthDay(last)} 的面板` : "设备面板"} error={error} onRetry={retry} />
+      ) : panel ? (
+        <Chassis key={row.id} name={row.name} panel={panel} lines={row.lines} ghostOf={ghost && last ? monthDay(last) : undefined} word={word} active={active} onPick={onPick} />
+      ) : (
+        <div className="chassis" />
       )}
+      {!panel && !waiting && !error && <p className="focus-note">{why}</p>}
+      {!waiting && <RiskLines lines={rest} active={active} onPick={onPick} />}
     </div>
   );
 }

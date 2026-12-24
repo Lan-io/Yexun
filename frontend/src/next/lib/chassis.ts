@@ -3,30 +3,49 @@
  * One face per stack member or chassis, a line per slot, ports two high, fans and power supplies on the right.
  * It is a drawing by name, not a picture of the real front.
  */
-import { portKey, type PanelUnit, type Panel, type Part, type Port, type PortGroup } from "./panel.ts";
+import { portKey, PORT_TEXT, type PanelUnit, type Panel, type Part, type Port, type PortGroup, type PortState } from "./panel.ts";
+import { isHot } from "./board.ts";
 import type { RiskLine } from "./overview.ts";
+
+export interface FrontRow {
+  /** Slot as in the port names, with the chassis before it where there is more than one: 「1/7」. */
+  mark: string;
+  groups: PortGroup[];
+}
 
 export interface FrontUnit {
   key: string;
-  label: string;
-  rows: PortGroup[][];
+  /** Number of a stack member; empty for a device of one unit and for a chassis with cards. */
+  mark: string;
+  rows: FrontRow[];
   fans: Part[];
   powers: Part[];
 }
 
-const frontUnit = (unit: PanelUnit): FrontUnit => ({
-  key: unit.key,
-  label: unit.label,
-  rows: unit.slots.filter((slot) => slot.key !== "management").map((slot) => slot.groups),
-  fans: unit.parts.filter((part) => part.kind === "fan"),
-  powers: unit.parts.filter((part) => part.kind === "power"),
-});
+function frontUnit(unit: PanelUnit): FrontUnit {
+  const own = /^\d+/.exec(unit.label)?.[0] ?? "";
+  const slots = unit.slots.filter((slot) => slot.key !== "management");
+  return {
+    key: unit.key,
+    mark: slots.length > 1 ? "" : own,
+    rows: slots.map((slot) => ({ mark: [own, /^\d+/.exec(slot.label)?.[0]].filter(Boolean).join("/"), groups: slot.groups })),
+    fans: unit.parts.filter((part) => part.kind === "fan"),
+    powers: unit.parts.filter((part) => part.kind === "power"),
+  };
+}
 
 /** Faces to draw; empty when the night has no physical port to place. */
 export function frontOf(panel: Panel): FrontUnit[] {
   const units = panel.units.map(frontUnit).filter((unit) => unit.rows.length || unit.fans.length || unit.powers.length);
   return units.some((unit) => unit.rows.length) ? units : [];
 }
+
+/** How many risks are pointed at on the drawing; the page lists the rest. */
+export const NOTED = 2;
+
+/** Ports a risk of the night is about that is still to be handled; the same for every way to draw them. */
+export const hotPortsOf = (lines: readonly RiskLine[]): Set<string> =>
+  new Set(lines.filter(isHot).flatMap(({ row }) => (row.ports?.length ? row.ports : row.port ? [row.port] : [])).map(portKey));
 
 export interface PlacedPort {
   port: Port;
@@ -49,9 +68,11 @@ export interface PlacedPart {
 
 export interface Face {
   key: string;
-  label: string;
+  mark: string;
   y: number;
   h: number;
+  /** One per slot of a chassis with cards. */
+  cards: { mark: string; y: number; h: number }[];
   ports: PlacedPort[];
   fans: PlacedPart[];
   powers: PlacedPart[];
@@ -78,20 +99,22 @@ const WIDE = 1.35;
 const BETWEEN = 0.7;
 /** Below this a port is a speck: the plain list of ports says more. */
 const SMALLEST = 7;
+const SMALLEST_ON_CARD = 5.5;
 const FACE_GAP = 5;
 
 const pairs = (group: PortGroup): number => Math.ceil(group.ports.length / 2);
-const columns = (row: readonly PortGroup[]): number => row.reduce((sum, group) => sum + pairs(group) * (group.wide ? WIDE : 1) + BETWEEN, -BETWEEN);
+const columns = ({ groups }: FrontRow): number => groups.reduce((sum, group) => sum + pairs(group) * (group.wide ? WIDE : 1) + BETWEEN, -BETWEEN);
 
 interface Room {
   narrow: boolean;
+  cards: boolean;
   left: number;
   bay: number;
 }
 
-const bandOf = (pitch: number, narrow: boolean): number => pitch * 1.8 + (narrow ? 9 : 14);
-const faceHeight = (unit: FrontUnit, pitch: number, { narrow, bay }: Room): number =>
-  Math.max(bay ? (narrow ? 34 : 52) : 28, unit.rows.length * bandOf(pitch, narrow) + 7);
+const bandOf = (pitch: number, { narrow, cards }: Room): number => pitch * 1.8 + (cards ? 5 : narrow ? 9 : 14);
+const faceHeight = (unit: FrontUnit, pitch: number, room: Room): number =>
+  Math.max(room.bay ? (room.narrow || room.cards ? 34 : 52) : 28, unit.rows.length * bandOf(pitch, room) + 7);
 
 /** The bay: fans in one or two lines as large as they fit, power supplies two high at the right edge. */
 function placeBay(unit: FrontUnit, from: number, to: number, y: number, h: number, narrow: boolean): Pick<Face, "fans" | "powers"> {
@@ -122,33 +145,39 @@ function placeBay(unit: FrontUnit, from: number, to: number, y: number, h: numbe
   return { fans, powers };
 }
 
-/** ``above`` and ``below``: room kept free for the notes. Null when the ports would get too small to read. */
+/**
+ * ``above`` and ``below``: room kept free for the notes. Null when the ports would get too small to read.
+ * A device with slots is a chassis seen from the front: hardly any lid, a card per slot with its number.
+ */
 export function layOut(units: readonly FrontUnit[], width: number, height: number, above: number, below: number): Layout | null {
   const narrow = width < 520;
   const w = Math.min(width - (narrow ? 20 : 64), 820);
-  const lid = Math.min(narrow ? 26 : 52, height * 0.14);
+  const cards = units.some((unit) => unit.rows.length > 1);
+  const lid = Math.min(cards ? 14 : narrow ? 26 : 52, height * 0.14);
   const bays = units.map((unit) => unit.fans.length + unit.powers.length > 0);
-  const room: Room = { narrow, left: narrow ? 12 : 34, bay: bays.some(Boolean) ? (narrow ? 72 : Math.min(150, w * 0.2)) : 0 };
+  const room: Room = { narrow, cards, left: cards && narrow ? 28 : narrow ? 14 : 34, bay: bays.some(Boolean) ? (narrow ? 72 : Math.min(150, w * 0.2)) : 0 };
   const widest = Math.max(...units.flatMap((unit) => unit.rows.map(columns)), 1);
   const free = height - above - below - lid;
   const total = (pitch: number) => units.reduce((sum, unit) => sum + faceHeight(unit, pitch, room) + FACE_GAP, -FACE_GAP);
   let pitch = Math.min(narrow ? (width < 400 ? 13 : 16) : 22, (w - room.left - (room.bay || 14) - 14) / widest);
-  while (pitch >= SMALLEST && total(pitch) > free) pitch -= 0.5;
-  if (pitch < SMALLEST) return null;
+  const smallest = cards ? SMALLEST_ON_CARD : SMALLEST;
+  while (pitch >= smallest && total(pitch) > free) pitch -= 0.5;
+  if (pitch < smallest) return null;
 
   const h = total(pitch);
   const x = (width - w) / 2;
   const y = above + lid + Math.max(0, (free - h) / 2);
   const port = pitch * 0.8;
-  const band = bandOf(pitch, narrow);
+  const band = bandOf(pitch, room);
   let top = y;
   const faces = units.map((unit, k): Face => {
     const own = faceHeight(unit, pitch, room);
     const spare = Math.max(0, (own - 7 - unit.rows.length * band) / 2);
+    const rowAt = (i: number) => top + 3.5 + i * band + spare;
     const ports = unit.rows.flatMap((row, i) => {
       let left = x + room.left;
-      const line = top + 3.5 + i * band + (narrow ? 4 : 7) + spare;
-      return row.flatMap((group) => {
+      const line = rowAt(i) + (cards ? 2.5 : narrow ? 4 : 7);
+      return row.groups.flatMap((group) => {
         const step = pitch * (group.wide ? WIDE : 1);
         const from = left;
         left += pairs(group) * step + pitch * BETWEEN;
@@ -165,9 +194,10 @@ export function layOut(units: readonly FrontUnit[], width: number, height: numbe
     const bay = bays[k] ? x + w - room.bay : null;
     const face: Face = {
       key: unit.key,
-      label: unit.label,
+      mark: unit.mark,
       y: top,
       h: own,
+      cards: cards ? unit.rows.map((row, i) => ({ mark: row.mark, y: rowAt(i) + 0.5, h: band - 1 })) : [],
       ports,
       bay,
       ...(bay === null ? { fans: [], powers: [] } : placeBay(unit, bay, x + w, top, own, narrow)),
@@ -178,8 +208,44 @@ export function layOut(units: readonly FrontUnit[], width: number, height: numbe
   return { x, y, w, h, lid, pitch, narrow, faces };
 }
 
-/** The lamp of the first face: for what has no place of its own, as a clock or a failed collection. */
-const lampOf = (layout: Layout): Point => [layout.x + (layout.narrow ? 6 : 16), layout.faces[0].y + layout.faces[0].h / 2 - 10];
+/** Height of a note; of the line at the bottom that says what the drawing is not; of a list of risks. */
+export const NOTE = 48;
+const CAPTION = 20;
+const LISTED = 38;
+
+/**
+ * The drawing with as many of the first two risks pointed at as it has room for. ``listed`` are the others: they have
+ * to be written under it, and with no drawing at all both are.
+ */
+export function fit(units: readonly FrontUnit[], width: number, height: number, lines: readonly RiskLine[]): { layout: Layout | null; pointed: RiskLine[]; listed: RiskLine[] } {
+  const noted = lines.slice(0, NOTED);
+  const rooms: [pointed: number, below: number][] =
+    noted.length > 1
+      ? [
+          [2, NOTE + 18 + CAPTION],
+          [1, LISTED + CAPTION],
+        ]
+      : [[noted.length, 12 + CAPTION]];
+  for (const [n, below] of width && height ? rooms : []) {
+    const layout = layOut(units, width, height, n ? NOTE + 18 : 14, below);
+    if (layout) return { layout, pointed: noted.slice(0, n), listed: noted.slice(n) };
+  }
+  return { layout: null, pointed: [], listed: noted };
+}
+
+/** What may be said of a port, the same however it is drawn. Of a night without data only that it is there. */
+export function markOf(port: Port, hotPorts: ReadonlySet<string>, ghost: boolean): { state?: PortState; fault?: true; hot?: true; title?: string } {
+  if (ghost) return {};
+  return {
+    state: port.state,
+    fault: port.fault ? true : undefined,
+    hot: hotPorts.has(portKey(port.name)) || undefined,
+    title: `${port.name} ${PORT_TEXT[port.state]}${port.fault ? `，${port.fault}` : ""}`,
+  };
+}
+
+/** The corner of the lid beside the vents: for what has no place of its own, as a clock or a failed collection. */
+const lampOf = (layout: Layout): Point => [layout.x + layout.w * 0.035 + 9, layout.y - layout.lid * 0.5];
 /** The chip under the lid: processor, memory, heat. */
 export const chipOf = (layout: Layout): Point => [layout.x + layout.w / 2, layout.y - layout.lid * 0.72];
 export const onChip = (code: string | undefined): boolean => /^(?:cpu|mem|temp)/.test(code ?? "");

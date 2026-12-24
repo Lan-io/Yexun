@@ -249,6 +249,13 @@
 .figure-plot svg {
   display: block;
 }
+.figure-plot p {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
 .fade-from {
   stop-color: var(--ink);
   stop-opacity: 0.6;
@@ -566,28 +573,8 @@
   bottom: auto;
   text-align: center;
 }
-.focus-lines {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.focus-front > .risk-lines {
   padding: 0 16px 12px;
-}
-.focus-lines button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 10px 3px 6px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--well);
-  font-size: 12px;
-  line-height: 20px;
-  text-align: left;
-  color: var(--ink-2);
-}
-.focus-lines button[aria-pressed="true"] {
-  box-shadow: 0 0 0 1px var(--ink-3);
-  color: var(--ink);
 }
 .specs {
   display: grid;

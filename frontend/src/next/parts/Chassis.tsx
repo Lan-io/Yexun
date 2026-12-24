@@ -1,24 +1,24 @@
 import { memo, useMemo, useRef, type CSSProperties } from "react";
 import { isHot, ageText } from "../lib/board";
-import { chipOf, frontOf, layOut, noteAt, onChip, placeOf, type Face, type Layout, type PlacedPart, type PlacedPort } from "../lib/chassis";
+import { chipOf, fit, frontOf, hotPortsOf, markOf, NOTE, noteAt, onChip, placeOf, type Face, type Layout, type PlacedPart, type PlacedPort } from "../lib/chassis";
 import { rank, type RiskLine } from "../lib/overview";
-import { portKey, PORT_TEXT, type Panel } from "../lib/panel";
+import type { Panel } from "../lib/panel";
+import { RiskLines } from "./RiskLines";
 import { Severity } from "./Severity";
 import { useSize } from "./useSize";
 
-const NOTE = 48;
 const r = (value: number): number => Math.round(value * 10) / 10;
 
 /**
  * The front of a device, drawn from the interface names, fans and power supplies of the night (lib/chassis.ts).
- * Up to two risks are pointed at. ``ghost``: only the outline, for a night without data.
- * Too many ports for the room: the same ports as dots.
+ * Up to two risks are pointed at. ``ghostOf``: only the outline, for a night without data, and the day it is taken from.
+ * Too many ports for the room: the same ports as dots, and the two risks as a list.
  */
 export function Chassis({
   name,
   panel,
   lines,
-  ghost = false,
+  ghostOf,
   word,
   active,
   onPick,
@@ -26,7 +26,7 @@ export function Chassis({
   name: string;
   panel: Panel;
   lines: readonly RiskLine[];
-  ghost?: boolean;
+  ghostOf?: string;
   word: string;
   /** Key of the risk that is explained elsewhere on the page. */
   active?: string;
@@ -34,18 +34,16 @@ export function Chassis({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, height] = useSize(box);
-  const noted = lines.slice(0, 2);
+  const ghost = ghostOf !== undefined;
+  const hotPorts = useMemo(() => hotPortsOf(lines), [lines]);
   const units = useMemo(() => frontOf(panel), [panel]);
-  const layout = useMemo(
-    () => (width && height ? layOut(units, width, height, noted.length ? NOTE + 22 : 14, noted.length > 1 ? NOTE + 24 : 26) : null),
-    [units, width, height, noted.length],
-  );
+  const { layout, pointed, listed } = useMemo(() => fit(units, width, height, lines), [units, width, height, lines]);
   return (
     <div className="chassis" ref={box}>
       {layout && (
         <>
-          <Front name={name} layout={layout} panel={panel} lines={lines} ghost={ghost} width={width} height={height} />
-          {noted.map((line, i) => {
+          <Front name={name} layout={layout} panel={panel} lines={lines} pointed={pointed} ghost={ghost} hotPorts={hotPorts} width={width} height={height} />
+          {pointed.map((line, i) => {
             const note = noteAt(placeOf(line, layout), i === 0, layout, width);
             const at: CSSProperties = { left: r(note.left), width: r(note.width), height: NOTE, top: r(note.above ? note.edge - NOTE : note.edge) };
             const inside = (
@@ -70,25 +68,36 @@ export function Chassis({
           })}
         </>
       )}
-      {width > 0 && height > 0 && !layout && <Small panel={panel} />}
+      {width > 0 && height > 0 && !layout && (
+        <div className="chassis-small">
+          <Small panel={panel} ghost={ghost} hotPorts={hotPorts} />
+          <RiskLines lines={listed} active={active} onPick={onPick} />
+        </div>
+      )}
+      {/* Next to a real switch one would count ports by this drawing. */}
+      <div className="chassis-foot">
+        <p>{ghost ? `外形按 ${ghostOf} 的接口名画，不是实物位置` : "按接口名排列，不是实物位置"}</p>
+        {layout && <RiskLines lines={listed} active={active} onPick={onPick} />}
+      </div>
     </div>
   );
 }
 
 /** Too many ports for the room: the same ports as plain dots, a line per group. */
-function Small({ panel }: { panel: Panel }) {
+function Small({ panel, ghost, hotPorts }: { panel: Panel; ghost: boolean; hotPorts: ReadonlySet<string> }) {
   return (
-    <div className="chassis-small">
+    <div data-ghost={ghost || undefined}>
       {panel.units.map((unit) => (
         <div key={unit.key}>
           {unit.label && <b>{unit.label}</b>}
           {unit.slots.map((slot) => (
             <div key={slot.key} className="chassis-slot">
               {slot.groups.map((group) => (
-                <span key={group.key} role="img" aria-label={`${group.label}，Up ${group.ports.filter((port) => port.state === "up").length}/${group.ports.length}`}>
-                  {group.ports.map((port) => (
-                    <i key={port.name} data-port={port.state} data-fault={port.fault ? "" : undefined} title={`${port.name} ${PORT_TEXT[port.state]}`} />
-                  ))}
+                <span key={group.key} role="img" aria-label={`${group.label}，${ghost ? "没有数据" : `Up ${group.ports.filter((port) => port.state === "up").length}/${group.ports.length}`}`}>
+                  {group.ports.map((port) => {
+                    const { state, fault, hot, title } = markOf(port, hotPorts, ghost);
+                    return <i key={port.name} data-port={state} data-fault={fault} data-hot={hot} title={title} />;
+                  })}
                 </span>
               ))}
             </div>
@@ -104,7 +113,9 @@ const Front = memo(function Front({
   layout,
   panel,
   lines,
+  pointed,
   ghost,
+  hotPorts,
   width,
   height,
 }: {
@@ -112,13 +123,14 @@ const Front = memo(function Front({
   layout: Layout;
   panel: Panel;
   lines: readonly RiskLine[];
+  pointed: readonly RiskLine[];
   ghost: boolean;
+  hotPorts: ReadonlySet<string>;
   width: number;
   height: number;
 }) {
   const { x, y, w, h, lid } = layout;
   const hot = lines.filter(isHot);
-  const hotPorts = new Set(hot.flatMap(({ row }) => (row.ports?.length ? row.ports : row.port ? [row.port] : [])).map(portKey));
   const hotPart = { fan: hot.some(({ row }) => row.code === "env_fan_fault"), power: hot.some(({ row }) => row.code === "env_power_fault") };
   const chip = lines.find((line) => onChip(line.row.code));
   const inset = w * 0.07;
@@ -171,7 +183,7 @@ const Front = memo(function Front({
         <Unit key={face.key} face={face} layout={layout} ghost={ghost} hotPorts={hotPorts} hotPart={hotPart} />
       ))}
       {!ghost && <rect fill="url(#cs-mirror)" x={r(x)} y={r(y + h + 2)} width={r(w)} height={r(Math.max(0, Math.min(40, height - y - h - 2)))} />}
-      {lines.slice(0, 2).map((line, i) => {
+      {pointed.map((line, i) => {
         const { wire } = noteAt(placeOf(line, layout), i === 0, layout, width);
         return (
           <g key={line.key} className="cs-wire" data-hot={isHot(line) || undefined}>
@@ -240,9 +252,21 @@ function Unit({
           )}
         </>
       )}
-      {!narrow && [0, 1, 2].map((k) => <circle key={k} className="cs-led" data-dim={k === 2 || undefined} cx={r(x + 16)} cy={r(y + h / 2 - 10 + k * 10)} r="2.1" />)}
+      {face.cards.map((card) => (
+        <g key={card.mark}>
+          <rect className="cs-card" x={r(x + 3)} y={r(card.y)} width={r((bay ?? x + w) - x - 6)} height={r(card.h)} rx="2" />
+          <text className="cs-mark" x={r(x + (narrow ? 15 : 19))} y={r(card.y + card.h / 2 + 4.2)}>
+            {card.mark}
+          </text>
+        </g>
+      ))}
+      {face.mark && (
+        <text className="cs-mark" x={r(x + (narrow ? 8 : 17))} y={r(y + h / 2 + 4.2)}>
+          {face.mark}
+        </text>
+      )}
       {face.ports.map((item) => (
-        <Socket key={item.port.name} item={item} pitch={pitch} ghost={ghost} hot={hotPorts.has(portKey(item.port.name))} />
+        <Socket key={item.port.name} item={item} pitch={pitch} ghost={ghost} hotPorts={hotPorts} />
       ))}
       {face.fans.map((item) => (
         <Fan key={item.part.key} item={item} ghost={ghost} hot={hotPart.fan && item.part.state === "bad"} />
@@ -254,15 +278,14 @@ function Unit({
   );
 }
 
-function Socket({ item: { port, x, y, w, h, upper }, pitch, ghost, hot }: { item: PlacedPort; pitch: number; ghost: boolean; hot: boolean }) {
-  if (ghost) return <rect className="cs-port" x={r(x)} y={r(y)} width={r(w)} height={r(h)} rx="1.6" />;
-  const text = `${port.name} ${PORT_TEXT[port.state]}${port.fault ? `，${port.fault}` : ""}`;
+function Socket({ item: { port, x, y, w, h, upper }, pitch, ghost, hotPorts }: { item: PlacedPort; pitch: number; ghost: boolean; hotPorts: ReadonlySet<string> }) {
+  const { state, fault, hot, title } = markOf(port, hotPorts, ghost);
   return (
     <g>
-      <title>{text}</title>
+      {title && <title>{title}</title>}
       {hot && <circle className="cs-glow" cx={r(x + w / 2)} cy={r(y + h / 2)} r={r(pitch * 2.3)} />}
-      <rect className="cs-port" data-port={port.state} data-hot={hot || undefined} data-fault={port.fault ? "" : undefined} x={r(x)} y={r(y)} width={r(w)} height={r(h)} rx="1.8" />
-      {port.state === "up" && !hot && <rect fill="#1a1a1a" opacity=".8" x={r(x + w * 0.24)} y={r(y + h * (upper ? 0.12 : 0.62))} width={r(w * 0.52)} height={r(h * 0.26)} />}
+      <rect className="cs-port" data-port={state} data-hot={hot} data-fault={fault} x={r(x)} y={r(y)} width={r(w)} height={r(h)} rx="1.8" />
+      {state === "up" && !hot && <rect fill="#1a1a1a" opacity=".8" x={r(x + w * 0.24)} y={r(y + h * (upper ? 0.12 : 0.62))} width={r(w * 0.52)} height={r(h * 0.26)} />}
     </g>
   );
 }

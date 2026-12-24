@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { roundText, type Bar, type Run, type Step } from "../../lib/board";
+import { lastText, roundText, type Bar, type Run, type Step } from "../../lib/board";
 import { ROUND_NAME } from "../../lib/collect";
 import { HOME } from "../../lib/sections";
 import { Tip, useTip } from "../../parts/Tip";
@@ -33,7 +33,7 @@ export function RunBoard({ run, steps, onDevice }: { run: Run; steps: Step[]; on
         className="runs-plot"
         ref={box}
         role="img"
-        aria-label={bars.length ? `${bars.length} 次会话，最长 ${Math.round(most)} 秒${run.done ? `，${run.done} 采完` : ""}${run.failed.length ? `，失败 ${run.failed.length} 次` : ""}` : "没有会话记录"}
+        aria-label={bars.length ? `${bars.length} 次会话，最长 ${Math.round(most)} 秒${run.last ? `，${lastText(run)}` : ""}${run.failed.length ? `，失败 ${run.failed.length} 次` : ""}` : "没有会话记录"}
         onPointerLeave={() => {
           setOver(null);
           show(null);
@@ -83,7 +83,7 @@ export function RunBoard({ run, steps, onDevice }: { run: Run; steps: Step[]; on
               <>
                 <circle className="run-end" cx={plot.end[0]} cy={plot.end[1]} r="3.4" />
                 <text x={width - PAD} y={TOP - 14} textAnchor="end">
-                  {run.done} 采完
+                  {lastText(run)}
                 </text>
               </>
             )}

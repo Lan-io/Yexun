@@ -1,6 +1,6 @@
 /** LAN-256: the panels of the overview as data. Pure; every number is one the API gave. */
 import type { FleetPayload, PipelinePayload } from "../../api/types";
-import { axisOf, deviceRows, isTonight, ROUND_NAME, ROUNDS, stagesOf, type AiInput, type Round, type Stage } from "./collect.ts";
+import { axisOf, deviceRows, isTonight, ROUND_NAME, ROUNDS, roundTimes, stagesOf, type AiInput, type Round, type Stage } from "./collect.ts";
 import type { HistoryNight } from "./history.ts";
 import { GROUPS, holdText, rank, replacedText, type FleetRow, type Group, type RiskLine } from "./overview.ts";
 import { clock, secondsBetween, stampSeconds } from "./units.ts";
@@ -110,10 +110,41 @@ export interface Run {
   /** From the start of the first session to the end of the last one, with the pause between the rounds. */
   span: number | null;
   /** Clock time at which the last session ended. */
-  done: string;
+  last: string;
+  /** Both rounds have an end: only then is it the end of the collection. */
+  ended: boolean;
   slowest: Bar | null;
   failed: Bar[];
 }
+
+/** When a round ended, or in what state it was left: running, stopped, without a record. */
+export function roundEnd(fleet: FleetPayload, pipeline: PipelinePayload | null, round: Round): { at: string; state: string } {
+  const stage = batchStages(fleet, pipeline)[ROUNDS.indexOf(round)];
+  const at = clock(roundTimes(fleet, round, pipeline).end);
+  // A round that was stopped has an end too, and is not done.
+  return { at: at && !stage.fault && (stage.dot === "done" || stage.dot === "part") ? at : "", state: stage.state };
+}
+
+/** What a round that did not finish leaves to say, for the first of them; empty when both did. */
+export function openRound(fleet: FleetPayload, pipeline: PipelinePayload | null): string {
+  const round = ROUNDS.find((item) => !roundEnd(fleet, pipeline, item).at);
+  return round ? `${ROUND_NAME[round]}${roundEnd(fleet, pipeline, round).state}` : "";
+}
+
+/** Length of both rounds together. Of one alone it says so: the sum would look like a quick night. */
+export function lengthOf(fleet: FleetPayload, pipeline: PipelinePayload | null): { seconds: number | null; both: boolean; note: string } {
+  const known = ROUNDS.filter((round) => typeof fleet.runs[round]?.duration_s === "number" && roundEnd(fleet, pipeline, round).at);
+  const seconds = known.length ? known.reduce((sum, round) => sum + (fleet.runs[round]?.duration_s ?? 0), 0) : null;
+  const both = known.length === ROUNDS.length;
+  const open = openRound(fleet, pipeline);
+  return { seconds, both, note: both ? "" : seconds === null ? open || "没有用时记录" : [`只算${ROUND_NAME[known[0]]}`, open].filter(Boolean).join("，") };
+}
+
+/** Whether the last 30 nights are there; what is taken from them is said to be missing, not to be nothing. */
+export type Trend = "ok" | "loading" | "missing";
+
+/** 「最后一次会话 02:36:01」 as long as nobody can say that it was the last one. */
+export const lastText = (run: Pick<Run, "last" | "ended">): string => (run.last ? (run.ended ? `${run.last} 采完` : `最后一次会话 ${run.last}`) : "");
 
 /** Every session in the order it ran. */
 export function runOf(fleet: FleetPayload, pipeline: PipelinePayload | null): Run {
@@ -141,7 +172,8 @@ export function runOf(fleet: FleetPayload, pipeline: PipelinePayload | null): Ru
     bars,
     most: Math.max(1, ...bars.map((bar) => bar.seconds)),
     span: bars.reduce<number | null>((most, bar) => (bar.end === null ? most : Math.max(most ?? 0, bar.end)), null),
-    done: clock(ends.sort().at(-1)),
+    last: clock(ends.sort().at(-1)),
+    ended: ROUNDS.every((round) => roundEnd(fleet, pipeline, round).at),
     slowest: good.length > 1 ? good.reduce((most, bar) => (bar.seconds > most.seconds ? bar : most)) : null,
     failed: bars.filter((bar) => bar.failed),
   };
@@ -177,8 +209,8 @@ export function stepsOf(stages: readonly Stage[], fleet: FleetPayload, pipeline:
 
 /** 「昨夜的巡检 02:41 完成，拂晓简报和登记表已生成。」 What is running or went wrong is said by `batchNotice`. */
 export function leadText(fleet: FleetPayload, pipeline: PipelinePayload | null, word: string): string {
-  const last = [...ROUNDS].reverse().find((round) => fleet.runs[round]?.finished_at);
-  const end = last ? clock(fleet.runs[last]?.finished_at).slice(0, 5) : "";
+  const [basic, standard] = ROUNDS.map((round) => roundEnd(fleet, pipeline, round));
+  const one = ({ at, state }: { at: string; state: string }) => (at ? ` ${at.slice(0, 5)} 完成` : state);
   const files: [string, boolean][] = [
     ["拂晓简报", fleet.analysis !== null],
     ["登记表", batchStages(fleet, pipeline)[3]?.dot === "done"],
@@ -186,7 +218,11 @@ export function leadText(fleet: FleetPayload, pipeline: PipelinePayload | null, 
   const made = files.filter(([, there]) => there).map(([name]) => name);
   const missing = files.filter(([, there]) => !there).map(([name]) => name);
   const parts = [
-    end ? `${word}的巡检 ${end} 完成` : `${word}没有巡检的结束记录`,
+    basic.at && standard.at
+      ? `${word}的巡检 ${standard.at.slice(0, 5)} 完成`
+      : !basic.at && basic.state === standard.state
+        ? `${word}的两次巡检${basic.state}`
+        : `${word}的${ROUND_NAME.basic}${one(basic)}，${ROUND_NAME.standard}${one(standard)}`,
     made.length ? `${made.join("和")}已生成` : "",
     missing.length ? `${missing.join("和")}未生成` : "",
   ];

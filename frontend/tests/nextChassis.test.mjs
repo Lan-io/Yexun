@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { chipOf, frontOf, layOut, noteAt, placeOf } from "../src/next/lib/chassis.ts";
+import { chipOf, fit, frontOf, hotPortsOf, layOut, markOf, noteAt, placeOf } from "../src/next/lib/chassis.ts";
 import { buildPanel } from "../src/next/lib/panel.ts";
 
 const range = (prefix, from, to) => Array.from({ length: to - from + 1 }, (_, i) => `${prefix}${from + i}`);
@@ -53,6 +53,52 @@ test("nothing leaves its face, and no port lies on another, at any size it is dr
       }
     }
   }
+});
+
+const risk = (code, level, extra = {}, own = {}) => ({ key: code, level, held: false, ...line(code, extra), ...own });
+const fullCore = buildPanel(
+  {
+    interfaces: { totals: null, sample: recorded("huawei_s12700e/display_interface_brief.txt") },
+    environment: { fans: { items: [1, 2].flatMap((n) => [part(n, "FAN1", "Normal"), part(n, "FAN2", "Normal")]) }, power: { items: [part(1, "PWR1", "Normal"), part(2, "PWR2", "Abnormal")] } },
+    stack: null,
+  },
+  new Map([["XGigabitEthernet1/7/0/9", "端口 Down"]]),
+);
+
+test("a chassis is drawn card by card under the slot of its port names", () => {
+  const { faces } = layOut(frontOf(fullCore), 571, 280, 66, 86);
+  assert.deepEqual(faces.map((face) => face.cards.map((card) => card.mark)), [["1/6", "1/7", "1/8"], ["2/6", "2/7", "2/8"]]);
+  assert.deepEqual(layOut(frontOf(access), 571, 330, 70, 72).faces.map((face) => [face.mark, face.cards.length]), [["0", 0], ["1", 0]]);
+  for (const face of faces)
+    for (const { port, y, h } of face.ports) {
+      const card = face.cards.find((item) => port.name.includes(`Ethernet${item.mark}/`) || port.name.includes(`GE${item.mark}/`));
+      assert.ok(card && y >= card.y && y + h <= card.y + card.h, port.name);
+    }
+});
+
+test("every risk is pointed at or listed, whatever room there is", () => {
+  const lines = [risk("cpu_high", "P1"), risk("env_power_fault", "P1")];
+  for (const [width, height, pointed] of [[571, 280, 2], [354, 250, 1], [354, 120, 0]]) {
+    const found = fit(frontOf(fullCore), width, height, lines);
+    assert.equal(found.pointed.length, pointed, `${width} by ${height}`);
+    assert.equal(found.layout === null, pointed === 0);
+    assert.deepEqual([...found.pointed, ...found.listed], lines);
+  }
+  assert.deepEqual(fit(frontOf(fullCore), 354, 120, lines.slice(0, 1)).listed.length, 1, "also a single one");
+});
+
+test("a port says the same in the drawing and as a dot; a night without data says nothing of it", () => {
+  const lines = [
+    risk("alarm_port_down", "P2", { ports: ["XGE1/7/0/9"] }),
+    risk("alarm_port_down", "P2", { ports: ["XGE1/7/0/10"] }, { held: true }),
+    risk("optical_rx_low", "P3", { ports: ["XGE1/7/0/11"] }),
+  ];
+  const hot = hotPortsOf(lines);
+  assert.equal(hot.size, 1, "neither on hold nor P3");
+  const port = { name: "XGigabitEthernet1/7/0/9", state: "down", fault: "端口 Down" };
+  assert.deepEqual(markOf(port, hot, false), { state: "down", fault: true, hot: true, title: "XGigabitEthernet1/7/0/9 Down，端口 Down" });
+  assert.equal(markOf({ ...port, name: "XGigabitEthernet1/7/0/10" }, hot, false).hot, undefined);
+  assert.deepEqual(markOf(port, hot, true), {});
 });
 
 test("no drawing instead of specks, and none without ports", () => {

@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState, type PointerEvent } from "react";
+import { memo, useMemo, useRef, useState, type MouseEvent } from "react";
 import { highest, METRICS, type Load as LoadRow, type Metric } from "../../lib/board";
 import { Roll } from "../../parts/Roll";
 import { useSize } from "../../parts/useSize";
@@ -11,7 +11,7 @@ export function Load({ loads, onDevice }: { loads: LoadRow[]; onDevice: (id: str
   const [over, setOver] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [width, height] = useSize(box);
-  const at = (event: PointerEvent): number => {
+  const at = (event: MouseEvent): number => {
     const { left, width: wide } = event.currentTarget.getBoundingClientRect();
     return Math.max(0, Math.min(loads.length - 1, Math.floor(((event.clientX - left) / wide) * loads.length)));
   };
@@ -45,7 +45,8 @@ export function Load({ loads, onDevice }: { loads: LoadRow[]; onDevice: (id: str
         aria-hidden="true"
         onPointerMove={(event) => setOver(at(event))}
         onPointerLeave={() => setOver(null)}
-        onClick={() => over !== null && onDevice(loads[over].id)}
+        // By its own place: a finger presses without having pointed first.
+        onClick={(event) => loads.length > 0 && onDevice(loads[at(event)].id)}
       >
         {width > 0 && loads.length > 0 && <Dots key={metric} loads={loads} metric={metric} over={over} width={width} height={height} />}
       </div>

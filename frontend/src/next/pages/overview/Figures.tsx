@@ -1,5 +1,5 @@
 import { useMemo, useRef, type PointerEvent, type ReactNode } from "react";
-import { changedCount, changeText, curveRange, type Bar } from "../../lib/board";
+import { changedCount, changeText, curveRange, lengthOf, openRound, roundText, type Bar, type Trend } from "../../lib/board";
 import { monthDay } from "../../lib/dates";
 import type { HistoryNight } from "../../lib/history";
 import type { Overview } from "../../lib/overview";
@@ -26,6 +26,10 @@ function Figure({ name, value, note, hot, children }: { name: string; value: Rea
 /** The four figures of the night; pointing at an earlier night puts its figures here. */
 export function Figures({
   view,
+  length,
+  open,
+  running,
+  trend,
   nights,
   bars,
   names,
@@ -33,7 +37,12 @@ export function Figures({
   onDevice,
 }: {
   view: Overview;
-  /** Empty until the nights are here. */
+  length: ReturnType<typeof lengthOf>;
+  /** The round that did not finish; empty when both did. */
+  open: ReturnType<typeof openRound>;
+  running: boolean;
+  trend: Trend;
+  /** Empty until the nights are here, and when they could not be read. */
   nights: HistoryNight[];
   /** Sessions of the night on screen. */
   bars: Bar[];
@@ -52,7 +61,8 @@ export function Figures({
   const rate = past ? night?.rate : view.rate;
   const collected = past ? night?.collected : { ok: view.collected, total: view.total };
   const changed = past ? changedCount(night) : view.changed;
-  const seconds = night?.seconds ?? null;
+  const seconds = past ? (night?.seconds ?? null) : length.seconds;
+  const none = trend === "missing" ? "近 30 夜未取到" : "";
   const failed = view.rows.filter((row) => row.failed);
   const missed = view.total - view.collected - failed.length;
   const number = (value: number | null | undefined, unit: ReactNode) =>
@@ -68,7 +78,7 @@ export function Figures({
   return (
     <>
       <Figure name="健康设备率" value={number(rate, "%")} note={day || changeText(rate, before?.rate, " 个百分点") || (rate === null ? "没有简报" : "")}>
-        <Curve values={nights.map((item) => item.rate)} pick={pick} label={rangeText(nights.map((item) => item.rate), "%")} />
+        <Curve none={none} values={nights.map((item) => item.rate)} pick={pick} label={rangeText(nights.map((item) => item.rate), "%")} />
       </Figure>
       <Figure
         name="采集成功"
@@ -85,14 +95,14 @@ export function Figures({
         hot={!past && failed.length > 0}
         note={
           day ||
-          [failed.length === 1 ? `${failed[0].name} 失败` : failed.length ? `${failed.length} 台失败` : "", missed > 0 ? `${missed} 台未采集` : ""].filter(Boolean).join("，") ||
-          (view.total ? "全部成功" : "没有设备")
+          [failed.length === 1 ? `${failed[0].name} 失败` : failed.length ? `${failed.length} 台失败` : "", missed > 0 ? `${missed} 台${running ? "还没有采到" : "未采集"}` : ""].filter(Boolean).join("，") ||
+          (view.total ? open || "全部成功" : "没有设备")
         }
       >
         <Sessions bars={bars} dim={past} onDevice={onDevice} />
       </Figure>
       <Figure name="配置有变化" value={number(changed, <small>台</small>)} note={day || (names.length ? (names.length > 2 ? [names[0], `等 ${names.length} 台`] : names).map((name) => <span key={name}>{name}</span>) : changed === null ? "没有比较" : "")}>
-        <Blocks values={nights.map(changedCount)} pick={pick} />
+        <Blocks none={none} values={nights.map(changedCount)} pick={pick} />
       </Figure>
       <Figure
         name="巡检用时"
@@ -112,9 +122,9 @@ export function Figures({
             </>
           )
         }
-        note={day || changeText(seconds, before?.seconds, " 秒") || (seconds === null ? "没有结束记录" : "")}
+        note={past ? [day, seconds === null ? "没有用时记录" : ""].filter(Boolean).join("，") : length.note || changeText(seconds, before?.seconds, " 秒")}
       >
-        <Curve dashed values={nights.map((item) => item.seconds)} pick={pick} label={rangeText(nights.map((item) => item.seconds), " 秒")} />
+        <Curve none={none} dashed values={nights.map((item) => item.seconds)} pick={pick} label={rangeText(nights.map((item) => item.seconds), " 秒")} />
       </Figure>
     </>
   );
@@ -126,7 +136,7 @@ function rangeText(values: (number | null)[], unit: string): string {
 }
 
 /** A value a night as a line over fine strokes. It breaks where a night has no value. */
-function Curve({ values, dashed, pick, label }: { values: (number | null)[]; dashed?: boolean; pick: NightPick; label: string }) {
+function Curve({ values, none, dashed, pick, label }: { values: (number | null)[]; none: string; dashed?: boolean; pick: NightPick; label: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, height] = useSize(box);
   const handlers = useNightPick(pick);
@@ -154,8 +164,9 @@ function Curve({ values, dashed, pick, label }: { values: (number | null)[]; das
   }, [values, width, height]);
   const point = pick.at === null ? null : points[pick.at];
   return (
-    <div className="figure-plot" ref={box} role="img" aria-label={label} {...handlers}>
-      {width > 0 && (
+    <div className="figure-plot" ref={box} role="img" aria-label={none || label} {...handlers}>
+      {none && <p>{none}</p>}
+      {width > 0 && values.length > 0 && (
         <svg width={width} height={height}>
           <defs>
             <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2={height}>
@@ -183,10 +194,10 @@ function Curve({ values, dashed, pick, label }: { values: (number | null)[]; das
 function Sessions({ bars, dim, onDevice }: { bars: Bar[]; dim: boolean; onDevice: (id: string) => void }) {
   const [tip, show] = useTip();
   const devices = useMemo(() => {
-    const all = new Map<string, { id: string; name: string; seconds: number; failed: boolean }>();
+    const all = new Map<string, { id: string; name: string; seconds: number; failed: boolean; text: string }>();
     for (const bar of bars) {
-      const own = all.get(bar.id) ?? { id: bar.id, name: bar.name, seconds: 0, failed: false };
-      all.set(bar.id, { ...own, seconds: own.seconds + bar.seconds, failed: own.failed || bar.failed });
+      const own = all.get(bar.id) ?? { id: bar.id, name: bar.name, seconds: 0, failed: false, text: "" };
+      all.set(bar.id, { ...own, seconds: own.seconds + bar.seconds, failed: own.failed || bar.failed, text: own.text ? `两次会话 ${Math.round(own.seconds + bar.seconds)} 秒` : roundText(bar) });
     }
     return [...all.values()].sort((a, b) => a.id.localeCompare(b.id));
   }, [bars]);
@@ -196,7 +207,7 @@ function Sessions({ bars, dim, onDevice }: { bars: Bar[]; dim: boolean; onDevice
       {devices.map((device, i) => (
         <span
           key={device.id}
-          onPointerMove={(event: PointerEvent) => show(event, device.name, device.failed ? "采集失败" : `两次会话 ${Math.round(device.seconds)} 秒`)}
+          onPointerMove={(event: PointerEvent) => show(event, device.name, device.failed ? "采集失败" : device.text)}
           onClick={() => onDevice(device.id)}
         >
           <i data-failed={device.failed || undefined} style={{ height: `${Math.max(4, (device.seconds / most) * 100)}%`, animationDelay: `${350 + i * 22}ms` }} />
@@ -208,7 +219,7 @@ function Sessions({ bars, dim, onDevice }: { bars: Bar[]; dim: boolean; onDevice
 }
 
 /** A block for each device whose configuration changed; a night without a comparison stays empty. */
-function Blocks({ values, pick }: { values: (number | null)[]; pick: NightPick }) {
+function Blocks({ values, none, pick }: { values: (number | null)[]; none: string; pick: NightPick }) {
   const handlers = useNightPick(pick, PAD, PAD);
   const rows = Math.max(3, ...values.map((value) => value ?? 0));
   const now = pick.at ?? values.length - 1;
@@ -218,9 +229,10 @@ function Blocks({ values, pick }: { values: (number | null)[]; pick: NightPick }
       className="figure-plot figure-blocks"
       data-fine={rows > 8 || undefined}
       role="img"
-      aria-label={known.length ? `近 ${values.length} 夜，每夜 ${Math.min(...known)} 到 ${Math.max(...known)} 台` : "没有数据"}
+      aria-label={none || (known.length ? `近 ${values.length} 夜，每夜 ${Math.min(...known)} 到 ${Math.max(...known)} 台` : "没有数据")}
       {...handlers}
     >
+      {none && <p>{none}</p>}
       {values.map((value, i) => (
         <span key={i} data-now={i === now || undefined} data-none={value === null || undefined} style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
           {Array.from({ length: rows }, (_, k) => (

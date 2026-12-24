@@ -1,7 +1,7 @@
 // LAN-256: the panels of the overview.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ageText, batchStages, changedCount, changeText, curveRange, firstRow, highest, isHot, leadText, loadsOf, runOf, stepsOf } from "../src/next/lib/board.ts";
+import { ageText, batchStages, changedCount, changeText, curveRange, firstRow, highest, isHot, lastText, leadText, lengthOf, loadsOf, openRound, runOf, stepsOf } from "../src/next/lib/board.ts";
 
 const line = (code, level, extra = {}) => ({ level, held: false, due: false, fresh: false, days: 3, addedPorts: 0, gone: [], hold: null, row: { device_id: "d", code }, ...extra });
 const row = (id, extra = {}, card = {}) => ({
@@ -80,16 +80,49 @@ test("the run: every session in its order, on the clock of the night", () => {
   assert.deepEqual(run.bars.map((bar) => bar.key), ["basic dev-01", "basic dev-02", "standard dev-01", "standard dev-02"]);
   assert.deepEqual(run.bars.map((bar) => bar.seconds), [10, 12, 18, 394]);
   assert.deepEqual(run.bars.map((bar) => bar.end), [10, 23, 266, 661], "the pause between the rounds counts");
-  assert.deepEqual([run.span, run.done, run.slowest.key], [661, "02:41:05", "standard dev-02"]);
+  assert.deepEqual([run.span, run.last, run.ended, run.slowest.key], [661, "02:41:05", true, "standard dev-02"]);
+  assert.equal(lastText(run), "02:41:05 采完");
   assert.deepEqual(run.failed.map((bar) => [bar.id, bar.why]), [["dev-01", "SSH connect timed out"], ["dev-01", "SSH connect timed out"]]);
   const none = runOf(fleetOf({ runs: { basic: null, standard: null }, devices: [] }), null);
-  assert.deepEqual([none.bars.length, none.span, none.done, none.slowest], [0, null, "", null]);
+  assert.deepEqual([none.bars.length, none.span, none.last, none.ended, none.slowest, lastText(none)], [0, null, "", false, null, ""]);
 });
 
 test("the sentence on top says what is there and what is not", () => {
   assert.equal(leadText(fleetOf(), null, "昨夜"), "昨夜的巡检 02:41 完成，拂晓简报和登记表已生成。");
   assert.equal(leadText(fleetOf({ analysis: null }), null, "当夜"), "当夜的巡检 02:41 完成，登记表已生成，拂晓简报未生成。");
-  assert.equal(leadText(fleetOf({ runs: { basic: null, standard: null } }), null, "当夜").startsWith("当夜没有巡检的结束记录"), true);
+  assert.equal(leadText(fleetOf({ runs: { basic: null, standard: null } }), null, "当夜"), "当夜的两次巡检没有记录，拂晓简报和登记表已生成。");
+});
+
+test("a round that did not finish is never called done", () => {
+  const { runs, devices } = fleetOf();
+  const only = devices.map((card) => ({ ...card, collect: { basic: card.collect.basic, standard: null } }));
+  const never = fleetOf({ runs: { ...runs, standard: null }, devices: only });
+  assert.equal(leadText(never, null, "当夜"), "当夜的基础巡检 02:30 完成，标准巡检没有记录，拂晓简报和登记表已生成。");
+  assert.equal(lastText(runOf(never, null)), "最后一次会话 02:30:27");
+  assert.deepEqual(lengthOf(never, null), { seconds: 200, both: false, note: "只算基础巡检，标准巡检没有记录" });
+
+  const open = fleetOf({ runs: { ...runs, standard: { ...runs.standard, finished_at: null, duration_s: null } } });
+  assert.equal(leadText(open, null, "当夜"), "当夜的基础巡检 02:30 完成，标准巡检没有结束记录，拂晓简报和登记表已生成。");
+  assert.equal(lastText(runOf(open, null)), "最后一次会话 02:41:05", "the last one known, not the end");
+
+  const stage = (name, state, extra) => ({ stage: name, due: "02:30", state, reason: "", started_at: at("02:30:04"), finished_at: at("02:30:40"), exit_code: 0, last_skip_at: null, lock_wait_s: null, wait_started_at: null, ...extra });
+  const tonight = (standard) => ({
+    day: "2026-12-23", now: at("02:35:00"), available: true, total: 4,
+    stages: [stage("basic", "complete"), stage("standard", standard.state, standard), stage("report", "pending"), stage("registration", "pending")],
+  });
+  const going = tonight({ state: "running", started_at: at("02:34:12"), finished_at: null });
+  assert.equal(openRound(never, going), "标准巡检运行中");
+  assert.equal(lastText(runOf(never, going)), "最后一次会话 02:30:27");
+  // Stopped by the time limit: it has an end, and a summary may be there, but it was not finished.
+  const late = tonight({ state: "failed", reason: "timeout", finished_at: at("05:33:15") });
+  assert.equal(openRound(fleetOf(), late), "标准巡检超时");
+  assert.equal(runOf(fleetOf(), late).ended, false);
+  assert.equal(openRound(fleetOf(), null), "");
+});
+
+test("the length of the night comes from the night itself, not from the last 30", () => {
+  assert.deepEqual(lengthOf(fleetOf(), null), { seconds: 400, both: true, note: "" });
+  assert.deepEqual(lengthOf(fleetOf({ runs: { basic: null, standard: null } }), null), { seconds: null, both: false, note: "基础巡检没有记录" });
 });
 
 test("steps: a length only for what was finished, otherwise its state", () => {

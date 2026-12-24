@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { api, useResource } from "../../api/client";
 import type { FleetPayload, TimelinePayload } from "../../api/types";
 import { batchNotice, batchOpen } from "../lib/batch";
-import { batchStages, firstRow, leadText, loadsOf, runOf, stepsOf } from "../lib/board";
+import { batchStages, firstRow, leadText, lengthOf, loadsOf, openRound, runOf, stepsOf, type Trend } from "../lib/board";
 import { monthDay } from "../lib/dates";
 import { historyNights } from "../lib/history";
 import { still } from "../lib/motion";
@@ -51,16 +51,18 @@ function Night({ fleet, kept, onKeep, refocus }: { fleet: FleetPayload; kept: Ke
   const dates = useMemo(() => timeline.data?.series.map((night) => night.date) ?? [], [timeline.data]);
   const nights = useMemo(() => new Map(bands.map((band) => [band.device_id, band.nights])), [bands]);
   const captions = useMemo(() => blocksOf(bands, dates, new Set(inGroup(view, "held").map((row) => row.id))), [bands, dates, view]);
+  const length = useMemo(() => lengthOf(fleet, pipeline), [fleet, pipeline]);
+  const trend: Trend = timeline.data ? "ok" : timeline.error ? "missing" : "loading";
+  const running = date !== null && batchOpen(pipeline, date);
   const history = useMemo(() => {
     if (!timeline.data) return NONE;
-    const known = [fleet.runs.basic?.duration_s, fleet.runs.standard?.duration_s].filter((value): value is number => typeof value === "number");
     return historyNights({
       timeline: timeline.data,
       firstDay,
       listed: new Set(fleet.devices.filter((card) => card.enabled !== false).map((card) => card.device_id)),
-      shownSeconds: known.length ? known.reduce((sum, value) => sum + value, 0) : null,
+      shownSeconds: length.both ? length.seconds : null,
     });
-  }, [timeline.data, firstDay, fleet]);
+  }, [timeline.data, firstDay, fleet, length]);
   const loads = useMemo(() => loadsOf(view.rows), [view]);
   const run = useMemo(() => runOf(fleet, pipeline), [fleet, pipeline]);
   const steps = useMemo(() => stepsOf(batchStages(fleet, pipeline), fleet, pipeline), [fleet, pipeline]);
@@ -109,6 +111,10 @@ function Night({ fleet, kept, onKeep, refocus }: { fleet: FleetPayload; kept: Ke
       <Load loads={loads} onDevice={show} />
       <Figures
         view={view}
+        length={length}
+        open={openRound(fleet, pipeline)}
+        running={running}
+        trend={trend}
         nights={history}
         bars={run.bars}
         names={view.changed === null ? NONE : view.rows.filter((row) => row.card.backup?.status === "changed").map((row) => row.name)}
@@ -116,13 +122,15 @@ function Night({ fleet, kept, onKeep, refocus }: { fleet: FleetPayload; kept: Ke
         onDevice={show}
       />
       <section className="pane centre" aria-label="待处理设备" ref={stage}>
-        <Todo view={view} head={headline(view, word, date !== null && batchOpen(pipeline, date))} chosen={current?.id} onDevice={show} />
+        <Todo view={view} head={headline(view, word, running)} chosen={current?.id} onDevice={show} />
         {current && (
           <Focus
             key={current.id}
             row={current}
             view={view}
             nights={nights.get(current.id)}
+            trend={trend}
+            running={running}
             dates={dates}
             warnings={warnings}
             // A hold starts today, so it can only be set on the newest night.
