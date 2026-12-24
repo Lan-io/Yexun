@@ -71,7 +71,7 @@ export function RiskList({
           {["", ...levels].map((key) => (
             <button key={key} type="button" aria-pressed={level === key} onClick={() => onFilter({ ...filter, level: key })}>
               {key || "全部"}
-              {key && <span>{book.items.filter((item) => item.level === key).length}</span>}
+              {key && <span>{book.items.filter((item) => item.line && item.level === key).length}</span>}
             </button>
           ))}
         </div>
@@ -79,7 +79,8 @@ export function RiskList({
           <option value="">全部类型</option>
           {kinds.map((kind) => (
             <option key={kind.code} value={kind.code}>
-              {kind.name} {kind.count}
+              {kind.name}
+              {kind.count > 0 && ` ${kind.count}`}
             </option>
           ))}
         </select>

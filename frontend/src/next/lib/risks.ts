@@ -5,7 +5,7 @@
 import type { FleetPayload, RiskHold, RiskNight, RiskRow } from "../../api/types";
 import type { HoldRow } from "../../lib/holds.ts";
 import { codeLabel } from "../../lib/status.ts";
-import { monthDay } from "./dates.ts";
+import { addDays, monthDay } from "./dates.ts";
 import { holdText, keyOf, linesOf, lookedAt, NO_DATA, rank, replacedText, type RiskLine } from "./overview.ts";
 import { HOME } from "./sections.ts";
 import { faultText, placesOf } from "./wording.ts";
@@ -178,12 +178,12 @@ export function matching(items: readonly RiskItem[], filter: RiskFilter): RiskIt
 export const levelsOf = (items: readonly RiskItem[]): string[] =>
   ["P0", "P1", "P2", "P3"].filter((level) => items.some((item) => item.level === level));
 
-/** Kinds of problem of this night with their number, the most urgent first. */
+/** Kinds of problem of this night, the most urgent first. Numbers are of what is there: a recovery can be chosen, but is not counted. */
 export function codesOf(items: readonly RiskItem[]): { code: string; name: string; count: number }[] {
   const found = new Map<string, { code: string; name: string; count: number; worst: number }>();
   for (const item of items) {
     const kind = found.get(item.code) ?? { code: item.code, name: codeLabel(item.code), count: 0, worst: 9 };
-    kind.count += 1;
+    if (item.line) kind.count += 1;
     kind.worst = Math.min(kind.worst, rank(item.level));
     found.set(item.code, kind);
   }
@@ -261,6 +261,16 @@ export function holdLines(rows: readonly HoldRow[], fleet: FleetPayload | null):
 
 export const historyOf = (nights: readonly RiskNight[]): (boolean | null)[] =>
   nights.map(({ state }) => (state === "present" ? true : state === "absent" ? false : null));
+
+/**
+ * The night a hold came to its end: the first one since it was made whose report no longer had the problem.
+ * Empty when that may lie before the nights shown, or is not among them.
+ */
+export function endedOn(history: readonly (boolean | null)[] | null, last: string, since: string): string {
+  if (!history || since < addDays(last, 1 - history.length)) return "";
+  const at = history.findIndex((known, i) => known === false && addDays(last, i + 1 - history.length) >= since);
+  return at < 0 ? "" : addDays(last, at + 1 - history.length);
+}
 
 export const historyWord = (known: boolean | null): string => (known === null ? "没有简报或没读到" : known ? "在简报里" : "不在简报里");
 

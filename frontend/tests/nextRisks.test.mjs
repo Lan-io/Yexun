@@ -5,6 +5,7 @@ import { riskBand } from "../src/next/lib/nights.ts";
 import {
   NO_FILTER,
   ageOf,
+  endedOn,
   basisFacts,
   codesOf,
   evidence,
@@ -161,6 +162,15 @@ test("what a risk was judged by is the report's text and figures", () => {
     ["扣分", "3"],
   ]);
   assert.deepEqual(basisFacts({ device_id: "x" }), []);
+});
+
+test("a hold ended on the first night since it was made without the problem, and only if that night is known", () => {
+  const nights = (text) => [...text].map((c) => (c === "?" ? null : c === "1"));
+  assert.equal(endedOn(nights("0011110"), "2026-12-23", "2026-12-20"), "2026-12-23", "quiet nights before it was made do not count");
+  assert.equal(endedOn(nights("11?0010"), "2026-12-23", "2026-12-17"), "2026-12-20", "it does not come back to life");
+  assert.equal(endedOn(nights("0000000"), "2026-12-23", "2026-12-01"), "", "it may have ended before these nights");
+  assert.equal(endedOn(nights("1111"), "2026-12-19", "2026-12-18"), "", "an older night on screen");
+  assert.equal(endedOn(null, "2026-12-23", "2026-12-20"), "");
 });
 
 test("the hold list puts what is due first and what has ended last", () => {

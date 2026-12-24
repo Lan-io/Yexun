@@ -4,7 +4,7 @@ import { api, authCall, QaError, refreshAll, useResource } from "../../api/clien
 import type { RiskNightsPayload } from "../../api/types";
 import { explained, type HoldsPayload } from "../../lib/holds";
 import { addDays, daysBetween, monthDay, taipeiToday } from "../lib/dates";
-import { HOLD_TEXT, historyOf, historyText, historyWord, holdLines, reviewDay, riskPath, type HoldLine } from "../lib/risks";
+import { endedOn, HOLD_TEXT, historyOf, historyText, historyWord, holdLines, reviewDay, riskPath, type HoldLine } from "../lib/risks";
 import { HoldDialog, type HoldAsk } from "../parts/HoldDialog";
 import { Empty, Loading } from "../parts/Notes";
 import { NightsAxis } from "../parts/Nights";
@@ -114,7 +114,6 @@ function List() {
           <span data-hot={due > 0 || undefined}>{due ? "条已到复核日" : "条挂起中"}</span>
         </h1>
         {due > 0 && now.length > due && <p>另有 {now.length - due} 条挂起中</p>}
-        <p>到复核日仍未恢复的，回到「待处理」。</p>
         {date !== latest && <p>清单是现在的，30 夜到所选的那一夜为止。</p>}
         {fleet.error && <p>设备与风险未取到，管理地址和故障详情暂时没有。</p>}
       {data.damaged && (
@@ -206,6 +205,9 @@ function Row({
   const what = ended ? "移出清单" : "提前恢复";
   const today = taipeiToday();
   const left = daysBetween(today, row.until);
+  const { date } = useNext();
+  const nights = useHistory(line);
+  const over = ended && date ? endedOn(nights.history, date, row.since) : "";
   return (
     <li className={ended ? "hold-row" : "pane hold-row"} data-state={state}>
       <div className="hold-what">
@@ -224,12 +226,16 @@ function Row({
             <strong className="num">{left}</strong> 天后复核
           </span>
         )}
-        <span data-state={state}>
-          {state === "active" ? (left > 0 ? "" : "今天复核，") : `${HOLD_TEXT[state]}，`}
-          {reviewDay(row.until, today)}
-        </span>
+        {ended ? (
+          <span title={`原定${reviewDay(row.until, today)}复核`}>{over ? `${reviewDay(over, today)}结束` : HOLD_TEXT.ended}</span>
+        ) : (
+          <span data-state={state}>
+            {state === "active" ? (left > 0 ? "" : "今天复核，") : `${HOLD_TEXT[state]}，`}
+            {reviewDay(row.until, today)}
+          </span>
+        )}
       </p>
-      <History line={line} />
+      <History {...nights} />
       <p className="hold-why">
         <b>{row.reason}</b>
         {row.note && <span>{row.note}</span>}
@@ -252,17 +258,18 @@ function Row({
 }
 
 /** 「有 / 没有这个问题」 per night. A hold made after the night on screen has its nights from the risk itself. */
-function History({ line }: { line: HoldLine }) {
-  const { date, end } = useNext();
+function useHistory(line: HoldLine) {
+  const { date } = useNext();
   const asked = useResource<RiskNightsPayload>(!line.history && date ? api.deviceRisks(line.row.device_id, date, 30) : null);
-  const own = asked.data?.end === date ? asked.data.risks.find((risk) => risk.code === line.row.code) : undefined;
-  const history = line.history ?? (own ? historyOf(own.nights) : null);
-  if (!history || !date)
-    return (
-      <p className="hold-run quiet">
-        {asked.error ? "近 30 夜未取到" : asked.data && asked.data.end === date ? "近 30 夜的简报里没有这个问题" : ""}
-      </p>
-    );
+  const answer = asked.data?.end === date ? asked.data : null;
+  const own = answer?.risks.find((risk) => risk.code === line.row.code);
+  const missing = asked.error ? "近 30 夜未取到" : answer ? "近 30 夜的简报里没有这个问题" : "";
+  return { history: line.history ?? (own ? historyOf(own.nights) : null), missing };
+}
+
+function History({ history, missing }: ReturnType<typeof useHistory>) {
+  const { date, end } = useNext();
+  if (!history || !date) return <p className="hold-run quiet">{missing}</p>;
   return (
     <div className="hold-run">
       <span className="hold-nights" role="img" aria-label={historyText(history)}>

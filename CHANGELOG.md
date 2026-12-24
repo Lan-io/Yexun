@@ -11,11 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Changed**: a risk opens with its device drawn and this one place pointed at, then how many nights it has been there, its 30 nights, what it means, what it was judged by and the guidance. The list beside it keeps its place while a long risk is read; its head counts the risks, one square each.
 - **Changed**: 较前日变化 puts what is new, gone and unconfirmed on the left and what goes on beside them, each with its nights in a row. Alarms and unread items stand in panels.
-- **Changed**: `/next/holds` shows one panel per hold with the days left to its review and its 30 nights; ended holds are one line each below.
+- **Changed**: `/next/holds` shows one panel per hold with the days left to its review and its 30 nights; ended holds are one line each below, with the night they really ended.
 - **Fixed**: on the hold list, nights that could not be read, a problem on none of the 30 reports and a device list that did not load are said instead of leaving a gap.
+- **Fixed**: the numbers on the level and kind filters no longer count recovered risks, so they add up to the number above the list.
 - **Moved**: what decides whether a front can be drawn from the overview to `parts/useFront.ts`, shared with the risks.
 - **Boundary**: frontend and documents only; no API, permissions, risk levels, hold rules, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
-- **Verified**: frontend tests (257), Markdown lint; 156 browser checks of risks and holds, those of the overview and the device page, 25 states with missing data, no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
+- **Verified**: frontend tests (258), Markdown lint; 156 browser checks of risks and holds, those of the overview and the device page, 25 states with missing data, no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
 
 ### LAN-258: Device page of the new cockpit on the board (2026-12-24)
 
