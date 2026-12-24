@@ -63,6 +63,38 @@ def test_one_at_a_time_and_everybody_gets_their_own_answer() -> None:
     assert answers == {n: n * n for n in range(20)} and most == 1
 
 
+def test_first_come_first_served_while_others_keep_coming() -> None:
+    """With always somebody asking, one who came first used to wait until all the others had stopped."""
+    turns: Turns[None] = Turns(patience_s=WAIT)
+    stop, order = threading.Event(), []
+
+    def work(name: str) -> None:
+        order.append(name)
+        end = time.perf_counter() + 0.01
+        while time.perf_counter() < end:  # as real work does: it keeps the interpreter, so whoever is woken comes late
+            pass
+
+    def keep_asking(n: int) -> None:
+        count = 0
+        while not stop.is_set():
+            count += 1
+            turns.run((n, count), lambda: work("other"))
+
+    others = _threads(6, keep_asking)
+    try:
+        _until(lambda: len(order) > 12)
+        for n in range(10):
+            before = len(order)
+            late = _threads(1, lambda _, n=n: turns.run(("late", n), lambda: work("late")))[0]
+            late.join(3)
+            assert not late.is_alive(), "never got a turn"
+            assert order[before:].index("late") <= 20, "about those who were in line go before"
+    finally:
+        stop.set()
+        for thread in others:
+            thread.join(WAIT)
+
+
 def test_the_same_question_is_shared_only_before_its_work_begins() -> None:
     turns: Turns[int] = Turns(patience_s=WAIT)
     begun, go, answers, count = threading.Event(), threading.Event(), [], 0
