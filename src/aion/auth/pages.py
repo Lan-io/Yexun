@@ -57,9 +57,12 @@ def _field(name: str, label: str, *, kind: str = "password", complete: str, focu
     )
 
 
-def _form(action: str, button: str, *fields: str) -> str:
+def _form(action: str, button: str, *fields: str, to: str = "") -> str:
+    # The page asked for before the sign-in goes from step to step in the form (LAN-261).
+    kept = f'<input type="hidden" name="to" value="{html.escape(to, quote=True)}">' if to else ""
     return (
         f'<form class="card" method="post" action="{GATE_PREFIX}/{action}">'
+        + kept
         + "".join(fields)
         + f'<button type="submit">{button}</button></form>'
     )
@@ -79,12 +82,13 @@ def _page(now: datetime, subtitle: str, problem: str | None, *content: str) -> b
     )
 
 
-def login(now: datetime, problem: str | None = None) -> bytes:
+def login(now: datetime, problem: str | None = None, *, to: str = "") -> bytes:
     form = _form(
         "login",
         "登录",
         _field("username", "用户名", kind="text", complete="username", focus=True, extra=' autocapitalize="none" spellcheck="false"'),
         _field("password", "密码", complete="current-password"),
+        to=to,
     )
     return _page(
         now,
@@ -95,18 +99,20 @@ def login(now: datetime, problem: str | None = None) -> bytes:
     )
 
 
-def second_factor(now: datetime, problem: str | None = None) -> bytes:
-    form = _form("totp", "确认", _field("code", "验证码", kind="text", complete="one-time-code", focus=True, extra=_CODE))
+def second_factor(now: datetime, problem: str | None = None, *, to: str = "") -> bytes:
+    code = _field("code", "验证码", kind="text", complete="one-time-code", focus=True, extra=_CODE)
+    form = _form("totp", "确认", code, to=to)
     hint = '<p class="hint">输入手机验证器里的 6 位验证码。<br>手机不在身边，请联系管理员重置。</p>'
     return _page(now, "双因素验证", problem, form, hint, _LOGOUT)
 
 
-def forced_change(now: datetime, problem: str | None = None) -> bytes:
+def forced_change(now: datetime, problem: str | None = None, *, to: str = "") -> bytes:
     form = _form(
         "password",
         "保存并进入",
         _field("new", "新密码", complete="new-password", focus=True),
         _field("repeat", "再输一次", complete="new-password"),
+        to=to,
     )
     return _page(now, "首次登录，请先设置自己的密码", problem, form, f'<p class="hint">{_PASSWORD_HINT}</p>', _LOGOUT)
 

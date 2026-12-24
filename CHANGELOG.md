@@ -15,6 +15,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Boundary**: scope, data levels, read-only command check and accounts are unchanged; nothing is ever executed on a device. No dependency. Not deployed.
 - **Verified**: full `pytest` (about 110 new sentences, 16 new labelled questions), pyright, Markdown lint; router rates with characters only: 99.0% of the questions pass, 93.4% of the rest refused. Not verified: the rates with the embedding service, which runs on aiom and the dev Mac.
 
+### LAN-261: Six wrong figures and missing words from the first full test, and five small ones (2026-12-24)
+
+- **Fixed**: a night whose last steps did not finish has no index row; the pages then read what was collected from the summaries of the two rounds. They used to show 0 of 22 (`collected_rows` in `src/aion/cockpit/index.py`).
+- **Added**: a page whose refresh fails says so in one small line, 「刷新没有成功，数字停在 14:05。」, keeps its figures, tries again every minute and at once when the network is back; the line then goes by itself.
+- **Fixed**: 「较前日新增」 of the history page counts new risks like the risk page (new field `new_risks` of the timeline), not ports.
+- **Fixed**: a hold file that cannot be read is 「没有读到」 (new field `unread`), not an empty list. An identity that could not be read says so, with a retry. Reasons are in Chinese; codes and English stay out.
+- **Changed**: a device never collected up to that night is not counted as missed, on the overview, the collection and the history page; one that was collected before the nights shown is (new field `seen_before`); the browser tab of a device page carries its name; a fault guide to be tried again says 「下次运行时再解读」.
+- **Added**: after the sign-in the page asked for opens. Only addresses under `/next`, `/deck` and `/wall` are taken, matched as a whole (`page_of`); everything else opens the start page. Too many tries at once get a page in Chinese instead of the one of nginx.
+- **Boundary**: collection, the batch and the risk rules are unchanged; the lock and the request limits too. `/deck` keeps its figures on a finished night. The nginx part works after `setup_aion_web.ps1` ran again (steps in `docs/ops-migrate-gw-to-vm.md`). No dependency. Not deployed.
+- **Verified**: full `pytest` with nginx, pyright, frontend tests, Markdown lint; 78 browser checks at 1440 and 390 px.
+
+### LAN-260: The new cockpit in real browsers, with every change (2026-12-24)
+
+- **Added**: CI job `browsers`: Chromium, Firefox and WebKit on Linux, Edge on Windows. `tests/test_lan260_browsers.py` opens every page of `/next` and the sign-in page at desktop and phone width, behind the nginx template of aiom, the real sign-in service and the real read-only API, on the sample data. It checks: nothing sticks out sideways, no error in the console and no failed request, the place on the page after another page, back, reload and another night, the phone worked with a finger, the note of an old backup link in view at once, no file for a read-only account.
+- **Added**: a failed test leaves a picture and a trace in the artifacts of the run, for 7 days.
+- **Changed**: the nginx and sign-in set-up of `tests/test_lan218_web_stack.py` can be used by other tests and also stops nginx on Windows.
+- **Dependency**: `playwright` 1.66.1 for this job only; not in `requirements.txt`, not on aiom. Evaluation in the PR.
+- **Boundary**: tests, CI and documents only. The job is not a required check yet. Without `AION_BROWSER` the file is skipped.
+
+### LAN-235: A viewer's open page stays signed in, an administrator's ends after two idle hours (2026-12-24)
+
+- **Changed**: a viewer stays signed in as long as a page is open (a wall screen); two hours without any request still end the session. No absolute limit for local viewers; viewers whose password RADIUS checks keep the 8 hours. Their cookie carries no lifetime and goes with the browser.
+- **Fixed**: the refresh of an open page no longer keeps an administrator signed in: two hours after the last press, key, wheel or page opened the session ends, 8 hours stay the limit. Both cockpits send `X-Aion-Idle` (seconds since then) with every request; the Q&A service passes it on. It can only end a session earlier: missing means now, as before, and junk means no act. The role is read from the account file each time.
+- **Unchanged**: kick, disable, role, password and second-factor changes end every session at once, however long it has been open.
+- **Fixed**: a downloaded file, risk code, vendor or device word called `constructor` or `toString` is shown as it was written. The tables that translate such words know only their own entries (`frontend/src/lib/words.ts`).
+- **Boundary**: no database change (going back needs none), no nginx change, no dependency; downloads, permissions, lock and audit are unchanged. Not deployed.
+- **Verified**: full `pytest` with nginx, pyright, frontend tests, Markdown lint; sessions of both roles over 2 hours, 8 hours and 26 to 100 hours on a false clock; 39 browser checks of the header in both cockpits.
+
+### LAN-234, LAN-236: The day of a download in the audit; sign-in on the architecture page (2026-12-24)
+
+- **Fixed** (LAN-234): the audit keeps the day of a downloaded report or registration table: `/export/registration.xlsx?date=2026-12-23`. It used to drop it. The day is read as the read-only API reads it (none means today); one that is no date is marked `bad_date` and its text is not kept. Leading slashes are folded before the address is read, so `//export/…` keeps its path, and `//api/qa/ask` is an asked question too.
+- **Added** (LAN-234): `/next/accounts/audit` says 「拂晓简报 12月22日」, 「登记表 …」 or the device and 「配置备份 …」. Older lines say 「没有记日期」. A manual run of the AI pass names the scheduled task.
+- **Changed** (LAN-236): the entry on the architecture page names the sign-in service (`:8770`), the lock (5 failures within 1 hour, 15 minutes) and the session (8 hours, 2 hours idle); the Q&A service names the embedding service (`:8768`). A test compares them with the back end. The map is shared, so `/deck/arch` shows the same two texts; that is all that changes there.
+- **Fixed** (LAN-258): with the result of one round only, the large figure of `/next/collect` says 「基础巡检成功」, not 「采集成功」.
+- **Boundary**: who may download, lock and session limits are unchanged; no API, database or dependency change. Not deployed.
+- **Verified**: full `pytest`, pyright, frontend tests, Markdown lint; browser checks of the audit and the architecture page at 390 to 1920 px.
+
+### LAN-258: Four fixes after the review of collection and backups (2026-12-24)
+
+- **Fixed**: `/next/collect` says when the batch log of last night could not be read, with the reason and a retry. While it is still being read, at the first opening or after the retry, that is said too. A round without a run file is then 「读取中」 or 「未取到」, not 「没有记录」, its sessions read 「—」, not 「未采集」, and the title does not call the night a good one.
+- **Fixed**: the sessions stand in the order they started, not by device id, so they make a staircase whatever the devices are numbered.
+- **Fixed**: `/next/backups?diff=…` for a change that is not there (older than the 30 nights, no change that night, unknown device, damaged link) says so. It used to show the newest change, which may be of another device. It is said above the wall on a narrow screen, beside it on a wide one.
+- **Fixed**: a device collected again by hand later that day no longer changes the result of the night on `/next/collect`: failures are counted from the run files like the counts of the rounds, and such a session has no bar. A round that was stopped has no run file; its end is then the one in the batch log. The folded table of commands and sizes still shows the files as they are now.
+- **Boundary**: frontend and documents only; no API or dependency change; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (279), Markdown lint; checks in a browser at 390, 1100 and 1440 px.
+
 ### LAN-248: Questions and accounts of the new cockpit on the board (2026-12-24)
 
 - **Added**: `/next/ask`: one column, the newest question on top. The model stands beside the title as its body of the architecture page, lit while it is there. Queued, thinking, refused, no data, not certain, offline and lost each have a word; an answer needs none. Sources and the day of the data stand under it, commands are folded. With the model offline nothing can be sent and the answers stay.

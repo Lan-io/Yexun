@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { GateMode } from "../lib/access";
 import type { QaFailure } from "../lib/ask";
+import { Behind } from "../lib/behind";
+import { idleHeader } from "../lib/idle";
 
 export class ApiError extends Error {
   constructor(
@@ -23,6 +25,7 @@ const cache = new Map<string, Promise<unknown>>();
 // view after REFRESH_MS refreshes at once. A refresh never blanks the page or shows a
 // loader, and a failed refresh keeps the last good data (a 401 still goes to the gate).
 export const REFRESH_MS = 5 * 60 * 1000;
+const RETRY_MS = 60_000;
 let refreshGeneration = 0;
 const refreshListeners = new Set<() => void>();
 
@@ -43,20 +46,35 @@ function getRefreshGeneration(): number {
   return refreshGeneration;
 }
 
-/** Mount once (DeckProvider). Ticks only while the document is visible. */
+const behind = new Behind();
+
+/** When the oldest figures on the page were loaded, once a refresh of them has failed; null while all is well. */
+export function useBehind(): number | null {
+  return useSyncExternalStore(behind.subscribe, behind.since, behind.since);
+}
+
+/** Mount once (DeckProvider). Ticks only while the document is visible; after a failure every minute until it works. */
 export function useAutoRefresh(intervalMs: number = REFRESH_MS): void {
   useEffect(() => {
     let last = Date.now();
     const tick = () => {
       if (document.visibilityState !== "visible") return;
-      if (Date.now() - last < intervalMs) return;
+      if (Date.now() - last < (behind.since() === null ? intervalMs : Math.min(intervalMs, RETRY_MS))) return;
       last = Date.now();
       refreshAll();
     };
-    const timer = window.setInterval(tick, Math.min(intervalMs, 60_000));
+    const back = () => {
+      if (behind.since() === null) return;
+      last = 0;
+      tick();
+    };
+    // Twice as often as the shortest wait: a timer that comes a moment early would otherwise double it.
+    const timer = window.setInterval(tick, Math.min(intervalMs, RETRY_MS) / 2);
     document.addEventListener("visibilitychange", tick);
+    window.addEventListener("online", back);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("online", back);
       document.removeEventListener("visibilitychange", tick);
     };
   }, [intervalMs]);
@@ -88,19 +106,24 @@ export function useGateMode(): GateMode {
   return useSyncExternalStore(subscribeGate, getGateSnapshot, getGateSnapshot);
 }
 
+/** To the sign-in page, which comes back here afterwards (it takes only addresses of the cockpit). */
+function toSignIn(): void {
+  window.location.assign(`${import.meta.env.BASE_URL}_gate/?to=${window.location.pathname}${window.location.search}`);
+}
+
 export function fetchJson<T>(url: string): Promise<T> {
   const hit = cache.get(url);
   if (hit) return hit as Promise<T>;
-  const request = fetch(url, { headers: { Accept: "application/json" } }).then(async (res) => {
+  const request = fetch(url, { headers: { Accept: "application/json", ...idleHeader() } }).then(async (res) => {
     const body = await res.json().catch(() => null);
     if (!res.ok) {
       cache.delete(url);
       const code = body && typeof body.error === "string" ? body.error : "http_error";
       // Behind the access gate (aiom / cloud demo), nginx answers 401 {"error":"unauthorized"}
-      // once the 8-hour session expires or the code is changed. Go back to the gate page
+      // once the session ends (docs/accounts.md) or the code is changed. Go back to the gate page
       // instead of showing a data error. The local cockpit API never returns 401.
       if (res.status === 401 && code === "unauthorized") {
-        window.location.assign(`${import.meta.env.BASE_URL}_gate/`);
+        toSignIn();
       }
       const message = body && typeof body.message === "string" ? body.message : res.statusText;
       throw new ApiError(res.status, code, message);
@@ -136,7 +159,7 @@ async function serviceCall<T>(path: string, body?: Record<string, unknown>): Pro
   const res = await fetch(`${BASE}api/${path}`, {
     method: body ? "POST" : "GET",
     cache: "no-store",
-    headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { Accept: "application/json", ...idleHeader(), ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   }).catch(() => {
     throw new QaError({ status: 0, code: "network" });
@@ -144,7 +167,7 @@ async function serviceCall<T>(path: string, body?: Record<string, unknown>): Pro
   const data = await res.json().catch(() => null);
   if (res.ok && data) return data as T;
   // 401 means signed out (see fetchJson); a missing right or the Q&A passcode answers 403.
-  if (res.status === 401) window.location.assign(`${import.meta.env.BASE_URL}_gate/`);
+  if (res.status === 401) toSignIn();
   const message = typeof data?.message === "string" ? data.message : undefined;
   const errors = Array.isArray(data?.errors) ? data.errors.filter((item: unknown) => typeof item === "string") : undefined;
   throw new QaError({ status: res.status, code: data?.error ?? "http_error", remaining: data?.remaining, message, errors });
@@ -161,7 +184,7 @@ export function useResource<T>(url: string | null): Resource<T> {
   const [nonce, setNonce] = useState(0);
   const generation = useSyncExternalStore(subscribeRefresh, getRefreshGeneration, getRefreshGeneration);
   // The url and refresh generation of the last successful load.
-  const loadedRef = useRef<{ url: string | null; generation: number }>({ url: null, generation: -1 });
+  const loadedRef = useRef<{ url: string | null; generation: number; at: number }>({ url: null, generation: -1, at: 0 });
   const [state, setState] = useState<{ data: T | null; error: ApiError | Error | null; loading: boolean }>({
     data: null,
     error: null,
@@ -185,11 +208,13 @@ export function useResource<T>(url: string | null): Resource<T> {
     fetchJson<T>(url).then(
       (data) => {
         if (!alive) return;
-        loadedRef.current = { url, generation };
+        loadedRef.current = { url, generation, at: Date.now() };
+        behind.drop(loadedRef);
         setState({ data, error: null, loading: false });
       },
       (error: Error) => {
-        if (!alive || silent) return;
+        if (!alive) return;
+        if (silent) return behind.add(loadedRef, loadedRef.current.at);
         setState({ data: null, error, loading: false });
       },
     );
@@ -197,6 +222,9 @@ export function useResource<T>(url: string | null): Resource<T> {
       alive = false;
     };
   }, [url, nonce, generation]);
+
+  // Another address, or another page: what was old is no longer shown.
+  useEffect(() => () => behind.drop(loadedRef), [url]);
 
   return { ...state, retry };
 }

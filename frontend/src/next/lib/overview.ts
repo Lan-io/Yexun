@@ -52,6 +52,8 @@ export interface FleetRow {
   failed: boolean;
   /** There are measurements of this night to show. */
   measured: boolean;
+  /** Not collected yet on this night, nor before it. */
+  waits: boolean;
 }
 
 export interface Overview {
@@ -81,6 +83,7 @@ export const keyOf = (row: Pick<RiskRow, "device_id" | "code">): string => `${ro
 export const replacedText = (line: Pick<RiskLine, "gone" | "fresh">): string =>
   line.fresh && line.gone.length ? `前一夜是 ${placesOf(line.gone)}` : "";
 
+const NOBODY: ReadonlySet<string> = new Set();
 export const NO_DATA = new Set(["not_run", "no_data"]);
 
 /** Gone from the report is a recovery only when what the risk is judged by was read that night. */
@@ -194,10 +197,11 @@ function noteOf(row: Omit<FleetRow, "note">, fleet: FleetPayload, hasReport: boo
 }
 
 /** A device without data that night. Without a report its note only says what it is; while the batch runs it may still come. */
-export const missedText = (row: Pick<FleetRow, "note" | "card">, hasReport: boolean, running = false): string =>
-  hasReport || row.card.enabled === false ? `${row.note}。` : running ? "日批进行中，还没有采到这台设备。" : "当夜没有巡检这台设备，风险未评定。";
+export const missedText = (row: Pick<FleetRow, "note" | "card"> & { waits?: boolean }, hasReport: boolean, running = false): string =>
+  hasReport || row.waits || row.card.enabled === false ? `${row.note}。` : running ? "日批进行中，还没有采到这台设备。" : "当夜没有巡检这台设备，风险未评定。";
 
-export function buildOverview(fleet: FleetPayload, word: string): Overview {
+/** ``unborn``: devices that were not collected yet that night. They stay in the list and are not counted as missed. */
+export function buildOverview(fleet: FleetPayload, word: string, unborn: ReadonlySet<string> = NOBODY): Overview {
   const analysis = fleet.analysis;
   const hasReport = analysis !== null;
   const { lines, changes } = linesOf(fleet);
@@ -217,9 +221,10 @@ export function buildOverview(fleet: FleetPayload, word: string): Overview {
       recovered: recovered.get(card.device_id) ?? [],
       unparsed: warnings.get(card.device_id) ?? 0,
       failed: card.status === "collect_failed",
+      waits: unborn.has(card.device_id) && NO_DATA.has(card.status) && card.enabled !== false,
       measured: card.data_present && card.status !== "collect_failed" && !NO_DATA.has(card.status),
     };
-    return { ...base, note: noteOf(base, fleet, hasReport, word) };
+    return { ...base, note: base.waits ? "还没有采集过这台设备" : noteOf(base, fleet, hasReport, word) };
   });
   const order = new Map(rows.map((row, i) => [row.id, i]));
   const urgent = (row: FleetRow) => row.lines.find((line) => !line.held) ?? row.lines[0];
@@ -243,7 +248,7 @@ export function buildOverview(fleet: FleetPayload, word: string): Overview {
     due: new Set(changes.items.filter((item) => item.hold?.state === "expired").map((item) => item.row.device_id)).size,
     rate: analysis?.healthy_rate ?? null,
     collected: rows.filter((row) => !row.failed && !NO_DATA.has(row.card.status)).length,
-    total: fleet.devices.filter((card) => card.enabled !== false).length,
+    total: fleet.devices.filter((card) => card.enabled !== false).length - rows.filter((row) => row.waits).length,
     changed: compared ? fleet.devices.filter((card) => card.backup?.status === "changed").length : null,
   };
 }

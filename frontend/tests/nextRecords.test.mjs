@@ -1,8 +1,8 @@
 // LAN-247: history, collection and backups of the new cockpit. Pure parts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backupHead, backupLines, baselineText, changeComment, diffLines, diffText, latestChange, ruleHits, squareOf } from "../src/next/lib/backups.ts";
-import { aiStage, axisOf, beforeText, collectFigure, collectHead, deviceRows, stagesOf, stored, ticksOf } from "../src/next/lib/collect.ts";
+import { askedChange, backupHead, backupLines, baselineText, changeComment, diffLines, diffText, latestChange, ruleHits, squareOf } from "../src/next/lib/backups.ts";
+import { aiStage, axisOf, beforeText, byStart, collectFigure, collectHead, deviceRows, stagesOf, stored, ticksOf } from "../src/next/lib/collect.ts";
 import { addDays } from "../src/next/lib/dates.ts";
 import { filesOf, heldLevels, historyNights, periodText, rateFloor, recordsOf } from "../src/next/lib/history.ts";
 import { clock, durationText, roundDuration, secondsBetween, sizeText } from "../src/next/lib/units.ts";
@@ -94,6 +94,14 @@ test("history: a device counts from its first night on, and a removed one only w
     nights.map((night) => `${night.collected.ok}/${night.collected.total}`),
     ["3/3", "3/3", "3/3", "2/3"],
   );
+  // Missing on all these nights: new if it never was there, missed if it was before them (LAN-261).
+  const away = (seen_before) =>
+    history(dates.map((date) => point(date)), [
+      { device_id: "old", cells: dates.map((date) => cell(date)) },
+      { device_id: "away", seen_before, cells: dates.map((date) => cell(date, "not_run")) },
+    ], { listed: new Set(["old", "away"]) }).map((night) => `${night.collected.ok}/${night.collected.total}`);
+  assert.deepEqual(away(false), ["1/1", "1/1", "1/1", "1/1"]);
+  assert.deepEqual(away(true), ["1/2", "1/2", "1/2", "1/2"]);
 });
 
 test("history: nights before the first data are neither drawn nor listed", () => {
@@ -183,6 +191,22 @@ const headOf = (fleet, p, more = {}) => {
   const stages = stagesOf(fleet, p, NO_AI);
   return collectHead({ stages, rows: deviceRows(fleet, p), word: "昨夜", runs: fleet.runs, notStarted: "", ...more });
 };
+
+test("collection: a device collected again by hand later that day changes nothing of the night", () => {
+  // The files of the device are written again, the summary of the round is not.
+  const later = (more = {}) => stats("10:15:00", "10:15:40", { duration_s: 40, ...more });
+  const fleet = night();
+  fleet.devices[0] = card("a", later({ success: false, error: "Authentication failed" }), later());
+  fleet.devices[1] = card("b", later(), stats("02:32:50", "02:33:40", { success: false, error: TIMEOUT }));
+  const [b, a] = deviceRows(fleet, DONE);
+  assert.deepEqual([a.failed, a.sessions.basic.state, a.sessions.basic.bar, a.sessions.basic.seconds, a.sessions.basic.stats], [false, "ok", null, null, null]);
+  assert.deepEqual([b.failed, b.sessions.basic.state, b.sessions.basic.bar, b.reason], [true, "failed", null, `两次均为 ${TIMEOUT}`]);
+  assert.equal(headOf(fleet, DONE).title, "1 台设备采集失败");
+  assert.ok(stagesOf(fleet, DONE, NO_AI)[0].lines.join().includes("失败 1 台") || stagesOf(fleet, DONE, NO_AI)[0].state.includes("失败 1 台"));
+  // A round that broke off wrote no summary: its files are all there is.
+  const broken = deviceRows(night({ runs: { basic: null, standard: null } }), null);
+  assert.deepEqual(broken.map((row) => row.failed), [true, false]);
+});
 
 test("collection: stages of tonight with their real times", () => {
   const stages = stagesOf(night(), DONE, NO_AI);
@@ -398,4 +422,84 @@ test("baseline: by rule, with what was not checked", () => {
     [["r3", "a,b", "因为。"], ["r2", "a", ""], ["r1", "", ""]],
   );
   assert.equal(baselineText(data), "已检查 2 台，其中 1 台用旧备份，暂不检查 1 台（迪普）");
+});
+
+test("collection: a batch log that could not be read is not a night without records", () => {
+  const bare = night({ analysis: null, runs: { basic: null, standard: null }, day: { exports: { registration_xlsx: false } }, devices: [card("a", null, null)] });
+  const lost = stagesOf(bare, null, NO_AI, "lost");
+  assert.deepEqual(lost.slice(0, 2).map((one) => one.state), ["未取到", "未取到"]);
+  assert.deepEqual(headOf(bare, null, { log: "lost" }), { title: "昨夜的采集情况未取到", text: "" });
+  // What the files do hold stands, with or without the log.
+  const half = night({ runs: { basic: night().runs.basic, standard: null } });
+  assert.deepEqual(stagesOf(half, null, NO_AI, "lost").slice(0, 2).map((one) => one.state), ["完成，失败 1 台", "未取到"]);
+  assert.deepEqual(stagesOf(half, null, NO_AI).slice(0, 2).map((one) => one.state), ["完成，失败 1 台", "没有记录"]);
+});
+
+test("collection: while the batch log is read or lost, no sentence says that there was nothing", () => {
+  const all = (fleet, log) => {
+    const stages = stagesOf(fleet, null, NO_AI, log);
+    const rows = deviceRows(fleet, null);
+    const head = collectHead({ stages, rows, word: "昨夜", runs: fleet.runs, notStarted: "", log });
+    return { head, figure: collectFigure(stages, rows), text: [head.title, head.text, ...stages.slice(0, 2).map((one) => one.state)].join(" ") };
+  };
+  const bare = night({ analysis: null, runs: { basic: null, standard: null }, devices: [card("a", null, null)] });
+  const good = run("02:30:00", "02:31:40", [ok("a")]);
+  const basicOnly = night({ runs: { basic: good, standard: null }, devices: [card("a", stats("02:30:00", "02:30:50"), null)] });
+  const failedOnly = night({ runs: { basic: night().runs.basic, standard: null } });
+  for (const fleet of [bare, basicOnly, failedOnly]) for (const log of ["reading", "lost"]) assert.doesNotMatch(all(fleet, log).text, /没有|全部/);
+  assert.equal(all(bare, "reading").text, "正在读取昨夜的采集情况  读取中 读取中");
+  assert.equal(all(bare, "lost").text, "昨夜的采集情况未取到  未取到 未取到");
+  assert.equal(all(basicOnly, "reading").head.title, "正在读取昨夜的标准巡检情况");
+  assert.equal(all(basicOnly, "lost").head.title, "昨夜的标准巡检情况未取到");
+  assert.deepEqual(all(basicOnly, "lost").figure, { value: 1, total: 1, label: "基础巡检成功" }, "the title does not say what is counted");
+  assert.deepEqual(all(failedOnly, "lost").head, { title: "1 台设备采集失败", text: "" });
+  // The log is there and has nothing more to say: then the missing end is a fact.
+  assert.deepEqual(all(basicOnly, "").head, { title: "昨夜全部采集成功", text: "没有标准巡检的结束记录。" });
+  assert.equal(all(bare, "").head.title, "昨夜没有采集记录");
+});
+
+test("collection: a round that was stopped ends when the batch log says", () => {
+  const p = batch(DONE.stages[0], stage("standard", "failed", "timeout", "02:32:00", "02:51:30"), stage("report", "blocked"), stage("registration", "blocked"));
+  const byHand = stats("09:00:00", "09:00:40");
+  const fleet = night({ runs: { basic: night().runs.basic, standard: null }, devices: [card("a", stats("02:30:00", "02:30:50"), stats("02:32:00", "02:32:50")), card("b", null, byHand)] });
+  const session = (log) => deviceRows(fleet, log).find((row) => row.card.device_id === "b").sessions.standard;
+  assert.deepEqual([session(p).state, session(p).bar], ["none", null]);
+  assert.ok(stagesOf(fleet, p, NO_AI)[1].lines.includes("成功 1 台，未采集 1 台"));
+  // Nobody knows when it ended: the files stand.
+  assert.equal(session(null).state, "ok");
+  assert.equal(session(batch(DONE.stages[0], stage("standard", "running", "start_without_exit", "02:32:00"))).state, "ok");
+  // It never began: a file is from somebody's hand.
+  for (const state of ["missing", "skipped"]) assert.equal(session(batch(DONE.stages[0], stage("standard", state))).state, "none", state);
+});
+
+test("collection: sessions stand in the order they started, whatever the devices are numbered", () => {
+  const rows = deviceRows(
+    night({
+      devices: [
+        card("dev-01", stats("02:31:20", "02:31:30"), null),
+        card("dev-02", null, null),
+        card("dev-03", stats("02:30:00", "02:30:20"), null),
+        card("dev-04", null, stats("02:32:10", "02:32:20")),
+        card("dev-05", stats("02:30:20", "02:31:00"), stats("02:32:00", "02:32:10")),
+        card("dev-06", stats("02:30:20", "02:31:00"), null),
+      ],
+    }),
+    null,
+  );
+  assert.deepEqual(byStart(rows).map((row) => row.card.device_id), ["dev-03", "dev-05", "dev-06", "dev-01", "dev-04", "dev-02"]);
+});
+
+test("backups: an address whose change is not there says so and shows no other", () => {
+  const dates = [day(-2), day(-1), DAY];
+  const line = (id, ...squares) => ({ id, name: id.toUpperCase(), squares });
+  const lines = [line("dev-01", "same", "changed", "same"), line("dev-03", "changed-size", "missing", "same")];
+  const asked = (raw) => askedChange(raw, lines, dates);
+  assert.equal(asked(null), null, "no address, no question");
+  assert.deepEqual(asked(`dev-01@${day(-1)}`), { line: lines[0], at: 1 });
+  assert.equal(asked(`dev-03@${day(-2)}`).at, 0);
+  assert.equal(asked("dev-01@2026-10-01").why, "DEV-01：2026-10-01 不在这 3 夜里。");
+  assert.equal(asked(`dev-03@${DAY}`).why, "DEV-03：12月23日配置没有变化。");
+  assert.equal(asked(`dev-03@${day(-1)}`).why, "DEV-03：12月22日备份缺失。");
+  assert.equal(asked(`dev-99@${DAY}`).why, "备份清单里没有设备 dev-99。");
+  for (const raw of ["", "dev-01", "dev-01@yesterday"]) assert.match(asked(raw).why, /^链接不完整/, raw);
 });

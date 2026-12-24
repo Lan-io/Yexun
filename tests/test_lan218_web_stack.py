@@ -12,12 +12,14 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import ssl
 import subprocess
 import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -189,12 +191,13 @@ def backend() -> Iterator[HTTPServer]:
     server.server_close()
 
 
-@pytest.fixture
-def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]:
+@contextmanager
+def web_stack(tmp_path: Path, backend: HTTPServer, *, rate: str = "20r/s") -> Iterator[Callable[[str], int]]:
+    """Everything on aiom that answers a browser, under ``tmp_path``. The real browsers of LAN-260 use it too;
+    they open pages faster than a person, which is what ``rate`` is for."""
     if NGINX is None or OPENSSL is None:
         pytest.skip("needs nginx and openssl")
     nginx, openssl = NGINX, OPENSSL
-    Cockpit.seen = []
     (tmp_path / "conf" / "tls").mkdir(parents=True)
     (tmp_path / "logs").mkdir()
     (tmp_path / "conf" / "mime.types").write_text("types { text/html html; }\n")
@@ -208,7 +211,8 @@ def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]
     for user, role, can_ask in (("boss", "admin", False), ("ann", "viewer", False), ("bob", "viewer", True)):
         store.create_account(user, password=PW, role=role, can_ask=can_ask, must_change=False, actor="test")
     gate.GateConfig(gate.hash_code(CODE, iterations=1000), b"k" * 32).save(tmp_path / "gate.json")
-    sign_in = auth.serve(auth.Accounts(tmp_path / "auth" / "auth.db"), 0)
+    # Its own folder for holds: never those of the clone it runs from.
+    sign_in = auth.serve(auth.Accounts(tmp_path / "auth" / "auth.db"), 0, holds_roots=lambda: (tmp_path, tmp_path))
     jobs = qa.JobQueue(_answer)
     jobs.start()
     asks = qa.make_handler(
@@ -225,7 +229,7 @@ def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]
         sign_in,
     ]
     ports: dict[str, int] = dict(zip(("8766", "8767", "8769", "8770"), map(_run, servers), strict=True))
-    running: list[subprocess.Popen[bytes]] = []
+    running: list[tuple[list[str], subprocess.Popen[bytes]]] = []
 
     def start(mode: str) -> int:
         plain, tls = _port(), _port()
@@ -235,6 +239,7 @@ def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]
             ("listen 443 ssl default_server;", f"listen 127.0.0.1:{tls} ssl default_server;"),
             # The runner's nginx may predate this directive (1.25.1); aiom has 1.30.7.
             ("http2 on;", ""),
+            ("rate=20r/s;", f"rate={rate};"),
             # Linux packages compile in temp folders that only root may write.
             ("http {\n", "http {\n" + "".join(f"    {k}_temp_path temp_{k};\n" for k in ("client_body", "proxy", "fastcgi", "uwsgi", "scgi"))),
         ):
@@ -245,7 +250,7 @@ def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]
         args = [nginx, "-p", f"{tmp_path}/", "-c", "conf/nginx.conf"]
         tested = subprocess.run([*args, "-t"], capture_output=True, text=True, check=False)
         assert tested.returncode == 0, tested.stderr
-        running.append(subprocess.Popen([*args, "-g", "daemon off;"], stderr=subprocess.DEVNULL))
+        running.append((args, subprocess.Popen([*args, "-g", "daemon off;"], stderr=subprocess.DEVNULL)))
         for _ in range(100):
             try:
                 socket.create_connection(("127.0.0.1", tls), timeout=1).close()
@@ -254,13 +259,25 @@ def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]
                 time.sleep(0.05)
         raise AssertionError("nginx did not start")
 
-    yield start
-    for process in running:
-        process.terminate()
-        process.wait(timeout=10)
-    for server in servers:
-        server.shutdown()
-        server.server_close()
+    try:
+        yield start
+    finally:
+        for args, process in running:
+            if os.name == "nt":  # ending only the master leaves its worker on the port
+                subprocess.run([*args, "-s", "stop"], check=False, capture_output=True)
+            else:
+                process.terminate()
+            process.wait(timeout=10)
+        for server in servers:
+            server.shutdown()
+            server.server_close()
+
+
+@pytest.fixture
+def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]:
+    Cockpit.seen = []
+    with web_stack(tmp_path, backend) as start:
+        yield start
 
 
 # Ways to write the download address that nginx, or the cockpit behind it, may read differently.
@@ -277,7 +294,7 @@ def test_accounts_who_may_open_what(stack: Callable[[str], int], tmp_path: Path)
     nobody = Visitor(port)
     code, page, headers = nobody.call("GET", "/_gate/")
     assert (code, headers["X-Aion-Gate"]) == (200, "accounts") and "用户名" in page
-    assert headers["Location"] is None and nobody.call("GET", "/deck")[2]["Location"].endswith("/_gate/")
+    assert headers["Location"] is None and nobody.call("GET", "/deck?a=1&b=2")[2]["Location"].endswith("/_gate/?to=/deck?a=1&b=2")
     for path in ("/api/days", "/api/auth/me", "/api/auth/accounts", "/api/qa/status", *ODD_EXPORTS):
         assert nobody.get(path) in (302, 401, 404), path
     for path in ("/_gate/auth", "/_gate/auth-export", "/_gate/auth-ask", "/_gate/auth-admin", "/_gate/anything"):
@@ -298,7 +315,11 @@ def test_accounts_who_may_open_what(stack: Callable[[str], int], tmp_path: Path)
     assert boss.call("GET", "/export/registration.xlsx?date=2026-12-18")[:2] == (200, {"cockpit": "/export/registration.xlsx"})
     audit = boss.call("GET", "/api/auth/audit")[1]["rows"]
     assert ("export", "boss") in {(r["kind"], r["actor"]) for r in audit}
-    assert ("export_denied", "ann", "/export/registration.xlsx") in {(r["kind"], r["actor"], r["target"]) for r in audit}
+    # Through nginx the audit keeps which day's file it was (LAN-234), also where the address has two slashes.
+    exports = [(r["kind"], r["actor"], r["target"]) for r in audit]
+    assert ("export", "boss", "/export/registration.xlsx?date=2026-12-18") in exports
+    assert ("export_denied", "ann", "/export/registration.xlsx?date=2026-12-18") in exports
+    assert not [row for row in exports if row[0].startswith("export") and not row[2].startswith("/export/")]
     assert boss.call("POST", "/api/auth/kick", {"username": "ann"})[0] == 200
     assert ann.get("/api/days") == 401
 
@@ -316,6 +337,41 @@ def test_accounts_questions_follow_the_account(stack: Callable[[str], int], tmp_
     assert code == 202 and bob.get(f"/api/qa/answer?id={asked['id']}") == 200
     rows = Store(tmp_path / "auth" / "auth.db").read_audit(kind="ask")
     assert [row["actor"] for row in rows] == ["bob"]
+
+
+def test_accounts_an_open_page_is_nothing_done(stack: Callable[[str], int], tmp_path: Path) -> None:
+    """LAN-235: what the page says of the last thing done gets through nginx and the Q&A service."""
+    port = stack("accounts")
+    boss, ann = Visitor(port).login("boss"), Visitor(port).login("ann")
+    db = sqlite3.connect(tmp_path / "auth" / "auth.db", isolation_level=None)
+
+    def seen(user: str) -> float:
+        return db.execute("SELECT MAX(seen_at) FROM sessions WHERE username = ?", (user,)).fetchone()[0]
+
+    db.execute("UPDATE sessions SET seen_at = seen_at - 3600")
+    before = seen("boss"), seen("ann")
+    for path in ("/deck", "/api/days", "/api/auth/me", "/api/auth/accounts", "/api/qa/status"):
+        assert boss.call("GET", path, X_Aion_Idle="7000")[0] == 200, path
+        assert seen("boss") == before[0], path
+    assert ann.call("GET", "/api/days", X_Aion_Idle="7000")[0] == 200
+    assert seen("ann") > before[1] + 3000  # a viewer's page may stay open
+    for path in ("/api/auth/me", "/api/qa/status", "/api/days"):
+        db.execute("UPDATE sessions SET seen_at = ?", (before[0],))
+        assert boss.call("GET", path, X_Aion_Idle="1")[0] == 200
+        assert seen("boss") > before[0] + 3000, path
+    db.close()
+
+
+def test_too_many_sign_ins_are_told_so_in_words(stack: Callable[[str], int]) -> None:
+    """LAN-261: one address may try five times at once and then every ten seconds. It used to end on a page in English."""
+    for mode, tries in (("accounts", 6), ("gate", 3)):
+        visitor = Visitor(stack(mode))
+        codes = [visitor.call("POST", "/_gate/login", {"username": "x", "code": "x"})[0] for _ in range(tries)]
+        assert 429 not in codes, codes
+        code, page, headers = visitor.call("POST", "/_gate/login", {"username": "x", "code": "x"})
+        assert code == 429 and "操作太频繁，请过一分钟再试。" in page and "<html lang=\"zh-CN\">" in page
+        assert headers["Content-Type"].startswith("text/html") and headers["X-Frame-Options"] == "DENY"
+        assert mode == "gate" or visitor.get("/_gate/") == 200  # the page itself stays there
 
 
 def test_accounts_without_an_account_file_lets_nobody_in(stack: Callable[[str], int], tmp_path: Path) -> None:
@@ -389,7 +445,7 @@ class TestRealCockpitDownloads:
         # An export added later is closed to readers before anybody thinks of it.
         assert (ann.get("/export/something-new"), boss.get("/export/something-new")) == (403, 404)
         rows = boss.call("GET", "/api/auth/audit?kind=export_denied")[1]["rows"]
-        assert {path.split("?")[0] for path in DOWNLOADS} <= {row["target"] for row in rows}
+        assert set(DOWNLOADS) <= {row["target"] for row in rows}  # with the day (LAN-234)
 
     def test_no_spelling_of_an_address_hands_a_reader_a_file(self, stack: Callable[[str], int]) -> None:
         port = stack("accounts")

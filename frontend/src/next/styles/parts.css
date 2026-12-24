@@ -335,6 +335,15 @@
 }
 
 /* Batch line, copy button, filters, dialog */
+.stale {
+  margin: 0;
+  padding: 0 14px 10px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.stale:empty {
+  display: none;
+}
 .batch {
   display: flex;
   align-items: center;

@@ -220,7 +220,7 @@ python scripts/serve_cockpit_api.py --port 8766
   `frontend_missing`（提示 `git pull`，不写采集机 `npm install`；不 500）。静态路径不托管 `raw/` `data/` `backups/`
   `reports/` 目录。退出码：`0` 进程结束 / `2` 参数错误。无 `run_cockpit.py` / 无 8765。采集机启动 = 拉代码 + `.venv` +
   `run_cockpit_api.ps1`，见 `docs/ops-windows-cockpit.md`。换机见 `docs/ops-windows-migrate.md`。离线许可见上文「离线许可」；默认不强制，失败则不听端口。
-  行为由 `tests/test_cockpit_api.py`、`tests/test_cockpit_deck.py`、`tests/test_cockpit_quality.py` 锁住（无 Playwright）。
+  行为由 `tests/test_cockpit_api.py`、`tests/test_cockpit_deck.py`、`tests/test_cockpit_quality.py` 锁住；页面在真浏览器里的测试见「开发流程」。
   `GET /api/days` 另返回 `dataset`（`local` / `demo`，演示根另有 `kind`：`demo` 脱敏 / `sample` 示例）；数据根有 `DEMO_MANIFEST.json` 时为演示根，读清单不回退到程序根。
 - 脱敏演示数据（LAN-155）：`python scripts/build_demo_dataset.py --out DIR [--source ROOT] [--days N | --all-days]`
   （`src/aion/demo/sanitize.py`）。只读数据根的 `data/` `reports/analysis.json` `reports/daily_inspection.html` 与清单，
@@ -329,6 +329,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cockpit_api.ps
 - **PR 正文**：按 `.github/pull_request_template.md` 填满四节：What changed、Related ticket（`Fixes` / `Refs` / `Part of LAN-<n>`）、How it was verified（勾上实际跑过的检查，写命令和结果）、Scope。
 - **开 PR 的方式**：网页会自动带模板；`gh pr create` 要先把模板复制成文件填好，再用 `--body-file` 传入，`--body` 会跳过模板。
 - **开 PR 前自查**：本地跑测试、类型检查和 Markdown lint（`AGENTS.md`「Commands」），再跑 `python scripts/check_pr.py --title "<标题>" --body-file <正文文件>`，与 CI 的 `pr-lint` 是同一个检查。
+- **真浏览器测试**（LAN-260）：CI 的 `browsers` 用示例数据、aiom 的 nginx 模板和真的登录服务，把 `/next` 每页和登录页在 Chromium、Firefox、WebKit（Linux）与 Edge（Windows）里走一遍，桌面和手机宽度都有。
+  失败时在该次运行的附件里留下截图和操作记录。暂不设为必过项。本地跑：装 `playwright`（版本见 `ci.yml`，只作开发用，不进 `requirements.txt`、不上 aiom）、`nginx` 和 `openssl`，再执行
+  `AION_BROWSER=chromium python -m pytest tests/test_lan260_browsers.py`；不设 `AION_BROWSER` 时整个文件跳过。
 - **必过检查**：`main` 合并前要 `tests`、`frontend`、`pr-lint` 和 CodeQL 全部通过。Dependabot 的 PR 不查标题和模板，按「依赖与兼容范围」处理；外部贡献者没有 Linear 票，写 `Fixes #<issue>` 即可。
 - **审阅与行为准则**：`.github/CODEOWNERS` 把全部路径归维护者，每个 PR 自动请求维护者审阅；所有参与者遵守 `CODE_OF_CONDUCT.md`（Contributor Covenant 2.1）。
 - **改规则**：要改这些约定，先改本节，再改 `scripts/check_pr.py` 和 `tests/test_check_pr.py`，同一个 PR 提交。

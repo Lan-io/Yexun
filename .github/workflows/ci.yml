@@ -81,6 +81,59 @@ jobs:
           nginx -v
           python -m pytest -rs tests/test_lan218_web_stack.py
 
+  browsers:
+    # The new cockpit and the sign-in page in real browsers (LAN-260), behind the same nginx template and services
+    # as in web-stack, on the sample data. Not a required check yet. Edge stands for Windows.
+    name: browsers (${{ matrix.browser }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, browser: chromium }
+          - { os: ubuntu-latest, browser: firefox }
+          - { os: ubuntu-latest, browser: webkit }
+          - { os: windows-latest, browser: msedge }
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        # Playwright is for this job only: not in requirements.txt, never on aiom.
+        run: python -m pip install -r requirements.txt pytest==9.1.1 playwright==1.66.1
+      - name: Install the browser
+        # The build that belongs to this version of Playwright. Edge is part of the Windows image.
+        if: matrix.browser != 'msedge'
+        run: python -m playwright install --with-deps --only-shell ${{ matrix.browser }}
+      - name: Find nginx on Windows
+        # The Linux image has it on the path.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $nginx = Get-ChildItem C:\tools -Filter nginx.exe -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $nginx) { throw 'the runner image has no nginx under C:\tools' }
+          $nginx.DirectoryName >> $env:GITHUB_PATH
+      - name: Every page in the browser
+        env:
+          AION_BROWSER: ${{ matrix.browser }}
+          AION_BROWSER_OUT: ${{ runner.temp }}/browsers
+        run: python -m pytest -rs --durations=5 --basetemp=${{ runner.temp }}/pytest tests/test_lan260_browsers.py
+      - name: Keep the pictures of what failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browsers-${{ matrix.browser }}
+          path: ${{ runner.temp }}/browsers
+          retention-days: 7
+
   frontend:
     # The production host serves the committed frontend/dist/ and never runs Node, so CI checks that
     # dist/ is exactly what the sources build to. Linux runner: the frontend has no Windows-only

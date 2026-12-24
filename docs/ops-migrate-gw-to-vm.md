@@ -182,6 +182,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
 4. 验证：`AION-web-*` 任务都在 Running，`AION-web-gate` 参数含 `--mode prod`；8766 / 8767 / 8770 只绑 `127.0.0.1`；`gate.json` sha256 不变；
    `https://127.0.0.1/_gate/` 200 且是用户名密码登录页（门禁码模式下只有一个「门禁码」输入框），响应头 `X-Aion-Gate` 与当前方式一致，未登录 `/api/days` 401；
    `http://127.0.0.1:8766/` 的 `index.html` 与仓库 `frontend/dist/index.html` 是同一 blob（aiom `core.autocrlf=true`，按 `git hash-object` 比，不按文件哈希）。
+   LAN-261 起再看两处（nginx 模板变了，要重跑第 3 步才生效）：未登录打开 `/next/history?date=<某天>`，跳到 `/_gate/?to=/next/history?date=<某天>`，登录后回到这一页；
+   登录页一分钟内连点十几次「登录」，出现中文的「操作太频繁，请过一分钟再试。」，过一分钟恢复。用不存在的用户名试，不要用自己的账号，免得锁住。
 5. owner 用自己的账号登录 `https://<aiom 办公网地址>/` 确认。
 
 回退：升级前记下 aiom 当时的提交（问答上线前是 `655e732`）。验证不过时，开发机 `git push --force aiom <旧提交>:refs/heads/main`，再重跑第 3、4 步，nginx 模板随之回到旧版。

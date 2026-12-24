@@ -431,6 +431,21 @@ def _device_statuses(data: dict[str, Any] | None) -> dict[str, str | None]:
     return out
 
 
+def collected_rows(root: Path, day: date) -> list[dict[str, Any]]:
+    """The device rows the index gets from the run files alone: who was collected, and how that went.
+
+    For a night whose index row is not written yet, because the registration step, which writes it, did
+    not finish (LAN-261). Without it a night with 19 of 22 devices collected read as 0 of 22.
+    """
+    found = {
+        profile: _device_statuses(_load_json(summary_profile_file(profile, day, root))) for profile in _PROFILES
+    }
+    return [
+        {"device_id": device_id, **{f"{profile}_status": rows.get(device_id) for profile, rows in found.items()}}
+        for device_id in sorted({device_id for rows in found.values() for device_id in rows})
+    ]
+
+
 def _worst_severity(*values: Any) -> str | None:
     best: str | None = None
     best_rank = 99

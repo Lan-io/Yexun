@@ -5,6 +5,7 @@
  */
 import type { DevicePayload, FanItem, PowerItem } from "../../api/types";
 import { FAULT_WORDS } from "./overview.ts";
+import { words } from "../../lib/words.ts";
 
 /** Same pattern as ``_ETHERNET_PORT_RE`` in src/aion/parsers/_ports.py; a test compares them. */
 export const ETHERNET_PORT =
@@ -75,7 +76,7 @@ interface Named {
   marks: string[];
 }
 
-const SHORT: Record<string, string> = {
+const SHORT = words({
   gigabitethernet: "GE",
   xgigabitethernet: "XGE",
   "ten-gigabitethernet": "XGE",
@@ -83,7 +84,7 @@ const SHORT: Record<string, string> = {
   fortygige: "40GE",
   hundredgige: "100GE",
   "m-gigabitethernet": "M-GE",
-};
+});
 
 /** DPtech writes "hundredgige0_0_24" itself; only the long CamelCase names are shortened. */
 const shortKind = (kind: string): string => (kind === kind.toLowerCase() ? kind : (SHORT[kind.toLowerCase()] ?? kind));
@@ -97,7 +98,7 @@ function split(name: string): { kind: string; numbers: number[]; marks: string[]
   return { kind: found[1], numbers: found[2].split(/[/_:]/).map(Number), marks: found[2].match(/[/_:]/g) ?? [] };
 }
 
-const SAME: Record<string, string> = {
+const SAME = words({
   gigabitethernet: "ge",
   xgigabitethernet: "xge",
   "ten-gigabitethernet": "xge",
@@ -108,7 +109,7 @@ const SAME: Record<string, string> = {
   fge: "40ge",
   hundredgige: "100ge",
   hge: "100ge",
-};
+});
 
 /** A log may spell a port out that the interface table abbreviates: both give the same key. */
 export function portKey(name: string): string {
@@ -129,7 +130,7 @@ export function comparePorts(a: string, b: string): number {
   return x.kind.localeCompare(y.kind);
 }
 
-const STATES: Record<string, PortState> = { up: "up", down: "down", admin_down: "off" };
+const STATES = words<PortState>({ up: "up", down: "down", admin_down: "off" });
 export const portState = (state: string | undefined): PortState => STATES[state ?? ""] ?? "other";
 
 const FAST = /^(?:25|40|50|100|200|400)ge|^(?:fge|hge|fortygige|hundredgige|twenty-fivegige)/i;
@@ -178,14 +179,14 @@ export function memberIds(stack: DevicePayload["stack"]): number[] {
   return [...new Set(ids)].sort((a, b) => a - b);
 }
 
-const PART_TEXT: Record<string, string> = {
+const PART_TEXT = words({
   normal: "正常",
   ok: "正常",
   good: "正常",
   supply: "供电",
   notsupply: "未供电",
   "not supply": "未供电",
-};
+});
 
 const isAbsent = (item: PowerItem | FanItem): boolean =>
   `${item.state ?? ""}`.toLowerCase().includes("absent") || /^(?:absent|no)$/i.test(`${item.online ?? ""}`.trim());
