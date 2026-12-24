@@ -207,6 +207,7 @@ class RoleTests(ServiceCase):
             "/export/daily_inspection.html?date=2026-12-18": "/export/daily_inspection.html?date=2026-12-18",
             "//export/daily_inspection.html?date=2026-12-18": "/export/daily_inspection.html?date=2026-12-18",
             "///export/registration.xlsx?x=1&date=2026-12-17&date=2026-12-18": "/export/registration.xlsx?date=2026-12-17",
+            "/deck/.%2E/export/./registration.xlsx?date=2026-12-18": "/export/registration.xlsx?date=2026-12-18",
             "/export/%72egistration.xlsx?date=2026%2D12%2D18": "/export/registration.xlsx?date=2026-12-18",
             # The read-only API gives out today's file then.
             "/export/registration.xlsx": f"/export/registration.xlsx?date={today}",

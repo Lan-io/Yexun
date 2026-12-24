@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import sqlite3
 import sys
 import time
@@ -66,9 +67,9 @@ def same_site(headers: Any) -> bool:
 
 
 def split_uri(uri: str) -> tuple[str, str]:
-    """Unquoted path and raw query of what nginx was asked for. ``//export/x`` is a path too, not a host."""
-    parts = urlparse("/" + uri.lstrip("/") if uri.startswith("/") else uri)
-    return unquote(parts.path), parts.query
+    """Path as nginx reads it (unquoted, dots and double slashes folded) and raw query of what it was asked for."""
+    parts = urlparse("/" + uri.lstrip("/") if uri.startswith("/") else uri)  # ``//export/x`` is a path, not a host
+    return posixpath.normpath(unquote(parts.path)), parts.query
 
 
 def download_of(uri: str, today: date) -> tuple[str, dict[str, Any]]:
