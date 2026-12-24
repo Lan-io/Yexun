@@ -277,13 +277,34 @@ def test_a_page_opens_and_fits(window: Any, name: str, width: str) -> None:
 def test_every_page_fits_and_can_be_read(window: Any, theme: str, size: str) -> None:
     """The light look, a large screen and a tablet: one window goes through all pages, to stay quick."""
     with window(ADMIN, size) as look:
-        look.page.add_init_script(f"localStorage.setItem('yexun-theme', '{theme}'); localStorage.setItem('yexun-still', '1')")
+        look.page.add_init_script(f"localStorage.setItem('yexun-theme', '{theme}')")
+        look.page.emulate_media(reduced_motion="reduce")
         wrong = {}
         for name, address in PAGES.items():
             page = look.open(address)
             expect(page.locator("html")).to_have_attribute("data-theme", theme)
             wrong[name] = page.evaluate(STICKING_OUT) + page.evaluate(FAINT)
         assert {name: found for name, found in wrong.items() if found} == {}
+        look.had_no_errors()
+
+
+MOVING = "() => [...document.querySelectorAll('body *')].filter((one) => getComputedStyle(one).animationName !== 'none').length"
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_things_move_unless_the_system_says_no(window: Any, width: str) -> None:
+    """LAN-264: no switch for motion any more; who had switched it off sees it move again."""
+    with window(ADMIN, width) as look:
+        look.page.add_init_script("sessionStorage.seen ??= localStorage.setItem('yexun-still', '1') ?? 'once'")
+        page = look.open(PAGES["overview"])
+        assert page.evaluate(MOVING) > 0
+        assert page.evaluate("localStorage.getItem('yexun-still')") is None
+        if width == "phone":
+            page.get_by_role("button", name="更多").click()
+        expect(page.get_by_text("动效")).to_have_count(0)
+        expect(page.get_by_role("button", name=re.compile("动效"))).to_have_count(0)
+        page.emulate_media(reduced_motion="reduce")
+        assert page.evaluate(MOVING) == 0
         look.had_no_errors()
 
 
@@ -376,8 +397,6 @@ def test_the_architecture_stands_in_space_only_with_a_card(window: Any, graphics
             page.locator(".arch-list button", has_text="拂晓简报").click()
             expect(page.locator(".arch h2", has_text="拂晓简报")).to_be_visible()
         look.had_no_errors()
-
-
 def test_a_view_in_space_that_does_not_load_says_so(window: Any) -> None:
     with window(ADMIN) as look:
         page = look.page

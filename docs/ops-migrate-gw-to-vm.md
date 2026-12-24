@@ -197,12 +197,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
 
 1. 记下 aiom 当时的提交，再按「升级」做完四步。
 2. 逐个打开旧网址，核对落到的新页：`/`、`/deck/fleet` → 总览；`/deck/fleet?inspect=<设备编号>` → 这台设备；`/deck/timeline` → 历史；`/deck/ops` → 采集；`/deck/risks?tab=change` → 较前日变化；`/next/history` → `/deck/history`。
-3. 打开 `/old` 和 `/wall`，都是旧界面。同一夜的设备台数、风险条数、健康设备率，新旧两边一致。
+3. 打开 `/old` 和 `/wall`，都是旧界面。同一夜的设备台数、风险条数、健康设备率，新旧两边一致。用只读账号在新旧两边各看一次：没有下载按钮，直接打开 `/export/registration.xlsx?date=<某天>` 被拒。
 
 退回，由轻到重：
 
 - **只想看旧界面**：直接打开 `/old`，不用改任何东西。
 - **把 `/deck` 换回旧界面**：在开发机对 LAN-251 合并后的提交做 `git revert <squash 合并后的提交>`，走 PR 合并，再 `git push aiom main`。只换了静态文件，刷新页面就生效，不用重启服务；新界面回到 `/next`。
+  - 切换之后又合并过前端改动时，`git revert` 会产生冲突：冲突只在 `frontend/dist/` 时，源码按 revert 的结果留下，`dist` 不手工合，重新 `npm run build` 后整个提交再走 PR；源码也冲突时，按源码解决后同样重新构建。
+  - 走 PR 要等检查跑完（约 7 分钟）；急用时先让大家打开 `/old`，或直接用下面的第三种退法。
+  - 退回后，新界面独有的网址（`/deck/history`、`/deck/collect`、`/deck/risks/change` 等）和 `/old` 在旧界面里会显示「404 返回总览」，这是预期的；新界面在 `/next`。
 - **整个版本退回**：按「升级」末尾的「回退」，退到第 1 步记下的提交，并重跑 `setup_aion_web.ps1`。登录页、限速和接口也一起回到旧版。
 
 ## 代码更新与开发
