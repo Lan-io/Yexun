@@ -29,6 +29,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-260 | `053a109` | #289 | Every page of `/next` in Chromium, Firefox, WebKit and Edge with each change; not a required check yet |
 | LAN-235 | `8c613b5` | #290 | A viewer's open page stays signed in, an administrator's ends after two idle hours; not deployed |
 | LAN-234, LAN-236 | `5ed636b` | #288 | The audit keeps the day of a download; the architecture page names the sign-in service with its limits; not deployed |
 | LAN-258 | `be7a666` | #287 | Collection and backups of `/next` say what they could not read; a device collected again by hand does not change the night; not deployed |
