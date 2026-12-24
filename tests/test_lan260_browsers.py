@@ -332,7 +332,7 @@ def test_the_architecture_stands_in_space_only_with_a_card(window: Any, graphics
         expect(page.locator(".arch-page")).to_have_attribute("data-mode", mode, timeout=60_000)
         assert len(parts) == (1 if mode == "space" else 0), "the 3D part is loaded only where it is used"
         if mode == "flat":
-            expect(page.locator(".arch-flat")).to_be_visible()
+            expect(page.locator(".arch-flat")).to_have_count(0)  # nothing is missing, so nothing is explained
             picture = page.locator(".arch-view img")
             assert picture.evaluate("async img => { await img.decode(); return img.naturalWidth; }") > 1000
             # The components open on the picture and in the list below it.
@@ -341,6 +341,17 @@ def test_the_architecture_stands_in_space_only_with_a_card(window: Any, graphics
             page.locator(".arch-list button", has_text="拂晓简报").click()
             expect(page.locator(".arch h2", has_text="拂晓简报")).to_be_visible()
         look.had_no_errors()
+
+
+def test_a_view_in_space_that_does_not_load_says_so(window: Any) -> None:
+    with window(ADMIN) as look:
+        page = look.page
+        card = f"{{RENDERER: 7937, getParameter: () => {json.dumps(CARD)}, getExtension: () => null}}"
+        page.add_init_script(f"HTMLCanvasElement.prototype.getContext = () => ({card})")
+        page.route(re.compile(r"/scene-"), lambda route: route.abort())
+        look.open(PAGES["arch"])
+        expect(page.locator(".arch-flat")).to_have_text("立体图没有打开，这是一张静态图。")
+        expect(page.locator(".arch-view img")).to_be_visible()
 
 
 # ---------------------------------------------------------------- where the page stands
