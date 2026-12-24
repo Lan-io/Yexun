@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-264: Things move in the new cockpit, without a switch for it (2026-12-24)
+
+- **Removed** at the owner's word: the motion switch at the foot of the side bar and in the phone menu of `/next`, its icons, and the choice it kept in the browser. A choice kept from before no longer counts and is deleted when the page opens.
+- **Unchanged**: where the system asks for less motion, everything stands still, now by one media rule. The dark and light look keep their switch. A computer without a graphics card gets the still picture of the architecture (LAN-263).
+- **Added** to the browser tests: things move although the old choice is there, no switch is left, and nothing moves where the system says so.
+- **Boundary**: `/deck` and the sign-in page never had the switch. No dependency. Not deployed.
+- **Verified**: full `pytest`, pyright, frontend tests; pictures at 1440 x 900 (dark, light), 1280 x 600 and 390 px.
+
 ### LAN-263: The architecture page without a graphics card shows its picture at once (2026-12-24)
 
 - **Changed**: before anything of the 3D part is loaded, the page asks the browser whether this computer has a graphics card (`frontend/src/next/lib/space.ts`: the browser's own word on slow graphics, then the name of the renderer; a no is asked again without the wish for speed, since Firefox also says no when only its own pages are put together without the card). Without a card or without WebGL 2 the still picture stands there from the start: no 578 KB of three.js, no computing, nothing on the console. The line 「立体图没有打开」 stands there only when the view in space was tried and failed. In doubt it counts as a card.
