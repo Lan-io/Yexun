@@ -114,6 +114,11 @@ test("only a real graphics card draws in space; in doubt it is one (LAN-263)", (
     "llvmpipe (LLVM 15.0.7, 256 bits)",
     "softpipe",
     "Apple Software Renderer",
+    "ANGLE (Microsoft Basic Display Adapter Direct3D9Ex vs_3_0 ps_3_0)",
+    "GDI Generic",
+    "Software Rasterizer (swrast)",
+    "swrast",
+    "ANGLE (Mesa, Vulkan 1.3.0 (lavapipe (LLVM 15.0.7, 256 bits)))",
   ];
   const cards = [
     "ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)",
@@ -132,25 +137,36 @@ test("only a real graphics card draws in space; in doubt it is one (LAN-263)", (
 
   // As Chrome, which tells the card only through the extension, and as Firefox, which tells it at once.
   let lost = 0;
-  const canvas = (plain, more, asked = []) => ({
+  const drawing = (plain, more, asked = []) => ({
     asked,
-    getContext: (kind, wishes) => {
-      assert.deepEqual([kind, wishes], ["webgl2", { failIfMajorPerformanceCaveat: true }]);
-      return {
-        RENDERER: 7937,
-        getParameter: (what) => (what === 7937 ? plain : more),
-        getExtension: (name) => (asked.push(name), name === "WEBGL_lose_context" ? { loseContext: () => lost++ } : more === undefined ? null : { UNMASKED_RENDERER_WEBGL: 37446 }),
-      };
-    },
+    RENDERER: 7937,
+    getParameter: (what) => (what === 7937 ? plain : more),
+    getExtension: (name) => (asked.push(name), name === "WEBGL_lose_context" ? { loseContext: () => lost++ } : more === undefined ? null : { UNMASKED_RENDERER_WEBGL: 37446 }),
   });
-  assert.equal(canSpace(canvas("WebKit WebGL", cards[0])), true);
-  assert.equal(canSpace(canvas("WebKit WebGL", software[0])), false);
-  assert.equal(canSpace(canvas("WebKit WebGL")), true, "a browser that keeps the name to itself");
-  const firefox = canvas("llvmpipe (LLVM 15.0.7, 256 bits)");
-  assert.equal(canSpace(firefox), false);
+  /** A browser with one answer when drawing in software is ruled out, and one when it is not; a canvas is asked once. */
+  const browser = (strict, loose) => () => {
+    let used = false;
+    return {
+      getContext: (kind, wishes) => {
+        assert.equal(kind, "webgl2");
+        assert.equal(used, false, "a canvas that was refused once stays refused");
+        used = true;
+        return wishes?.failIfMajorPerformanceCaveat ? strict : loose;
+      },
+    };
+  };
+  assert.equal(canSpace(browser(drawing("WebKit WebGL", cards[0]))), true);
+  assert.equal(canSpace(browser(drawing("WebKit WebGL", software[0]))), false);
+  assert.equal(canSpace(browser(drawing("WebKit WebGL"))), true, "a browser that keeps the name to itself");
+  const firefox = drawing("llvmpipe (LLVM 15.0.7, 256 bits)");
+  assert.equal(canSpace(browser(firefox)), false);
   assert.deepEqual(firefox.asked, ["WEBGL_lose_context"], "Firefox complains about the extension");
-  assert.equal(lost, 4, "each time the graphics are given back");
-  assert.equal(canSpace({ getContext: () => null }), false);
+  // Firefox with a card that only its own pages do without says no at first.
+  assert.equal(canSpace(browser(null, drawing("Intel(R) HD Graphics, or similar"))), true);
+  assert.equal(canSpace(browser(null, drawing(""))), true, "in doubt there is a card");
+  assert.equal(canSpace(browser(null, drawing("llvmpipe, or similar"))), false);
+  assert.equal(lost, 7, "each time the graphics are given back");
+  assert.equal(canSpace(browser(null, null)), false);
 });
 
 test("every component can be pressed on the still pictures", () => {
