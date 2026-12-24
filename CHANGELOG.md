@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-260: The new cockpit in real browsers, with every change (2026-12-24)
+
+- **Added**: CI job `browsers`: Chromium, Firefox and WebKit on Linux, Edge on Windows. `tests/test_lan260_browsers.py` opens every page of `/next` and the sign-in page at desktop and phone width, behind the nginx template of aiom, the real sign-in service and the real read-only API, on the sample data. It checks: nothing sticks out sideways, no error in the console and no failed request, the place on the page after another page, back, reload and another night, the phone worked with a finger, the note of an old backup link in view at once, no file for a read-only account.
+- **Added**: a failed test leaves a picture and a trace in the artifacts of the run, for 7 days.
+- **Changed**: the nginx and sign-in set-up of `tests/test_lan218_web_stack.py` can be used by other tests and also stops nginx on Windows.
+- **Dependency**: `playwright` 1.66.1 for this job only; not in `requirements.txt`, not on aiom. Evaluation in the PR.
+- **Boundary**: tests, CI and documents only. The job is not a required check yet. Without `AION_BROWSER` the file is skipped.
+
 ### LAN-258: Four fixes after the review of collection and backups (2026-12-24)
 
 - **Fixed**: `/next/collect` says when the batch log of last night could not be read, with the reason and a retry. While it is still being read, at the first opening or after the retry, that is said too. A round without a run file is then 「读取中」 or 「未取到」, not 「没有记录」, its sessions read 「—」, not 「未采集」, and the title does not call the night a good one.

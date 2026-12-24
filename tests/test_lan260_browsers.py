@@ -1,0 +1,397 @@
+"""LAN-260: the new cockpit and the sign-in page in real browsers, behind the nginx template of aiom.
+
+Runs only where ``AION_BROWSER`` names a browser (CI job ``browsers``); needs ``playwright``, which is for testing only
+and never installed on aiom. The data root is the sample one made from ``tests/fixtures``: no real device, no real address.
+
+    AION_BROWSER=chromium python -m pytest -rs tests/test_lan260_browsers.py
+
+A failed test leaves a picture and a trace in ``AION_BROWSER_OUT`` (default ``temp/browsers``);
+``python -m playwright show-trace <file>`` opens the trace.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+for folder in (REPO / "src", REPO / "tests"):
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+
+BROWSER = os.environ.get("AION_BROWSER", "")
+if not BROWSER:
+    pytest.skip("set AION_BROWSER to chromium, firefox, webkit or msedge", allow_module_level=True)
+
+# Through importlib: the usual checks (pytest, pyright) run without playwright installed.
+sync_api: Any = __import__("importlib").import_module("playwright.sync_api")
+expect = sync_api.expect
+
+from test_lan218_web_stack import NGINX, OPENSSL, PW, web_stack  # noqa: E402
+
+from aion.cockpit import api as cockpit  # noqa: E402
+from aion.demo.sample import build_sample_dataset  # noqa: E402
+
+OUT = Path(os.environ.get("AION_BROWSER_OUT") or REPO / "temp" / "browsers")
+TODAY = datetime.now(timezone(timedelta(hours=8))).date()  # Taipei, wherever the runner is
+WIDTHS = {"desktop": (1440, 900), "phone": (390, 844)}
+ADMIN, READER, ASKER = "boss", "ann", "bob"
+PAGES = {
+    "overview": "/next",
+    "device": "/next/device/dev-01",
+    "risks": "/next/risks",
+    "history": "/next/history",
+    "collect": "/next/collect",
+    "backups": "/next/backups",
+    "ask": "/next/ask",
+    "arch": "/next/arch",
+    "holds": "/next/holds",
+    "accounts": "/next/accounts",
+    "audit": "/next/accounts/audit",
+    "nowhere": "/next/there-is-no-such-page",
+}
+FOR_ADMINS = ("holds", "accounts", "audit")
+
+# What sticks out of the window. A box that scrolls inside its own frame, like the lines of a configuration, is meant to.
+STICKING_OUT = """() => {
+  const wide = document.documentElement.clientWidth, found = [];
+  const page = document.documentElement.scrollWidth;
+  if (page > wide) found.push(`page ${page} > ${wide}`);
+  for (const e of document.body.querySelectorAll("*")) {
+    const r = e.getBoundingClientRect(), style = getComputedStyle(e);
+    if (!r.width || !r.height || style.visibility === "hidden" || style.opacity === "0") continue;
+    if (r.right <= wide + 1 && r.left >= -1) continue;
+    let up = e.parentElement, framed = e.closest("svg, .skip") !== null;
+    for (; up && !framed; up = up.parentElement) framed = getComputedStyle(up).overflowX !== "visible";
+    if (!framed) found.push(`${e.tagName}.${e.className} ${Math.round(r.left)}..${Math.round(r.right)}`);
+  }
+  return found.slice(0, 5);
+}"""
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    assert NGINX and OPENSSL, "needs nginx and openssl"
+    root = tmp_path_factory.mktemp("sample") / "data-root"
+    build_sample_dataset(root, days=12, today=TODAY, fictional_configs=True)
+    # Without the manifest the pages are those of production: downloads included, no demo wording.
+    (root / "DEMO_MANIFEST.json").unlink()
+    shutil.copytree(REPO / "frontend" / "dist", root / "frontend" / "dist")
+    server = cockpit.serve(root, port=0, program_root=root)
+    with web_stack(tmp_path_factory.mktemp("web"), server, rate="500r/s") as start:
+        yield f"https://127.0.0.1:{start('accounts')}"
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Any]:
+    with sync_api.sync_playwright() as playwright:
+        if BROWSER == "msedge":
+            running = playwright.chromium.launch(channel="msedge")
+        else:
+            running = getattr(playwright, BROWSER).launch()
+        yield running
+        running.close()
+
+
+class Look:
+    """One person at one window: ``page`` and what the browser complained about on the way."""
+
+    def __init__(self, page: Any, site: str) -> None:
+        self.page, self.site, self.complaints = page, site, []
+        page.on("pageerror", lambda error: self.complaints.append(f"script: {error}"))
+        page.on("console", lambda said: said.type == "error" and self.complaints.append(f"console: {said.text}"))
+        page.on("response", lambda got: got.status >= 400 and self.complaints.append(f"{got.status} {got.url.removeprefix(site)}"))
+        page.on("requestfailed", self._failed)
+
+    def _failed(self, request: Any) -> None:
+        # Leaving a page ends what it was still asking for.
+        if not re.search(r"ERR_ABORTED|BINDING_ABORTED|cancel", request.failure or "", re.I):
+            self.complaints.append(f"{request.failure} {request.url.removeprefix(self.site)}")
+
+    def open(self, address: str) -> Any:
+        self.page.goto(self.site + address)
+        self.settled()
+        return self.page
+
+    def settled(self) -> None:
+        """The page has its data: a heading, and nothing says any more that it is being read."""
+        expect(self.page.locator("main").first).to_be_visible()
+        expect(self.page.locator("main .loading")).to_have_count(0)
+        self.page.wait_for_load_state("networkidle")
+
+    @property
+    def top(self) -> int:
+        return round(self.page.evaluate("scrollY"))
+
+    def scroll_to(self, top: int) -> int:
+        """Down the page, as far as it goes; says where that is."""
+        self.page.evaluate("top => scrollTo(0, top)", top)
+        self.page.wait_for_function("document.documentElement.scrollHeight > innerHeight")
+        # The page notes the place on its scroll event, which comes with the next frame.
+        self.page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        return self.top
+
+    def reaches(self, top: int) -> None:
+        self.page.wait_for_function("top => Math.abs(scrollY - top) <= 2", arg=top)
+
+
+@pytest.fixture(scope="module")
+def signed_in(browser: Any, site: str) -> Callable[[str], Any]:
+    """Each account signs in once, on the form; the windows opened later have its cookie."""
+    kept: dict[str, Any] = {}
+
+    def state(user: str) -> Any:
+        if user not in kept:
+            context = browser.new_context(ignore_https_errors=True)
+            page = context.new_page()
+            page.goto(site + "/_gate/")
+            page.get_by_label("用户名").fill(user)
+            page.get_by_label("密码").fill(PW)
+            page.get_by_role("button", name="登录").click()
+            page.wait_for_url(re.compile(r"/deck"))
+            kept[user] = context.storage_state()
+            context.close()
+        return kept[user]
+
+    return state
+
+
+@pytest.fixture
+def window(browser: Any, site: str, signed_in: Callable[[str], Any], request: pytest.FixtureRequest) -> Any:
+    @contextmanager
+    def opened(user: str | None, width: str = "desktop") -> Iterator[Look]:
+        across, down = WIDTHS[width]
+        context = browser.new_context(
+            ignore_https_errors=True,
+            storage_state=signed_in(user) if user else None,
+            viewport={"width": across, "height": down},
+            has_touch=width == "phone",
+            locale="zh-CN",
+            timezone_id="America/New_York",  # the cockpit goes by Taipei all the same
+        )
+        context.set_default_timeout(15_000)
+        context.tracing.start(screenshots=True, snapshots=True)
+        page = context.new_page()
+        try:
+            yield Look(page, site)
+        except BaseException:
+            OUT.mkdir(parents=True, exist_ok=True)
+            name = re.sub(r"[^\w-]+", "-", f"{BROWSER}-{request.node.name}").strip("-")
+            page.screenshot(path=OUT / f"{name}.png")
+            context.tracing.stop(path=OUT / f"{name}.zip")
+            raise
+        finally:
+            context.close()
+
+    return opened
+
+
+# ---------------------------------------------------------------- every page
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+@pytest.mark.parametrize("name", PAGES)
+def test_a_page_opens_and_fits(window: Any, name: str, width: str) -> None:
+    with window(ADMIN, width) as look:
+        page = look.open(PAGES[name])
+        expect(page.locator("main h1, main h2").first).to_be_visible()
+        expect(page.locator("main .missing")).to_have_count(0)
+        assert page.evaluate(STICKING_OUT) == []
+        # Down to the end: what comes into view late must fit too.
+        page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        assert page.evaluate(STICKING_OUT) == []
+        assert look.complaints == []
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_signing_in_and_out(window: Any, width: str) -> None:
+    with window(None, width) as look:
+        page = look.page
+        page.goto(look.site + "/next/history")
+        expect(page).to_have_url(re.compile(r"/_gate/"))
+        assert page.evaluate(STICKING_OUT) == []
+        assert look.complaints == []
+        page.get_by_label("用户名").fill(READER)
+        page.get_by_label("密码").fill("not-the-password")
+        page.get_by_role("button", name="登录").click()
+        expect(page.get_by_role("alert")).to_be_visible()
+        assert page.evaluate(STICKING_OUT) == []
+        page.get_by_label("用户名").fill(READER)
+        page.get_by_label("密码").fill(PW)
+        page.get_by_role("button", name="登录").click()
+        expect(page).to_have_url(re.compile(r"/deck"))
+
+
+# ---------------------------------------------------------------- where the page stands
+
+
+def _menu(look: Look, name: str, width: str) -> None:
+    """Another page by the menu, as a finger or a mouse does it."""
+    page = look.page
+    if width == "desktop":
+        page.locator(".rail").get_by_role("link", name=re.compile(name)).click()
+    else:
+        page.get_by_role("navigation", name="底部导航").get_by_role("link", name=name).tap()
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_another_page_starts_at_its_top_and_back_returns(window: Any, width: str) -> None:
+    with window(ADMIN, width) as look:
+        page = look.open(PAGES["history"])
+        left = look.scroll_to(300)
+        assert left > 100
+        _menu(look, "采集", width)
+        expect(page).to_have_url(re.compile(r"/next/collect"))
+        look.settled()
+        look.reaches(0)
+        page.go_back()
+        look.settled()
+        look.reaches(left)
+        page.reload()
+        look.settled()
+        look.reaches(left)
+        assert look.complaints == []
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+@pytest.mark.parametrize("name", ["overview", "device", "history", "backups"])
+def test_another_night_stays_in_place(window: Any, name: str, width: str) -> None:
+    with window(ADMIN, width) as look:
+        page = look.open(PAGES[name])
+        left = look.scroll_to(260)
+        before = page.locator(".day-now").inner_text()
+        # By the key: the bar with the button may be out of sight here.
+        page.keyboard.press("[")
+        expect(page.locator(".day-now")).not_to_have_text(before)
+        look.settled()
+        # The other night may be shorter; then the page stands as far down as it goes.
+        low = page.evaluate("document.documentElement.scrollHeight - innerHeight")
+        look.reaches(min(left, low))
+        assert left > 100 or (name, width) == ("overview", "desktop")  # that one fits the window
+        assert look.complaints == []
+
+
+def test_an_old_link_to_a_change_says_at_once_that_it_is_gone(window: Any) -> None:
+    for width, (across, down) in WIDTHS.items():
+        with window(ADMIN, width) as look:
+            page = look.open("/next/backups?diff=dev-01@2026-01-01")
+            note = page.locator(".diff-lost")
+            expect(note).to_be_visible()
+            box = note.bounding_box()
+            assert look.top == 0
+            assert box["x"] >= 0 and box["x"] + box["width"] <= across
+            bar = page.get_by_role("navigation", name="底部导航").bounding_box() if width == "phone" else None
+            assert box["y"] >= 0 and box["y"] + box["height"] <= (bar["y"] if bar else down)
+            # Not under the list either, which is five lines here and more than twenty on aiom.
+            wall = page.locator(".backup-wall").bounding_box()
+            assert box["y"] + box["height"] <= wall["y"] if width == "phone" else box["y"] <= wall["y"] + 2
+            note.get_by_role("button", name="看最近一次变化").click()
+            expect(page.locator(".diff")).to_be_visible()
+            expect(page.locator(".diff")).to_be_in_viewport()
+            assert look.complaints == []
+
+
+# ---------------------------------------------------------------- a finger
+
+
+def test_a_phone_is_worked_with_a_finger(window: Any) -> None:
+    with window(ADMIN, "phone") as look:
+        page = look.open("/next")
+        bar = page.get_by_role("navigation", name="底部导航")
+        # Room for a fingertip.
+        for target in bar.locator("a:visible, button:visible").all():
+            box = target.bounding_box()
+            assert box["width"] >= 44 and box["height"] >= 44, target.inner_text()
+        page.locator(".day").get_by_role("button", name="前一天").tap()
+        expect(page.locator(".day-latest")).to_be_visible()
+        look.settled()
+        page.locator(".day-latest").tap()
+        expect(page.locator(".day-latest")).to_have_count(0)
+        page.locator(".day-now").tap()
+        expect(page.get_by_role("dialog")).to_be_in_viewport()
+        assert page.evaluate(STICKING_OUT) == []
+        page.touchscreen.tap(20, 700)  # beside it
+        expect(page.get_by_role("dialog")).to_have_count(0)
+
+        more = bar.get_by_role("button", name="更多")
+        more.tap()
+        expect(bar.get_by_role("link", name="架构")).to_be_in_viewport()
+        assert page.evaluate(STICKING_OUT) == []
+        bar.get_by_role("link", name="账号").tap()
+        expect(page).to_have_url(re.compile(r"/next/accounts"))
+        expect(more).to_have_attribute("aria-expanded", "false")
+        look.settled()
+
+        bar.get_by_role("link", name="备份").tap()
+        look.settled()
+        square = page.locator(".squares button").first
+        square.tap()
+        expect(page.locator(".diff")).to_be_in_viewport()
+        page.locator(".diff-back").tap()
+        expect(square).to_be_in_viewport()
+        assert look.complaints == []
+
+
+def test_a_finger_opens_a_device(window: Any) -> None:
+    with window(ADMIN, "phone") as look:
+        page = look.open(PAGES["backups"])
+        page.locator(".backup-name").first.tap()
+        expect(page).to_have_url(re.compile(r"/next/device/dev-\d\d"))
+        look.settled()
+        look.reaches(0)
+        assert look.complaints == []
+
+
+# ---------------------------------------------------------------- a read-only account gets no file
+
+FILES = "a[href*='/export/'], a[download]"
+
+
+@pytest.mark.parametrize("user", [READER, ASKER])
+def test_a_reader_sees_no_file_anywhere(window: Any, user: str) -> None:
+    with window(user) as look:
+        for name, address in PAGES.items():
+            page = look.open(address)
+            assert page.locator(FILES).count() == 0, name
+            assert "下载" not in page.locator("body").inner_text(), name
+            assert page.locator("a[href*='/next/holds'], a[href*='/next/accounts']").count() == 0, name
+            if name in FOR_ADMINS:
+                expect(page.locator("main")).to_contain_text("只给管理员看")
+        page = look.open(PAGES["backups"])
+        page.locator(".squares button").first.click()
+        expect(page.locator(".diff")).to_be_visible()
+        assert page.locator(FILES).count() == 0
+        assert look.complaints == []
+
+
+def test_a_reader_gets_no_file_by_its_address(window: Any) -> None:
+    with window(ADMIN) as look:
+        addresses = set()
+        for name in ("overview", "history", "backups"):
+            addresses.update(look.open(PAGES[name]).locator(FILES).evaluate_all("all => all.map(a => a.href)"))
+        assert {re.sub(r"\d.*", "", a.removeprefix(look.site)) for a in addresses} >= {
+            "/export/daily_inspection.html?date=", "/export/registration.xlsx?date=", "/export/backup/",
+        }  # fmt: skip
+        # Control: the administrator does get one.
+        page = look.open(PAGES["history"])
+        with page.expect_download() as got:
+            page.locator(FILES).first.click()
+        assert got.value.path().stat().st_size > 0
+        assert look.complaints == []
+    with window(READER) as look:
+        page = look.open("/next")
+        files: list[Any] = []
+        page.on("download", files.append)
+        for address in sorted(addresses):
+            answer = page.goto(address)
+            assert answer is not None and answer.status == 403, address
+        assert files == []

@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -189,12 +190,13 @@ def backend() -> Iterator[HTTPServer]:
     server.server_close()
 
 
-@pytest.fixture
-def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]:
+@contextmanager
+def web_stack(tmp_path: Path, backend: HTTPServer, *, rate: str = "20r/s") -> Iterator[Callable[[str], int]]:
+    """Everything on aiom that answers a browser, under ``tmp_path``. The real browsers of LAN-260 use it too;
+    they open pages faster than a person, which is what ``rate`` is for."""
     if NGINX is None or OPENSSL is None:
         pytest.skip("needs nginx and openssl")
     nginx, openssl = NGINX, OPENSSL
-    Cockpit.seen = []
     (tmp_path / "conf" / "tls").mkdir(parents=True)
     (tmp_path / "logs").mkdir()
     (tmp_path / "conf" / "mime.types").write_text("types { text/html html; }\n")
@@ -208,7 +210,8 @@ def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]
     for user, role, can_ask in (("boss", "admin", False), ("ann", "viewer", False), ("bob", "viewer", True)):
         store.create_account(user, password=PW, role=role, can_ask=can_ask, must_change=False, actor="test")
     gate.GateConfig(gate.hash_code(CODE, iterations=1000), b"k" * 32).save(tmp_path / "gate.json")
-    sign_in = auth.serve(auth.Accounts(tmp_path / "auth" / "auth.db"), 0)
+    # Its own folder for holds: never those of the clone it runs from.
+    sign_in = auth.serve(auth.Accounts(tmp_path / "auth" / "auth.db"), 0, holds_roots=lambda: (tmp_path, tmp_path))
     jobs = qa.JobQueue(_answer)
     jobs.start()
     asks = qa.make_handler(
@@ -225,7 +228,7 @@ def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]
         sign_in,
     ]
     ports: dict[str, int] = dict(zip(("8766", "8767", "8769", "8770"), map(_run, servers), strict=True))
-    running: list[subprocess.Popen[bytes]] = []
+    running: list[tuple[list[str], subprocess.Popen[bytes]]] = []
 
     def start(mode: str) -> int:
         plain, tls = _port(), _port()
@@ -235,6 +238,7 @@ def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]
             ("listen 443 ssl default_server;", f"listen 127.0.0.1:{tls} ssl default_server;"),
             # The runner's nginx may predate this directive (1.25.1); aiom has 1.30.7.
             ("http2 on;", ""),
+            ("rate=20r/s;", f"rate={rate};"),
             # Linux packages compile in temp folders that only root may write.
             ("http {\n", "http {\n" + "".join(f"    {k}_temp_path temp_{k};\n" for k in ("client_body", "proxy", "fastcgi", "uwsgi", "scgi"))),
         ):
@@ -245,7 +249,7 @@ def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]
         args = [nginx, "-p", f"{tmp_path}/", "-c", "conf/nginx.conf"]
         tested = subprocess.run([*args, "-t"], capture_output=True, text=True, check=False)
         assert tested.returncode == 0, tested.stderr
-        running.append(subprocess.Popen([*args, "-g", "daemon off;"], stderr=subprocess.DEVNULL))
+        running.append((args, subprocess.Popen([*args, "-g", "daemon off;"], stderr=subprocess.DEVNULL)))
         for _ in range(100):
             try:
                 socket.create_connection(("127.0.0.1", tls), timeout=1).close()
@@ -254,13 +258,25 @@ def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]
                 time.sleep(0.05)
         raise AssertionError("nginx did not start")
 
-    yield start
-    for process in running:
-        process.terminate()
-        process.wait(timeout=10)
-    for server in servers:
-        server.shutdown()
-        server.server_close()
+    try:
+        yield start
+    finally:
+        for args, process in running:
+            if os.name == "nt":  # ending only the master leaves its worker on the port
+                subprocess.run([*args, "-s", "stop"], check=False, capture_output=True)
+            else:
+                process.terminate()
+            process.wait(timeout=10)
+        for server in servers:
+            server.shutdown()
+            server.server_close()
+
+
+@pytest.fixture
+def stack(tmp_path: Path, backend: HTTPServer) -> Iterator[Callable[[str], int]]:
+    Cockpit.seen = []
+    with web_stack(tmp_path, backend) as start:
+        yield start
 
 
 # Ways to write the download address that nginx, or the cockpit behind it, may read differently.
