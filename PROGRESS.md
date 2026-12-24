@@ -29,6 +29,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-262 | `0686a54` | #292 | Six overviews opened at once take 0.3 s instead of 6.1 s; first come, first served; nginx lets five people open the cockpit at the same moment; not deployed |
 | LAN-261 | `f9a8ef8` | #291 | Six wrong figures and missing words of the first full test; refused refreshes are said; not deployed |
 | LAN-260 | `053a109` | #289 | Every page of `/next` in Chromium, Firefox, WebKit and Edge with each change; not a required check yet |
 | LAN-235 | `8c613b5` | #290 | A viewer's open page stays signed in, an administrator's ends after two idle hours; not deployed |
