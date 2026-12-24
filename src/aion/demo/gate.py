@@ -358,7 +358,6 @@ background:radial-gradient(60% 56% at 50% 32%,#181817,#0b0b0b);color:var(--ink);
 .mk{display:block;width:200px;height:200px;overflow:visible}
 .halo{opacity:var(--halo)}
 .wm{display:block;width:134px;height:64px;margin-top:12px}
-h1{margin:4px 0 0;font:400 15px/1.6 var(--sans);color:var(--ink-2)}
 .mode{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:15px;text-align:center}
 .mode b{padding:1px 6px;border:1px solid var(--line-2);border-radius:5px;font:400 12px/1.5 var(--mono);letter-spacing:.1em;color:var(--ink-2)}
 .card{display:grid;gap:10px;width:var(--form-w);max-width:100%;margin:0}
@@ -429,7 +428,7 @@ def page_shell(
         f'<body class="{" ".join(classes)}">\n'
         '<main class="stage">\n<header class="brand">\n'
         f"{HERO_SVG}\n{WORDMARK_SVG}\n"
-        '<h1><span class="sr-only">夜巡 · </span>网络巡检驾驶舱</h1>\n</header>\n'
+        '<h1 class="sr-only">夜巡</h1>\n</header>\n'
         + (f'<p class="mode">{subtitle}</p>\n' if subtitle else "")
         + content
         + f'\n</main>\n<footer class="ground"><span>{foot}</span></footer>\n</body>\n</html>\n'

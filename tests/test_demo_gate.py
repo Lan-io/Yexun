@@ -379,7 +379,7 @@ class TestGateModesAndTemplates(_GatePageCase):
 
         for page in (demo_html, prod_html):
             self.assertIn("<title>夜巡 · 网络巡检驾驶舱</title>", page)
-            self.assertIn("网络巡检驾驶舱", page)
+            self.assertNotIn("网络巡检驾驶舱", page.split("</title>")[1])  # the name stands alone
             self.assertIn("多次输错将锁定当前网络地址，需联系管理员解锁。", page)
             self.assertIn(WORDMARK_SVG, page)
             self.assertNotIn("AION · 访问验证", page)

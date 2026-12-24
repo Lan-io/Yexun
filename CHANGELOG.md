@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Changed**: every sign-in page (account, second factor, first and later password change, TOTP set-up, gate code of aiom and of the demo) is the dark board with the dot moon. The moon lights up once, cell by cell, on the way in; not after a wrong password, not on a later step, not where the system asks for less motion.
 - **Changed**: the four times of day stay, as light on the horizon in a field of the same squares. Horizon and light belong to the footer, so on a low window the page scrolls and nothing runs through the form.
-- **Changed**: 「内网生产环境」 moved to the foot of the page; the slogan-like small print is gone. All messages are unchanged.
+- **Changed**: 「内网生产环境」 moved to the foot of the page; the small print under the name is gone. All messages are unchanged.
 - **Changed**: the 503 page of the three nginx templates is the same page with the 36 px mark, one text in all three.
 - **Changed**: 拂晓简报 opens with the mark and name for a light ground, then its own mark and title. Nothing below the header changes.
 - **Added**: `src/aion/demo/gate_mark.py`: the marks of these pages in a short form (3 KB for the 61 KB file), compared cell by cell with the brand files by a test.
