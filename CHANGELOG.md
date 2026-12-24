@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-257: The architecture of the new cockpit in space (2026-12-24)
+
+- **Added**: `/next/arch` shows the platform on three plates in space (`pages/arch/`, three.js): bodies for every component, lines that carry light where data runs, a lamp that walks from the devices to the cockpit. A component lights up with its neighbours and says what it does; one part or one step of the night can be shown alone.
+- **Added**: the same components as a list for keyboard, screen reader and phone; still pictures with that list where WebGL is missing, the file did not load or the graphics card took the context back.
+- **Added**: dependency `three` 0.187.0 (MIT, no dependencies of its own; evaluation in the PR) with its licence. It is a file of its own (578 kB, 148 kB packed) that only this page loads. Types for development: `@types/three`.
+- **Changed**: the texts of the map say accounts instead of the gate code and the Q&A passcode, taken from #269. `/deck/arch` shares them, so its words change with it; nothing else there does.
+- **Kept light**: 30 frames a second when left alone, none out of sight or with less motion; fewer pixels, then no shadows, then a still picture on slow hardware. Leaving the page frees the graphics memory.
+- **Fixed**: the drawing of the run on the overview no longer covers the times below it for a moment when the panel gets lower.
+- **Fixed**: the read-only API names the type of `.webp` itself; Python 3.11 on aiom does not know it.
+- **Boundary**: frontend, documents and that one type; no permissions, risk levels or nightly batch. Not deployed.
+- **Verified**: frontend tests (252), cockpit tests, Markdown lint; browser checks in Chromium with software drawing, touch included. Not tried: a real graphics card, Safari, Firefox, Windows.
+
 ### LAN-256: Overview of the new cockpit as a board, with the device drawn (2026-12-24)
 
 - **Changed**: `/next` opens on a board of panels in the dark look: load of every device as a dot matrix, four figures with their 30 nights, what to handle, one device in full, device states, AI 解读, 30 nights of every device, and the run of the night session by session. Pointing at a night in any chart shows its figures everywhere, a click opens it. The table and the drawer are gone.

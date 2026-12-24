@@ -24,7 +24,9 @@
   font-display: swap;
 }
 
-:root {
+/* ``.on-dark``: a panel that stays dark in the light theme too (the architecture). */
+:root,
+.on-dark {
   color-scheme: dark;
 
   /* Frame, the same in both themes. */

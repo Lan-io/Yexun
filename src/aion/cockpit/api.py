@@ -289,6 +289,8 @@ def _content_type_for(path: Path) -> str:
         ".svg": "image/svg+xml",
         ".ico": "image/x-icon",
         ".png": "image/png",
+        # Not in the table of Python 3.11, and the page is served with nosniff.
+        ".webp": "image/webp",
         ".woff": "font/woff",
         ".woff2": "font/woff2",
         ".map": "application/json",

@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 _ROOT = Path(__file__).resolve().parents[1]
 _TESTS = Path(__file__).resolve().parent
@@ -20,7 +21,7 @@ if str(_SRC) not in sys.path:
 if str(_TESTS) not in sys.path:
     sys.path.insert(0, str(_TESTS))
 
-from aion.cockpit.api import BIND_HOST, dispatch, serve  # noqa: E402
+from aion.cockpit.api import BIND_HOST, _content_type_for, dispatch, serve  # noqa: E402
 from aion.cockpit.cli import main as rebuild_main  # noqa: E402
 from aion.cockpit.serve import main as serve_main  # noqa: E402
 
@@ -161,6 +162,15 @@ class TestFrontendHttpHeaders(unittest.TestCase):
             }
             for path, value in expected.items():
                 self.assertEqual(dict(dispatch(root, "GET", path).extra_headers).get("Cache-Control"), value, msg=path)
+
+    def test_every_file_of_the_dist_has_a_type_of_our_own(self) -> None:
+        # The table of the system differs between Python versions and machines.
+        dist = _ROOT / "frontend" / "dist"
+        with patch("aion.cockpit.api.mimetypes.guess_type", return_value=(None, None)):
+            for path in dist.rglob("*"):
+                if path.is_file():
+                    self.assertNotEqual(_content_type_for(path), "application/octet-stream", msg=path.name)
+            self.assertEqual(_content_type_for(Path("arch-wide.webp")), "image/webp")
 
     def test_host_flag_rejected(self) -> None:
         code = serve_main(["--host", "0.0.0.0"])
