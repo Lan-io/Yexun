@@ -37,6 +37,10 @@ USERNAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{1,31}")
 MAX_DISPLAY_NAME = 32
 UNKNOWN = "(unknown)"
 SEEN_EVERY_S = 60  # how often a session's last activity is written
+# LAN-235: a wall screen of a viewer stays signed in as long as its page keeps asking. Everybody else has the
+# absolute limit too. RADIUS viewers do: a password withdrawn there reaches nobody here before the next sign-in.
+_STAYS = "a.role = 'viewer' AND a.source = 'local' AND s.stage = 'full'"
+_LIVE = f"s.seen_at > :idle AND (s.expires_at > :now OR ({_STAYS}))"
 
 AUDIT_KINDS = (
     "login_ok",
@@ -139,6 +143,11 @@ class Account:
     last_login_at: float | None
     locked_until: float | None = None
     sessions: int = 0
+
+    @property
+    def stays(self) -> bool:
+        """Whose open page stays signed in past the absolute limit; the same rule as ``_STAYS``."""
+        return self.role == "viewer" and self.source == "local"
 
 
 @dataclass(frozen=True)
@@ -306,9 +315,8 @@ class Store:
         with self._connect() as db:
             rows = db.execute(
                 "SELECT a.*, (SELECT COUNT(*) FROM sessions s WHERE s.username = a.username AND s.stage = 'full'"
-                " AND s.expires_at > ? AND s.seen_at > ?) AS session_count"
-                " FROM accounts a ORDER BY a.role, a.username",
-                (now, now - self.policy.idle_s),
+                f" AND {_LIVE}) AS session_count FROM accounts a ORDER BY a.role, a.username",
+                self._limits(now),
             ).fetchall()
             locks = {
                 row["key"]: row["until"]
@@ -608,7 +616,9 @@ class Store:
             if not row["enabled"]:
                 raise AuthError("disabled")
             db.execute(
-                "DELETE FROM sessions WHERE expires_at <= ? OR seen_at <= ?", (now, now - self.policy.idle_s)
+                "DELETE FROM sessions WHERE id NOT IN"
+                f" (SELECT s.id FROM sessions s JOIN accounts a ON a.username = s.username WHERE {_LIVE})",
+                self._limits(now),
             )
             db.execute(
                 "INSERT INTO sessions (id, username, stage, ip, created_at, seen_at, expires_at)"
@@ -620,21 +630,30 @@ class Store:
                 self._audit(db, "login_ok", actor=row["username"], ip=ip, **detail)
         return token
 
-    def session(self, token: str | None) -> Session | None:
-        """The live session of a cookie, whatever its stage. Role and switches are read fresh each time."""
+    def _limits(self, now: float) -> dict[str, float]:
+        return {"now": now, "idle": now - self.policy.idle_s}
+
+    def session(self, token: str | None, idle: float = 0) -> Session | None:
+        """The live session of a cookie, whatever its stage. Role and switches are read fresh each time.
+
+        ``idle``: seconds since the person last did something, as the page says. It can only shorten a session:
+        the last activity is never put later than now, nor back. For a viewer who may stay it does not count.
+        """
         if not token:
             return None
         now, key = self.clock(), _token_id(token)
         with self._connect() as db:
             row = db.execute(
-                "SELECT a.*, s.stage, s.seen_at FROM sessions s JOIN accounts a ON a.username = s.username"
-                " WHERE s.id = ? AND a.enabled = 1 AND s.expires_at > ? AND s.seen_at > ?",
-                (key, now, now - self.policy.idle_s),
+                f"SELECT a.*, s.stage, s.seen_at, ({_STAYS}) AS stays"
+                " FROM sessions s JOIN accounts a ON a.username = s.username"
+                f" WHERE s.id = :id AND a.enabled = 1 AND {_LIVE}",
+                {"id": key, **self._limits(now)},
             ).fetchone()
             if row is None:
                 return None
-            if now - row["seen_at"] >= SEEN_EVERY_S:
-                db.execute("UPDATE sessions SET seen_at = ? WHERE id = ?", (now, key))
+            seen = now if row["stays"] else now - max(idle, 0)
+            if seen - row["seen_at"] >= SEEN_EVERY_S:
+                db.execute("UPDATE sessions SET seen_at = MAX(seen_at, ?) WHERE id = ?", (seen, key))
         return Session(key, row["stage"], _account(row))
 
     def close_session(self, token: str | None, ip: str = "") -> None:

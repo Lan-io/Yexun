@@ -198,15 +198,75 @@ class SessionTests(Base):
             self.assertIsNone(self.store.session(bad))
 
     def test_idle_and_absolute_limits(self) -> None:
-        token = self.store.open_session("ann", IP)
-        self.clock.now += 2 * 3600 + 1
-        self.assertIsNone(self.store.session(token))
-        token = self.store.open_session("ann", IP)
+        for user in ("ann", "boss"):
+            token = self.store.open_session(user, IP)
+            self.clock.now += 2 * 3600 + 1
+            self.assertIsNone(self.store.session(token), user)
+        token = self.store.open_session("boss", IP)
         for _ in range(7):
             self.clock.now += 3600
             self.assertIsNotNone(self.store.session(token))
         self.clock.now += 3601
         self.assertIsNone(self.store.session(token))
+
+    def refreshed(self, token: str, hours: float, *, acts: bool = False) -> float:
+        """An open page asks every five minutes. How many hours the session lasts, at most ``hours``."""
+        start = self.clock.now
+        while self.clock.now - start < hours * 3600:
+            self.clock.now += 300
+            if self.store.session(token, 0 if acts else self.clock.now - start) is None:
+                break
+        return (self.clock.now - start) / 3600
+
+    def test_an_open_page_of_a_viewer_stays(self) -> None:
+        """LAN-235: a wall screen, over 2 hours, over 8 hours and into the days after."""
+        token = self.store.open_session("ann", IP)
+        for hours in (2.5, 6, 20, 72):
+            self.assertGreaterEqual(self.refreshed(token, hours), hours)
+            # Somebody else signing in clears the ended sessions, not this one, and it is counted as one.
+            self.store.open_session("boss", IP)
+            self.assertEqual({a.username: a.sessions for a in self.store.accounts()}["ann"], 1)
+        self.clock.now += 2 * 3600 - 60
+        self.assertIsNotNone(self.store.session(token))
+        self.clock.now += 2 * 3600 + 60  # the page was closed
+        self.assertIsNone(self.store.session(token))
+        self.assertEqual({a.username: a.sessions for a in self.store.accounts()}["ann"], 0)
+
+    def test_an_open_page_of_an_administrator_ends(self) -> None:
+        for hours, acts, lasts in ((24, False, 2), (24, True, 8)):
+            token = self.store.open_session("boss", IP)
+            self.assertAlmostEqual(self.refreshed(token, hours, acts=acts), lasts, delta=0.1)
+
+    def test_a_viewer_kept_at_aaa_has_the_absolute_limit(self) -> None:
+        self.store.create_account("rad", password=None, source="radius", actor="boss")
+        self.assertAlmostEqual(self.refreshed(self.store.open_session("rad", IP), 24, acts=True), 8, delta=0.1)
+
+    def test_what_the_page_says_never_makes_a_session_longer(self) -> None:
+        for idle in (0, -1, -1e9, 60, 7199, 1e12, float("inf")):
+            with self.subTest(idle=idle):
+                token = self.store.open_session("boss", IP)
+                self.clock.now += 3600
+                self.assertIsNotNone(self.store.session(token, idle))
+                self.clock.now += 2 * 3600 + 1
+                self.assertIsNone(self.store.session(token), "no more than two hours after the request")
+                token = self.store.open_session("boss", IP)
+                self.clock.now += 3600
+                self.assertIsNotNone(self.store.session(token))
+                self.assertIsNotNone(self.store.session(token, idle), "and it takes nothing back")
+                self.clock.now += 2 * 3600 - 60
+                self.assertIsNotNone(self.store.session(token))
+        # Half an hour ago is half an hour ago.
+        token = self.store.open_session("boss", IP)
+        self.clock.now += 3600
+        self.assertIsNotNone(self.store.session(token, 1800))
+        self.clock.now += 5300
+        self.assertIsNotNone(self.store.session(token, 1e9))
+        self.clock.now += 200
+        self.assertIsNone(self.store.session(token))
+
+    def test_unfinished_sign_in_of_an_open_page_is_short(self) -> None:
+        for stage in ("totp", "change"):
+            self.assertLess(self.refreshed(self.store.open_session("ann", IP, stage), 1), 0.3)
 
     def test_unfinished_sign_in_is_short(self) -> None:
         token = self.store.open_session("ann", IP, "totp")
@@ -215,7 +275,6 @@ class SessionTests(Base):
         self.assertIsNone(self.store.session(token))
 
     def test_changes_take_effect_at_once(self) -> None:
-        boss = self.store.open_session("boss", IP)
         steps = (
             lambda: self.store.update_account("ann", enabled=False, actor="boss"),
             lambda: self.store.update_account("ann", role="admin", actor="boss"),
@@ -225,8 +284,10 @@ class SessionTests(Base):
             lambda: self.store.kick("ann", actor="boss"),
         )
         for step in steps:
-            self.store.update_account("ann", enabled=True, actor="boss")
+            self.store.update_account("ann", enabled=True, role="viewer", actor="boss")
             token = self.store.open_session("ann", IP)
+            self.refreshed(token, 26)  # the page of a wall screen, open for a day
+            boss = self.store.open_session("boss", IP)
             self.assertIsNotNone(self.store.session(token))
             step()
             self.assertIsNone(self.store.session(token))

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import posixpath
 import sqlite3
@@ -31,7 +32,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from aion.auth import api, pages, radius
+from aion.auth import IDLE_HEADER, api, pages, radius
 from aion.auth.assist_run import AUDIT_TARGET, AssistRunControl
 from aion.auth.assist_run import bad_value as assist_run_bad_value
 from aion.auth.cli import DEFAULT_DB
@@ -64,6 +65,16 @@ def same_site(headers: Any) -> bool:
         return fetch_site in ("same-origin", "none")
     origin = headers.get("Origin")
     return origin in (None, "null") or urlparse(origin).netloc == headers.get("Host")
+
+
+def idle_of(value: str | None) -> float:
+    """Seconds since the person last did something (LAN-235), as the page says. No header: this request is the act.
+
+    Whatever else stands there is no act: a page can only make a session end earlier with it.
+    """
+    if value is None:
+        return 0
+    return float(value) if value.isascii() and value.isdigit() and len(value) < 10 else math.inf
 
 
 def split_uri(uri: str) -> tuple[str, str]:
@@ -152,13 +163,15 @@ def make_handler(
             body = json.dumps(value, ensure_ascii=False).encode("utf-8")
             self._send(code, body, content_type="application/json; charset=utf-8")
 
-        def _go(self, where: str, token: str | None = None) -> None:
+        def _go(self, where: str, token: str | None = None, *, stays: bool = False) -> None:
             headers = {"Location": where}
             if token is not None:
-                age = SESSION_S if token else 0
+                # A viewer's page may stay open for days: the cookie then lives as long as the browser, the
+                # session on this side still ends after two hours without a request.
+                age = "" if token and stays else f"; Max-Age={SESSION_S if token else 0}"
                 flags = "; Secure" if secure_cookie else ""
                 headers["Set-Cookie"] = (
-                    f"{COOKIE_NAME}={token}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{flags}"
+                    f"{COOKIE_NAME}={token}; Path=/{age}; HttpOnly; SameSite=Strict{flags}"
                 )
             self._send(303, headers=headers)
 
@@ -167,6 +180,9 @@ def make_handler(
 
         def _token(self) -> str | None:
             return read_cookie(self.headers.get("Cookie"), COOKIE_NAME)
+
+        def _session(self, store: Store) -> Session | None:
+            return store.session(self._token(), idle_of(self.headers.get(IDLE_HEADER)))
 
         # ----------------------------------------------------------- entry
 
@@ -193,7 +209,7 @@ def make_handler(
             if path.startswith(f"{GATE_PREFIX}/") and name in checks:
                 self._guarded(lambda store: self._check(store, name, checks[name]))
             elif path in (GATE_PREFIX, f"{GATE_PREFIX}/"):
-                self._guarded(lambda store: self._home(store.session(self._token())))
+                self._guarded(lambda store: self._home(self._session(store)))
             elif path in (f"{GATE_PREFIX}/password", f"{GATE_PREFIX}/totp-setup"):
                 self._guarded(lambda store: self._own(store, name))
             else:
@@ -246,7 +262,7 @@ def make_handler(
         # ---------------------------------------------------------- checks
 
         def _check(self, store: Store, name: str, allowed: Callable[[Account], bool]) -> None:
-            session = store.session(self._token())
+            session = self._session(store)
             if session is None or session.stage != "full":
                 self._send(401)
                 return
@@ -304,7 +320,7 @@ def make_handler(
                 if post
                 else ("me", "accounts", "audit", api.HOLD_READ, api.ASSIST_READ)
             )
-            session = store.session(self._token())
+            session = self._session(store)
             if name not in known:
                 self._json(404, {"error": "not_found"})
             elif session is None or session.stage != "full":
@@ -359,7 +375,7 @@ def make_handler(
 
         def _own(self, store: Store, name: str) -> None:
             """Pages of a signed-in person about the own account."""
-            session = store.session(self._token())
+            session = self._session(store)
             if session is None or session.stage != "full":
                 self._go(f"{GATE_PREFIX}/")
             elif name == "password":
@@ -379,7 +395,7 @@ def make_handler(
             store.close_session(self._token(), client_ip(self))
             stage = next_stage(account, code_checked=code_checked)
             token = store.open_session(account.username, client_ip(self), stage, **detail)
-            self._go("/" if stage == "full" else f"{GATE_PREFIX}/", token)
+            self._go("/" if stage == "full" else f"{GATE_PREFIX}/", token, stays=stage == "full" and account.stays)
 
         def _login(self, store: Store, form: dict[str, str]) -> None:
             result = store.authenticate(form.get("username", ""), form.get("password", ""), client_ip(self))
@@ -389,7 +405,7 @@ def make_handler(
             self._enter(store, result.account, code_checked=False)
 
         def _totp(self, store: Store, form: dict[str, str]) -> None:
-            session = store.session(self._token())
+            session = self._session(store)
             if session is None or session.stage != "totp":
                 self._expired()
                 return
@@ -408,7 +424,7 @@ def make_handler(
             return None if result.status == "ok" else ("old_wrong" if result.status == "wrong" else result.status)
 
         def _password(self, store: Store, form: dict[str, str]) -> None:
-            session = store.session(self._token())
+            session = self._session(store)
             if session is None or session.stage == "totp":
                 self._expired()
                 return
@@ -435,10 +451,10 @@ def make_handler(
                 return
             # Both stages are past the second factor. Every old session is gone; this browser gets a new one.
             token = store.open_session(session.account.username, client_ip(self))
-            self._go("/", token)
+            self._go("/", token, stays=session.account.stays)
 
         def _bind(self, store: Store, form: dict[str, str]) -> None:
-            session = store.session(self._token())
+            session = self._session(store)
             if session is None or session.stage != "full":
                 self._expired()
                 return

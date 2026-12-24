@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { GateMode } from "../lib/access";
 import type { QaFailure } from "../lib/ask";
+import { idleHeader } from "../lib/idle";
 
 export class ApiError extends Error {
   constructor(
@@ -91,13 +92,13 @@ export function useGateMode(): GateMode {
 export function fetchJson<T>(url: string): Promise<T> {
   const hit = cache.get(url);
   if (hit) return hit as Promise<T>;
-  const request = fetch(url, { headers: { Accept: "application/json" } }).then(async (res) => {
+  const request = fetch(url, { headers: { Accept: "application/json", ...idleHeader() } }).then(async (res) => {
     const body = await res.json().catch(() => null);
     if (!res.ok) {
       cache.delete(url);
       const code = body && typeof body.error === "string" ? body.error : "http_error";
       // Behind the access gate (aiom / cloud demo), nginx answers 401 {"error":"unauthorized"}
-      // once the 8-hour session expires or the code is changed. Go back to the gate page
+      // once the session ends (docs/accounts.md) or the code is changed. Go back to the gate page
       // instead of showing a data error. The local cockpit API never returns 401.
       if (res.status === 401 && code === "unauthorized") {
         window.location.assign(`${import.meta.env.BASE_URL}_gate/`);
@@ -136,7 +137,7 @@ async function serviceCall<T>(path: string, body?: Record<string, unknown>): Pro
   const res = await fetch(`${BASE}api/${path}`, {
     method: body ? "POST" : "GET",
     cache: "no-store",
-    headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { Accept: "application/json", ...idleHeader(), ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   }).catch(() => {
     throw new QaError({ status: 0, code: "network" });
