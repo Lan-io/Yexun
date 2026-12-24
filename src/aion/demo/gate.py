@@ -655,9 +655,15 @@ class FormHandler(BaseHTTPRequestHandler):
         left = min(int(announced[:12]), MAX_LEFTOVER_BYTES) - self._taken
         if left <= 0:
             return
+        # The limit is for all of it: a socket timeout alone starts over with every byte that arrives.
+        end = time.monotonic() + LEFTOVER_TIMEOUT_S
         try:
-            self.connection.settimeout(LEFTOVER_TIMEOUT_S)
-            self.rfile.read(left)
+            while left > 0 and (wait := end - time.monotonic()) > 0:
+                self.connection.settimeout(wait)
+                part = self.rfile.read1(left)
+                if not part:
+                    return
+                left -= len(part)
         except OSError:
             pass  # the visitor has gone, or never sends the rest
 

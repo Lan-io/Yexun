@@ -290,6 +290,27 @@ class TestHttp(GateCase):
             conn.sendall(b"POST /_gate/logout HTTP/1.1\r\nContent-Length: 999999999\r\n\r\n")
             self.assertEqual(self._req("GET", "/_gate/auth")[0], 401)
 
+    def test_a_body_that_drips_does_not_hold_the_gate(self) -> None:
+        # Each byte would start a socket timeout anew: 8 KB could then block every sign-in for hours.
+        stop = threading.Event()
+
+        def drip(conn: socket.socket) -> None:
+            while not stop.wait(0.05):
+                try:
+                    conn.sendall(b"x")
+                except OSError:
+                    return
+
+        with patch("aion.demo.gate.LEFTOVER_TIMEOUT_S", 0.3), socket.create_connection(("127.0.0.1", self.port)) as conn:
+            conn.sendall(b"POST /_gate/logout HTTP/1.1\r\nContent-Length: 8000\r\n\r\n")
+            dripping = threading.Thread(target=drip, args=(conn,), daemon=True)
+            dripping.start()
+            try:
+                self.assertEqual(self._req("GET", "/_gate/auth")[0], 401)
+            finally:
+                stop.set()
+                dripping.join()
+
     def test_malformed_requests_get_an_answer(self) -> None:
         """LAN-172: a non-ASCII cookie and a 5-field form used to drop the connection (nginx 502)."""
         self.assertEqual(self._req("GET", "/_gate/auth", headers={"Cookie": "aion_gate=1.a.\u00e9"})[0], 401)
