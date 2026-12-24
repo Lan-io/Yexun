@@ -191,6 +191,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
 回退：升级前记下 aiom 当时的提交（问答上线前是 `655e732`）。验证不过时，开发机 `git push --force aiom <旧提交>:refs/heads/main`，再重跑第 3、4 步，nginx 模板随之回到旧版。
 回到问答上线之前的提交时，另外停用 `AION-qa-service`、`AION-qa-embed`，并删掉 `config/settings.yaml` 里的 `assist.qa` 段。日批和门禁码不受影响。
 
+### 切换到新界面（LAN-251）
+
+负责人看过新界面并同意后才做。`/deck` 换成新界面，旧网址自动转过去；旧界面观察期内在 `/old`，`/wall` 照旧。
+
+1. 记下 aiom 当时的提交，再按「升级」做完四步。
+2. 逐个打开旧网址，核对落到的新页：`/`、`/deck/fleet` → 总览；`/deck/fleet?inspect=<设备编号>` → 这台设备；`/deck/timeline` → 历史；`/deck/ops` → 采集；`/deck/risks?tab=change` → 较前日变化；`/next/history` → `/deck/history`。
+3. 打开 `/old` 和 `/wall`，都是旧界面。同一夜的设备台数、风险条数、健康设备率，新旧两边一致。
+
+退回，由轻到重：
+
+- **只想看旧界面**：直接打开 `/old`，不用改任何东西。
+- **把 `/deck` 换回旧界面**：在开发机对 LAN-251 合并后的提交做 `git revert <squash 合并后的提交>`，走 PR 合并，再 `git push aiom main`。只换了静态文件，刷新页面就生效，不用重启服务；新界面回到 `/next`。
+- **整个版本退回**：按「升级」末尾的「回退」，退到第 1 步记下的提交，并重跑 `setup_aion_web.ps1`。登录页、限速和接口也一起回到旧版。
+
 ## 代码更新与开发
 
 aiom 上**没有任何 GitHub 凭据**（个人账号密钥已删除，`gh` 未登录，git 无提交身份）。提交、推送、PR 只在开发机做。  

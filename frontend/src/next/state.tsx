@@ -41,7 +41,7 @@ interface Next {
   end: string;
   lastNight: boolean;
   setDate: (date: string) => void;
-  /** Address inside /next that stays on the night on screen. */
+  /** Address inside the cockpit that stays on the night on screen. */
   link: (path: string) => string;
 }
 

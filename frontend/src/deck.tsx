@@ -13,7 +13,7 @@ import "./styles/backups.css";
 import "./styles/ask.css";
 import "./styles/accounts.css";
 
-/** The cockpit under /deck and /wall. Its style sheets load with this file only, never with /next. */
+/** The cockpit of before, under /old and /wall since LAN-251. Its style sheets load with this file only, never with the new one. */
 export function mount(root: HTMLElement): void {
   applyGlass(readGlass());
   createRoot(root).render(

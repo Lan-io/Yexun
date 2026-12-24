@@ -1,20 +1,71 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { isNextPath } from "../src/lib/entry.ts";
+import { isOldPath, oldBasename } from "../src/lib/entry.ts";
 import { dayTitle, daysBetween, neighbours, nightEnd, nightWord, otherNight, taipeiToday } from "../src/next/lib/dates.ts";
 import { findDevices, kindName, vendorName } from "../src/next/lib/find.ts";
+import { movedTo } from "../src/next/lib/moved.ts";
 import { identity, MAIN, OTHER, pageOf, sectionOf, visible } from "../src/next/lib/sections.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("only /next and below open the new cockpit, also under a sub-path", () => {
-  for (const path of ["/next", "/next/", "/next/risks"]) assert.equal(isNextPath(path, "/"), true, path);
-  for (const path of ["/", "/deck", "/deck/next", "/nextdoor", "/wall"]) assert.equal(isNextPath(path, "/"), false, path);
-  assert.equal(isNextPath("/aion/next/device/dev-01", "/aion/"), true);
-  assert.equal(isNextPath("/aion/next", "/aion"), true);
-  assert.equal(isNextPath("/next", "/aion/"), false);
-  assert.equal(isNextPath("/aion/deck", "/aion/"), false);
+test("the cockpit of before opens under /old and /wall only, also under a sub-path", () => {
+  for (const path of ["/old", "/old/", "/old/deck/risks", "/wall", "/wall/"]) assert.equal(isOldPath(path, "/"), true, path);
+  for (const path of ["/", "/home", "/deck", "/deck/old", "/older", "/wallpaper", "/next", "/deck/fleet"]) assert.equal(isOldPath(path, "/"), false, path);
+  assert.equal(isOldPath("/aion/old/deck", "/aion/"), true);
+  assert.equal(isOldPath("/aion/wall", "/aion"), true);
+  assert.equal(isOldPath("/old", "/aion/"), false);
+  // Its own links and routes are written as before; only what stands in front of them differs.
+  assert.deepEqual(
+    [["/old/deck/risks", "/"], ["/wall", "/"], ["/aion/old/deck", "/aion/"], ["/aion/wall", "/aion/"]].map(([path, base]) => oldBasename(path, base)),
+    ["/old", undefined, "/aion/old", "/aion"],
+  );
+});
+
+test("every old address leads to its new page (LAN-251)", () => {
+  const night = "date=2026-12-20";
+  const ways = [
+    ["/", "", "/deck"],
+    ["/home", `?${night}`, `/deck?${night}`],
+    ["/deck/fleet", `?${night}&q=core&view=table`, `/deck?${night}`],
+    ["/deck/fleet/", `?inspect=dev-07&${night}`, `/deck/device/dev-07?${night}`],
+    ["/deck", `?inspect=dev-07&role=core&${night}`, `/deck/device/dev-07?${night}`],
+    ["/deck/timeline", `?days=90&${night}`, `/deck/history?${night}&days=90`],
+    ["/deck/ops", "", "/deck/collect"],
+    ["/deck/risks", "?tab=change", "/deck/risks/change"],
+    ["/deck/risks", "?tab=alarms", "/deck/risks/alarms"],
+    ["/deck/risks", "?tab=parse", "/deck/risks/parse"],
+    ["/deck/risks", `?inspect=dev-07&code=env_fan_fault&${night}`, `/deck/risks/dev-07/env_fan_fault?${night}`],
+    ["/deck/risks", "?inspect=dev-07&code=all", "/deck/device/dev-07"],
+    ["/deck/device/dev-07", `?${night}`, null],
+    ["/deck/risks", "?tab=risks&sev=P1&code=all", null],
+    ["/deck/backups", "?month=2026-12&changed=1&diff=dev-07@2026-12-20", null],
+    ["/deck", `?${night}`, null],
+    ["/deck/arch", "", null],
+    ["/deck/ask", "", null],
+    ["/deck/accounts", "", null],
+    ["/deck/holds", "", null],
+    ["/next", "", "/deck"],
+    ["/next/", "", "/deck"],
+    ["/next/risks/dev-07/env_fan_fault", `?${night}`, `/deck/risks/dev-07/env_fan_fault?${night}`],
+    ["/next/history", "?days=90", "/deck/history?days=90"],
+    ["/nextdoor", "", null],
+  ];
+  for (const [path, search, want] of ways) assert.equal(movedTo(path, search), want, path + search);
+  assert.equal(movedTo("/deck/fleet", "?inspect=..%2F..%2F_gate%2Flogout"), "/deck/device/..%2F..%2F_gate%2Flogout", "stays inside the cockpit");
+  // No address leads in a circle, and each one leads to a page there is.
+  const pages = read("../src/next/App.tsx");
+  for (const [, , want] of ways) {
+    if (!want) continue;
+    const { pathname, search } = new URL(want, "http://x");
+    assert.equal(movedTo(pathname, search), null, want);
+    const first = pathname.split("/")[2];
+    assert.ok(!first || pages.includes(`path="${first}`), want);
+  }
+  // Every route of the cockpit of before is in the list.
+  for (const [, route] of read("../src/App.tsx").matchAll(/path="(\/[^":]*?)\/?(?::id)?"/g)) {
+    if (route !== "/wall") assert.ok(ways.some(([path]) => path === route || path.startsWith(`${route}/`)), route);
+  }
 });
 
 test("the two apps do not share style sheets", () => {
@@ -96,10 +147,10 @@ test("holds and accounts are listed for administrators only", () => {
 
 test("an address belongs to one menu entry", () => {
   for (const section of [...MAIN, ...OTHER]) assert.equal(sectionOf(section.path), section.key);
-  assert.equal(sectionOf("/next/"), "overview");
-  assert.equal(sectionOf("/next/device/dev-01"), "overview");
-  assert.equal(sectionOf("/next/risks/dev-01"), "risks");
-  assert.equal(sectionOf("/next/nothing"), null);
+  assert.equal(sectionOf("/deck/"), "overview");
+  assert.equal(sectionOf("/deck/device/dev-01"), "overview");
+  assert.equal(sectionOf("/deck/risks/dev-01"), "risks");
+  assert.equal(sectionOf("/deck/nothing"), null);
 });
 
 test("the foot of the menu says who is signed in, and does not guess before it knows", () => {
@@ -115,8 +166,8 @@ test("the foot of the menu says who is signed in, and does not guess before it k
 });
 
 test("another device or section is another page, a chosen risk or a tab is not", () => {
-  const pages = ["/next", "/next/", "/next/device/dev-01", "/next/device/dev-02/", "/next/risks", "/next/risks/dev-01/fan", "/next/accounts/audit", "/next/nowhere"].map(pageOf);
-  assert.deepEqual(pages, ["overview", "overview", "/next/device/dev-01", "/next/device/dev-02", "risks", "risks", "accounts", "/next/nowhere"]);
+  const pages = ["/deck", "/deck/", "/deck/device/dev-01", "/deck/device/dev-02/", "/deck/risks", "/deck/risks/dev-01/fan", "/deck/accounts/audit", "/deck/nowhere"].map(pageOf);
+  assert.deepEqual(pages, ["overview", "overview", "/deck/device/dev-01", "/deck/device/dev-02", "risks", "risks", "accounts", "/deck/nowhere"]);
 });
 
 test("days to a review day, over a month, a year and into the past", () => {

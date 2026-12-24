@@ -1,6 +1,6 @@
 /**
  * LAN-243: where a page was left, and how to get back there although its data comes later.
- * The browser restores the position at once, when the page is still short, so /next does it itself. No React.
+ * The browser restores the position at once, when the page is still short, so the cockpit does it itself. No React.
  */
 
 /** What the page and the reader do; the window in the app, a stand-in in the tests. */
@@ -89,7 +89,7 @@ const KEPT = 50;
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-/** Places survive a reload and a visit to a page outside /next, in this tab only. */
+/** Places survive a reload and a visit to a page outside the cockpit, in this tab only. */
 export function readPlaces(store: () => Store): Map<string, number> {
   try {
     const rows: unknown = JSON.parse(store().getItem(KEY) ?? "[]");

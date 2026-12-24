@@ -176,18 +176,18 @@ test("a link starts at the top, back returns, a change inside a page moves nothi
 });
 
 test("places are kept per entry and survive a reload, a broken or missing store does no harm", () => {
-  assert.notEqual(entryOf("a1", "/next"), entryOf("b2", "/next"));
+  assert.notEqual(entryOf("a1", "/deck"), entryOf("b2", "/deck"));
   const kept = new Map();
   const store = () => ({ getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value) });
-  savePlaces(store, new Map(Array.from({ length: 60 }, (_, i) => [`k${i} /next`, i])));
+  savePlaces(store, new Map(Array.from({ length: 60 }, (_, i) => [`k${i} /deck`, i])));
   const read = readPlaces(store);
   assert.equal(read.size, 50);
-  assert.equal(read.get("k59 /next"), 59);
-  assert.equal(read.has("k9 /next"), false);
+  assert.equal(read.get("k59 /deck"), 59);
+  assert.equal(read.has("k9 /deck"), false);
   for (const text of ["{", "{}", "null", '[["a","b"],[1,2],["c"]]']) assert.equal(readPlaces(() => ({ getItem: () => text })).size, 0);
   const refused = () => {
     throw new Error("denied");
   };
   assert.equal(readPlaces(refused).size, 0);
-  assert.doesNotThrow(() => savePlaces(refused, new Map([["a /next", 1]])));
+  assert.doesNotThrow(() => savePlaces(refused, new Map([["a /deck", 1]])));
 });

@@ -273,7 +273,7 @@ class TestCommittedFrontendDist(unittest.TestCase):
     def test_repo_next_routes_fall_back_to_index_html(self) -> None:
         # LAN-243: the new cockpit is the same index.html; the page picks the app from the path.
         index_bytes = (_ROOT / "frontend" / "dist" / "index.html").read_bytes()
-        for path in ("/next", "/next/risks", "/next/device/dev-01?date=2026-12-23"):
+        for path in ("/next", "/next/risks", "/deck/device/dev-01?date=2026-12-23", "/old/deck/risks", "/wall"):
             response = dispatch(_ROOT, "GET", path)
             self.assertEqual(response.status, 200, msg=path)
             self.assertEqual(response.body, index_bytes, msg=path)

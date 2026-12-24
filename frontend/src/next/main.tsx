@@ -18,7 +18,7 @@ import "./styles/ask.css";
 import "./styles/arch.css";
 import "./styles/accounts.css";
 
-/** LAN-243: the new cockpit under /next. Shares the API client and `src/lib` with /deck, no styles. */
+/** LAN-243: the cockpit, under /deck since LAN-251. Shares the API client and `src/lib` with the one of before, no styles. */
 export function mount(root: HTMLElement): void {
   applyTheme(readTheme());
   startMotion();

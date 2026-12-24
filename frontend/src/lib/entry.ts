@@ -1,9 +1,18 @@
-/** LAN-243: which of the two apps an address belongs to. `base` is the deploy prefix ("/" or "/aion/"). */
-export function isNextPath(pathname: string, base: string): boolean {
+/**
+ * LAN-251: the cockpit of before stays under /old until it is removed, and /wall with it. Everything else is the new
+ * one, which also knows where the old addresses went. `base` is the deploy prefix ("/" or "/aion/").
+ */
+export function isOldPath(pathname: string, base: string): boolean {
   const prefix = base.endsWith("/") ? base : `${base}/`;
   if (!pathname.startsWith(prefix)) return false;
-  const rest = pathname.slice(prefix.length);
-  return rest === "next" || rest.startsWith("next/");
+  return /^(old|wall)(\/|$)/.test(pathname.slice(prefix.length));
+}
+
+/** The cockpit of before keeps its own addresses, one level down: /old/deck/risks. Only /wall stands where it stood. */
+export function oldBasename(pathname: string, base: string): string | undefined {
+  const prefix = base.endsWith("/") ? base : `${base}/`;
+  if (pathname.startsWith(`${prefix}old`)) return `${prefix}old`;
+  return prefix === "/" ? undefined : prefix.slice(0, -1);
 }
 
 /** The app's files could not be loaded, so there is no React and no style sheet yet. */
