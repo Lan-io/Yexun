@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-258: Collection of the new cockpit on the board (2026-12-24)
+
+- **Changed**: `/next/collect` opens with how many devices were collected and the five steps of the batch as the small bodies of the architecture page; a step with failed devices stands on a lit plate. Below, the sessions in the order they ran, on full minutes: one device after the other makes a staircase. Failed devices stand above it with their reason.
+- **Changed**: no number is written twice. The large figure has the count, a round says only what is missing from it (「失败 1 台」, 「成功 8 台，未采集 14 台」 where it broke off); the table of batch counts is gone. While a round runs the figure counts that round and says so.
+- **Changed**: steps that wait are dark and no longer repeat 「上一段结束后」; the two times of a device are named 「基础用时」 and 「标准用时」.
+- **Fixed**: AI 解读 on a night without a report says 「没有内容可解读」 instead of 「已完成」 with a duration; a round without a run file is no longer said to have no end where the batch log has it.
+- **Boundary**: frontend and documents only; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (260), Markdown lint; 99 browser checks (running, failed, timed out and missing batches, an older night, viewer, demo, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
+
 ### LAN-258: History of the new cockpit on the board (2026-12-24)
 
 - **Changed**: `/next/history` leads with the healthy rate, the largest figure and curve of the page; under it on the same dates the devices with a P0–P2 risk, one brick each, then collection and duration. Pointing at a night reads all of them, the smaller figures too.

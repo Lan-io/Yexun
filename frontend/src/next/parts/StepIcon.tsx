@@ -1,10 +1,10 @@
 import { memo, type ReactNode } from "react";
-import type { StepKey } from "../../lib/arch";
+import type { StepKey } from "../lib/arch";
 
 /**
  * The seven steps of a night as small bodies on a plate, seen from the same side and shaded the same way
- * as the components on the map (shapes.ts). Drawn from their measures, so all share one view.
- * Faces are `a` (top), `b` (front) and `c` (side); `on` is what is lit on a body. Colours are in arch.css.
+ * as the components on the map (pages/arch/shapes.ts). Drawn from their measures, so all share one view.
+ * Faces are `a` (top), `b` (front) and `c` (side); `on` is what is lit on a body. Colours are in parts.css.
  */
 type Spot = readonly [x: number, y: number, z: number];
 const at = ([x, y, z]: Spot): string => `${(24 + (x - y) * 0.87).toFixed(1)} ${(13 + (x + y) * 0.5 - z).toFixed(1)}`;
