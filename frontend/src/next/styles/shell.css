@@ -55,10 +55,9 @@
   width: 40px;
   height: 40px;
   margin-bottom: 16px;
-  transition: transform 0.35s var(--ease);
 }
-.brand:hover {
-  transform: rotate(-9deg);
+.bar .brand {
+  display: none;
 }
 .menu {
   display: grid;
@@ -518,6 +517,16 @@
   .bar .wide-only {
     display: none;
   }
+  .bar:has(.day-latest) .btn.white svg {
+    display: none;
+  }
+  /* Beside the day, as long as 「回到最新」 does not need the room. */
+  .bar:not(:has(.day-latest)) .brand {
+    display: grid;
+    flex: none;
+    width: 36px;
+    margin: 0;
+  }
   .bar .icon-btn {
     width: 34px;
     height: 40px;
@@ -617,5 +626,10 @@
     margin: 6px 8px;
     border: 0;
     border-top: 1px solid var(--night-line);
+  }
+}
+@media (max-width: 379px) {
+  .bar:not(:has(.day-latest)) .brand {
+    display: none;
   }
 }

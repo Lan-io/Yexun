@@ -12,6 +12,9 @@
   font-weight: 500;
   white-space: nowrap;
 }
+.btn svg {
+  flex: none;
+}
 .btn:hover:not(:disabled) {
   background: var(--well);
 }

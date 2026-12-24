@@ -10,7 +10,7 @@ import { DayPicker } from "./parts/DayPicker";
 import { Finder } from "./parts/Finder";
 import { Guard } from "./parts/Guard";
 import { Icon } from "./parts/Icon";
-import { Mark } from "./parts/Mark";
+import { DawnMark, Mark } from "./parts/Mark";
 import { Empty, Loading, Missing } from "./parts/Notes";
 import { useDismiss } from "./parts/useDismiss";
 import { useScrollPlace } from "./parts/useScrollPlace";
@@ -115,7 +115,7 @@ function Brand() {
   const { link } = useNext();
   return (
     <Link className="brand" to={link(HOME)} aria-label="夜巡，回到总览">
-      <Mark size={34} />
+      <Mark />
     </Link>
   );
 }
@@ -251,6 +251,7 @@ function TopBar({ name, home }: { name: string | undefined; home: boolean }) {
   const withheld = dayRow?.withheld_exports?.includes("registration.xlsx") ?? false;
   return (
     <header className="bar" ref={bar} data-finding={wide || undefined}>
+      <Brand />
       <p className="crumb">
         <span>夜巡</span>
         <Icon name="right" />
@@ -303,13 +304,7 @@ function Download({ name, href, why, main = false, wideOnly = false }: { name: s
   const className = ["btn", main && "white", wideOnly && "wide-only"].filter(Boolean).join(" ");
   const text = (
     <>
-      {main && (
-        <svg width="17" height="13" viewBox="0 0 17 13" aria-hidden="true">
-          <path d="M3 8a5.5 5.5 0 0 1 11 0z" fill="currentColor" />
-          <path d="M0 9.6h17" stroke="var(--lamp)" strokeWidth="1.7" />
-          <path d="M4 12.2h9" stroke="currentColor" strokeWidth="1.3" opacity=".45" />
-        </svg>
-      )}
+      {main && <DawnMark />}
       {name}
     </>
   );
