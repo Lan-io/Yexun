@@ -272,6 +272,7 @@ function Axis({
 
 const LEGEND: [text: string, night: Night, mark?: Mark][] = [
   ["待处理", "p1", "hot"],
+  ["已挂起", "p1", "held"],
   ["P0", "p0"],
   ["P1", "p1"],
   ["P2", "p2"],
@@ -291,7 +292,7 @@ function Legend({ word }: { word: string }) {
           <svg width="13" height="13" aria-hidden="true">
             {night === "absent" ? <path className="cell-absent" d="M0 6.5h13" /> : <Cell night={night} mark={mark} dim={false} x={0.5} y={0.5} w={12} h={12} round={2.4} />}
           </svg>
-          {mark ? word + text : text}
+          {mark === "hot" ? word + text : text}
         </li>
       ))}
     </ul>

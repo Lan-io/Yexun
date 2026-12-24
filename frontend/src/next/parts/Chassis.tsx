@@ -185,7 +185,7 @@ const Front = memo(function Front({
 });
 
 /** Slots in the lid, narrower towards the back. */
-function vents({ x, y, w, lid }: Layout, width: number): string {
+function vents({ y, w, lid }: Layout, width: number): string {
   const middle = width / 2;
   let path = "";
   for (let k = 0; k < 4; k++) {
@@ -198,7 +198,7 @@ function vents({ x, y, w, lid }: Layout, width: number): string {
       path += `M${r(middle + w * scale * a)} ${r(line)}H${r(middle + w * scale * b)}`;
     }
   }
-  return x > -1 ? path : "";
+  return path;
 }
 
 function Chip({ at: [x, top], lid, hot }: { at: [number, number]; lid: number; hot: boolean }) {
