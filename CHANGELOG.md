@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Fixed** (LAN-234): the audit keeps the day of a downloaded report or registration table: `/export/registration.xlsx?date=2026-12-23`. It used to drop it. The day is read as the read-only API reads it (none means today); one that is no date is marked `bad_date` and its text is not kept. Leading slashes are folded before the address is read, so `//export/…` keeps its path, and `//api/qa/ask` is an asked question too.
 - **Added** (LAN-234): `/next/accounts/audit` says 「拂晓简报 12月22日」, 「登记表 …」 or the device and 「配置备份 …」. Older lines say 「没有记日期」. A manual run of the AI pass names the scheduled task.
 - **Changed** (LAN-236): the entry on the architecture page names the sign-in service (`:8770`), the lock (5 failures within 1 hour, 15 minutes) and the session (8 hours, 2 hours idle); the Q&A service names the embedding service (`:8768`). A test compares them with the back end. The map is shared, so `/deck/arch` shows the same two texts; that is all that changes there.
+- **Fixed** (LAN-258): with the result of one round only, the large figure of `/next/collect` says 「基础巡检成功」, not 「采集成功」.
 - **Boundary**: who may download, lock and session limits are unchanged; no API, database or dependency change. Not deployed.
 - **Verified**: full `pytest`, pyright, frontend tests, Markdown lint; browser checks of the audit and the architecture page at 390 to 1920 px.
 
