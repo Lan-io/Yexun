@@ -17,6 +17,11 @@ export function Empty({ children }: { children: ReactNode }) {
 /** Names what is missing. A value that could not be read never shows as 0 or as normal. */
 export function Missing({ what, error, onRetry }: { what: string; error: Error; onRetry: () => void }) {
   const reason = error instanceof ApiError ? `${error.message || error.code}（${error.status}）` : "连不上驾驶舱服务";
+  return <Unread what={what} reason={reason} onRetry={onRetry} />;
+}
+
+/** The same for the sign-in and Q&A services, whose failures come with a sentence of their own. */
+export function Unread({ what, reason, onRetry }: { what: string; reason: string; onRetry: () => void }) {
   return (
     <div className="note missing" role="alert">
       <p>

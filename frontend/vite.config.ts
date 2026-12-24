@@ -1,9 +1,23 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+
+/**
+ * three.js numbers its objects with Math.random (generateUUID). The names never leave the page, but the browser's
+ * own generator does as well and leaves nothing for CodeQL to trace. Fails when a new version is written differently.
+ */
+const threeIds: Plugin = {
+  name: "three-ids",
+  transform(code, id) {
+    if (!id.endsWith("/three/build/three.core.js")) return null;
+    const weak = "Math.random() * 0xffffffff | 0";
+    if (code.split(weak).length !== 5) throw new Error("three.js no longer makes its ids as vite.config.ts expects");
+    return { code: code.replaceAll(weak, "crypto.getRandomValues( new Int32Array( 1 ) )[ 0 ]"), map: null };
+  },
+};
 
 // Served by serve_cockpit_api.py at / (LAN-155). dist/ is committed; the collector never runs Node.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), threeIds],
   // Collector and default demo: "/". For a sub-path behind a reverse proxy build with
   // AION_BASE=/aion/ (see docs/ops-cloud-demo.md); the committed dist stays at "/".
   base: process.env.AION_BASE || "/",

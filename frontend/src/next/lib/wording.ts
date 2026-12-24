@@ -1,5 +1,5 @@
 /**
- * LAN-244: the short title of a risk, 「部位 + 故障」 (DESIGN.md「文案」). Pure.
+ * LAN-244: the short title of a risk, 「部位 + 故障」 (docs/cockpit-content.md「文案」). Pure.
  * Every word comes from the nightly report (`src/aion/analysis/`); only the order changes. A sentence
  * this file does not know is shown as the report wrote it.
  */
@@ -30,6 +30,15 @@ export function failReason(detail: string): string {
 export function faultyParts(problem: string | undefined): string[] {
   const found = /（环境表）：(.+)$/.exec(problem ?? "");
   return found ? found[1].split("、").filter(Boolean) : [];
+}
+
+/** Where on the device it is, 「0/FAN0」 or 「CPU」: for a drawing beside the title that says the rest. Empty when it has no place. */
+export function faultPlace(row: Row): string {
+  const parts = faultyParts(row.problem);
+  if (parts.length) return placesOf(parts);
+  const ports = row.ports?.length ? row.ports : row.port ? [row.port] : [];
+  if (ports.length) return placesOf(ports);
+  return /^cpu/.test(row.code ?? "") ? "CPU" : /^mem/.test(row.code ?? "") ? "内存" : /^temp/.test(row.code ?? "") ? "温度" : "";
 }
 
 export function faultText(row: Row): string {

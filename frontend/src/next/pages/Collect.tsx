@@ -1,20 +1,23 @@
-import { useMemo } from "react";
+import { useMemo, useRef, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { api, useResource } from "../../api/client";
-import type { AssistPayload, FleetPayload, TimelinePayload } from "../../api/types";
+import type { AssistPayload, FleetPayload, PipelinePayload, TimelinePayload } from "../../api/types";
 import { pipelineSummary, stageDue } from "../../lib/pipeline";
+import type { StepKey } from "../lib/arch";
 import {
+  axisOf,
   beforeText,
+  collectFigure,
   collectHead,
   commandsText,
-  countsText,
   deviceRows,
   isTonight,
   ROUND_NAME,
   ROUNDS,
-  roundTimes,
   stagesOf,
   stored,
+  ticksOf,
+  type Axis,
   type DeviceRow,
   type Session,
 } from "../lib/collect";
@@ -22,8 +25,10 @@ import { taipeiMinutes, taipeiToday } from "../lib/dates";
 import { HOME } from "../lib/sections";
 import { clock, durationText, sizeText } from "../lib/units";
 import { Loading, Missing } from "../parts/Notes";
+import { StepIcon } from "../parts/StepIcon";
 import { Table, type Column } from "../parts/Table";
 import { useAssistRun } from "../parts/useAssistRun";
+import { useEdgeLight } from "../parts/useEdgeLight";
 import { useNext } from "../state";
 
 /** LAN-247: how the night was collected: the five stages with their real times, and every session. */
@@ -60,110 +65,144 @@ function Night({ fleet }: { fleet: FleetPayload }) {
     () => (timeline.data?.end === date ? new Map(timeline.data.matrix.devices.map((device) => [device.device_id, device.cells])) : null),
     [timeline.data, date],
   );
-  const kept = stored(fleet);
   const ran = ROUNDS.some((round) => fleet.runs[round] || rows.some((row) => row.sessions[round].state !== "none"));
   // Only the newest night has a batch log; when it cannot be read, that is said once.
   const unread = lastNight && !demo && pipeline && !pipeline.available ? pipelineSummary(pipeline).headline.replace("无数据：", "") : "";
+  const failed = rows.filter((row) => row.failed);
+  const figure = collectFigure(stages, rows);
+  const { raw, backup } = stored(fleet);
+  const page = useRef<HTMLDivElement>(null);
+  useEdgeLight(page);
   return (
-    <>
-      <header className="page-head">
-        <h1>{head.title}</h1>
-        {head.text && <p>{head.text}</p>}
-        {unread && <p className="quiet">没有日批日志（{unread}），下面只写当夜文件里有的内容。</p>}
-        {tonight && stages.some((stage) => stage.fault) && access.admin && pipeline?.runbook && <p className="quiet">处理步骤见 {pipeline.runbook}。</p>}
-      </header>
-      <ol className="stages" aria-label="日批各段">
-        {stages.map((stage) => (
-          <li key={stage.name} data-dot={stage.dot}>
-            <b>{stage.name}</b>
-            <em>{stage.state}</em>
-            {stage.lines.map((line) => (
-              <span key={line}>{line}</span>
-            ))}
-          </li>
-        ))}
-      </ol>
-      {ran ? (
-        <div role="table" aria-label="每台设备的采集会话">
-          <div className="session session-head" role="row">
-            <span role="columnheader">设备</span>
-            {ROUNDS.map((round) => {
-              const times = roundTimes(fleet, round, pipeline);
-              const start = clock(times.start);
-              const end = clock(times.end);
-              return [
-                <span role="columnheader" key={round}>
-                  {ROUND_NAME[round]}
-                  {start && (end ? ` ${start} 至 ${end}` : ` ${start} 开始`)}
-                </span>,
-                <span role="columnheader" className="right" key={`${round}-time`}>
-                  用时
-                </span>,
-              ];
-            })}
-          </div>
-          {rows.map((row) => (
-            <Device key={row.card.device_id} row={row} to={link(`${HOME}/device/${row.card.device_id}`)} running={running} before={cells ? beforeText(cells.get(row.card.device_id) ?? [], date) : ""} />
+    <div className="board collect" ref={page}>
+      <section className="pane collect-top">
+        <header>
+          <p className="collect-figure">
+            <strong className="num">
+              {figure ? figure.value : "—"}
+              {figure && <small>/{figure.total}</small>}
+            </strong>
+            {figure?.label}
+          </p>
+          <h1 data-hot={failed.length > 0 || stages.some((stage) => stage.fault) || undefined}>{head.title}</h1>
+          {head.text && <p>{head.text}</p>}
+          {unread && <p>没有日批日志（{unread}）。</p>}
+          {tonight && stages.some((stage) => stage.fault) && access.admin && pipeline?.runbook && <p>处理步骤见 {pipeline.runbook}。</p>}
+        </header>
+        <ol className="stages" aria-label="日批各段">
+          {stages.map((stage, i) => (
+            <li key={stage.name} data-dot={stage.dot}>
+              <StepIcon step={STEP[i]} />
+              <b>{stage.name}</b>
+              {/* A row of steps that wait would say the same thing five times: they are dark, the heading says it once. */}
+              <em className={stage.queued ? "sr" : undefined}>{stage.state}</em>
+              {stage.lines.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </li>
           ))}
-        </div>
-      ) : (
-        <p className="note">{notStarted ? "还没有采集数据。" : `${word}没有采集数据。`}</p>
+        </ol>
+      </section>
+      {failed.length > 0 && (
+        <ul className="pane collect-failed" aria-label="采集失败的设备">
+          {failed.map((row) => (
+            <li key={row.card.device_id}>
+              <Link to={link(`${HOME}/device/${row.card.device_id}`)}>
+                <b>{row.name}</b>
+                {row.card.management_ip && <span> ({row.card.management_ip})</span>}
+              </Link>
+              <p>{[row.reason, cells ? beforeText(cells.get(row.card.device_id) ?? [], date) : ""].filter(Boolean).join("，")}</p>
+            </li>
+          ))}
+        </ul>
       )}
-      <h2 className="section-title">存档</h2>
-      <p className="quiet">
-        {running ? "到现在为止" : word}原始输出 {sizeText(kept.raw)}，配置备份 {sizeText(kept.backup)}。
-      </p>
       {ran && (
-        <details className="collect-more">
-          <summary>每台设备的命令数和输出大小</summary>
-          <div>
-            <p>
-              {ROUNDS.map((round) => countsText(round, fleet.runs[round])).join("")}
-              {commandsText(fleet)}
-            </p>
-            <Commands rows={rows} />
-          </div>
-        </details>
-      )}
-    </>
-  );
-}
-
-const STATE: Record<Session["state"], string> = { ok: "", failed: "失败", skipped: "跳过", none: "未采集" };
-
-function Device({ row, to, running, before }: { row: DeviceRow; to: string; running: boolean; before: string }) {
-  return (
-    <div className="session" role="row" data-bad={row.failed || undefined}>
-      <span className="session-name" role="cell">
-        <Link to={to} title={row.card.management_ip}>
-          {row.name}
-        </Link>
-      </span>
-      {ROUNDS.map((round) => {
-        const { bar, seconds, state, why } = row.sessions[round];
-        const text = state === "ok" ? (seconds === null ? "—" : durationText(seconds)) : state === "none" && running ? "" : STATE[state];
-        const stats = row.card.collect[round];
-        const title = [clock(stats?.started_at) && `${clock(stats?.started_at)} 至 ${clock(stats?.finished_at)}`, seconds !== null && durationText(seconds), why].filter(Boolean).join("，");
-        return [
-          <span role="cell" key={round} data-round={ROUND_NAME[round]}>
-            {(bar || state === "ok") && (
-              <span className="session-track" title={title || undefined}>
-                {bar && <i data-bad={state === "failed" || undefined} style={{ left: `${bar.left}%`, width: `${bar.width}%` }} />}
+        <>
+          <Sessions fleet={fleet} pipeline={pipeline} rows={rows} running={running} toOf={(row) => link(`${HOME}/device/${row.card.device_id}`)} />
+          <details className="pane collect-more">
+            <summary>
+              每台设备的命令数和输出大小
+              <span>
+                {running && "到现在 "}原始输出 {sizeText(raw)}，配置备份 {sizeText(backup)}
               </span>
-            )}
-          </span>,
-          <span role="cell" key={`${round}-time`} className="right">
-            {text}
-          </span>,
-        ];
-      })}
-      {row.failed && (
-        <span className="session-why" role="cell">
-          {[row.card.management_ip, row.reason, before].filter(Boolean).join("，")}。
-        </span>
+            </summary>
+            <p>{commandsText(fleet)}</p>
+            <Commands rows={rows} />
+          </details>
+        </>
       )}
     </div>
   );
+}
+
+const STEP: StepKey[] = ["basic", "standard", "report", "registry", "assist"];
+
+const STATE: Record<Session["state"], string> = { ok: "", failed: "失败", skipped: "跳过", none: "未采集" };
+
+/** Every session on the time of its round, in the order the devices are collected: one after the other makes a staircase. */
+function Sessions({ fleet, pipeline, rows, running, toOf }: { fleet: FleetPayload; pipeline: PipelinePayload | null; rows: readonly DeviceRow[]; running: boolean; toOf: (row: DeviceRow) => string }) {
+  const axes = ROUNDS.map((round) => axisOf(fleet, round, pipeline));
+  const order = useMemo(() => [...rows].sort((a, b) => a.card.device_id.localeCompare(b.card.device_id)), [rows]);
+  // Each round as wide as it is long, within reason.
+  const lengths = axes.map((axis) => (axis ? axis.end - axis.start : 0));
+  const share = lengths[0] && lengths[1] ? Math.min(0.62, Math.max(0.38, lengths[0] / (lengths[0] + lengths[1]))) : 0.5;
+  return (
+    <section className="pane sessions" style={{ "--one": `${share}fr`, "--two": `${1 - share}fr` } as CSSProperties}>
+      <div role="table" aria-label="每台设备的采集会话">
+        <div className="session session-head" role="row">
+          <span role="columnheader">设备</span>
+          {ROUNDS.map((round, i) => (
+            <span role="columnheader" key={round}>
+              <b>{ROUND_NAME[round]}</b>
+              <Ticks axis={axes[i]} named />
+            </span>
+          ))}
+          {ROUNDS.map((round) => (
+            <span role="columnheader" className="right" key={`${round}-time`}>
+              {ROUND_NAME[round].slice(0, 2)}用时
+            </span>
+          ))}
+        </div>
+        {order.map((row) => (
+          <div className="session" role="row" key={row.card.device_id} data-bad={row.failed || undefined}>
+            <span className="session-name" role="cell">
+              <Link to={toOf(row)} title={row.card.management_ip}>
+                {row.name}
+              </Link>
+            </span>
+            {ROUNDS.map((round, i) => {
+              const { bar, seconds, state, why } = row.sessions[round];
+              const stats = row.card.collect[round];
+              const title = [clock(stats?.started_at) && `${clock(stats?.started_at)} 至 ${clock(stats?.finished_at)}`, seconds !== null && durationText(seconds), why].filter(Boolean).join("，");
+              return (
+                <span role="cell" key={round} className="session-track" title={title || undefined}>
+                  <Ticks axis={axes[i]} />
+                  {bar && <i data-bad={state === "failed" || undefined} style={{ left: `${bar.left}%`, width: `${bar.width}%` }} />}
+                </span>
+              );
+            })}
+            {ROUNDS.map((round) => {
+              const { seconds, state } = row.sessions[round];
+              return (
+                <span role="cell" key={`${round}-time`} className="right" data-state={state}>
+                  {state === "ok" ? (seconds === null ? "—" : durationText(seconds)) : state === "none" && running ? "" : STATE[state]}
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Full minutes of a round: lines behind the bars, and once their names. */
+function Ticks({ axis, named }: { axis: Axis | null; named?: boolean }) {
+  return ticksOf(axis).map(({ at, text }) => (
+    <u key={text} aria-hidden="true" style={{ left: `${at}%` }}>
+      {named && text}
+    </u>
+  ));
 }
 
 function Commands({ rows }: { rows: readonly DeviceRow[] }) {

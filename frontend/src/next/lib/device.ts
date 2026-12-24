@@ -1,7 +1,8 @@
 /** LAN-245: the words and figures of the device page. Pure; every value is the night's own, never an older one. */
 import type { BackupCell, DevicePayload, MetaDetail, ParseWarning, TempItem, TrendPoint } from "../../api/types";
 import { monthDay } from "./dates.ts";
-import { missedText, type FleetRow } from "./overview.ts";
+import type { Night } from "./nights.ts";
+import { missedText, rank, type FleetRow } from "./overview.ts";
 import { buildPanel, comparePorts, partState } from "./panel.ts";
 
 /** Newest night before the one on screen on which the device was collected; null within the 30 nights. */
@@ -38,6 +39,10 @@ export function panelNote(device: DevicePayload, word: string, last: string | nu
   }
   return "";
 }
+
+/** Why the front cannot be drawn from what the night has. */
+export const noFront = (device: DevicePayload, word: string, last: string | null): string =>
+  panelNote(device, word, last) || (portsCut(device) ? "这一夜只存了部分接口，面板画不全。" : "没有认出物理端口，画不出面板。");
 
 /** Nights before LAN-242 kept 50 rows; a panel of part of the ports would mislead. */
 export function portsCut(device: DevicePayload): { kept: number; total: number } | null {
@@ -364,21 +369,26 @@ export function backupMarks(dates: readonly string[], cells: readonly BackupCell
   });
 }
 
-/** Line through the nights that have a value: a gap stays a gap. A lone night becomes a dot. */
-export function linePath(values: readonly (number | null)[], max: number, width: number, height: number, pad = 4): string {
-  const step = width / Math.max(values.length, 1);
-  let path = "";
-  let open = false;
-  values.forEach((value, i) => {
-    if (value === null) {
-      open = false;
-      return;
+const RISKY = new Set<Night>(["p0", "p1", "p2", "p3", "failed", "failed-p0"]);
+/** Nights with a risk of any level, out of those that were judged. One that could not be collected counts as risky. */
+export function riskNights(nights: readonly Night[]): { risky: number; judged: number } {
+  const risky = nights.filter((night) => RISKY.has(night)).length;
+  return { risky, judged: risky + nights.filter((night) => night === "ok").length };
+}
+
+/** Top of a scale without a fixed one: the highest value fills four fifths of it. */
+export const topOf = (values: readonly (number | null)[]): number => Math.max(1, ...values.filter((value): value is number => value !== null)) * 1.25;
+
+/** Ports named by the risks of the night: what is wrong, and how badly. */
+export function portFaults(row: FleetRow | undefined): { text: Map<string, string>; level: Map<string, string> } {
+  const text = new Map<string, string>();
+  const level = new Map<string, string>();
+  for (const line of row?.lines ?? []) {
+    const ports = line.row.ports?.length ? line.row.ports : line.row.port ? [line.row.port] : [];
+    for (const port of ports) {
+      text.set(port, text.has(port) ? `${text.get(port)}；${line.text}` : line.text);
+      if (rank(line.level) < rank(level.get(port))) level.set(port, line.level);
     }
-    const x = ((i + 0.5) * step).toFixed(1);
-    const y = (height - pad - (Math.min(Math.max(value, 0), max) / (max || 1)) * (height - 2 * pad)).toFixed(1);
-    path += open ? `L${x} ${y}` : `M${x} ${y}`;
-    if (!open && (values[i + 1] ?? null) === null) path += "h0.01";
-    open = true;
-  });
-  return path;
+  }
+  return { text, level };
 }

@@ -36,7 +36,7 @@ from aion.auth.assist_run import bad_value as assist_run_bad_value
 from aion.auth.cli import DEFAULT_DB
 from aion.auth.store import Account, AuthError, Policy, Session, Store
 from aion.config import PROJECT_ROOT, ConfigError, resolve_data_root
-from aion.demo.gate import GATE_PREFIX, GATE_TZ, client_ip, read_cookie
+from aion.demo.gate import GATE_PREFIX, GATE_TZ, FormHandler, client_ip, read_cookie
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
@@ -93,7 +93,7 @@ def make_handler(
     # LAN-237: one control for the whole service; it keeps the 60-second window and the one-at-a-time guard.
     control = assist_run or AssistRunControl()
 
-    class AuthHandler(BaseHTTPRequestHandler):
+    class AuthHandler(FormHandler):
         server_version = "aion-auth"
         sys_version = ""
         timeout = SOCKET_TIMEOUT_S
@@ -204,7 +204,7 @@ def make_handler(
             ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             if not 0 < length <= MAX_BODY_BYTES or ctype != wanted:
                 return None
-            return self.rfile.read(length)
+            return self.take_body(length)
 
         def _form(self) -> dict[str, str] | None:
             body = self._body("application/x-www-form-urlencoded")

@@ -12,12 +12,33 @@
   font-weight: 500;
   white-space: nowrap;
 }
+.btn svg {
+  flex: none;
+}
 .btn:hover:not(:disabled) {
   background: var(--well);
 }
 .btn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+/* Pressed once: the next press does it. */
+.btn[data-armed] {
+  border-color: var(--p1);
+}
+/* The one main thing to press. */
+.btn.white {
+  border: 0;
+  background: linear-gradient(180deg, #fff, #e6e6e4);
+  color: #111;
+  font-weight: 600;
+}
+.btn.white:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ebebe9, #d6d6d4);
+}
+:root[data-theme="light"] .btn.white {
+  background: linear-gradient(180deg, #333, #161616);
+  color: #fff;
 }
 .btn.small {
   height: 28px;
@@ -29,9 +50,9 @@
   padding: 14px 0 18px;
 }
 .page-head h1 {
-  font-size: 32px;
+  font-size: 30px;
   line-height: 1.2;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -47,30 +68,31 @@
 .sev {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 20px;
+  width: 27px;
+  height: 18px;
   flex: none;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 4px;
   font-size: 12px;
   line-height: 1;
   font-weight: 600;
 }
-.sev[data-level="P0"] {
-  background: var(--p0);
-  color: var(--on-p0);
+.sev:is([data-level="P0"], [data-level="P1"]) {
+  background: var(--tag);
+  color: var(--on-tag);
 }
-.sev[data-level="P1"] {
-  background: var(--p1);
-  color: var(--on-p1);
+/* The worst one also carries the colour of last night. */
+.sev[data-level="P0"] {
+  background: var(--lamp);
+  color: #111;
 }
 .sev[data-level="P2"] {
-  background: var(--p2);
-  color: var(--on-p2);
+  background: repeating-linear-gradient(135deg, var(--tag-2) 0 1.5px, var(--tag-2b) 1.5px 4px);
+  color: var(--on-tag-2);
 }
 .sev[data-level="P3"] {
-  background: var(--p3);
-  color: var(--on-p3);
+  border-color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 /* 30-night band: height and colour both carry the level, so it reads without colour too. */
@@ -142,7 +164,9 @@
 .nights [data-night="absent"] {
   background: none;
 }
+/* On hold is not waiting to be handled: no orange. */
 .nights[data-held] i:last-child {
+  --fill: var(--ink);
   border: 1.5px solid var(--fill);
   background: repeating-linear-gradient(135deg, var(--fill) 0 1.5px, transparent 1.5px 4px);
 }
@@ -308,4 +332,625 @@
     font-size: 13px;
     color: var(--ink-3);
   }
+}
+
+/* Batch line, copy button, filters, dialog */
+.batch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 2px 0 10px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: var(--well);
+  font-size: 13px;
+}
+.batch span::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--p3);
+}
+.batch[data-tone="bad"] span::before {
+  border: 2px solid var(--p1);
+  background: none;
+}
+.batch a {
+  flex: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.copy {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.copy:hover {
+  background: var(--well);
+}
+.copy .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0 8px;
+}
+.segments {
+  display: inline-flex;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--well);
+}
+.segments button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.segments button:hover {
+  color: var(--ink);
+}
+.segments button[aria-pressed="true"] {
+  background: var(--sheet);
+  font-weight: 500;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(14, 17, 22, 0.12);
+}
+.segments span {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+@media (forced-colors: active) {
+  .segments button[aria-pressed="true"] {
+    outline: 1px solid CanvasText;
+  }
+}
+.filters select {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--sheet);
+  font: inherit;
+  color: var(--ink);
+}
+.btn.main {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--sheet);
+}
+.btn.main:hover:not(:disabled) {
+  background: var(--ink-2);
+}
+
+/* With the drawer open the table keeps the device and its band, beside the drawer, not under it. */
+/* Dialog */
+.dialog {
+  width: 520px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.6);
+}
+.dialog::backdrop {
+  background: rgba(14, 17, 22, 0.45);
+}
+.dialog form {
+  padding: 24px 26px;
+}
+.dialog h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.dialog-what {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.field {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 9px 0;
+  border: 0;
+}
+.field > :is(span, legend) {
+  color: var(--ink-3);
+}
+fieldset.field {
+  display: block;
+}
+fieldset.field legend {
+  float: left;
+  width: 84px;
+  padding: 0;
+}
+fieldset.field .choices {
+  margin-left: 96px;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.choices input {
+  margin: 0 6px 0 0;
+  accent-color: var(--ink);
+}
+.field :is(textarea, input[type="date"]) {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--sheet);
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+}
+.dialog-hint {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.dialog-error {
+  margin-top: 10px;
+  font-weight: 500;
+}
+.dialog-foot {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.sev[data-level="none"] {
+  border: 1.5px solid var(--p1);
+}
+
+@media (max-width: 900px) {
+  .batch {
+    align-items: flex-start;
+  }
+  .segments {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .segments button {
+    flex: 1;
+    justify-content: center;
+    height: 34px;
+    padding: 0 8px;
+  }
+  .filters select {
+    height: 40px;
+    font-size: 16px;
+  }
+  .dialog form {
+    padding: 20px 18px;
+  }
+  .field :is(textarea, input[type="date"]) {
+    font-size: 16px;
+  }
+}
+
+/* A note beside the mouse (Tip.tsx). */
+.tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  max-width: 300px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--pop);
+  box-shadow: var(--float);
+  font-size: 12px;
+  line-height: 17px;
+  pointer-events: none;
+}
+.tip b {
+  display: block;
+  font-weight: 500;
+}
+.tip span {
+  color: var(--ink-2);
+}
+
+/* The front of a device (Chassis.tsx). A dark machine in both themes. */
+.chassis {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.chassis-front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: slide 0.5s var(--ease);
+}
+@keyframes slide {
+  from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+}
+.cs-shadow {
+  fill: #000;
+  opacity: var(--cs-shade);
+}
+.cs-lid {
+  fill: url(#cs-lid);
+}
+.cs-lid-edge {
+  stroke: #7b7b7b;
+}
+.cs-vents {
+  stroke: #0c0c0c;
+  stroke-width: 1.8;
+  stroke-dasharray: 7 3;
+  opacity: 0.8;
+}
+.cs-face {
+  fill: url(#cs-face);
+  stroke: rgba(0, 0, 0, 0.6);
+}
+.cs-card {
+  fill: #1f1f1f;
+  stroke: #343434;
+  stroke-width: 0.8;
+}
+.cs-mark {
+  font-size: 12px;
+  text-anchor: middle;
+  fill: #a5a5a4;
+}
+.cs-port {
+  fill: #080808;
+  stroke: #3d3d3d;
+  stroke-width: 0.8;
+}
+.cs-port[data-port="up"] {
+  fill: url(#cs-up);
+  stroke: none;
+}
+.cs-port[data-port="off"] {
+  stroke-dasharray: 2 2;
+}
+.cs-port[data-port="other"] {
+  fill: #2f2f2f;
+}
+.cs-port[data-fault] {
+  stroke: #f4f4f3;
+  stroke-width: 1.4;
+}
+.cs-port[data-hot] {
+  fill: #ff6a2b;
+  stroke: #ffcfb3;
+  stroke-width: 0.8;
+}
+.cs-glow {
+  fill: url(#cs-glow);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.cs-ring {
+  fill: #070707;
+  stroke: #4c4c4c;
+}
+.cs-blades {
+  fill: #8f8f8e;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cs-fan[data-state="ok"] .cs-blades {
+  animation: spin 1.6s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.cs-hub {
+  fill: #1c1c1c;
+  stroke: #777;
+  stroke-width: 0.6;
+}
+.cs-fan[data-state="bad"] .cs-ring {
+  stroke: #f4f4f3;
+  stroke-width: 1.8;
+}
+.cs-fan[data-hot] .cs-ring {
+  stroke: #ff6a2b;
+}
+.cs-fan[data-hot] .cs-blades {
+  fill: #ff6a2b;
+}
+.cs-power rect {
+  fill: #0b0b0b;
+  stroke: #444;
+  stroke-width: 0.8;
+}
+.cs-power circle:last-child {
+  fill: #f3f3f2;
+}
+.cs-power[data-state="off"] circle:last-child {
+  fill: #4a4a4a;
+}
+.cs-power[data-state="bad"] rect {
+  stroke: #f4f4f3;
+}
+.cs-power[data-hot] rect {
+  stroke: #ff6a2b;
+}
+.cs-power[data-hot] circle:last-child {
+  fill: #ff6a2b;
+}
+.cs-chip path {
+  fill: #8f8f8e;
+}
+.cs-chip[data-hot] path {
+  fill: #ff6a2b;
+}
+.cs-wire path {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.2;
+  stroke-dasharray: 1;
+  animation: wire 0.7s ease-out backwards;
+}
+@keyframes wire {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.cs-wire circle {
+  fill: #ddd;
+}
+.cs-wire[data-hot] path {
+  stroke: var(--p1);
+}
+.cs-wire[data-hot] circle {
+  fill: #ffd9c4;
+}
+[data-ghost] :is(.cs-lid, .cs-face, .cs-card, .cs-port, .cs-ring, .cs-power rect) {
+  fill: none;
+  stroke: var(--tick);
+  stroke-width: 1;
+}
+[data-ghost] :is(.cs-lid, .cs-face, .cs-ring) {
+  stroke-dasharray: 4 4;
+}
+[data-ghost] :is(.cs-card, .cs-port, .cs-power rect) {
+  stroke: var(--line-2);
+}
+[data-ghost] .cs-mark {
+  fill: var(--ink-3);
+}
+[data-ghost] .cs-shadow {
+  opacity: 0.2;
+}
+.chassis-note {
+  position: absolute;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--pop);
+  box-shadow: 0 0 0 1px var(--line-2), 0 10px 24px rgba(0, 0, 0, var(--cs-shade));
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  color: var(--ink-3);
+  animation: rise 0.5s 0.15s backwards;
+}
+.chassis-note b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.chassis-note :is(b span:last-child, b + span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chassis-note[data-hot] {
+  box-shadow: 0 0 0 1px var(--p1), 0 10px 30px rgba(0, 0, 0, var(--cs-shade));
+}
+.chassis-note[data-hot] b + span {
+  color: var(--hot);
+}
+button.chassis-note:is([aria-pressed="true"], :hover) {
+  background: linear-gradient(180deg, var(--raise-1), var(--raise-2));
+}
+.chassis-foot {
+  position: absolute;
+  right: 16px;
+  bottom: 6px;
+  left: 16px;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-3);
+}
+.chassis-small {
+  position: absolute;
+  inset: 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 16px 0;
+  overflow-y: auto;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.chassis-small > div {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 10px 26px;
+}
+.chassis-small b {
+  font-weight: 400;
+}
+.chassis-slot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 4px;
+}
+.chassis-slot span {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, 6px);
+  grid-auto-columns: 6px;
+  gap: 2px;
+}
+.chassis-slot i {
+  border-radius: 1.2px;
+  background: var(--off);
+}
+.chassis-slot i[data-port="up"] {
+  background: var(--ink);
+}
+.chassis-slot i[data-port="other"] {
+  background: var(--tick);
+}
+/* On hold or P3: outlined, as on the drawing. Orange is for what the night left to do. */
+.chassis-slot i[data-fault] {
+  box-shadow: 0 0 0 1px var(--panel-2), 0 0 0 2px var(--ink);
+}
+.chassis-slot i[data-hot] {
+  background: var(--p1);
+  box-shadow: none;
+}
+[data-ghost] > div .chassis-slot i {
+  background: none;
+  box-shadow: 0 0 0 1px var(--line-2) inset;
+}
+.chassis-small .risk-lines {
+  padding-bottom: 6px;
+}
+.risk-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.risk-lines button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px 3px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--well);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: left;
+  color: var(--ink-2);
+}
+.risk-lines button[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--ink-3);
+  color: var(--ink);
+}
+
+/* The steps of a night as small bodies (StepIcon.tsx) */
+.step-icon {
+  --a: #7d7d7d;
+  --b: #474747;
+  --c: #303030;
+  --on: #bdbdbd;
+  width: 52px;
+  height: 47px;
+  overflow: visible;
+}
+.step-icon :is(path, ellipse) {
+  transition: fill 0.3s var(--ease);
+}
+.step-icon .a {
+  fill: var(--a);
+}
+.step-icon .b {
+  fill: var(--b);
+}
+.step-icon .c {
+  fill: var(--c);
+}
+.step-icon .on {
+  fill: var(--on);
+}
+.step-icon .deep {
+  fill: #1c1c1c;
+}
+.step-icon .plate {
+  --a: #2b2b2b;
+  --b: #3a3a3a;
+  --c: #222;
+}
+
+/* State of an account, an event or a question. Bad: somebody has to do something. */
+.tone[data-tone="end"] {
+  color: var(--ink-3);
+}
+.tone[data-tone="bad"] {
+  font-weight: 500;
+}
+.tone[data-tone="bad"]::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  vertical-align: 2px;
+  border-radius: 1.5px;
+  background: var(--ink);
 }

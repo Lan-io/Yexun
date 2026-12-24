@@ -10,12 +10,11 @@ import { CopyButton } from "../../parts/CopyButton";
 import { useAssistRun } from "../../parts/useAssistRun";
 import { useNext } from "../../state";
 
-/** 「AI 解读」: open by default. Model text is plain text and changes nothing else on the page. */
+/** 「AI 解读」: always open. Model text is plain text and changes nothing else on the page. */
 export function AiBox({ hasReport, onDevice }: { hasReport: boolean; onDevice: (id: string) => void }) {
   const { access, date, lastNight, pipeline, word } = useNext();
   const assist = useResource<AssistPayload>(date ? api.assist(date) : null);
   const control = useAssistRun(access.admin && lastNight);
-  const [open, setOpen] = useState(true);
   const payload = assist.data?.day === date ? assist.data : null;
   const view = aiView({
     hasReport,
@@ -30,23 +29,24 @@ export function AiBox({ hasReport, onDevice }: { hasReport: boolean; onDevice: (
   });
   if (assist.error) {
     return (
-      <section className="ai" aria-label="AI 解读">
-        <header>
-          <h2>AI 解读 · 仅供参考</h2>
+      <section className="pane ai" aria-label="AI 解读">
+        <h2>AI 解读 · 仅供参考</h2>
+        <footer>
           <span>未取到</span>
           <button type="button" className="btn small" onClick={assist.retry}>
             重试
           </button>
-        </header>
+        </footer>
       </section>
     );
   }
   if (!payload || !view.show) return null;
   return (
-    <section className="ai" aria-label="AI 解读">
-      <header>
-        <h2>AI 解读 · 仅供参考</h2>
-        <span>{view.answer ? view.stamp : view.note}</span>
+    <section className="pane ai" aria-label="AI 解读">
+      <h2>AI 解读 · 仅供参考</h2>
+      {view.answer ? <Answer key={date} briefing={view.answer} onDevice={onDevice} /> : <p className="ai-none">{view.note}</p>}
+      <footer>
+        <span>{view.stamp && `${view.stamp}，本地模型`}</span>
         {view.canRun && (
           <>
             <span className="ai-said" role="status">
@@ -57,13 +57,7 @@ export function AiBox({ hasReport, onDevice }: { hasReport: boolean; onDevice: (
             </button>
           </>
         )}
-        {view.answer && (
-          <button type="button" className="ai-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? "收起" : "展开"}
-          </button>
-        )}
-      </header>
-      {view.answer && open && <Answer key={date} briefing={view.answer} onDevice={onDevice} />}
+      </footer>
     </section>
   );
 }
@@ -77,45 +71,44 @@ function Answer({ briefing, onDevice }: { briefing: AssistBriefing; onDevice: (i
   return (
     <>
       <div className="ai-text" ref={box} data-all={all || undefined}>
-        <p>
-          <b>{lead}</b>
-          {rest}
-        </p>
+        <p className="ai-lead">{lead}</p>
+        {rest && <p>{rest}</p>}
         {!!briefing.focus?.length && (
-          <ul>
-            {briefing.focus.map((row) => (
+          <ol>
+            {briefing.focus.map((row, i) => (
               <li key={`${row.device_id} ${row.note}`}>
-                <button type="button" onClick={() => onDevice(row.device_id)}>
-                  {row.hostname}
-                </button>
-                {row.note}
+                <span className="num" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <div>
+                  <button type="button" onClick={() => onDevice(row.device_id)}>
+                    {row.hostname}
+                  </button>
+                  <p>{row.note}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+      {(cut || all) && (
+        <button type="button" className="ai-more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "显示部分" : "显示全部"}
+        </button>
+      )}
+      {commands.length > 0 && (
+        <details>
+          <summary>排查命令 {commands.length} 条，人工登录执行</summary>
+          <ul>
+            {commands.map((row) => (
+              <li key={`${row.device_id} ${row.command}`}>
+                <b>{row.hostname}</b>
+                <code>{row.command}</code>
+                <CopyButton text={row.command} />
               </li>
             ))}
           </ul>
-        )}
-      </div>
-      {(cut || all || commands.length > 0) && (
-        <div className="ai-foot">
-          {commands.length > 0 && (
-            <details>
-              <summary>排查命令 {commands.length} 条，人工登录执行</summary>
-              <ul>
-                {commands.map((row) => (
-                  <li key={`${row.device_id} ${row.command}`}>
-                    <b>{row.hostname}</b>
-                    <code>{row.command}</code>
-                    <CopyButton text={row.command} />
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {(cut || all) && (
-            <button type="button" className="btn small" aria-expanded={all} onClick={() => setAll(!all)}>
-              {all ? "显示部分" : "显示全部"}
-            </button>
-          )}
-        </div>
+        </details>
       )}
     </>
   );

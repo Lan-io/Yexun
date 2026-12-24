@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import type { FleetPayload } from "../../api/types";
 import { matching, NO_FILTER, riskBook, type RiskBook, type RiskFilter } from "../lib/risks";
+import { buildOverview } from "../lib/overview";
 import { HOME } from "../lib/sections";
 import { HoldDialog, type HoldAsk } from "../parts/HoldDialog";
-import { Empty, Loading, Missing } from "../parts/Notes";
+import { Loading, Missing } from "../parts/Notes";
+import { useEdgeLight } from "../parts/useEdgeLight";
 import { useNext } from "../state";
 import { Alarms } from "./risks/Alarms";
 import { Changes } from "./risks/Changes";
@@ -28,10 +30,12 @@ export function Risks() {
   const [filter, setFilter] = useState<RiskFilter>(NO_FILTER);
   const book = useMemo(() => (fleet.data ? riskBook(fleet.data) : null), [fleet.data]);
   const tab = code ? "" : (TABS.find(([key]) => key === first)?.[0] ?? "");
+  const page = useRef<HTMLDivElement>(null);
+  useEdgeLight(page, book !== null && !fleet.error);
   if (fleet.error) return <Missing what="设备与风险" error={fleet.error} onRetry={fleet.retry} />;
   if (!fleet.data || !book) return <Loading what="设备与风险" />;
   return (
-    <div className="risks-page">
+    <div className="board risks-page" ref={page}>
       <Tabs tab={tab} book={book} fleet={fleet.data} />
       <Body tab={tab} at={code ? `${first}/${code}` : null} book={book} fleet={fleet.data} filter={filter} onFilter={setFilter} />
     </div>
@@ -78,11 +82,12 @@ function Body({
   const { access, date, latest, word } = useNext();
   const [ask, setAsk] = useState<HoldAsk | null>(null);
   const shown = useMemo(() => matching(book.items, filter), [book, filter]);
-  if (!book.hasReport) return <Empty>{word}简报未生成，暂无风险条目。</Empty>;
+  const view = useMemo(() => buildOverview(fleet, word), [fleet, word]);
+  if (!book.hasReport) return <p className="pane risk-note">{word}简报未生成，暂无风险条目。</p>;
   if (tab === "change") return <Changes book={book} />;
   if (tab === "alarms") return <Alarms rows={fleet.analysis?.alarm_lines ?? []} fleet={fleet} />;
   if (tab === "parse") return <Unparsed rows={fleet.analysis?.parse_warnings ?? []} fleet={fleet} />;
-  if (!at && book.items.length === 0) return <Empty>{word}无风险条目。</Empty>;
+  if (!at && book.items.length === 0) return <p className="pane risk-note">{word}无风险条目。</p>;
   // A wide window shows the first of the list beside it. A phone shows the list until one is chosen.
   const item = at ? book.items.find((risk) => risk.id === at) : (shown[0] ?? book.items[0]);
   return (
@@ -90,7 +95,7 @@ function Body({
       <RiskList book={book} shown={shown} current={item?.id ?? null} chosen={at !== null} filter={filter} onFilter={onFilter} />
       {item ? (
         // A hold starts today, so it can only be set on the newest night.
-        <Detail key={`${item.id} ${date}`} item={item} onHold={access.admin && date === latest ? setAsk : null} />
+        <Detail key={`${item.id} ${date}`} item={item} view={view} onHold={access.admin && date === latest ? setAsk : null} />
       ) : (
         <Absent key={`${at} ${date}`} at={at ?? ""} fleet={fleet} lost={book.unconfirmed.find((risk) => risk.id === at)} />
       )}

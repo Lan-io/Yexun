@@ -19,24 +19,22 @@ export interface Section {
   key: SectionKey;
   name: string;
   path: string;
-  /** The page of the current cockpit that does this job until the new one is built. */
-  current: string;
   adminOnly?: boolean;
 }
 
 export const MAIN: Section[] = [
-  { key: "overview", name: "总览", path: HOME, current: "/deck" },
-  { key: "risks", name: "风险", path: `${HOME}/risks`, current: "/deck/risks" },
-  { key: "history", name: "历史", path: `${HOME}/history`, current: "/deck/timeline" },
-  { key: "collect", name: "采集", path: `${HOME}/collect`, current: "/deck/ops" },
-  { key: "backups", name: "备份", path: `${HOME}/backups`, current: "/deck/backups" },
+  { key: "overview", name: "总览", path: HOME },
+  { key: "risks", name: "风险", path: `${HOME}/risks` },
+  { key: "history", name: "历史", path: `${HOME}/history` },
+  { key: "collect", name: "采集", path: `${HOME}/collect` },
+  { key: "backups", name: "备份", path: `${HOME}/backups` },
 ];
 
 export const OTHER: Section[] = [
-  { key: "ask", name: "问答", path: `${HOME}/ask`, current: "/deck/ask" },
-  { key: "arch", name: "架构", path: `${HOME}/arch`, current: "/deck/arch" },
-  { key: "holds", name: "挂起", path: `${HOME}/holds`, current: "/deck/holds", adminOnly: true },
-  { key: "accounts", name: "账号", path: `${HOME}/accounts`, current: "/deck/accounts", adminOnly: true },
+  { key: "ask", name: "问答", path: `${HOME}/ask` },
+  { key: "arch", name: "架构", path: `${HOME}/arch` },
+  { key: "holds", name: "挂起", path: `${HOME}/holds`, adminOnly: true },
+  { key: "accounts", name: "账号", path: `${HOME}/accounts`, adminOnly: true },
 ];
 
 export function visible(sections: readonly Section[], admin: boolean): Section[] {

@@ -7,6 +7,24 @@ Earlier phases: [`progress-phase6.md`](progress-phase6.md).
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-231 | `70f7da5` | #251 | Tests for sign-in hashes, the second-factor switch, lost download rights and every way files are handed out, plus a real nginx + cockpit download test for read-only accounts |
+| LAN-229 | `8fc7a5d` | #252 | Q&A no longer reads 「一周一共」 as Monday; redaction covers 「密码改成 X」 and `community read X`; a damaged password hash is refused instead of dropping the connection |
+| LAN-228 | `8fc7a5d` | #252 | `AI-OM-assist` once a day, one pass (was every 30 minutes 08:00–22:00); on aiom; LAN-237 moves it from 03:00 to 13:00 |
+| LAN-227 | `258e7f1` | #247 | The overview's risk grid is small grouped cards with device and days |
+| LAN-226 | `d85a34c` | #245 | AI text shows hostnames instead of device ids; long hostnames in the overview's risk rows wrap |
+| LAN-225 | `3b0fc93` | #244 | A tab left open over an upgrade reloads itself once; a page that fails shows a note, not a blank window |
+| LAN-224 | `164b458` | #242 | Overview AI commentary open by default; device names jump to their risk row, copyable commands |
+| LAN-223 | `4d8497e` | #240 | Hold list `config/risk-holds.yaml` folds known risks until a review date; display only, states worked out from the daily reports |
+| LAN-222 | `d46f569` | #239 | Glass only on top bar, tooltip and drawer, plain background, per-browser switch; rules in `DESIGN.md` |
+| LAN-221 | `51e937c` | #238 | Overview right column: one cell per device and a 30-day health calendar instead of the sparkline |
+| LAN-220 | `3e25a87` | #237 | Overview groups P0–P2 rows by new / continuing / long-running / resolved, one grid cell per risk row; counts are risk rows, not ports |
+| LAN-218 | `884cfb1` | #233 | `/export/` for administrators only, Q&A by account, nginx template for accounts, `switch_login.ps1`, CI job `web-stack` |
+| LAN-217 | `178e8e4` | #232 | Page 08 账号与审计 (administrators only) on `/api/auth/*`; viewers see no download links; shows only once accounts are in use |
+| LAN-216 | `25835ff` | #231 | RADIUS PAP sign-in (stdlib, off by default, local backup password when no server replies); five CodeQL MD5 alerts dismissed with the owner's OK, the protocol prescribes MD5 |
+| LAN-215 | `1b798fb` | #230 | Sign-in service `serve_auth.py` on 8770 (same `/_gate/` addresses as the gate): password, forced change, TOTP, role checks for nginx |
+| LAN-214 | `88fc8b7` | #229 | Account core `src/aion/auth/` (accounts, scrypt, lockout, sessions, audit in one SQLite file) and `manage_accounts.py` |
+| LAN-212 | `6500560` | #227 | Nightly times shown as recorded or 「随后」, small layout bugs, outdated docs; on aiom with LAN-211 since 2026-12-18 (rollback `b68a7ae`) |
+| LAN-211 | `2eee37e` | #226 | Architecture page laid out across the full deck, left to right; stage cards on narrow windows |
 | LAN-204 | `655e732` | #219 | Log triage answer budget 16000 (thinking ran out at 8000); dev Mac model host reloaded at 32K context, aiom `timeout_s` 600 |
 | LAN-203 | `1f2c3ce` | #218 | Log triage input capped at `INPUT_CHARS` (round-robin across devices, `omitted` count, `logs-v2`) so it fits a 16k-context model; 12-18 run was cut off at max_tokens |
 | LAN-202 | `3b4baaa` | #217 | Delete the never-registered recovery coordinator (coordinator / run / probe, `recovery_check`, example config, their tests); keep `aion.recovery.state` / `lock`; ignore `/assist/` and `config/settings.yaml.bak*` |

@@ -22,8 +22,9 @@ export function durationText(seconds: number): string {
   const whole = Math.round(seconds);
   if (whole < 60) return `${whole} 秒`;
   if (whole >= 3600) {
-    const minutes = Math.round((whole % 3600) / 60);
-    return minutes ? `${Math.floor(whole / 3600)} 小时 ${minutes} 分` : `${Math.floor(whole / 3600)} 小时`;
+    // Rounded before it is split, so that 1:59:58 is 2 小时 and never 1 小时 60 分.
+    const minutes = Math.round(whole / 60);
+    return minutes % 60 ? `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分` : `${minutes / 60} 小时`;
   }
   return whole % 60 ? `${Math.floor(whole / 60)} 分 ${whole % 60} 秒` : `${whole / 60} 分`;
 }

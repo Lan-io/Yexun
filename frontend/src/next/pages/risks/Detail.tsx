@@ -4,58 +4,108 @@ import { api, useResource } from "../../../api/client";
 import type { AssistPayload, DevicePayload, FleetPayload, RiskNight, RiskNightsPayload, RiskRow, TimelinePayload } from "../../../api/types";
 import { faultGuideKey, faultGuideView } from "../../../lib/assist";
 import { codeLabel } from "../../../lib/status";
+import { isHot } from "../../lib/board";
 import { monthDay } from "../../lib/dates";
 import { bandsOf, riskBand, type Night } from "../../lib/nights";
-import { rank } from "../../lib/overview";
+import { vendorName } from "../../lib/find";
+import { rank, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
 import { buildPanel, type Part } from "../../lib/panel";
-import { ageText, basisFacts, evidence, type RiskItem } from "../../lib/risks";
+import { ageOf, basisFacts, evidence, type RiskItem } from "../../lib/risks";
 import { HOME } from "../../lib/sections";
+import { Chassis } from "../../parts/Chassis";
 import { CopyButton } from "../../parts/CopyButton";
 import { HoldButton, type HoldAsk } from "../../parts/HoldDialog";
 import { Icon } from "../../parts/Icon";
 import { Missing } from "../../parts/Notes";
-import { Nights } from "../../parts/Nights";
+import { Nights, NightsAxis } from "../../parts/Nights";
 import { PartIcon } from "../../parts/PartIcon";
 import { Severity } from "../../parts/Severity";
+import { useFront } from "../../parts/useFront";
 import { useNext } from "../../state";
 
-/** One risk: its nights, impact, advice, the parts beside it, what it was judged by and the guidance. */
-export function Detail({ item, onHold }: { item: RiskItem; onHold: ((ask: HoldAsk) => void) | null }) {
+/** One risk: the device with this fault on it, its nights, what it means, what it was judged by and the guidance. */
+export function Detail({ item, view, onHold }: { item: RiskItem; view: Overview; onHold: ((ask: HoldAsk) => void) | null }) {
   const { word } = useNext();
   const { row, line } = item;
   const nights = useRiskNights(item.deviceId, item.code);
   const before = usePrevious(item);
-  const place = `${item.name}（${item.ip}）`;
+  const age = ageOf(item, nights.known, word);
+  const hot = line !== null && isHot(line);
+  const device = view.rows.find((entry) => entry.id === item.deviceId);
+  const kind = item.code === "env_fan_fault" ? "fan" : item.code === "env_power_fault" ? "power" : null;
+  const lines = useMemo(() => (line ? [line] : NO_LINES), [line]);
   return (
-    <Frame level={item.level} title={`${place}${item.text}`} deviceId={item.deviceId} hold={onHold && line && <HoldButton line={line} place={place} onAsk={onHold} />}>
-      {nights.error ? (
-        <Missing what="这条风险的 30 夜" error={nights.error} onRetry={nights.retry} />
-      ) : (
-        <Band nights={nights} held={line?.held ?? false} />
-      )}
-      <p className="risk-cap">
-        <span>{nights.band && nights.dates.length ? monthDay(nights.dates[0]) : ""}</span>
-        <span>{ageText(item, nights.known, word)}</span>
-      </p>
-      {!line && <p className="risk-gone">{word}的简报里没有这条风险。</p>}
-      {(row.impact || row.recommendation) && (
-        <div className="risk-two">
-          <Said title="影响" text={row.impact} />
-          <Said title="建议" text={row.recommendation} />
-        </div>
-      )}
-      {(item.code === "env_fan_fault" || item.code === "env_power_fault") && line && <Siblings deviceId={item.deviceId} kind={item.code === "env_fan_fault" ? "fan" : "power"} />}
-      {line && <Basis row={row} />}
-      {before.row && <Basis row={before.row} day={before.day} />}
+    <Frame
+      level={item.level}
+      title={item.text}
+      place={<Place name={item.name} ip={item.ip} device={device} />}
+      deviceId={item.deviceId}
+      hold={onHold && line && <HoldButton line={line} place={`${item.name}（${item.ip}）`} small onAsk={onHold} />}
+      stage={
+        <>
+          <Front row={device} lines={lines} nights={nights} spare={line && kind && <Siblings deviceId={item.deviceId} kind={kind} />} />
+          <div className="risk-run" data-hot={hot || undefined} data-back={!line || undefined}>
+            <p>
+              <span>{age.label}</span>
+              {age.nights !== null && (
+                <span className="risk-age">
+                  {!line && <small>此前</small>}
+                  <strong className="num">{age.nights}</strong>
+                  <small>{age.unit}</small>
+                </span>
+              )}
+            </p>
+            {nights.error ? <Missing what="这条风险的 30 夜" error={nights.error} onRetry={nights.retry} /> : <Band nights={nights} held={line?.held ?? false} />}
+            {age.more.length > 0 && <p className="risk-more">{age.more.join("，")}</p>}
+          </div>
+        </>
+      }
+    >
+      <div className="risk-notes">
+        {(row.impact || row.recommendation) && (
+          <section className="pane">
+            <Said title="影响" text={row.impact} />
+            <Said title="建议" text={row.recommendation} />
+          </section>
+        )}
+        {line && <Basis row={row} />}
+        {before.row && <Basis row={before.row} day={before.day} />}
+      </div>
       {line && <Guide deviceId={item.deviceId} code={item.code} />}
     </Frame>
+  );
+}
+
+const NO_LINES: RiskLine[] = [];
+
+function Place({ name, ip, device }: { name: string; ip: string; device: FleetRow | undefined }) {
+  const model = device ? [vendorName(device.card.vendor), device.card.model].filter(Boolean).join(" ") : "";
+  return (
+    <>
+      <b>{name}</b> ({ip}){model && <span>{model}</span>}
+    </>
+  );
+}
+
+/** The device, with this risk alone pointed at. Where it cannot be drawn, the fans or power supplies in words. */
+function Front({ row, lines, nights, spare }: { row: FleetRow | undefined; lines: readonly RiskLine[]; nights: RiskNights; spare: ReactNode }) {
+  const { date, word } = useNext();
+  const { panel, ghostOf, waiting, why, what, error, retry } = useFront(row, date, word, nights.device ?? undefined, nights.days, nights.device ? "ok" : nights.error ? "missing" : "loading");
+  if (!row) return null;
+  if (error) return <Missing what={what} error={error} onRetry={retry} />;
+  if (panel || waiting) return <div className="risk-front">{panel && <Chassis bare titled name={row.name} panel={panel} lines={lines} ghostOf={ghostOf} word={word} active={lines[0]?.key} />}</div>;
+  return (
+    <>
+      <p className="risk-why">{why}</p>
+      {spare}
+    </>
   );
 }
 
 function Basis({ row, day }: { row: RiskRow; day?: string | null }) {
   const facts = basisFacts(row);
   return (
-    <>
+    <section className="pane">
       <h2>{day ? `${monthDay(day)}的判定依据` : "判定依据"}</h2>
       <div className="source">
         {evidence(row).map((text) => (
@@ -72,7 +122,7 @@ function Basis({ row, day }: { row: RiskRow; day?: string | null }) {
           ))}
         </dl>
       )}
-    </>
+    </section>
   );
 }
 
@@ -97,26 +147,42 @@ export function Absent({ at, fleet, lost }: { at: string; fleet: FleetPayload; /
   return (
     <Frame
       level={lost?.level ?? ""}
-      title={`${card ? `${card.hostname ?? deviceId}（${card.management_ip ?? "—"}）` : `${deviceId} `}${lost?.text ?? codeLabel(code.replace(/~\d+$/, ""))}`}
+      title={lost?.text ?? codeLabel(code.replace(/~\d+$/, ""))}
+      place={card ? <Place name={card.hostname ?? deviceId} ip={card.management_ip ?? "—"} device={undefined} /> : <b>{deviceId}</b>}
       deviceId={card ? deviceId : null}
-    >
+      stage={
+        <>
       <p className="risk-gone">
         {!card ? "设备清单里没有这台设备。" : last === "not_collected" ? `${when}没有采到这台设备，不知道这个问题还在不在。` : last === "not_evaluated" ? `${when}没有读出这一项，不知道这个问题还在不在。` : `${when}的简报里没有这条风险。`}
       </p>
       {card && nights.known?.some((night) => night.state === "present") && (
-        <>
-          <Band nights={nights} held={false} />
-          <p className="risk-cap">
-            <span>{nights.dates.length ? monthDay(nights.dates[0]) : ""}</span>
-            <span>{end}</span>
-          </p>
+            <div className="risk-run">
+              <Band nights={nights} held={false} />
+            </div>
+          )}
         </>
-      )}
-    </Frame>
+      }
+    />
   );
 }
 
-function Frame({ level, title, deviceId, hold, children }: { level: string; title: string; deviceId: string | null; hold?: ReactNode; children: ReactNode }) {
+function Frame({
+  level,
+  title,
+  place,
+  deviceId,
+  hold,
+  stage,
+  children,
+}: {
+  level: string;
+  title: string;
+  place: ReactNode;
+  deviceId: string | null;
+  hold?: ReactNode;
+  stage: ReactNode;
+  children?: ReactNode;
+}) {
   const { link } = useNext();
   const box = useRef<HTMLElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -131,18 +197,26 @@ function Frame({ level, title, deviceId, hold, children }: { level: string; titl
         <Icon name="left" />
         返回列表
       </Link>
-      {rank(level) < 4 && <Severity level={level} />}
-      <h1 ref={head} tabIndex={-1}>
-        {title}
-      </h1>
-      <div className="risk-acts">
-        {deviceId && (
-          <Link className="btn main" to={link(`${HOME}/device/${encodeURIComponent(deviceId)}`)}>
-            查看设备
-          </Link>
-        )}
-        {hold}
-      </div>
+      <section className="pane risk-stage">
+        <header>
+          <div>
+            <h1 ref={head} tabIndex={-1}>
+              {rank(level) < 4 && <Severity level={level} />}
+              {title}
+            </h1>
+            <p>{place}</p>
+          </div>
+          <div className="risk-acts">
+            {hold}
+            {deviceId && (
+              <Link className="btn small main" to={link(`${HOME}/device/${encodeURIComponent(deviceId)}`)}>
+                查看设备
+              </Link>
+            )}
+          </div>
+        </header>
+        {stage}
+      </section>
       {children}
     </article>
   );
@@ -162,6 +236,9 @@ interface RiskNights {
   known: RiskNight[] | null;
   band: Night[] | null;
   dates: string[];
+  /** The nights of the device itself, with their days. */
+  device: readonly Night[] | null;
+  days: string[];
   error: Error | null;
   retry: () => void;
 }
@@ -178,6 +255,8 @@ function useRiskNights(deviceId: string, code: string): RiskNights {
       known,
       band: known && device?.length === known.length ? riskBand(known, device, code) : null,
       dates: known?.map((night) => night.date) ?? [],
+      device: device ?? null,
+      days: timeline.data?.series.map((night) => night.date) ?? [],
       error: risks.error ?? timeline.error,
       retry: () => {
         risks.retry();
@@ -189,7 +268,16 @@ function useRiskNights(deviceId: string, code: string): RiskNights {
 
 function Band({ nights, held }: { nights: RiskNights; held: boolean }) {
   const { end } = useNext();
-  return <div className="risk-nights">{nights.band && <Nights nights={nights.band} dates={nights.dates} end={end} held={held} single />}</div>;
+  return (
+    <div className="risk-nights">
+      {nights.band && (
+        <>
+          <Nights nights={nights.band} dates={nights.dates} end={end} held={held} single />
+          <NightsAxis dates={nights.dates} end={end} />
+        </>
+      )}
+    </div>
+  );
 }
 
 /** The other fans or power supplies of the device, so that one look says how many are left. */
@@ -209,7 +297,7 @@ function Siblings({ deviceId, kind }: { deviceId: string; kind: Part["kind"] }) 
   if (!parts.length) return null;
   return (
     <>
-      <h2>{title}</h2>
+      <h2 className="risk-parts-head">{title}</h2>
       <div className="parts risk-parts">
         <ul>
           {parts.map((part) => (
@@ -236,7 +324,7 @@ function Guide({ deviceId, code }: { deviceId: string; code: string }) {
   if (!view.show || !guide) return null;
   const commands = guide.commands ?? [];
   return (
-    <section className="guide" aria-label="故障指导">
+    <section className="pane guide" aria-label="故障指导">
       <header>
         <h2>故障指导</h2>
         <span>AI 解读 · 仅供参考</span>
@@ -246,18 +334,24 @@ function Guide({ deviceId, code }: { deviceId: string; code: string }) {
         <p className="quiet">{view.note}。</p>
       ) : (
         <>
-          <h3>可能原因</h3>
-          <ul>
-            {(guide.causes ?? []).map((text) => (
-              <li key={text}>{text}</li>
-            ))}
-          </ul>
-          <h3>排查步骤</h3>
-          <ol>
-            {(guide.steps ?? []).map((text) => (
-              <li key={text}>{text}</li>
-            ))}
-          </ol>
+          <div className="guide-two">
+            <div>
+              <h3>可能原因</h3>
+              <ul>
+                {(guide.causes ?? []).map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3>排查步骤</h3>
+              <ol>
+                {(guide.steps ?? []).map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ol>
+            </div>
+          </div>
           {commands.length > 0 && (
             <>
               <h3>排查命令，人工登录执行</h3>

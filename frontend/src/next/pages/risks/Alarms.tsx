@@ -51,10 +51,16 @@ export function Alarms({ rows, fleet }: { rows: RiskRow[]; fleet: FleetPayload }
     },
   ];
   return (
-    <div className="risk-tables alarms">
-      {lines.length ? <Table caption="告警原文" columns={columns} rows={lines} rowKey={(row) => row.key} /> : <p className="note">{word}没有从告警和日志判读出风险。</p>}
+    <>
+      {lines.length ? (
+        <div className="pane risk-tables">
+          <Table caption="告警原文" columns={columns} rows={lines} rowKey={(row) => row.key} />
+        </div>
+      ) : (
+        <p className="pane risk-note">{word}没有从告警和日志判读出风险。</p>
+      )}
       <Unknown />
-    </div>
+    </>
   );
 }
 
@@ -68,10 +74,11 @@ function Unknown() {
   if (!view.show || !payload?.logs) return null;
   const { groups = [], line_total: total, summary } = payload.logs;
   return (
-    <section className="log-groups">
-      <h2>未识别日志归类</h2>
+    <section className="pane risk-tables log-groups">
+      <h2>
+        未识别日志归类 <span>AI 解读 · 仅供参考</span>
+      </h2>
       <p className="quiet">
-        AI 解读 · 仅供参考。
         {view.note
           ? `${view.note}。`
           : `告警规则没有识别的日志${total != null ? ` ${total} 类` : ""}，下面是归类建议；确认后由人改规则，这里不改告警和风险。`}

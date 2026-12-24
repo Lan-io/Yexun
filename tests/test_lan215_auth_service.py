@@ -20,6 +20,8 @@ if str(_SRC) not in sys.path:
 from aion.auth import pages, passwords, service, totp  # noqa: E402
 from aion.auth.store import Store  # noqa: E402
 
+from test_demo_gate import late_body  # noqa: E402
+
 BOSS_PW = "correct-horse-9"
 ANN_PW = "battery-staple-7"
 NEW_PW = "brand-new-pass-1"
@@ -132,6 +134,13 @@ class LoginTests(ServiceCase):
         form = {"username": "ann", "password": "nope"}
         codes = [self.call("POST", "/_gate/login", form)[0] for _ in range(5)]
         self.assertEqual(codes, [401] * 4 + [403])
+
+    def test_a_refused_form_is_taken_in_before_the_connection_closes(self) -> None:
+        port = self.httpd.server_address[1]
+        form = "Content-Type: application/x-www-form-urlencoded\r\n"
+        self.assertEqual(late_body(port, "/_gate/login", form, 5000), (400, b""))  # too long
+        self.assertEqual(late_body(port, "/_gate/login", "Content-Type: text/plain\r\n", 500), (400, b""))
+        self.assertEqual(late_body(port, "/_gate/login", form + "Sec-Fetch-Site: cross-site\r\n", 500), (400, b""))
 
     def test_another_site_cannot_post(self) -> None:
         form = {"username": "ann", "password": ANN_PW}

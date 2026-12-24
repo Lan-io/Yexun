@@ -9,7 +9,6 @@ import {
   facts,
   lastCollected,
   lastText,
-  linePath,
   membersOf,
   monthsOf,
   otherWarnings,
@@ -18,11 +17,15 @@ import {
   portsCut,
   portsSummary,
   quietNote,
+  riskNights,
   runsSummary,
   temperatureSummary,
+  topOf,
   uptimeText,
 } from "../src/next/lib/device.ts";
+import { portCounts } from "../src/next/lib/chassis.ts";
 import { riskBand } from "../src/next/lib/nights.ts";
+import { buildPanel, portKey } from "../src/next/lib/panel.ts";
 
 const DAY = "2026-12-23";
 const row = (name, state = "up") => ({ name, state, line: `${name}   ${state}  0` });
@@ -161,14 +164,12 @@ test("runs: both failed, one half done, not recorded", () => {
   assert.equal(runsSummary({ basic: run(6, 6), standard: null }), "基础巡检 6/6，标准巡检 没有记录");
 });
 
-test("30 nights at a turn of the year, configuration marks and gaps in a line", () => {
+test("30 nights at a turn of the year, and configuration marks", () => {
   assert.deepEqual(monthsOf(["2026-12-31", "2027-01-01", "2027-01-30"]), ["2026-12", "2027-01"]);
   assert.deepEqual(
     backupMarks(["d1", "d2", "d3", "d4"], [{ date: "d1", status: "changed" }, { date: "d2", status: "unchanged" }, { date: "d3", status: "missing" }]),
     ["changed", "same", "missing", "none"],
   );
-  assert.equal(linePath([0, 50, null, 100], 100, 40, 28), "M5.0 24.0L15.0 14.0M35.0 4.0h0.01");
-  assert.equal(linePath([null, null], 100, 40, 28), "");
 });
 
 test("the band of one risk never turns an unknown night into a quiet one", () => {
@@ -197,4 +198,22 @@ test("a night with nothing to say about the device says so, and not what the dev
   assert.equal(quietNote({ ...row, measured: true, group: "ok" }, true, "昨夜", false), "昨夜无风险。");
   assert.equal(quietNote({ ...row, failed: true }, false, "昨夜", false), "");
   assert.equal(quietNote(undefined, false, "昨夜", false), "");
+});
+
+test("nights with a risk are counted out of those that were judged", () => {
+  assert.deepEqual(riskNights(["ok", "p1", "p3", "failed", "no-report", "unrated", "absent"]), { risky: 3, judged: 4 });
+  assert.deepEqual(riskNights(["no-report", "absent"]), { risky: 0, judged: 0 });
+});
+
+test("a scale without a fixed top leaves room over the highest value, and has one with no value at all", () => {
+  assert.equal(topOf([40, null, 60]), 75);
+  assert.ok(topOf([]) > 0 && topOf([0, null]) > 0);
+});
+
+test("the counts under the drawing are those of the ports in it; the management port has its own words", () => {
+  const sample = [row("GE1/0/1"), row("GE1/0/2", "down"), row("GE1/0/3", "down"), row("Vlanif10"), row("MEth0/0/1")];
+  const panel = buildPanel(device({ interfaces: { totals: { total: 5 }, sample } }), new Map());
+  const { drawn, management } = portCounts(panel, new Set([portKey("GE1/0/3")]));
+  assert.deepEqual(drawn, { up: 1, down: 2, off: 0, other: 0, hot: 1 });
+  assert.deepEqual(management.map((port) => port.name), ["MEth0/0/1"]);
 });
