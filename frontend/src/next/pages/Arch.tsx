@@ -6,7 +6,7 @@ import { flowsOf, LIST, litOf, nodeOf, numberOf, PARTS, STEPS, type Part, type S
 import { Icon } from "../parts/Icon";
 import { useStill } from "../parts/useStill";
 import type { ArchScene } from "./arch/scene";
-import { StepIcon } from "./arch/StepIcon";
+import { StepIcon } from "../parts/StepIcon";
 
 /** How long one step of the night stays before the next. */
 const STEP_MS = 5200;

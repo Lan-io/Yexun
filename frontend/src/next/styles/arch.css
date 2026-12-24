@@ -213,38 +213,6 @@
   text-align: center;
   white-space: nowrap;
 }
-.step-icon {
-  --a: #7d7d7d;
-  --b: #474747;
-  --c: #303030;
-  --on: #bdbdbd;
-  width: 52px;
-  height: 47px;
-  overflow: visible;
-}
-.step-icon :is(path, ellipse) {
-  transition: fill 0.3s var(--ease);
-}
-.step-icon .a {
-  fill: var(--a);
-}
-.step-icon .b {
-  fill: var(--b);
-}
-.step-icon .c {
-  fill: var(--c);
-}
-.step-icon .on {
-  fill: var(--on);
-}
-.step-icon .deep {
-  fill: #1c1c1c;
-}
-.step-icon .plate {
-  --a: #2b2b2b;
-  --b: #3a3a3a;
-  --c: #222;
-}
 .arch-night li[data-past] .step-icon,
 .arch-night li button:hover .step-icon {
   --a: #b0b0b0;
@@ -586,7 +554,7 @@
   .arch-night ol {
     align-self: stretch;
   }
-  .step-icon {
+  .arch-night .step-icon {
     width: 36px;
     height: 32px;
   }
