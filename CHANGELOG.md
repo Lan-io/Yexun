@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-183: No cancelled pr-lint run on a pull request (2026-12-24)
+
+- **Fixed**: a push followed at once by an edited description started two `pr-lint` runs for the same commit. The concurrency group cancelled one of them; when that was the newer one, the required check read "cancelled" and blocked the merge until it was run again by hand (seen on #281). The group is gone, so both runs finish.
+- **Boundary**: the triggers and the check itself (title, ticket, template) are unchanged. `ci.yml` keeps its group.
+- **Verified**: `tests/test_check_pr.py` (new test reads the workflow), Markdown lint; the pull request itself was edited right after it was opened, and both runs finished.
+
 ### LAN-258: Risks and hold list of the new cockpit on the board (2026-12-24)
 
 - **Changed**: a risk opens with its device drawn and this one place pointed at, then how many nights it has been there, its 30 nights, what it means, what it was judged by and the guidance. The list beside it keeps its place while a long risk is read; its head counts the risks, one square each.
