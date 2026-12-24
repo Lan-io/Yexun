@@ -42,11 +42,20 @@ export function nodesOfPart(part: Part): string[] {
   return NODES.filter((node) => part === "all" || layerOf(node) === part || SHARED[part].includes(node.id)).map((node) => node.id);
 }
 
-/** One night, step by step. Which lines a step uses is written on the lines themselves. */
-const STEP_NAME = ["基础巡检", "标准巡检", "拂晓简报", "登记表与索引", "驾驶舱与问答", "AI 解读", "脱敏发布"];
+/** One night, step by step. Which lines a step uses is written on the lines themselves. The name is in two halves: two lines on a phone. */
+const STEP = [
+  ["basic", "基础", "巡检"],
+  ["standard", "标准", "巡检"],
+  ["report", "拂晓", "简报"],
+  ["registry", "登记表", "与索引"],
+  ["serve", "驾驶舱", "与问答"],
+  ["assist", "AI", "解读"],
+  ["demo", "脱敏", "发布"],
+] as const;
+export type StepKey = (typeof STEP)[number][0];
 export const STEPS = PHASES.map((phase, i) => ({
-  at: phase.at,
-  name: STEP_NAME[i],
+  key: STEP[i][0],
+  name: [STEP[i][1], STEP[i][2]] as const,
   edges: EDGES.filter((edge) => edge.phases.includes(phase.key)).map((edge) => edge.id),
 }));
 

@@ -29,6 +29,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-257 | `31d447b` | #282 | The night on the architecture page of `/next` as seven small bodies with their names; not deployed |
 | LAN-258 | `0f6332a` | #280 | Device page of `/next` on the board, led by the device itself; not deployed |
 | LAN-257 | `17079ec` | #279 | The architecture of `/next` in space (three.js, only on that page), with a list and still pictures where it cannot be drawn; not deployed |
 | LAN-256 | `485746c` | #276 | Overview of `/next` as a board of panels with the device drawn; says what is missing as missing; not deployed |

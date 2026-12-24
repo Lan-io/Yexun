@@ -6,6 +6,7 @@ import { flowsOf, LIST, litOf, nodeOf, numberOf, PARTS, STEPS, type Part, type S
 import { Icon } from "../parts/Icon";
 import { useStill } from "../parts/useStill";
 import type { ArchScene } from "./arch/scene";
+import { StepIcon } from "./arch/StepIcon";
 
 /** How long one step of the night stays before the next. */
 const STEP_MS = 5200;
@@ -46,10 +47,11 @@ export function Arch() {
     setPicked(null);
     setScope({ part: "all", step: step === scope.step && !playing ? -1 : step });
   };
+  // Pausing keeps the step that is on; going on starts from it.
   const play = () => {
     setPicked(null);
     setPlaying(!playing);
-    setScope({ part: "all", step: playing ? -1 : 0 });
+    setScope({ part: "all", step: Math.max(0, scope.step) });
   };
 
   const onPick = useRef(pick);
@@ -200,24 +202,22 @@ function bringIn(frame: HTMLElement | null): void {
 }
 
 function Night({ step, playing, onPlay, onStep }: { step: number; playing: boolean; onPlay: () => void; onStep: (step: number) => void }) {
-  const list = useRef<HTMLOListElement>(null);
-  // On a phone the steps are wider than the screen: the current one comes into sight, the page stays.
-  useEffect(() => {
-    const row = list.current;
-    const item = row?.children[step] as HTMLElement | undefined;
-    if (row && item) row.scrollLeft = item.offsetLeft - row.offsetLeft - 12;
-  }, [step]);
+  const play = playing ? "暂停" : "播放一夜";
   return (
     <div className="arch-night" data-playing={playing || undefined} style={{ "--step": `${STEP_MS}ms` } as CSSProperties}>
-      <button type="button" className="btn white" onClick={onPlay} aria-label={playing ? "停止播放" : "播放一夜"}>
-        <Icon name={playing ? "stop" : "play"} />
-        <span>{playing ? "停止" : "播放一夜"}</span>
+      <button type="button" className="arch-play" onClick={onPlay} aria-label={play} title={play}>
+        <Icon name={playing ? "pause" : "play"} />
       </button>
-      <ol ref={list}>
-        {STEPS.map(({ at, name }, i) => (
-          <li key={name}>
-            <button type="button" aria-pressed={i === step} data-past={(playing && i < step) || undefined} onClick={() => onStep(i)}>
-              <span className="num">{at}</span> <span>{name}</span>
+      <ol>
+        {STEPS.map(({ key, name }, i) => (
+          <li key={key} data-past={(step >= 0 && i < step) || undefined}>
+            <button type="button" aria-pressed={i === step} onClick={() => onStep(i)}>
+              <StepIcon step={key} />
+              <span className="arch-step">
+                <span>{name[0]}</span>
+                {/^\w/.test(name[0]) && " "}
+                <span>{name[1]}</span>
+              </span>
             </button>
           </li>
         ))}

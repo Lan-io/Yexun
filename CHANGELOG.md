@@ -18,6 +18,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Boundary**: frontend and documents only; no API, permissions, risk levels, hold rules, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
 - **Verified**: frontend tests (258), Markdown lint; 156 browser checks of risks and holds, those of the overview and the device page, 25 states with missing data, no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
 
+### LAN-257: The night on the architecture page as a line of small bodies (2026-12-24)
+
+- **Changed**: the bar under the map of `/next/arch` shows the seven steps as small bodies in the shading of the map, joined by a line that lights up while the night plays. Under each only its name: no times, no 「随后」「随时」「手动」. The button is an icon, and pauses instead of starting over.
+- **Changed**: on a phone all seven fit on the screen; the bar no longer scrolls sideways.
+- **Fixed**: the bar and the details of a component let nothing of the map shine through.
+- **Changed**: `DESIGN.md` names rows of empty words as a sign of going off course.
+- **Boundary**: frontend and documents only; `/deck/arch` keeps its bar. Not deployed.
+- **Verified**: frontend tests (255), Markdown lint, browser checks of the page from 320 to 1920 px in both themes, with and without WebGL. Not checked: Safari, Windows.
+
 ### LAN-258: Device page of the new cockpit on the board (2026-12-24)
 
 - **Changed**: `/next/device/<id>` leads with the device itself, drawn as on the overview with the two most urgent risks pointed at; the risks with their own nights and the hardware stand beside it. Below: score, CPU, memory, highest temperature and nights with a risk, each with 30 nights on one axis; alarms and logs always open; the other sections as a row of buttons, one open at a time.
