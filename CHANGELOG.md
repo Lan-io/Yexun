@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-258: History of the new cockpit on the board (2026-12-24)
+
+- **Changed**: `/next/history` leads with the healthy rate, the largest figure and curve of the page; under it on the same dates the devices with a P0–P2 risk, one brick each, then collection and duration. Pointing at a night reads all of them, the smaller figures too.
+- **Changed**: the figures that were folded away stand beside the table of nights; on a phone a night takes two lines instead of six.
+- **Fixed**: a device whose risks are all on hold is striped, not lit; a failed collection of an earlier night is no longer orange.
+- **Removed**: `useNightAxis` and `linePath`, replaced by the curve and the picking of a night that the overview uses.
+- **Boundary**: frontend and documents only; no API, permissions, risk levels, nightly batch or dependencies; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (259), Markdown lint; 66 browser checks (30 and 90 nights, viewer, touch, nights without a report or data, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, production data.
+
 ### LAN-183: No cancelled pr-lint run on a pull request (2026-12-24)
 
 - **Fixed**: a push followed at once by an edited description started two `pr-lint` runs for the same commit. The concurrency group cancelled one of them; when that was the newer one, the required check read "cancelled" and blocked the merge until it was run again by hand (seen on #281). The group is gone, so both runs finish.
