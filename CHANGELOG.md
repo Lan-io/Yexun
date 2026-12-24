@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-259: The dot-matrix moon as the mark of the new cockpit (2026-12-24)
+
+- **Changed**: `/next` shows the mark the owner chose, a moon of light squares with one orange cell: 36 px in the rail and on the phone's top bar, 16 px on the 拂晓简报 button (half a sun of the same squares). Drawn at its own size on whole pixels, never scaled.
+- **Changed**: the tab icon of `/next` follows the system's light or dark tab strip. Two files and a few lines of script, because the style sheet inside `favicon.svg` is stopped by the header of a cockpit started without nginx.
+- **Added**: all brand files in `docs/designs/assets/`; the rules in `docs/designs/yexun-brand.md`「标志」. A test holds the drawn cells and colours to those files.
+- **Boundary**: `/next` and documents only. `/deck`, its tab icon, the sign-in page and the report header keep the old mark; the last two follow with LAN-250. Not deployed.
+- **Verified**: frontend tests (225), Markdown lint; positions and pixels in a browser at 1440, 390 and 360 px, both themes; tab icons under the strict header of a cockpit without nginx.
+
 ### LAN-255: Dark look, fonts and icon rail of the new cockpit under /next (2026-12-24)
 
 - **Changed**: `/next` is dark by default, black, white and grey. The lamp orange only marks what last night left to do, green only what recovered; levels read by height, hatching and the written level. The light theme stays as a choice in the account menu. Values live in `src/next/styles/base.css`.

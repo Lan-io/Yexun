@@ -164,6 +164,33 @@
   }
 }
 
+/* The marks (parts/Mark.tsx): the night ground, and the light one. */
+:root,
+.rail {
+  --mark-lit: #f4f4f3;
+  --mark-dim: #1c1c1c;
+  --mark-mid: #9b9b9b;
+  --mark-lamp: #ff6a2b;
+  --dawn-sun: #f4f4f3;
+  --dawn-line: #ff6a2b;
+  --dawn-glint: #80807f;
+}
+:root[data-theme="light"] .bar,
+.btn.white {
+  --mark-lit: #15171b;
+  --mark-dim: #f2f2f2;
+  --mark-mid: #6e6f72;
+  --mark-lamp: #e4551b;
+  --dawn-sun: #15171b;
+  --dawn-line: #e4551b;
+  --dawn-glint: #8a8b8d;
+}
+:root[data-theme="light"] .btn.white {
+  --dawn-sun: #f4f4f3;
+  --dawn-line: #ff6a2b;
+  --dawn-glint: #80807f;
+}
+
 *,
 *::before,
 *::after {
