@@ -94,8 +94,12 @@ def site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 @pytest.fixture(scope="module")
 def browser() -> Iterator[Any]:
     with sync_api.sync_playwright() as playwright:
-        if BROWSER == "msedge":
-            running = playwright.chromium.launch(channel="msedge")
+        if BROWSER in ("chromium", "msedge"):
+            # The certificate is made for this run. With ``ignore_https_errors`` alone Chromium asks about it again
+            # for every connection, now and then more than 32 times for one file, and gives the file up
+            # (ERR_TOO_MANY_RETRIES). On aiom the certificate is a valid one, so this cannot happen there.
+            args = ["--ignore-certificate-errors"]
+            running = playwright.chromium.launch(channel="msedge" if BROWSER == "msedge" else None, args=args)
         else:
             running = getattr(playwright, BROWSER).launch()
         yield running
@@ -125,7 +129,9 @@ class Look:
     def settled(self) -> None:
         """The page has its data: a heading, and nothing says any more that it is being read."""
         expect(self.page.locator("main").first).to_be_visible()
-        expect(self.page.locator("main .loading")).to_have_count(0)
+        # The runner has no graphics card, so the first picture of the architecture is computed: about ten seconds.
+        slow = {"timeout": 15_000} if "/next/arch" in self.page.url else {}
+        expect(self.page.locator("main .loading")).to_have_count(0, **slow)
         self.page.wait_for_load_state("networkidle")
 
     @property

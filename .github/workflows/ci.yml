@@ -121,9 +121,6 @@ jobs:
           $nginx = Get-ChildItem C:\tools -Filter nginx.exe -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $nginx) { throw 'the runner image has no nginx under C:\tools' }
           $nginx.DirectoryName >> $env:GITHUB_PATH
-      - name: TEMPORARY, find the cause of ERR_TOO_MANY_RETRIES
-        if: matrix.browser == 'chromium' || matrix.browser == 'msedge'
-        run: python scripts/_stress260.py
       - name: Every page in the browser
         env:
           AION_BROWSER: ${{ matrix.browser }}
