@@ -139,6 +139,29 @@ class TestFrontendStaticHost(unittest.TestCase):
 
 
 class TestFrontendHttpHeaders(unittest.TestCase):
+    def test_only_files_named_by_their_content_are_kept(self) -> None:
+        # LAN-255: fonts were fetched again on every reload. A name without a digest must never be kept for good.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_dist(root)
+            dist = root / "frontend" / "dist"
+            for name in ("assets/NotoSansSC-007-5jX7iNMC.woff2", "assets/index-_a-Bc9Zz.js", "assets/plain.woff2", "icon-5jX7iNMC.svg"):
+                (dist / name).write_bytes(b"x")
+            keep = "private, max-age=31536000, immutable"
+            expected = {
+                "/assets/NotoSansSC-007-5jX7iNMC.woff2": keep,
+                "/assets/index-_a-Bc9Zz.js": keep,
+                "/assets/app.js": "no-cache",
+                "/assets/plain.woff2": "no-cache",
+                "/icon-5jX7iNMC.svg": "no-cache",
+                "/": "no-cache",
+                "/index.html": "no-cache",
+                "/next/risks": "no-cache",
+                "/assets/Gone-5jX7iNMC.woff2": None,  # a 404 is not kept either
+            }
+            for path, value in expected.items():
+                self.assertEqual(dict(dispatch(root, "GET", path).extra_headers).get("Cache-Control"), value, msg=path)
+
     def test_host_flag_rejected(self) -> None:
         code = serve_main(["--host", "0.0.0.0"])
         self.assertEqual(code, 2)
@@ -203,6 +226,14 @@ class TestCommittedFrontendDist(unittest.TestCase):
         self.assertNotIn(b"AION", response.body)
         self.assertNotIn(b"AXION", response.body)
         self.assertNotIn(b"frontend_missing", response.body)
+
+    def test_every_shipped_asset_is_named_by_its_content(self) -> None:
+        # The browser keeps these for a year, so a file put there by hand under a fixed name would never update.
+        dist = _ROOT / "frontend" / "dist"
+        self.assertFalse((_ROOT / "frontend" / "public" / "assets").exists())
+        for path in sorted((dist / "assets").iterdir()):
+            headers = dict(dispatch(_ROOT, "GET", f"/assets/{path.name}").extra_headers)
+            self.assertIn("immutable", headers.get("Cache-Control", ""), msg=path.name)
 
     def test_repo_get_wall_returns_index_html(self) -> None:
         index_bytes = (_ROOT / "frontend" / "dist" / "index.html").read_bytes()
