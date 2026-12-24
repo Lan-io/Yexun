@@ -61,7 +61,7 @@ export function Shell() {
   // So do the device and the architecture, and that is the same on every night.
   const arch = current === "arch";
   const device = current === "overview" && !home;
-  const board = home || arch || device || current === "risks" || current === "holds";
+  const board = home || arch || device || current === "risks" || current === "holds" || current === "history";
   const personal = <Personal theme={theme} onTheme={toggleTheme} />;
   return (
     <div className="app">

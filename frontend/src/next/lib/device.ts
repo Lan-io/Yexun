@@ -369,25 +369,6 @@ export function backupMarks(dates: readonly string[], cells: readonly BackupCell
   });
 }
 
-/** Line through the nights that have a value: a gap stays a gap. A lone night becomes a dot. */
-export function linePath(values: readonly (number | null)[], max: number, width: number, height: number, pad = 4): string {
-  const step = width / Math.max(values.length, 1);
-  let path = "";
-  let open = false;
-  values.forEach((value, i) => {
-    if (value === null) {
-      open = false;
-      return;
-    }
-    const x = ((i + 0.5) * step).toFixed(1);
-    const y = (height - pad - (Math.min(Math.max(value, 0), max) / (max || 1)) * (height - 2 * pad)).toFixed(1);
-    path += open ? `L${x} ${y}` : `M${x} ${y}`;
-    if (!open && (values[i + 1] ?? null) === null) path += "h0.01";
-    open = true;
-  });
-  return path;
-}
-
 const RISKY = new Set<Night>(["p0", "p1", "p2", "p3", "failed", "failed-p0"]);
 /** Nights with a risk of any level, out of those that were judged. One that could not be collected counts as risky. */
 export function riskNights(nights: readonly Night[]): { risky: number; judged: number } {
