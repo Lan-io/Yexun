@@ -100,6 +100,28 @@ def test_the_timeline_counts_new_risks_as_the_pages_list_them(root: Path) -> Non
     assert point()["new_risks"] is None  # nothing to compare with is not none
 
 
+def test_only_a_device_without_any_record_is_new(root: Path) -> None:
+    inventory = root / "docs" / "device-inventory.json"
+    rows = json.loads(inventory.read_text(encoding="utf-8"))
+    rows.append({**rows[1], "id": "dev-03", "hostname": "NEW-SW"})
+    inventory.write_text(json.dumps(rows), encoding="utf-8")
+    old = root / "data" / "2026-01-05"
+    (old / "dev-02").mkdir(parents=True)
+    shutil.rmtree(root / "data" / DAY / "dev-02")
+
+    def seen() -> dict[str, bool]:
+        devices = assemble_timeline(root, NIGHT, 1)["matrix"]["devices"]
+        return {device["device_id"]: device["seen_before"] for device in devices}
+
+    wanted = {"dev-01": True, "dev-02": True, "dev-03": False}  # dev-02: last collected long before these nights
+    assert seen() == wanted  # from the folders
+    summary = json.loads((root / "data" / DAY / "summary_basic.json").read_text(encoding="utf-8"))
+    (old / "summary_basic.json").write_text(json.dumps(summary), encoding="utf-8")
+    rebuild_index(root, day=date.fromisoformat("2026-01-05"))
+    shutil.rmtree(old)
+    assert seen() == wanted  # from the index, after the folder was cleaned up
+
+
 # ------------------------------------------- the hold list
 
 

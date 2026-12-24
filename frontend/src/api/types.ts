@@ -486,7 +486,7 @@ export interface TimelinePayload {
   matrix: {
     end: string;
     days: string[];
-    devices: { device_id: string; hostname?: string; vendor?: string; role?: string; site?: string; cells: MatrixCell[] }[];
+    devices: { device_id: string; hostname?: string; vendor?: string; role?: string; site?: string; cells: MatrixCell[]; seen_before?: boolean }[];
   };
 }
 

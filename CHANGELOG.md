@@ -13,10 +13,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Added**: a page whose refresh fails says so in one small line, 「刷新没有成功，数字停在 14:05。」, keeps its figures, tries again every minute and at once when the network is back; the line then goes by itself.
 - **Fixed**: 「较前日新增」 of the history page counts new risks like the risk page (new field `new_risks` of the timeline), not ports.
 - **Fixed**: a hold file that cannot be read is 「没有读到」 (new field `unread`), not an empty list. An identity that could not be read says so, with a retry. Reasons are in Chinese; codes and English stay out.
-- **Changed**: a device not collected yet up to that night is not counted as missed; the browser tab of a device page carries its name; a fault guide to be tried again says 「下次运行时再解读」.
+- **Changed**: a device never collected up to that night is not counted as missed, on the overview, the collection and the history page; one that was collected before the nights shown is (new field `seen_before`); the browser tab of a device page carries its name; a fault guide to be tried again says 「下次运行时再解读」.
 - **Added**: after the sign-in the page asked for opens. Only addresses under `/next`, `/deck` and `/wall` are taken, matched as a whole (`page_of`); everything else opens the start page. Too many tries at once get a page in Chinese instead of the one of nginx.
 - **Boundary**: collection, the batch and the risk rules are unchanged; the lock and the request limits too. `/deck` keeps its figures on a finished night. The nginx part works after `setup_aion_web.ps1` ran again (steps in `docs/ops-migrate-gw-to-vm.md`). No dependency. Not deployed.
 - **Verified**: full `pytest` with nginx, pyright, frontend tests, Markdown lint; 78 browser checks at 1440 and 390 px.
+
+### LAN-260: The new cockpit in real browsers, with every change (2026-12-24)
+
+- **Added**: CI job `browsers`: Chromium, Firefox and WebKit on Linux, Edge on Windows. `tests/test_lan260_browsers.py` opens every page of `/next` and the sign-in page at desktop and phone width, behind the nginx template of aiom, the real sign-in service and the real read-only API, on the sample data. It checks: nothing sticks out sideways, no error in the console and no failed request, the place on the page after another page, back, reload and another night, the phone worked with a finger, the note of an old backup link in view at once, no file for a read-only account.
+- **Added**: a failed test leaves a picture and a trace in the artifacts of the run, for 7 days.
+- **Changed**: the nginx and sign-in set-up of `tests/test_lan218_web_stack.py` can be used by other tests and also stops nginx on Windows.
+- **Dependency**: `playwright` 1.66.1 for this job only; not in `requirements.txt`, not on aiom. Evaluation in the PR.
+- **Boundary**: tests, CI and documents only. The job is not a required check yet. Without `AION_BROWSER` the file is skipped.
 
 ### LAN-235: A viewer's open page stays signed in, an administrator's ends after two idle hours (2026-12-24)
 

@@ -94,6 +94,14 @@ test("history: a device counts from its first night on, and a removed one only w
     nights.map((night) => `${night.collected.ok}/${night.collected.total}`),
     ["3/3", "3/3", "3/3", "2/3"],
   );
+  // Missing on all these nights: new if it never was there, missed if it was before them (LAN-261).
+  const away = (seen_before) =>
+    history(dates.map((date) => point(date)), [
+      { device_id: "old", cells: dates.map((date) => cell(date)) },
+      { device_id: "away", seen_before, cells: dates.map((date) => cell(date, "not_run")) },
+    ], { listed: new Set(["old", "away"]) }).map((night) => `${night.collected.ok}/${night.collected.total}`);
+  assert.deepEqual(away(false), ["1/1", "1/1", "1/1", "1/1"]);
+  assert.deepEqual(away(true), ["1/2", "1/2", "1/2", "1/2"]);
 });
 
 test("history: nights before the first data are neither drawn nor listed", () => {
