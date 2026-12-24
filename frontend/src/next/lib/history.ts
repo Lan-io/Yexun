@@ -1,6 +1,7 @@
 /** LAN-247: the figures of the history page, night by night. Pure; every number is the report's own. */
 import type { DayRow, MatrixCell, TimelinePayload, TimelinePoint } from "../../api/types";
 import { monthDay } from "./dates.ts";
+import { rank, type FleetRow } from "./overview.ts";
 
 export interface HistoryNight {
   date: string;
@@ -82,6 +83,16 @@ export function historyNights({ timeline, firstDay, listed, shownSeconds }: Hist
       point,
     };
   });
+}
+
+/** Devices whose P0–P2 risks are all on hold, by their worst one: P0, P1, P2. Only known for the latest night. */
+export function heldLevels(rows: readonly Pick<FleetRow, "level" | "lines">[]): [number, number, number] {
+  const found: [number, number, number] = [0, 0, 0];
+  for (const { level, lines } of rows) {
+    const worst = Math.min(...lines.filter((line) => line.held).map((line) => rank(line.level)));
+    if (rank(level) > 2 && worst <= 2) found[worst] += 1;
+  }
+  return found;
 }
 
 /** 「11月24日至12月23日，1 夜没有简报」. */

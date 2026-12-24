@@ -166,5 +166,14 @@ class TestMain(unittest.TestCase):
             self.assertEqual(check_pr.main(["--event", str(broken)]), 2)
 
 
+class TestWorkflow(unittest.TestCase):
+    def test_no_run_is_cancelled_by_a_later_event(self) -> None:
+        # A cancelled run on the same commit can block the required check (#281).
+        workflow = (_ROOT / ".github" / "workflows" / "pr-lint.yml").read_text(encoding="utf-8")
+        lines = [line for line in workflow.splitlines() if not line.lstrip().startswith("#")]
+        self.assertFalse([line for line in lines if line.startswith("concurrency") or "cancel-in-progress" in line])
+        self.assertIn("types: [opened, edited, synchronize, reopened, ready_for_review]", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()

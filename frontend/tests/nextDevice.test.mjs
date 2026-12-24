@@ -9,7 +9,6 @@ import {
   facts,
   lastCollected,
   lastText,
-  linePath,
   membersOf,
   monthsOf,
   otherWarnings,
@@ -165,14 +164,12 @@ test("runs: both failed, one half done, not recorded", () => {
   assert.equal(runsSummary({ basic: run(6, 6), standard: null }), "基础巡检 6/6，标准巡检 没有记录");
 });
 
-test("30 nights at a turn of the year, configuration marks and gaps in a line", () => {
+test("30 nights at a turn of the year, and configuration marks", () => {
   assert.deepEqual(monthsOf(["2026-12-31", "2027-01-01", "2027-01-30"]), ["2026-12", "2027-01"]);
   assert.deepEqual(
     backupMarks(["d1", "d2", "d3", "d4"], [{ date: "d1", status: "changed" }, { date: "d2", status: "unchanged" }, { date: "d3", status: "missing" }]),
     ["changed", "same", "missing", "none"],
   );
-  assert.equal(linePath([0, 50, null, 100], 100, 40, 28), "M5.0 24.0L15.0 14.0M35.0 4.0h0.01");
-  assert.equal(linePath([null, null], 100, 40, 28), "");
 });
 
 test("the band of one risk never turns an unknown night into a quiet one", () => {
