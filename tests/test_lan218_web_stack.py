@@ -314,7 +314,11 @@ def test_accounts_who_may_open_what(stack: Callable[[str], int], tmp_path: Path)
     assert boss.call("GET", "/export/registration.xlsx?date=2026-12-18")[:2] == (200, {"cockpit": "/export/registration.xlsx"})
     audit = boss.call("GET", "/api/auth/audit")[1]["rows"]
     assert ("export", "boss") in {(r["kind"], r["actor"]) for r in audit}
-    assert ("export_denied", "ann", "/export/registration.xlsx") in {(r["kind"], r["actor"], r["target"]) for r in audit}
+    # Through nginx the audit keeps which day's file it was (LAN-234), also where the address has two slashes.
+    exports = [(r["kind"], r["actor"], r["target"]) for r in audit]
+    assert ("export", "boss", "/export/registration.xlsx?date=2026-12-18") in exports
+    assert ("export_denied", "ann", "/export/registration.xlsx?date=2026-12-18") in exports
+    assert not [row for row in exports if row[0].startswith("export") and not row[2].startswith("/export/")]
     assert boss.call("POST", "/api/auth/kick", {"username": "ann"})[0] == 200
     assert ann.get("/api/days") == 401
 
@@ -405,7 +409,7 @@ class TestRealCockpitDownloads:
         # An export added later is closed to readers before anybody thinks of it.
         assert (ann.get("/export/something-new"), boss.get("/export/something-new")) == (403, 404)
         rows = boss.call("GET", "/api/auth/audit?kind=export_denied")[1]["rows"]
-        assert {path.split("?")[0] for path in DOWNLOADS} <= {row["target"] for row in rows}
+        assert set(DOWNLOADS) <= {row["target"] for row in rows}  # with the day (LAN-234)
 
     def test_no_spelling_of_an_address_hands_a_reader_a_file(self, stack: Callable[[str], int]) -> None:
         port = stack("accounts")

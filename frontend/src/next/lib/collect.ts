@@ -394,6 +394,9 @@ export function collectFigure(stages: readonly Stage[], rows: readonly DeviceRow
   if (!rows.some((row) => ROUNDS.some((round) => row.sessions[round].state !== "none"))) return null;
   const live = ROUNDS[stages.findIndex((stage) => stage.dot === "go")];
   if (live) return { value: rows.filter((row) => row.sessions[live].state === "ok").length, total: rows.length, label: `${ROUND_NAME[live]}成功` };
+  // One round only is known: then it is that one that is counted.
+  const known = ROUNDS.filter((_, i) => !stages[i]?.unknown);
+  if (known.length === 1) return { value: rows.filter((row) => row.sessions[known[0]].state === "ok").length, total: rows.length, label: `${ROUND_NAME[known[0]]}成功` };
   const told = !stages.slice(0, 4).some((stage) => stage.fault || stage.unknown || stage.dot === "go");
   return { value: rows.filter((row) => !row.failed && !row.missed).length, total: rows.length, label: told ? "" : "采集成功" };
 }
