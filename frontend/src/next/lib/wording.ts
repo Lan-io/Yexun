@@ -1,5 +1,5 @@
 /**
- * LAN-244: the short title of a risk, 「部位 + 故障」 (DESIGN.md「文案」). Pure.
+ * LAN-244: the short title of a risk, 「部位 + 故障」 (docs/cockpit-content.md「文案」). Pure.
  * Every word comes from the nightly report (`src/aion/analysis/`); only the order changes. A sentence
  * this file does not know is shown as the report wrote it.
  */

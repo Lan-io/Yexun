@@ -19,6 +19,20 @@
   opacity: 0.45;
   cursor: default;
 }
+/* The one main thing to press. */
+.btn.white {
+  border: 0;
+  background: linear-gradient(180deg, #fff, #e6e6e4);
+  color: #111;
+  font-weight: 600;
+}
+.btn.white:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ebebe9, #d6d6d4);
+}
+:root[data-theme="light"] .btn.white {
+  background: linear-gradient(180deg, #333, #161616);
+  color: #fff;
+}
 .btn.small {
   height: 28px;
   padding: 0 10px;
@@ -29,9 +43,9 @@
   padding: 14px 0 18px;
 }
 .page-head h1 {
-  font-size: 32px;
+  font-size: 30px;
   line-height: 1.2;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -47,30 +61,31 @@
 .sev {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 20px;
+  width: 27px;
+  height: 18px;
   flex: none;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 4px;
   font-size: 12px;
   line-height: 1;
   font-weight: 600;
 }
-.sev[data-level="P0"] {
-  background: var(--p0);
-  color: var(--on-p0);
+.sev:is([data-level="P0"], [data-level="P1"]) {
+  background: var(--tag);
+  color: var(--on-tag);
 }
-.sev[data-level="P1"] {
-  background: var(--p1);
-  color: var(--on-p1);
+/* The worst one also carries the colour of last night. */
+.sev[data-level="P0"] {
+  background: var(--lamp);
+  color: #111;
 }
 .sev[data-level="P2"] {
-  background: var(--p2);
-  color: var(--on-p2);
+  background: repeating-linear-gradient(135deg, var(--tag-2) 0 1.5px, var(--tag-2b) 1.5px 4px);
+  color: var(--on-tag-2);
 }
 .sev[data-level="P3"] {
-  background: var(--p3);
-  color: var(--on-p3);
+  border-color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 /* 30-night band: height and colour both carry the level, so it reads without colour too. */

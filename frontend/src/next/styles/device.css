@@ -15,9 +15,9 @@
   padding: 14px 0 22px;
 }
 .device-head h1 {
-  font-size: 32px;
+  font-size: 30px;
   line-height: 1.2;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -45,14 +45,13 @@
   align-items: center;
   padding: 18px 22px;
   border-radius: 12px;
-  background: var(--p1-ground);
+  background: radial-gradient(46% 180% at 0 0, var(--p1-ground), transparent), var(--p3-ground);
+  box-shadow: inset 0 0 0 1px var(--hot-line);
   color: var(--ink-2);
-}
-.problem[data-level="P2"] {
-  background: var(--p2-ground);
 }
 .problem[data-level="P3"] {
   background: var(--p3-ground);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .problem h2 {
   display: flex;
@@ -113,11 +112,9 @@
   padding: 20px 24px 16px;
   border-radius: 12px;
   background: var(--night);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
   font-size: 12px;
   color: var(--moon-2);
-}
-:root[data-theme="dark"] .panel {
-  background: #0a0c10;
 }
 .unit {
   display: grid;
@@ -178,13 +175,13 @@
 }
 .panel i {
   display: block;
-  border: 1px solid #626a78;
+  border: 1px solid #6e6e6d;
   border-radius: 2.5px;
-  background: #07090c;
+  background: #050505;
 }
 .panel i[data-port="up"] {
-  border-color: #d9d8d2;
-  background: #d9d8d2;
+  border-color: #dededd;
+  background: linear-gradient(180deg, #f4f4f3, #c9c9c8);
 }
 .panel i[data-port="off"] {
   border-style: dashed;
@@ -214,7 +211,7 @@
   overflow-wrap: anywhere;
 }
 .parts li[data-state="bad"] {
-  color: #ff9a6c;
+  color: #ff8d5c;
 }
 .parts li[data-state="off"] {
   opacity: 0.7;
@@ -248,8 +245,8 @@
   stroke: currentColor;
 }
 .parts [data-state="ok"] .light {
-  fill: #3dbe86;
-  stroke: #3dbe86;
+  fill: var(--moon);
+  stroke: var(--moon);
 }
 .parts [data-state="bad"] :is(.ring, .blade, .hub, .bars, .light) {
   opacity: 1;
@@ -284,7 +281,7 @@
   margin-left: auto;
 }
 .panel-fault {
-  color: #ff9a6c;
+  color: #ff8d5c;
 }
 
 /* 30 nights beside the facts */
@@ -379,9 +376,10 @@
 .trend strong {
   display: block;
   color: var(--ink);
-  font-size: 26px;
-  line-height: 1.15;
-  font-weight: 500;
+  font-family: var(--num);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.1;
   letter-spacing: -0.01em;
   white-space: nowrap;
 }

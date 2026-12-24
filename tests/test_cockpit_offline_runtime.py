@@ -85,6 +85,9 @@ class TestFrontendDistCommitted(unittest.TestCase):
         self.assertTrue(noto_lic.is_file())
         self.assertTrue(mono_lic.is_file())
         self.assertIn("Yexun Mono", mono_lic.read_text(encoding="utf-8"))
+        for name in ("HedvigLettersSerif", "HostGrotesk", "NotoSansSC"):  # LAN-255
+            text = (fonts_dir / f"LICENSE-{name}.txt").read_text(encoding="utf-8")
+            self.assertIn("SIL OPEN FONT LICENSE", text.upper(), msg=name)
 
         dist = _ROOT / "frontend" / "dist"
         for path in [dist / "index.html", *sorted((dist / "assets").glob("*.css"))]:

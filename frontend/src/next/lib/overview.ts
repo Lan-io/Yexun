@@ -1,6 +1,6 @@
 /**
  * LAN-244: the overview as data. Pure: groups, order, headline, blocks and the values of each row.
- * Levels, health rate and day counts are the report's; nothing here works out a level (DESIGN.md「总览」).
+ * Levels, health rate and day counts are the report's; nothing here works out a level (docs/cockpit-content.md「总览」).
  */
 import type { DeviceCard, FleetPayload, ParseWarning, RiskHold, RiskRow } from "../../api/types";
 import { dayChanges } from "../../lib/changes.ts";

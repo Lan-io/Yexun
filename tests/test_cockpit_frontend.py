@@ -246,8 +246,8 @@ class TestCommittedFrontendDist(unittest.TestCase):
         old = [text for text in sheets if ".rail-brand" in text]
         self.assertEqual((len(new), len(old)), (1, 1))
         self.assertNotIn(".rail-brand", new[0])
-        self.assertIn("Yexun Sans", new[0])
-        self.assertNotIn("Yexun Sans", old[0])
+        self.assertIn("Host Grotesk", new[0])
+        self.assertNotIn("Host Grotesk", old[0])
         self.assertNotIn("http", new[0], "the new cockpit must not fetch anything from outside")
 
     def test_dist_favicon_is_yexun_mark(self) -> None:
@@ -265,15 +265,15 @@ class TestCommittedFrontendDist(unittest.TestCase):
             "NotoSerifSC-Black-Subset",
             "YexunMono-Regular-Subset",
             "YexunMono-Medium-Subset",
-            "YexunSans-Regular-Subset",
-            "YexunSans-Medium-Subset",
-            "YexunSans-SemiBold-Subset",
+            "HedvigLettersSerif-Latin",
+            "HostGrotesk-Latin",
+            "NotoSansSC-",
         ):
             self.assertTrue(
                 any(name.startswith(required_prefix) for name in woff2_names),
                 f"missing {required_prefix} woff2 in {woff2_names}",
             )
-        for legacy in ("Geist", "AionDisplay", "Oxanium"):
+        for legacy in ("Geist", "AionDisplay", "Oxanium", "YexunSans"):
             self.assertFalse(
                 any(legacy in name for name in woff2_names),
                 f"legacy font {legacy} must not ship in {woff2_names}",

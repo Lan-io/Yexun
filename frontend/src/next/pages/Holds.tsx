@@ -81,10 +81,7 @@ function List() {
     <div className="holds-page">
       <header className="page-head">
         <h1>{holdsTitle(lines)}</h1>
-        <p>
-          挂起只影响显示位置，不改风险等级和健康设备率。
-          {date !== latest && "清单是现在的，30 夜到所选的那一夜为止。"}
-        </p>
+        {date !== latest && <p>清单是现在的，30 夜到所选的那一夜为止。</p>}
       </header>
       {data.damaged && (
         <p className="hold-warn" role="alert">

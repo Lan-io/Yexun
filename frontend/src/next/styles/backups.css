@@ -1,13 +1,9 @@
 /* LAN-247: configuration backups. */
 :root {
-  --backed: #b9d9c8;
-  --add: #1f7a4d;
-  --add-ground: #e3f2ea;
+  --backed: #656564;
 }
-:root[data-theme="dark"] {
-  --backed: #2f5b45;
-  --add: #6ccb9b;
-  --add-ground: #17301f;
+:root[data-theme="light"] {
+  --backed: #949492;
 }
 .backup-filters {
   padding-bottom: 6px;
@@ -79,7 +75,7 @@
   box-shadow: inset 0 0 0 1px var(--ink);
 }
 [data-square-state="first"] {
-  box-shadow: inset 0 0 0 1.5px var(--add);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 [data-square-state="missing"] {
   border: 1.5px solid var(--ink-3);
@@ -194,12 +190,12 @@
   width: 2ch;
 }
 .diff-lines [data-kind="add"] {
-  background: var(--add-ground);
-  color: var(--add);
+  background: var(--line-2);
+  color: var(--ink);
 }
 .diff-lines [data-kind="del"] {
   background: var(--line);
-  color: var(--ink-2);
+  color: var(--ink-3);
 }
 .diff-lines :is([data-kind="at"], [data-kind="note"]) {
   font-family: var(--sans);
