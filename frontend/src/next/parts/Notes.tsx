@@ -14,10 +14,11 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="note">{children}</p>;
 }
 
+export const reasonOf = (error: Error): string => (error instanceof ApiError ? `${error.message || error.code}（${error.status}）` : "连不上驾驶舱服务");
+
 /** Names what is missing. A value that could not be read never shows as 0 or as normal. */
 export function Missing({ what, error, onRetry }: { what: string; error: Error; onRetry: () => void }) {
-  const reason = error instanceof ApiError ? `${error.message || error.code}（${error.status}）` : "连不上驾驶舱服务";
-  return <Unread what={what} reason={reason} onRetry={onRetry} />;
+  return <Unread what={what} reason={reasonOf(error)} onRetry={onRetry} />;
 }
 
 /** The same for the sign-in and Q&A services, whose failures come with a sentence of their own. */

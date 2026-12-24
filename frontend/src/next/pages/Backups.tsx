@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "../../api/client";
-import { formatDiffParam, parseDiffParam } from "../../lib/backups";
-import { backupHead, backupLines, bandLabel, countOf, FILTER_NAME, FILTERS, filterOf, hasChange, latestChange, SQUARE_LEGEND, SQUARE_TEXT, type BackupFilter, type BackupLine } from "../lib/backups";
+import { formatDiffParam } from "../../lib/backups";
+import { askedChange, backupHead, backupLines, bandLabel, countOf, FILTER_NAME, FILTERS, filterOf, hasChange, latestChange, SQUARE_LEGEND, SQUARE_TEXT, type BackupFilter, type BackupLine } from "../lib/backups";
 import { addDays, monthDay } from "../lib/dates";
 import { HOME } from "../lib/sections";
 import { sizeText } from "../lib/units";
@@ -43,12 +43,11 @@ function Nights({ dates, lines }: { dates: readonly string[]; lines: readonly Ba
   const read = useRef<HTMLDivElement>(null);
   const canDownload = access.canDownload && !demo;
 
-  // The change in the address, else the newest one: there is always one to read, as long as there was one.
-  const asked = parseDiffParam(params.get("diff"));
+  // The change in the address; without one the newest: there is always one to read, as long as there was one.
+  const asked = askedChange(params.get("diff"), lines, dates);
+  const lost = asked && "why" in asked ? asked.why : "";
   const newest = useMemo(() => latestChange(lines), [lines]);
-  const line = lines.find((one) => one.id === asked?.deviceId);
-  const at = asked ? dates.indexOf(asked.date) : -1;
-  const shown = line && at >= 0 && hasChange(line.squares[at]) ? { line, at } : newest;
+  const shown = asked === null ? newest : "why" in asked ? null : asked;
 
   const choose = (id: string, day: string) => {
     const next = new URLSearchParams(params);
@@ -56,6 +55,11 @@ function Nights({ dates, lines }: { dates: readonly string[]; lines: readonly Ba
     setParams(next, { replace: true });
     // Where the change stands below the wall, go there.
     if (read.current && list.current && read.current.offsetTop > list.current.offsetTop) read.current.scrollIntoView({ block: "start" });
+  };
+  const latest = () => {
+    const next = new URLSearchParams(params);
+    next.delete("diff");
+    setParams(next, { replace: true });
   };
   const back = () => {
     const square = shown && list.current?.querySelector<HTMLElement>(`[data-square="${CSS.escape(`${shown.line.id}@${dates[shown.at]}`)}"]`);
@@ -70,7 +74,7 @@ function Nights({ dates, lines }: { dates: readonly string[]; lines: readonly Ba
   const legend = SQUARE_LEGEND.filter(([square]) => lines.some((one) => one.squares.includes(square)));
   return (
     <>
-      <section className="pane backup-wall" data-alone={!shown || undefined} ref={list} aria-label="近 30 夜的备份">
+      <section className="pane backup-wall" data-alone={(!shown && !lost) || undefined} ref={list} aria-label="近 30 夜的备份">
         <header>
           <h1>
             <span>{head.title}</span>
@@ -156,6 +160,19 @@ function Nights({ dates, lines }: { dates: readonly string[]; lines: readonly Ba
           {demo && access.canDownload && <p className="quiet">演示环境不提供下载</p>}
         </footer>
       </section>
+      {lost && (
+        <div className="backup-read">
+          <section className="pane diff-lost" role="status">
+            <h2>没有找到这次变化</h2>
+            <p>{lost}</p>
+            {newest && (
+              <button type="button" className="btn" onClick={latest}>
+                看最近一次变化
+              </button>
+            )}
+          </section>
+        </div>
+      )}
       {shown && (
         <div className="backup-read" ref={read}>
           <Difference

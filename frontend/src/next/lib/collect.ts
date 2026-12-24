@@ -110,9 +110,10 @@ function tonightStage(p: PipelinePayload, row: PipelineStage, run: RunSummary | 
   return stage;
 }
 
-function pastRound(round: Round, run: RunSummary | null): Stage {
+function pastRound(round: Round, run: RunSummary | null, logLost: boolean): Stage {
   const name = ROUND_NAME[round];
-  if (!run) return { name, state: "没有记录", dot: "wait", lines: [] };
+  // A round that is running or broke off has no file yet: only the batch log would tell.
+  if (!run) return { name, state: logLost ? "未取到" : "没有记录", dot: "wait", lines: [] };
   const short = shortfall(run);
   if (!run.finished_at) return { name, state: "没有结束记录", dot: "part", lines: span(run.started_at, null) };
   return { name, state: ["完成", ...short].join("，"), dot: short.length ? "part" : "done", lines: span(run.started_at, run.finished_at) };
@@ -168,7 +169,8 @@ export function aiStage({ date, lastNight, hasReport, assist, run, today, minute
 /** The batch log covers this night. */
 export const isTonight = (p: PipelinePayload | null, date: string): boolean => Boolean(p?.available && p.day === date);
 
-export function stagesOf(fleet: FleetPayload, p: PipelinePayload | null, ai: AiInput): Stage[] {
+/** ``logLost``: last night's batch log could not be read, so a missing file proves nothing. */
+export function stagesOf(fleet: FleetPayload, p: PipelinePayload | null, ai: AiInput, logLost = false): Stage[] {
   if (p && isTonight(p, fleet.date)) {
     const rows = deviceRows(fleet, p);
     const round = (stage: PipelineStage["stage"]): Round | null => (stage === "basic" || stage === "standard" ? stage : null);
@@ -182,7 +184,7 @@ export function stagesOf(fleet: FleetPayload, p: PipelinePayload | null, ai: AiI
   }
   const made = fleet.analysis?.generated_at;
   return [
-    ...ROUNDS.map((round) => pastRound(round, fleet.runs[round])),
+    ...ROUNDS.map((round) => pastRound(round, fleet.runs[round], logLost)),
     { name: "拂晓简报", state: fleet.analysis ? "已生成" : "未生成", dot: fleet.analysis ? "done" : "wait", lines: clock(made) ? [clock(made)] : [] },
     { name: "登记表", state: fleet.day.exports?.registration_xlsx ? "已生成" : "未生成", dot: fleet.day.exports?.registration_xlsx ? "done" : "wait", lines: [] },
     aiStage(ai),
@@ -261,7 +263,19 @@ function reasonText(sessions: Record<Round, Session>): string {
     : failed.map((round) => `${ROUND_NAME[round]} ${sessions[round].why}`).join("；");
 }
 
-/** Failed first, then those not collected, then by number: the order they are collected in. */
+/**
+ * The order the devices were collected in: by the start of their session, of the second round when the first
+ * has none. Those without a time come last. The numbers of the devices do not have to follow the inventory.
+ */
+export function byStart(rows: readonly DeviceRow[]): DeviceRow[] {
+  const start = ({ card }: DeviceRow) => stampSeconds(card.collect.basic?.started_at) ?? stampSeconds(card.collect.standard?.started_at) ?? Infinity;
+  return [...rows].sort((a, b) => {
+    const [one, two] = [start(a), start(b)];
+    return one === two ? a.card.device_id.localeCompare(b.card.device_id) : one - two;
+  });
+}
+
+/** Failed first, then those not collected, then by number. */
 export function deviceRows(fleet: FleetPayload, p: PipelinePayload | null): DeviceRow[] {
   const axes = { basic: axisOf(fleet, "basic", p), standard: axisOf(fleet, "standard", p) };
   const ran = ROUNDS.some((round) => fleet.runs[round] || fleet.devices.some((card) => card.collect[round]));
@@ -307,6 +321,7 @@ export function collectHead({
   word,
   runs,
   notStarted,
+  logLost = false,
 }: {
   stages: readonly Stage[];
   rows: readonly DeviceRow[];
@@ -314,6 +329,7 @@ export function collectHead({
   runs: FleetPayload["runs"];
   /** 「02:30」 while tonight's batch has not begun. */
   notStarted: string;
+  logLost?: boolean;
 }): { title: string; text: string } {
   const failed = rows.filter((row) => row.failed).length;
   const missed = rows.filter((row) => row.missed).length;
@@ -328,6 +344,7 @@ export function collectHead({
   }
   const live = stages.slice(0, 4).find((stage) => stage.dot === "go");
   if (live) return { title: `${live.name}${live.state}`, text: "" };
+  if (!ran && logLost) return { title: `${word}的采集情况未取到`, text: "" };
   if (!ran) return notStarted ? { title: "今夜日批尚未开始", text: "" } : { title: `${word}没有采集记录`, text: "" };
   const lengths = ROUNDS.map((round) => runs[round]?.duration_s ?? null);
   const time =

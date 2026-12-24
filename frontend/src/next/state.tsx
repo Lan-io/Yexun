@@ -30,6 +30,9 @@ interface Next {
   fleet: Resource<FleetPayload>;
   /** Tonight's batch. Never read for a demo dataset, which has none. */
   pipeline: PipelinePayload | null;
+  /** The request for it failed: then nothing is known of the batch, which is not the same as no batch. */
+  batchError: Error | null;
+  retryBatch: () => void;
   /** 「昨夜」 or 「当夜」 for the night on screen. */
   word: "昨夜" | "当夜";
   /** 「昨夜」 or the date of the night on screen. */
@@ -109,13 +112,15 @@ export function NextProvider({ children }: { children: ReactNode }) {
       signIn,
       fleet,
       pipeline: batch.data,
+      batchError: batch.error,
+      retryBatch: batch.retry,
       word: date ? nightWord(date, newest) : "当夜",
       end: date ? nightEnd(date, newest) : "",
       lastNight: date !== null && isLastNight(date, newest),
       setDate,
       link,
     };
-  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, fleet, batch.data, setDate, link]);
+  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, fleet, batch.data, batch.error, batch.retry, setDate, link]);
 
   return <NextContext.Provider value={value}>{children}</NextContext.Provider>;
 }

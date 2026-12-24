@@ -1,8 +1,8 @@
 // LAN-247: history, collection and backups of the new cockpit. Pure parts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backupHead, backupLines, baselineText, changeComment, diffLines, diffText, latestChange, ruleHits, squareOf } from "../src/next/lib/backups.ts";
-import { aiStage, axisOf, beforeText, collectFigure, collectHead, deviceRows, stagesOf, stored, ticksOf } from "../src/next/lib/collect.ts";
+import { askedChange, backupHead, backupLines, baselineText, changeComment, diffLines, diffText, latestChange, ruleHits, squareOf } from "../src/next/lib/backups.ts";
+import { aiStage, axisOf, beforeText, byStart, collectFigure, collectHead, deviceRows, stagesOf, stored, ticksOf } from "../src/next/lib/collect.ts";
 import { addDays } from "../src/next/lib/dates.ts";
 import { filesOf, heldLevels, historyNights, periodText, rateFloor, recordsOf } from "../src/next/lib/history.ts";
 import { clock, durationText, roundDuration, secondsBetween, sizeText } from "../src/next/lib/units.ts";
@@ -398,4 +398,47 @@ test("baseline: by rule, with what was not checked", () => {
     [["r3", "a,b", "因为。"], ["r2", "a", ""], ["r1", "", ""]],
   );
   assert.equal(baselineText(data), "已检查 2 台，其中 1 台用旧备份，暂不检查 1 台（迪普）");
+});
+
+test("collection: a batch log that could not be read is not a night without records", () => {
+  const bare = night({ analysis: null, runs: { basic: null, standard: null }, day: { exports: { registration_xlsx: false } }, devices: [card("a", null, null)] });
+  const lost = stagesOf(bare, null, NO_AI, true);
+  assert.deepEqual(lost.slice(0, 2).map((one) => one.state), ["未取到", "未取到"]);
+  assert.deepEqual(headOf(bare, null, { logLost: true }), { title: "昨夜的采集情况未取到", text: "" });
+  // What the files do hold stands, with or without the log.
+  const half = night({ runs: { basic: night().runs.basic, standard: null } });
+  assert.deepEqual(stagesOf(half, null, NO_AI, true).slice(0, 2).map((one) => one.state), ["完成，失败 1 台", "未取到"]);
+  assert.deepEqual(stagesOf(half, null, NO_AI).slice(0, 2).map((one) => one.state), ["完成，失败 1 台", "没有记录"]);
+});
+
+test("collection: sessions stand in the order they started, whatever the devices are numbered", () => {
+  const rows = deviceRows(
+    night({
+      devices: [
+        card("dev-01", stats("02:31:20", "02:31:30"), null),
+        card("dev-02", null, null),
+        card("dev-03", stats("02:30:00", "02:30:20"), null),
+        card("dev-04", null, stats("02:32:10", "02:32:20")),
+        card("dev-05", stats("02:30:20", "02:31:00"), stats("02:32:00", "02:32:10")),
+        card("dev-06", stats("02:30:20", "02:31:00"), null),
+      ],
+    }),
+    null,
+  );
+  assert.deepEqual(byStart(rows).map((row) => row.card.device_id), ["dev-03", "dev-05", "dev-06", "dev-01", "dev-04", "dev-02"]);
+});
+
+test("backups: an address whose change is not there says so and shows no other", () => {
+  const dates = [day(-2), day(-1), DAY];
+  const line = (id, ...squares) => ({ id, name: id.toUpperCase(), squares });
+  const lines = [line("dev-01", "same", "changed", "same"), line("dev-03", "changed-size", "missing", "same")];
+  const asked = (raw) => askedChange(raw, lines, dates);
+  assert.equal(asked(null), null, "no address, no question");
+  assert.deepEqual(asked(`dev-01@${day(-1)}`), { line: lines[0], at: 1 });
+  assert.equal(asked(`dev-03@${day(-2)}`).at, 0);
+  assert.equal(asked("dev-01@2026-10-01").why, "DEV-01：2026-10-01 不在这 3 夜里。");
+  assert.equal(asked(`dev-03@${DAY}`).why, "DEV-03：12月23日配置没有变化。");
+  assert.equal(asked(`dev-03@${day(-1)}`).why, "DEV-03：12月22日备份缺失。");
+  assert.equal(asked(`dev-99@${DAY}`).why, "备份清单里没有设备 dev-99。");
+  for (const raw of ["", "dev-01", "dev-01@yesterday"]) assert.match(asked(raw).why, /^链接不完整/, raw);
 });

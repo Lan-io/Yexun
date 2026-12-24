@@ -7,6 +7,7 @@ import type { StepKey } from "../lib/arch";
 import {
   axisOf,
   beforeText,
+  byStart,
   collectFigure,
   collectHead,
   commandsText,
@@ -24,7 +25,7 @@ import {
 import { taipeiMinutes, taipeiToday } from "../lib/dates";
 import { HOME } from "../lib/sections";
 import { clock, durationText, sizeText } from "../lib/units";
-import { Loading, Missing } from "../parts/Notes";
+import { Loading, Missing, reasonOf } from "../parts/Notes";
 import { StepIcon } from "../parts/StepIcon";
 import { Table, type Column } from "../parts/Table";
 import { useAssistRun } from "../parts/useAssistRun";
@@ -40,7 +41,7 @@ export function Collect() {
 }
 
 function Night({ fleet }: { fleet: FleetPayload }) {
-  const { access, demo, lastNight, link, pipeline, word } = useNext();
+  const { access, batchError, demo, lastNight, link, pipeline, retryBatch, word } = useNext();
   const date = fleet.date;
   const assist = useResource<AssistPayload>(api.assist(date));
   const timeline = useResource<TimelinePayload>(api.timeline(date, 30));
@@ -48,6 +49,8 @@ function Night({ fleet }: { fleet: FleetPayload }) {
   const rows = useMemo(() => deviceRows(fleet, pipeline), [fleet, pipeline]);
   const tonight = isTonight(pipeline, date);
   const answered = assist.data?.day === date ? assist.data : null;
+  // Only the newest night has a batch log. When it cannot be read, that is said once, and no round is said to have left nothing.
+  const logLost = lastNight && !demo && (batchError !== null || pipeline?.reason === "logs_unreadable");
   const stages = stagesOf(fleet, pipeline, {
     date,
     lastNight,
@@ -56,17 +59,16 @@ function Night({ fleet }: { fleet: FleetPayload }) {
     run,
     today: taipeiToday(),
     minutes: taipeiMinutes(),
-  });
+  }, logLost);
   const first = tonight ? pipeline?.stages.find((row) => row.stage === "basic") : undefined;
   const notStarted = pipeline && first?.state === "pending" ? stageDue(pipeline, first) : "";
-  const head = collectHead({ stages, rows, word, runs: fleet.runs, notStarted });
+  const head = collectHead({ stages, rows, word, runs: fleet.runs, notStarted, logLost });
   const running = tonight && (pipeline?.stages.some((row) => row.state === "running") ?? false);
   const cells = useMemo(
     () => (timeline.data?.end === date ? new Map(timeline.data.matrix.devices.map((device) => [device.device_id, device.cells])) : null),
     [timeline.data, date],
   );
   const ran = ROUNDS.some((round) => fleet.runs[round] || rows.some((row) => row.sessions[round].state !== "none"));
-  // Only the newest night has a batch log; when it cannot be read, that is said once.
   const unread = lastNight && !demo && pipeline && !pipeline.available ? pipelineSummary(pipeline).headline.replace("无数据：", "") : "";
   const failed = rows.filter((row) => row.failed);
   const figure = collectFigure(stages, rows);
@@ -87,6 +89,14 @@ function Night({ fleet }: { fleet: FleetPayload }) {
           <h1 data-hot={failed.length > 0 || stages.some((stage) => stage.fault) || undefined}>{head.title}</h1>
           {head.text && <p>{head.text}</p>}
           {unread && <p>没有日批日志（{unread}）。</p>}
+          {lastNight && batchError && (
+            <p className="collect-lost" role="alert">
+              日批日志未取到：{reasonOf(batchError)}
+              <button type="button" className="btn small" onClick={retryBatch}>
+                重试
+              </button>
+            </p>
+          )}
           {tonight && stages.some((stage) => stage.fault) && access.admin && pipeline?.runbook && <p>处理步骤见 {pipeline.runbook}。</p>}
         </header>
         <ol className="stages" aria-label="日批各段">
@@ -139,10 +149,10 @@ const STEP: StepKey[] = ["basic", "standard", "report", "registry", "assist"];
 
 const STATE: Record<Session["state"], string> = { ok: "", failed: "失败", skipped: "跳过", none: "未采集" };
 
-/** Every session on the time of its round, in the order the devices are collected: one after the other makes a staircase. */
+/** Every session on the time of its round, in the order the devices were collected: one after the other makes a staircase. */
 function Sessions({ fleet, pipeline, rows, running, toOf }: { fleet: FleetPayload; pipeline: PipelinePayload | null; rows: readonly DeviceRow[]; running: boolean; toOf: (row: DeviceRow) => string }) {
   const axes = ROUNDS.map((round) => axisOf(fleet, round, pipeline));
-  const order = useMemo(() => [...rows].sort((a, b) => a.card.device_id.localeCompare(b.card.device_id)), [rows]);
+  const order = useMemo(() => byStart(rows), [rows]);
   // Each round as wide as it is long, within reason.
   const lengths = axes.map((axis) => (axis ? axis.end - axis.start : 0));
   const share = lengths[0] && lengths[1] ? Math.min(0.62, Math.max(0.38, lengths[0] / (lengths[0] + lengths[1]))) : 0.5;

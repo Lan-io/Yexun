@@ -188,6 +188,22 @@
 }
 
 /* One change, line by line */
+/* The change of an old link that is not there. */
+.diff-lost {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 18px;
+}
+.diff-lost h2 {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 500;
+}
+.diff-lost p {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
 .diff header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

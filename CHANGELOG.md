@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-258: Three fixes after the review of collection and backups (2026-12-24)
+
+- **Fixed**: `/next/collect` says when the batch log of last night could not be read, with the reason and a retry. A round without a run file is then 「未取到」, not 「没有记录」.
+- **Fixed**: the sessions stand in the order they started, not by device id, so they make a staircase whatever the devices are numbered.
+- **Fixed**: `/next/backups?diff=…` for a change that is not there (older than the 30 nights, no change that night, unknown device, damaged link) says so. It used to show the newest change, which may be of another device.
+- **Boundary**: frontend and documents only; no API or dependency change; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (276, one new test per fix), Markdown lint; checks in a browser at 390 and 1440 px.
+
 ### LAN-248: Questions and accounts of the new cockpit on the board (2026-12-24)
 
 - **Added**: `/next/ask`: one column, the newest question on top. The model stands beside the title as its body of the architecture page, lit while it is there. Queued, thinking, refused, no data, not certain, offline and lost each have a word; an answer needs none. Sources and the day of the data stand under it, commands are folded. With the model offline nothing can be sent and the answers stay.

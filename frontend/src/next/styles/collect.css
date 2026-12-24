@@ -83,6 +83,12 @@
   font-weight: 500;
   color: var(--ink);
 }
+.collect-lost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
 .stages em {
   font-style: normal;
   color: var(--ink-2);
