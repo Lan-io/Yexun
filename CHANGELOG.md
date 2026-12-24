@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Fixed**: a length a few seconds short of a full hour reads 「2 小时」, not 「1 小时 60 分」. Another night on the history page keeps the 90 nights chosen, and two quick presses on the night before no longer lose the scroll position.
 - **Removed**: the placeholder that sent unbuilt entries to the current cockpit; every entry of the menu is built.
 - **Boundary**: frontend and documents only: scope and refusals of the Q&A, passcode, permissions, account operations and audit are unchanged, no API or dependency change; `/deck` is unchanged. Not deployed.
-- **Verified**: frontend tests (272, one of them: every risk code of the nightly report has a Chinese name), Markdown lint; 143 browser checks (every state of a question, every account operation, viewer, gate code, demo, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, the real model, aiom.
+- **Verified**: frontend tests (273; two new guards: every risk code of the nightly report has a Chinese name, and no two pages style the same class), Markdown lint; 143 browser checks (every state of a question, every account operation, viewer, gate code, demo, 320 to 1920 px), no text under 4.5:1 in both themes. Not checked: Safari, Windows, the real model, aiom.
 
 ### LAN-250: Sign-in pages, outage page and report header in the new look (2026-12-24)
 

@@ -22,7 +22,7 @@ export function AccountDrawer({ account, radius, own, onChanged, onClose, onDone
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
   const name = account?.display_name ?? "新建账号";
   return (
-    <aside className="pane drawer" aria-label={name}>
+    <aside className="pane account-drawer" aria-label={name}>
       <header>
         <div>
           <h2 ref={title} tabIndex={-1}>

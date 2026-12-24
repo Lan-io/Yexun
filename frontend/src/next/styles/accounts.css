@@ -19,7 +19,7 @@
   margin-left: auto;
 }
 .accounts .filters input,
-.drawer .field :is(input:not([type="checkbox"]), select),
+.account-drawer .field :is(input:not([type="checkbox"]), select),
 .ask-pass .field input {
   width: 100%;
   height: 34px;
@@ -93,44 +93,44 @@
 }
 
 /* The account that is open: beside the table, over it where there is no room. */
-.drawer {
+.account-drawer {
   position: sticky;
   top: 10px;
   padding: 16px 18px;
 }
-.drawer header {
+.account-drawer header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 8px;
 }
-.drawer h2 {
+.account-drawer h2 {
   margin: 0;
   font-size: 22px;
   line-height: 30px;
   font-weight: 500;
 }
-.drawer h2:focus {
+.account-drawer h2:focus {
   outline: 0;
 }
-.drawer header p {
+.account-drawer header p {
   display: flex;
   flex-wrap: wrap;
   gap: 0 14px;
   font-size: 13px;
   color: var(--ink-3);
 }
-.drawer header .btn {
+.account-drawer header .btn {
   padding: 0 6px;
 }
-.drawer input[type="checkbox"] {
+.account-drawer input[type="checkbox"] {
   width: 18px;
   height: 18px;
   margin: 3px 0;
   accent-color: var(--ink);
 }
-.drawer form footer {
+.account-drawer form footer {
   display: flex;
   gap: 8px;
   margin-top: 8px;
@@ -187,7 +187,7 @@
   }
 }
 @media (max-width: 1180px) {
-  .drawer {
+  .account-drawer {
     position: fixed;
     inset: 0 0 0 auto;
     z-index: 30;
@@ -220,10 +220,10 @@
   .accounts .filters .btn {
     height: 40px;
   }
-  .drawer {
+  .account-drawer {
     padding-bottom: 90px;
   }
-  .drawer .field :is(input:not([type="checkbox"]), select) {
+  .account-drawer .field :is(input:not([type="checkbox"]), select) {
     height: 40px;
     font-size: 16px;
   }
