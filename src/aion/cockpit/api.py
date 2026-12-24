@@ -48,6 +48,7 @@ from aion.cockpit.index import parse_iso_date
 from aion.cockpit.pipeline import assemble_pipeline
 from aion.cockpit.read_model import clamp_history_days, load_inventory_meta
 from aion.cockpit.risk_nights import RISK_CODE_RE, RISK_NIGHTS_DEFAULT_DAYS, assemble_risk_nights
+from aion.cockpit.turns import Turns
 from aion.paths import (
     daily_inspection_html_file,
     is_demo_root,
@@ -57,6 +58,8 @@ from aion.paths import (
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8766
+READ_TIMEOUT_S = 30
+WRITE_TIMEOUT_S = 300  # for the whole answer; nginx takes it at once, a download straight from here may take a while
 _RISKS_PATH_RE = re.compile(r"^/api/device/([A-Za-z0-9_-]+)/risks$")
 _DEVICE_PATH_RE = re.compile(r"^/api/device/([A-Za-z0-9_-]+)(/trend)?$")
 _BACKUP_EXPORT_PREFIX = "/export/backup/"
@@ -116,7 +119,8 @@ class ApiResponse:
 
 
 def _json_body(payload: dict[str, Any], *, status: int = 200) -> ApiResponse:
-    raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+    # No indent: with one Python writes the text itself, about ten times slower than its C encoder.
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return ApiResponse(status=status, body=raw)
 
 
@@ -545,10 +549,23 @@ def make_handler(
 ) -> type[BaseHTTPRequestHandler]:
     resolved_root = root.resolve()
     resolved_program = (program_root or root).resolve()
+    turns: Turns[ApiResponse] = Turns()
 
     class CockpitAPIHandler(BaseHTTPRequestHandler):
+        # A client that connects and says nothing, or takes nothing any more, gives its thread back.
+        timeout = READ_TIMEOUT_S
+
         def log_message(self, fmt: str, *args: Any) -> None:
             return
+
+        def _answer(self, method: str) -> None:
+            def work() -> ApiResponse:
+                return dispatch(resolved_root, method, self.path, program_root=resolved_program)
+
+            # Files and downloads are read and sent as they are; only what is worked out takes its turn.
+            response = turns.run(self.path, work) if method == "GET" and self.path.startswith("/api/") else work()
+            self.connection.settimeout(WRITE_TIMEOUT_S)
+            self._write(response)
 
         def _write(self, response: ApiResponse) -> None:
             self.send_response(response.status)
@@ -574,26 +591,22 @@ def make_handler(
                     pass  # no usable stderr; the download itself already went out
 
         def do_GET(self) -> None:  # noqa: N802 — stdlib handler name
-            self._write(
-                dispatch(
-                    resolved_root,
-                    "GET",
-                    self.path,
-                    program_root=resolved_program,
-                )
-            )
+            self._answer("GET")
 
         def do_POST(self) -> None:  # noqa: N802
-            self._write(
-                dispatch(
-                    resolved_root,
-                    "POST",
-                    self.path,
-                    program_root=resolved_program,
-                )
-            )
+            self._answer("POST")
 
     return CockpitAPIHandler
+
+
+class CockpitServer(ThreadingHTTPServer):
+    # Connections that may wait to be taken. With the 5 of the standard library a few pages opened at once
+    # fill it, and the ones left over try again only a second later.
+    request_queue_size = 128
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # a page that was closed before its answer came
+            super().handle_error(request, client_address)
 
 
 def serve(
@@ -606,4 +619,4 @@ def serve(
     if host != BIND_HOST:
         raise ValueError(f"cockpit API binds {BIND_HOST} only, not {host}")
     handler = make_handler(root, program_root=program_root)
-    return ThreadingHTTPServer((BIND_HOST, port), handler)
+    return CockpitServer((BIND_HOST, port), handler)
