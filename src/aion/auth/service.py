@@ -20,11 +20,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import sqlite3
 import sys
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,32 @@ def same_site(headers: Any) -> bool:
         return fetch_site in ("same-origin", "none")
     origin = headers.get("Origin")
     return origin in (None, "null") or urlparse(origin).netloc == headers.get("Host")
+
+
+def split_uri(uri: str) -> tuple[str, str]:
+    """Path as nginx reads it (unquoted, dots and double slashes folded) and raw query of what it was asked for."""
+    parts = urlparse("/" + uri.lstrip("/") if uri.startswith("/") else uri)  # ``//export/x`` is a path, not a host
+    return posixpath.normpath(unquote(parts.path)), parts.query
+
+
+def download_of(uri: str, today: date) -> tuple[str, dict[str, Any]]:
+    """What the audit keeps of a download: the path, with the day of the file (LAN-234).
+
+    The day is read as the read-only API reads it: none means today, and one that is no date gets no file.
+    That one is marked and its text is not kept. A backup has its day in the path.
+    """
+    from aion.cockpit.index import parse_iso_date
+
+    asked, query = split_uri(uri)
+    path = "".join(c for c in asked if c.isprintable())[:200]
+    if not path.startswith("/export/") or path.startswith("/export/backup/"):
+        return path, {}
+    raw = parse_qs(query, keep_blank_values=True).get("date", [""])[0]
+    try:
+        day = parse_iso_date(raw) if raw else today
+    except ValueError:
+        return path, {"bad_date": True}
+    return f"{path}?date={day.isoformat()}", {}
 
 
 class Accounts:
@@ -224,13 +251,12 @@ def make_handler(
                 self._send(401)
                 return
             account, ok = session.account, allowed(session.account)
-            asked = unquote(urlparse(self.headers.get("X-Original-URI") or "").path)
+            uri = self.headers.get("X-Original-URI") or ""
             if name == "auth-export":
-                what = "".join(c for c in asked if c.isprintable())[:200]
-                store.audit(
-                    "export" if ok else "export_denied", actor=account.username, target=what, ip=client_ip(self)
-                )
-            elif name == "auth-ask" and ok and asked == ASK_PATH:
+                what, note = download_of(uri, date.today())
+                kind = "export" if ok else "export_denied"
+                store.audit(kind, actor=account.username, target=what, ip=client_ip(self), **note)
+            elif name == "auth-ask" and ok and split_uri(uri)[0] == ASK_PATH:
                 store.audit("ask", actor=account.username, ip=client_ip(self))
             self._send(204 if ok else 403, headers={"X-Aion-User": account.username})
 
