@@ -12,7 +12,6 @@ web
 
 1. **Primary User — Education Metro-Network NOC / Infrastructure Engineer**: Daily shift operator and network troubleshooter reviewing overnight inspection outcomes (nightly from `02:30`) on a Windows collection host (`127.0.0.1:8766`) or intranet VM (`aiom :443`), triaging P0–P3 device risks, hardware faults (PSU/fan/thermal), optical/CRC errors, NTP drift, and config changes.
 2. **Secondary User — IT / Network Operations Lead & Demo Reviewer**: Reviews 30-day fleet stability trends, operational batch completion, and sanitized cloud demonstrations (`cloud :443`) on 1920×1080 desktops, 1440×900 laptops, 2K/4K watch monitors, and mobile screens.
-3. **Presentation Audience — Leadership & Reviewers in a Meeting Room**: Reads the cockpit from a distance on a projector, TV or multi-screen wall during reports and the year-end trailer; needs a few large, untruncated numbers and one plain-language verdict per screen (`/wall`).
 
 ## Product Purpose
 
@@ -42,7 +41,7 @@ Unlike live SNMP/agent pollers (e.g., Zabbix) or SaaS AIOps dashboards, **夜巡
 - **Semantic Rules (`docs/reporting.md`)**: Healthy-device rate (`healthy_devices / inspected_count`, excluding P0–P2) and per-device score (`100 - deductions`, floor 0); `alarm_outcome === "unevaluated"` and `parse_warning` must never be treated as healthy; `clock_unreliable` must explicitly warn against trusting device-reported log timestamps.
 - **Ratified Product Decisions (`TASK-B0` D1–D5, revised 2026-12-02)**: Lean A+B Fusion (Calibrated Obsidian dark-only + `56px` slim rail + full-width `Fleet` + `DeviceDrawer`); `/` & `/home` redirect to `/deck` (removing `Gate.tsx`/`Landing.tsx`); single-page reordered `Device.tsx`; gate/sanitizer alignment split to `LAN-163`.
   - **D6 Name**: display name `夜巡` (full `夜巡 · 网络巡检驾驶舱`, English `NIGHTWATCH` as small label only); daily report display name `拂晓简报`. Replaces `AXION · 枢轴`. Spec: `docs/designs/yexun-brand.md`.
-  - **D7 Presentation mode**: a separate `/wall` route on a fixed 1920×1080 stage with five manually paged scenes (presenter clicker PgDn/PgUp, `?scene=&lock=1` for multi-screen). Still no `W` watch mode, no `?hud=1`, no auto-rotation. Spec: `docs/designs/yexun-wall.md`. *Changed by the owner on 2026-12-23*: the redesign drops `/wall`. It still stands as it was after the switch (LAN-251); when it goes is the owner's call.
+  - **D7 Presentation mode**: a separate `/wall` route on a fixed 1920×1080 stage with five manually paged scenes (presenter clicker PgDn/PgUp, `?scene=&lock=1` for multi-screen). Still no `W` watch mode, no `?hud=1`, no auto-rotation. Spec: `docs/designs/yexun-wall.md`. *Changed by the owner on 2026-12-23*: the redesign drops `/wall`; removed with the old cockpit in LAN-266.
   - **D8 Theme**: dark only; no light theme. *Changed by the owner, live with the switch (LAN-251)*: first a light sheet inside a night-coloured frame, then, on 2026-12-24, dark by default with a light theme as a choice; the sign-in page stays dark. Direction: `DESIGN.md`.
   - **D9 Fonts** (supersedes D5): `Noto Serif SC` subset (wordmark and display titles) + `IBM Plex Mono` (numerics), both SIL OFL and bundled offline; body text uses system CJK sans. Drops `Atkinson Hyperlegible` and `B612 Mono`. *Changed by the owner on 2026-12-23, live with the switch (LAN-251)*: `Host Grotesk` for UI Latin and small numerals, `Hedvig Letters Serif` for big numerals, `Noto Sans SC` for Chinese where PingFang SC is not installed, `IBM Plex Mono` for addresses and commands only, the wordmark is SVG paths (2026-12-24).
 
@@ -55,7 +54,7 @@ Unlike live SNMP/agent pollers (e.g., Zabbix) or SaaS AIOps dashboards, **夜巡
 
 - `src/aion/cockpit/deck.py` & `src/aion/cockpit/read_model.py`: Full read-model fields including `temperature.headroom_ratio`, `temperature.hottest`, `interfaces.error_in_sum`, `interfaces.error_out_sum`, `power.supplying`, `stack`, `clock_unreliable`, `alarms.outcome`, `analysis.trend.continuing`, and `trend.resources.memory_delta`.
 - `config/device-inventory.json`: 22 real devices (Huawei 11, H3C 8, DPtech 3; core/border/aggregation/access).
-- `frontend/src/` & `frontend/dist/`: React 18 + TypeScript + Vite 6 SPA: the cockpit of LAN-240 under `/deck`, the one of before (`AION` v3, LAN-160) under `/old` until it is removed.
+- `frontend/src/` & `frontend/dist/`: React 18 + TypeScript + Vite 6 SPA: the cockpit of LAN-240 under `/deck` (legacy `/old` and `/wall` removed in LAN-266).
 - `src/aion/demo/gate.py` & `src/aion/demo/sanitize.py`: Access gate and demo dataset sanitizer.
 
 ## Product Principles
@@ -63,7 +62,7 @@ Unlike live SNMP/agent pollers (e.g., Zabbix) or SaaS AIOps dashboards, **夜巡
 1. **Anomaly-First Triage**: Critical faults (P0/P1, collection failures, thermal headroom threats, unevaluated alarms) dominate visual salience; healthy nodes recede into calm low-chroma baselines.
 2. **Evidence Over Decoration**: Every pixel earns its space from real inspection JSON; zero fabricated telemetry, zero ornamental gradients or cyberpunk noise.
 3. **Keyboard-First Speed & Zero Context Loss**: Operators move from fleet anomalies to device root cause via instant drawers/split panes (`Ctrl+K`, `j`/`k`, `Esc`) and URL-synced filters without losing scroll or filter state.
-4. **Precision Typography**: `tabular-nums` alignment across all metrics, IP addresses, timestamps, and deltas; in the workbench, strict overflow truncation for long hostnames and syslog lines; on `/wall`, no truncation at all (short device names and information budgets instead).
+4. **Precision Typography**: `tabular-nums` alignment across all metrics, IP addresses, timestamps, and deltas; in the workbench, strict overflow truncation for long hostnames and syslog lines.
 5. **Offline Self-Containment**: Every font, SVG icon, chart, and asset compiles into `frontend/dist/` with zero external requests under `CSP: default-src 'self'`.
 
 ## Accessibility & Inclusion

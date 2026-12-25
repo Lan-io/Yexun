@@ -247,15 +247,13 @@ npm run build
 ```
 
 源码为 React + Vite（LAN-155 重构），自绘 SVG 图表，字体随包离线；运行时只有 stdlib HTTP 托管 dist。
-响应式规则集中在 `frontend/src/styles/responsive.css`（内容限宽、2K/4K 等比放大、≤ 900 px 手机布局）。
 
-同一个 `index.html` 里有两套界面，`src/main.tsx` 按路径只加载其中一套（LAN-243，LAN-251 切换）：
+`src/main.tsx` 直接加载新驾驶舱（LAN-243，LAN-251 切换，LAN-266 删除旧界面 `/old` 与 `/wall`）：
 
-- `/deck` 和其余路径：新界面，代码与样式都在 `frontend/src/next/`，纯函数在 `next/lib/` 并有 `tests/next*.test.mjs`。旧网址和 `/next/*` 由 `next/lib/moved.ts` 转到对应的新页。
-- `/old` 和 `/wall`：旧界面，留作观察期内退回用，入口 `frontend/src/deck.tsx`，旧样式只在这里引入。它自己的路由和链接仍写 `/deck/...`，`src/lib/entry.ts` 在前面加上 `/old`。观察期后另开 PR 删除。
-- 两套共用 `src/api/` 和 `src/lib/`，不共用样式，互相没有入口。
+- 代码与样式都在 `frontend/src/next/`，共用接口与纯函数在 `src/api/` 与 `src/lib/`，测试在 `frontend/tests/`。
+- `/deck` 和其余路径都在新界面内渲染；旧网址和 `/next/*` 由 `next/lib/moved.ts` 转到对应的新页。
 
-第一次打开要少要文件（LAN-262）：同一个办公出口的人共用 nginx 的一份限额。两套界面共用的脚本合成一个 `shared-*.js`（`vite.config.ts`）；
+第一次打开要少要文件（LAN-262）：同一个办公出口的人共用 nginx 的一份限额。公共依赖、接口与 `src/lib/` 合成一个 `shared-*.js`（`vite.config.ts`）；
 界面自己写的汉字合成一个字体文件 `NotoSansSC-Interface.woff2`，由 `frontend/tools/build_next_fonts.py` 从源码里收集。新写的字不在里面也能正常显示，只是多要一个分片，不必每次重做。
 `tests/test_lan260_browsers.py` 数第一次打开的请求数，`tests/test_lan218_web_stack.py` 按这个数同时开 5 份，不许出现 429。
 

@@ -79,11 +79,11 @@ class TestFrontendStaticHost(unittest.TestCase):
             spa = dispatch(root, "GET", "/day")
             self.assertEqual(spa.status, 200)
             self.assertIn(b"workbench", spa.body)
-            for wall_path in ("/wall", "/wall?scene=fleet&lock=1"):
-                wall = dispatch(root, "GET", wall_path)
-                self.assertEqual(wall.status, 200)
-                self.assertIn("text/html", wall.content_type)
-                self.assertIn(b"workbench", wall.body)
+            for spa_path in ("/deck", "/deck/risks?tab=change"):
+                page = dispatch(root, "GET", spa_path)
+                self.assertEqual(page.status, 200)
+                self.assertIn("text/html", page.content_type)
+                self.assertIn(b"workbench", page.body)
             asset = dispatch(root, "GET", "/assets/app.js")
             self.assertEqual(asset.status, 200)
             self.assertIn("javascript", asset.content_type)
@@ -245,14 +245,6 @@ class TestCommittedFrontendDist(unittest.TestCase):
             headers = dict(dispatch(_ROOT, "GET", f"/assets/{path.name}").extra_headers)
             self.assertIn("immutable", headers.get("Cache-Control", ""), msg=path.name)
 
-    def test_repo_get_wall_returns_index_html(self) -> None:
-        index_bytes = (_ROOT / "frontend" / "dist" / "index.html").read_bytes()
-        for path in ("/wall", "/wall?scene=fleet&lock=1"):
-            response = dispatch(_ROOT, "GET", path)
-            self.assertEqual(response.status, 200, msg=path)
-            self.assertIn("text/html", response.content_type, msg=path)
-            self.assertEqual(response.body, index_bytes, msg=path)
-
     def test_repo_backups_route_falls_back_to_index_html(self) -> None:
         # LAN-170: /deck/backups is an SPA route; /export/backup/... is never the SPA.
         index_bytes = (_ROOT / "frontend" / "dist" / "index.html").read_bytes()
@@ -267,29 +259,28 @@ class TestCommittedFrontendDist(unittest.TestCase):
     def test_dist_ships_backups_module(self) -> None:
         assets = _ROOT / "frontend" / "dist" / "assets"
         text = "".join(p.read_text(encoding="utf-8") for p in sorted(assets.glob("*.js")))
-        for needle in ("/deck/backups", "配置备份", "BACKUPS", "api/backups?month=", "export/backup/"):
+        for needle in ("/backups", "配置备份", "基线检查", "api/backups?month=", "export/backup/"):
             self.assertIn(needle, text, msg=needle)
 
     def test_repo_next_routes_fall_back_to_index_html(self) -> None:
-        # LAN-243: the new cockpit is the same index.html; the page picks the app from the path.
+        # LAN-243: SPA routes fall back to index.html.
         index_bytes = (_ROOT / "frontend" / "dist" / "index.html").read_bytes()
-        for path in ("/next", "/next/risks", "/deck/device/dev-01?date=2026-12-23", "/old/deck/risks", "/wall"):
+        for path in ("/next", "/next/risks", "/deck/device/dev-01?date=2026-12-23", "/deck/history"):
             response = dispatch(_ROOT, "GET", path)
             self.assertEqual(response.status, 200, msg=path)
             self.assertEqual(response.body, index_bytes, msg=path)
 
-    def test_dist_keeps_next_and_deck_styles_apart(self) -> None:
-        # LAN-243: index.html loads no style sheet itself, and neither sheet holds the other's rules.
+    def test_dist_keeps_single_stylesheet_without_legacy_rules(self) -> None:
+        # LAN-243 / LAN-266: index.html loads no style sheet itself; only the current cockpit stylesheet ships.
         dist = _ROOT / "frontend" / "dist"
         self.assertNotIn(".css", (dist / "index.html").read_text(encoding="utf-8"))
         sheets = [p.read_text(encoding="utf-8") for p in sorted((dist / "assets").glob("*.css"))]
-        new = [text for text in sheets if "--night-gap" in text]
-        old = [text for text in sheets if ".rail-brand" in text]
-        self.assertEqual((len(new), len(old)), (1, 1))
-        self.assertNotIn(".rail-brand", new[0])
-        self.assertIn("Host Grotesk", new[0])
-        self.assertNotIn("Host Grotesk", old[0])
-        self.assertNotIn("http", new[0], "the new cockpit must not fetch anything from outside")
+        self.assertEqual(len(sheets), 1)
+        sheet = sheets[0]
+        self.assertIn("--night-gap", sheet)
+        self.assertIn("Host Grotesk", sheet)
+        self.assertNotIn(".rail-brand", sheet)
+        self.assertNotIn("http", sheet, "the cockpit must not fetch anything from outside")
 
     def test_dist_favicon_is_yexun_mark(self) -> None:
         favicon = _ROOT / "frontend" / "dist" / "favicon.svg"
@@ -302,8 +293,6 @@ class TestCommittedFrontendDist(unittest.TestCase):
         assets = _ROOT / "frontend" / "dist" / "assets"
         woff2_names = [p.name for p in assets.glob("*.woff2")]
         for required_prefix in (
-            "NotoSerifSC-SemiBold-Subset",
-            "NotoSerifSC-Black-Subset",
             "YexunMono-Regular-Subset",
             "YexunMono-Medium-Subset",
             "HedvigLettersSerif-Latin",
@@ -314,7 +303,7 @@ class TestCommittedFrontendDist(unittest.TestCase):
                 any(name.startswith(required_prefix) for name in woff2_names),
                 f"missing {required_prefix} woff2 in {woff2_names}",
             )
-        for legacy in ("Geist", "AionDisplay", "Oxanium", "YexunSans"):
+        for legacy in ("Geist", "AionDisplay", "Oxanium", "YexunSans", "NotoSerifSC"):
             self.assertFalse(
                 any(legacy in name for name in woff2_names),
                 f"legacy font {legacy} must not ship in {woff2_names}",

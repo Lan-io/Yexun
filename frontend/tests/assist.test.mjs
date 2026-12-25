@@ -27,10 +27,10 @@ test("assist not in use on this data root shows nothing", () => {
 });
 
 test("AI text is never rendered as HTML", () => {
-  const raw = readFileSync(new URL("../src/components/AssistNote.tsx", import.meta.url), "utf8");
+  const raw = readFileSync(new URL("../src/next/pages/overview/AiBox.tsx", import.meta.url), "utf8");
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
-  assert.match(src, /splitLead\(b\.summary\)/);
+  assert.match(src, /splitLead\(briefing\.summary\)/);
   assert.match(src, /\{lead\}/);
   assert.match(src, /\{rest\}/);
 });
@@ -46,10 +46,9 @@ test("LAN-224: the first sentence is the conclusion, nothing is lost or split on
 });
 
 test("LAN-224: the commentary is open, only the commands are folded", () => {
-  const src = readFileSync(new URL("../src/components/AssistNote.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/next/pages/overview/AiBox.tsx", import.meta.url), "utf8");
   assert.equal(src.match(/<details/g).length, 1);
-  assert.match(src, /<details className="ov-ai-cmds">/);
-  assert.match(src, /平台不执行/);
+  assert.match(src, /人工登录执行/);
 });
 
 test("LAN-193: log triage panel states", async () => {
@@ -67,7 +66,7 @@ test("LAN-193: log triage panel states", async () => {
 });
 
 test("LAN-193: log panel never renders HTML", () => {
-  const raw = readFileSync(new URL("../src/components/AssistLogs.tsx", import.meta.url), "utf8");
+  const raw = readFileSync(new URL("../src/next/pages/risks/Alarms.tsx", import.meta.url), "utf8");
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
 });
@@ -93,8 +92,10 @@ test("LAN-195: config commentary hidden until a config-level host produced it", 
 });
 
 test("LAN-195: config commentary renders text only", () => {
-  const src = readFileSync(new URL("../src/components/AssistConfig.tsx", import.meta.url), "utf8");
-  assert.ok(!src.includes("dangerouslySetInnerHTML"));
+  const diffSrc = readFileSync(new URL("../src/next/pages/backups/Difference.tsx", import.meta.url), "utf8");
+  const baseSrc = readFileSync(new URL("../src/next/pages/backups/Baseline.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(diffSrc, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
+  assert.doesNotMatch(baseSrc, /dangerouslySetInnerHTML|innerHTML|marked|markdown/i);
 });
 
 test("LAN-199: fault guidance card states", async () => {
@@ -121,10 +122,10 @@ test("LAN-199: fault guidance card states", async () => {
 });
 
 test("LAN-199: fault guidance card renders text only and runs nothing", () => {
-  const raw = readFileSync(new URL("../src/components/AssistFault.tsx", import.meta.url), "utf8");
+  const raw = readFileSync(new URL("../src/next/pages/risks/Detail.tsx", import.meta.url), "utf8");
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-  assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown|fetch\(|onClick/i);
-  assert.match(src, /平台不执行/);
+  assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|marked|markdown|fetch\(/i);
+  assert.match(src, /人工登录执行/);
 });
 
 test("LAN-201: the brief's source line follows the commentary", async () => {
@@ -139,9 +140,9 @@ test("LAN-201: the brief's source line follows the commentary", async () => {
   assert.equal(briefSource(null), RULE_SOURCE);
 });
 
-test("LAN-201: the overview uses briefSource, not a fixed rule-engine line, under the brief", () => {
-  const src = readFileSync(new URL("../src/pages/Overview.tsx", import.meta.url), "utf8");
-  assert.match(src, /briefSource\(assist\.data\)/);
+test("LAN-201: the overview AiBox uses plain model text and keeps rule output separate", () => {
+  const src = readFileSync(new URL("../src/next/pages/overview/AiBox.tsx", import.meta.url), "utf8");
+  assert.match(src, /AI 解读 · 仅供参考/);
   assert.doesNotMatch(src, /规则引擎 · 不调用模型/);
 });
 

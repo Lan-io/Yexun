@@ -124,7 +124,7 @@ def default_holds_roots() -> tuple[Path, Path]:
 
 # Where a person may be sent after signing in: a page of the cockpit, nothing else. The text comes from outside,
 # so it is held against what such an address looks like, not searched for what is wrong with it.
-_PAGE = re.compile(r"/(?:deck|old|wall|next)(?:[/?][\w\-./~%=&@+,:?]*)?", re.ASCII)
+_PAGE = re.compile(r"/(?:deck|next)(?:[/?][\w\-./~%=&@+,:?]*)?", re.ASCII)
 _UP = re.compile(r"\.\.|%2e", re.IGNORECASE)
 
 

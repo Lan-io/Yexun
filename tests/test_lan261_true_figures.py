@@ -161,7 +161,7 @@ def test_a_queued_item_says_that_it_was_tried() -> None:
 
 @pytest.mark.parametrize(
     "address",
-    ["/next", "/next/", "/deck", "/wall", "/old", "/old/deck/risks?tab=change", "/next/history?date=2026-12-23&days=90", "/next?date=2026-12-23",
+    ["/next", "/next/", "/deck", "/next/history?date=2026-12-23&days=90", "/next?date=2026-12-23",
      "/next/risks/dev-01/env_fan_fault", "/next/backups?diff=dev-01@2026-12-23", "/deck/device/%E4%B8%AD"],
 )  # fmt: skip
 def test_back_to_the_page_asked_for(address: str) -> None:
@@ -173,7 +173,8 @@ def test_back_to_the_page_asked_for(address: str) -> None:
     ["", "/", "https://example.com/next", "//example.com/next", "/\\example.com", "\\\\example.com", "/next\\@example.com",
      "javascript:alert(1)", "/nextexample.com", "/oldexample.com", "/older", "/next.example.com", "/next@example.com", " /next", "/next\n", "/next\r\nSet-Cookie: a=b",
      "/\t/example.com", "/next/../export/registration.xlsx", "/next/%2e%2E/export/registration.xlsx", "/next/%2E./export/x",
-     "/export/registration.xlsx", "/api/auth/me", "/_gate/logout", "/next/\"><script>", "/next/中", "/next/#x", "/next/" + "a" * 600],
+     "/export/registration.xlsx", "/api/auth/me", "/_gate/logout", "/next/\"><script>", "/next/中", "/next/#x", "/next/" + "a" * 600,
+     "/wall", "/old", "/old/deck/risks?tab=change"],
 )  # fmt: skip
 def test_nowhere_else(address: str) -> None:
     assert page_of(address) == ""

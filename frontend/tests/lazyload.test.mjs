@@ -42,8 +42,8 @@ test("LAN-225: a page file that loads is passed through; a missing one fails onl
   await assert.rejects(gone(), /404/);
 });
 
-test("LAN-225: every page goes through loadPage, inside the guard", () => {
-  const src = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
-  assert.equal(src.match(/= lazy\(/g).length, src.match(/= lazy\(loadPage\(/g).length);
-  assert.match(src, /<PageGuard /);
+test("LAN-225: the cockpit entry goes through loadPage and shows bootFailed on error", () => {
+  const src = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+  assert.match(src, /loadPage\(\(\) => import\("\.\/next\/main"\)\)/);
+  assert.match(src, /bootFailed\(root\)/);
 });

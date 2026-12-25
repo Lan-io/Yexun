@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-266: Remove legacy cockpit (`/old`) and presentation mode (`/wall`) (2026-12-25)
+
+- **Removed**: legacy cockpit pages, components, styles, `/wall` presentation mode (`frontend/src/{App.tsx,deck.tsx,state.tsx,pages/,wall/,components/,styles/}`), unused legacy libs (`glass.ts`, `chain.ts`, `fleet.ts`, `health.ts`, `entry.ts`), `NotoSerifSC` subset fonts/license, and `glass.test.mjs` / `health.test.mjs`.
+- **Changed**: `frontend/src/main.tsx` now mounts `./next/main` directly with inline `bootFailed` and keeps `loadPage` reload-once protection (LAN-225). `src/aion/auth/service.py` `page_of` allowlist narrowed from `deck|old|wall|next` to `deck|next`.
+- **Changed**: updated frontend/Python tests, living docs (`DESIGN.md`, `PRODUCT.md`, READMEs, `docs/{accounts,cockpit-content,conventions,ops-migrate-gw-to-vm,ops-windows-cockpit}.md`, `docs/designs/yexun-wall.md`), and archived older `PROGRESS.md` rows to `docs/archive/progress-phase7.md`.
+- **Boundary**: kept `frontend/src/api/*`, `frontend/src/next/`, all shared `frontend/src/lib/*`, and active fonts (`HedvigLettersSerif`, `HostGrotesk`, `NotoSansSC`, `YexunMono`). No nightly, risk rule, or `AI-OM-assist` changes. No dependency.
+- **Verified**: `npm run build`, frontend tests, full `pytest`, `pyright`, `lint_markdown.py`, and CI checks (incl. `browsers` and `web-stack`).
+
 ### LAN-265: Overview device-state card fills the side column when AI box is absent (2026-12-25)
 
 - **Fixed**: when `AiBox` is not rendered (cloud demo, sample data or assist disabled), `.side` left a ~290 px empty gap below the device-state ring. `.side:has(> :only-child)` now lets the device-state card fill the column and centers its ring cleanly at desktop, tablet and phone widths.
