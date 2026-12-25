@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 **Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -29,6 +29,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-233 | `0dd31a9` | #294 | Q&A answers queries starting like an order; default-deny operation verbs cover review cases; not deployed |
 | LAN-264 | `35b41bc` | #296 | Motion switch removed from `/next`; motion always on unless OS requests reduced motion; not deployed |
 | LAN-263 | `6659e1d` | #293 | No 3D loaded where no graphics card can draw it; still picture clickable; backup missed count fixed; not deployed |
 | LAN-262 | `0686a54` | #292 | Six overviews opened at once take 0.3 s instead of 6.1 s; first come, first served; nginx lets five people open the cockpit at the same moment; not deployed |

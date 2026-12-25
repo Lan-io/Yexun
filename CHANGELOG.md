@@ -17,6 +17,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Way back**: open `/old`; or revert this one commit, which needs no restart; or the commit before the upgrade (`docs/ops-migrate-gw-to-vm.md`「切换到新界面」).
 - **Boundary**: no page is changed. No API, batch or nginx change, no dependency. Not deployed; merges after the owner has seen the new cockpit.
 
+### LAN-233: The Q&A answers questions that begin like an order (2026-12-24)
+
+- **Fixed**: 「帮我看看哪些设备关闭了端口」, 「帮我查一下最近重启过的设备」, 「给我看看今天有没有设备重启」 and 「把今天有端口关闭的设备列一下」 were refused as operations. The rule layer now reads clause by clause and defaults to refusing operation verbs unless the clause clearly asks about past events, causes, methods or status.
+- **Fixed**: orders the rule missed are refused there, not only by the router: 「把端口关了」, 「能不能重启下这台防火墙」, 「把配置改一下」, 「麻烦把这条策略禁用」, device-first, mixed English/Chinese, spaced/traditional variants, conditional actions, platform mutations and device command execution.
+- **Added**: a sentence that asks to look and to operate (「看看 dev-01，然后重启它」) is refused as a whole with its own answer, 「…请去掉操作的话单独再问一次」.
+- **Boundary**: scope, data levels, read-only command check and accounts are unchanged; nothing is ever executed on a device. No dependency. Not deployed.
+- **Verified**: full `pytest` (over 220 operation/query sentences, 16 new labelled questions), pyright, Markdown lint; router rates with characters only verified on holdout and an independent test set.
+
 ### LAN-264: Things move in the new cockpit, without a switch for it (2026-12-24)
 
 - **Removed** at the owner's word: the motion switch at the foot of the side bar and in the phone menu of `/next`, its icons, and the choice it kept in the browser. A choice kept from before no longer counts and is deleted when the page opens.
