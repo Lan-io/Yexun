@@ -98,6 +98,9 @@ function split(name: string): { kind: string; numbers: number[]; marks: string[]
   return { kind: found[1], numbers: found[2].split(/[/_:]/).map(Number), marks: found[2].match(/[/_:]/g) ?? [] };
 }
 
+/** True for an Ethernet physical port (management port included), matching the backend parser. */
+export const isPhysicalPort = (name: string): boolean => split(name.trim()) !== null;
+
 const SAME = words({
   gigabitethernet: "ge",
   xgigabitethernet: "xge",

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { lastText, roundText, type Bar, type Run, type Step } from "../../lib/board";
 import { ROUND_NAME } from "../../lib/collect";
 import { HOME } from "../../lib/sections";
+import { Duration } from "../../parts/Duration";
 import { Tip, useTip } from "../../parts/Tip";
 import { useSize } from "../../parts/useSize";
 import { useNext } from "../../state";
@@ -104,7 +105,7 @@ export function RunBoard({ run, steps, onDevice }: { run: Run; steps: Step[]; on
               {step.name}
             </dt>
             <dd className={step.seconds === null ? undefined : "num"} data-fault={step.fault || undefined}>
-              {step.seconds === null ? step.state : <Length seconds={step.seconds} />}
+              {step.seconds === null ? step.state : <Duration seconds={step.seconds} />}
             </dd>
             <dd>{step.when}</dd>
           </div>
@@ -112,22 +113,6 @@ export function RunBoard({ run, steps, onDevice }: { run: Run; steps: Step[]; on
       </dl>
       <Tip tip={tip} />
     </section>
-  );
-}
-
-function Length({ seconds }: { seconds: number }) {
-  const whole = Math.round(seconds);
-  return (
-    <>
-      {whole >= 60 && (
-        <>
-          {Math.floor(whole / 60)}
-          <small>分</small>
-        </>
-      )}
-      {whole >= 60 ? String(whole % 60).padStart(2, "0") : whole}
-      <small>秒</small>
-    </>
   );
 }
 

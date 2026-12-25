@@ -7,9 +7,11 @@ import {
   backupMarks,
   errorText,
   facts,
+  isInterfacePortName,
   lastCollected,
   lastText,
   membersOf,
+  missingRiskPorts,
   monthsOf,
   otherWarnings,
   panelNote,
@@ -21,6 +23,7 @@ import {
   runsSummary,
   temperatureSummary,
   topOf,
+  unparsedView,
   uptimeText,
 } from "../src/next/lib/device.ts";
 import { portCounts } from "../src/next/lib/chassis.ts";
@@ -112,16 +115,41 @@ test("active alarms: none, not rated and not asked are three things", () => {
   assert.match(lost.summary, /近期日志未取到/);
 });
 
-test("warnings said in the alarm section are not said twice", () => {
-  const rest = otherWarnings([warn("活跃告警未评估"), warn("Trap 缓冲未评估"), warn("近期日志未评估"), warn("NTP状态未评估")]);
+test("warnings said in the alarm section are not said twice, and total stays aligned", () => {
+  const list = [warn("活跃告警未评估"), warn("Trap 缓冲未评估"), warn("近期日志未评估"), warn("NTP状态未评估")];
+  const rest = otherWarnings(list);
   assert.deepEqual(rest.map((item) => item.message), ["NTP状态未评估"]);
+  const view = unparsedView(list);
+  assert.deepEqual([view.total, view.inAlarms, view.shown.length], [4, 3, 1]);
+  assert.equal(view.heading, "共 4 项输出未解析，按「未评估」处理，不能当作正常（另 3 项见下方「告警与日志」）。");
+  const solo = unparsedView([warn("NTP状态未评估")]);
+  assert.equal(solo.heading, "1 项输出未解析，按「未评估」处理，不能当作正常。");
+  assert.equal(unparsedView(list.slice(0, 3)).heading, "");
 });
 
 test("a night that kept 50 rows counts as before and says so", () => {
   const cut = device({ interfaces: { totals: { total: 232, up: 44, down: 187, admin_down: 1, error_in_sum: 0, error_out_sum: 0 }, sample: [row("GE1/0/1")] } });
   assert.deepEqual(portsCut(cut), { kept: 1, total: 232 });
-  assert.equal(portsSummary(cut), "Up 44，Down 187，管理关闭 1，含逻辑口，误码 0");
+  assert.equal(portsSummary(cut), "Up 44，Down 187，管理关闭 1，含逻辑口，仅存 1/232 行，误码 0");
   assert.equal(portsCut(device()), null);
+});
+
+test("missing risk ports are reported only for interface names on truncated samples", () => {
+  assert.deepEqual(
+    ["GigabitEthernet4/1/2", "40GE1/0/1", "Vlanif522", "CHASSIS 1", "Optical4"].map(isInterfacePortName),
+    [true, true, true, false, false],
+  );
+  const cut = device({
+    interfaces: {
+      totals: { total: 56, up: 39, down: 16, admin_down: 1 },
+      sample: [row("GigabitEthernet4/1/2(10G)"), row("GigabitEthernet4/0/8(10G)"), row("Vlanif522")],
+    },
+  });
+  assert.deepEqual(
+    missingRiskPorts(cut, ["GigabitEthernet4/1/2", "GigabitEthernet4/0/8", "40GE1/0/1", "40GE1/0/1", "CHASSIS 1", "Optical4", "Vlanif522"]),
+    ["40GE1/0/1"],
+  );
+  assert.deepEqual(missingRiskPorts(device(), ["40GE1/0/1"]), []);
 });
 
 test("the port summary counts what the panel draws", () => {
@@ -133,6 +161,7 @@ test("the port summary counts what the panel draws", () => {
 test("ports with a risk come first; the collected line keeps its words", () => {
   const rows = portRows(device({ interfaces: { totals: {}, sample: [row("Vlanif2"), row("GE1/0/10"), row("GE1/0/2", "down")] } }), (name) => (name === "GE1/0/10" ? "P2" : ""));
   assert.deepEqual(rows.map((item) => item.name), ["GE1/0/10", "GE1/0/2", "Vlanif2"]);
+  assert.deepEqual(rows.map((item) => item.physical), [true, true, false]);
   assert.equal(rows[1].line, "down  0");
 });
 
@@ -210,10 +239,10 @@ test("a scale without a fixed top leaves room over the highest value, and has on
   assert.ok(topOf([]) > 0 && topOf([0, null]) > 0);
 });
 
-test("the counts under the drawing are those of the ports in it; the management port has its own words", () => {
+test("the counts under the drawing include management ports; management ports are also listed by name", () => {
   const sample = [row("GE1/0/1"), row("GE1/0/2", "down"), row("GE1/0/3", "down"), row("Vlanif10"), row("MEth0/0/1")];
   const panel = buildPanel(device({ interfaces: { totals: { total: 5 }, sample } }), new Map());
-  const { drawn, management } = portCounts(panel, new Set([portKey("GE1/0/3")]));
-  assert.deepEqual(drawn, { up: 1, down: 2, off: 0, other: 0, hot: 1 });
+  const { all, management } = portCounts(panel, new Set([portKey("GE1/0/3")]));
+  assert.deepEqual(all, { up: 2, down: 2, off: 0, other: 0, hot: 1 });
   assert.deepEqual(management.map((port) => port.name), ["MEth0/0/1"]);
 });

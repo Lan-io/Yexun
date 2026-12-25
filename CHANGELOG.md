@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-268: Fix cockpit review consistency issues (2026-12-26)
+
+- **Fixed (D1, D2, D6)** (`panel.ts`, `chassis.ts`, `device.ts`, `Stage.tsx`, `Sections.tsx`, `Problems.tsx`, `useFront.ts`, `Detail.tsx`): `portCounts()` now includes management ports to match `panel`, `portsInUse`, `portsSummary`, and backend `physical_total`/`physical_up` (legend says `其中管理口 …`); full interface drawers gain an `全部（含逻辑口） / 仅物理口` scope toggle defaulting to all rows; truncated samples show `仅存 kept/total 行` (dropping hardcoded `前 N 个`), label the status filter `已存 kept/total`, and report missing interface names referenced by risks (skipping non-interface hardware labels).
+- **Fixed (D4)** (`device.ts`, `Problems.tsx`): added `unparsedView()` so the device page keeps the overview's total `parse_warnings` count and explicitly notes entries shown under `告警与日志`.
+- **Fixed (D5, D3, O1, §7)** (`Sections.tsx`, `docs/cockpit-guide.md`, `dates.ts`, `state.tsx`, `History.tsx`, `Shell.tsx`): `查看解析提示` links to `/deck/risks/parse`; guide line updated to OS `prefers-reduced-motion` (LAN-264); `cockpitLink()` preserves `days=90` when returning to `/deck/history`; nav risk badge reuses `riskBook(fleet.data).total`.
+- **Fixed (D7)** (`units.ts`, `parts/Duration.tsx`, `collect.ts`, `board.ts`, `Figures.tsx`, `RunBoard.tsx`, `History.tsx`, `history.css`): unified `basic`/`standard` duration clock on `runs.<round>` (falling back to pipeline timestamps when absent) and exact `durationText`/`<Duration>` rendering, removed `roundDuration`, and widened the mobile history `用时` column (`48px` → `68px`).
+- **Docs**: updated `docs/cockpit-content.md` port legend rule and `docs/cockpit-guide.md`.
+- **Boundary**: frontend and docs only; no change to collection, parsers, risk rules, API schemas, nginx, or dependencies.
+- **Verified**: `node --test "tests/*.test.mjs"` (291/291), `npm run build`, `pytest tests` (1897 passed, 42 skipped), `pyright` (0 errors), `lint_markdown.py` (37 files), live browser check on temp sample data.
+
 ### LAN-267: Fix `log_triage` thinking cutoffs and `fault_guide` false-positive checks (2026-12-25)
 
 - **Changed** (`src/aion/assist/logs.py`, `logs-v3`): trimmed `LINE_MAX` to 240 and `INPUT_CHARS` to 7500 while keeping round-robin coverage across devices, raised `ANSWER_TOKENS` to 24000 (still under 32K tokens total), and instructed the model to group concisely without re-checking drafts line by line.

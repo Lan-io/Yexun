@@ -4,6 +4,7 @@ import { api, useBehind } from "../api/client";
 import { batchNotice } from "./lib/batch";
 import { clockText, neighbours, monthDay } from "./lib/dates";
 import { demoData, HOME, identity, MAIN, OTHER, sectionOf, visible, type Section, type SectionKey } from "./lib/sections";
+import { riskBook } from "./lib/risks";
 import { readTheme, saveTheme, type Theme } from "./lib/theme";
 import { DayPicker } from "./parts/DayPicker";
 import { Finder } from "./parts/Finder";
@@ -130,7 +131,10 @@ function Brand() {
 function Entry({ section, current, tip = false }: { section: Section; current: SectionKey | null; tip?: boolean }) {
   const { fleet, link } = useNext();
   // Every risk row of the night, P3 and held ones included. No report, or not read: no number.
-  const total = section.key === "risks" ? fleet.data?.analysis?.risks?.length : undefined;
+  const total = useMemo(
+    () => (section.key === "risks" && fleet.data?.analysis ? riskBook(fleet.data).total : undefined),
+    [section.key, fleet.data],
+  );
   const name = total === undefined ? section.name : `${section.name} ${total} 条`;
   return (
     <Link

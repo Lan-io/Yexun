@@ -195,7 +195,14 @@ export function stepsOf(stages: readonly Stage[], fleet: FleetPayload, pipeline:
     const own = pipeline && isTonight(pipeline, fleet.date) ? pipeline.stages[i] : undefined;
     const run = i < 2 ? fleet.runs[ROUNDS[i]] : null;
     const good = stage.dot === "done" || stage.dot === "part";
-    const seconds = own ? secondsBetween(own.started_at, own.finished_at) : secondsBetween(run?.started_at, run?.finished_at);
+    const seconds =
+      i < 2 && run?.started_at && run?.finished_at
+        ? typeof run.duration_s === "number"
+          ? run.duration_s
+          : secondsBetween(run.started_at, run.finished_at)
+        : own
+          ? secondsBetween(own.started_at, own.finished_at)
+          : secondsBetween(run?.started_at, run?.finished_at);
     return {
       name: stage.name,
       seconds: good ? seconds : null,

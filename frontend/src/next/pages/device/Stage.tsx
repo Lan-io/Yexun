@@ -57,7 +57,7 @@ export function Stage({
       ? "近 30 夜未取到，没有可参照的面板。"
       : `没有可参照的面板。${lastText(before.day)}。`
     : cut
-      ? `这一夜只存了 ${cut.total} 个接口里的前 ${cut.kept} 个，画不全，请看下面「接口」里的清单。`
+      ? `这一夜只存了 ${cut.kept}/${cut.total} 个接口，画不全，请看下面「接口」里的清单。`
       : noFront(device, word, before.day);
   return (
     <section className="pane device-stage" aria-label="设备面板">
@@ -81,27 +81,27 @@ export function Stage({
   );
 }
 
-/** How many ports the drawing shows in which state. */
+/** How many physical ports the device has in each state (management ports included). */
 function Counts({ panel, hot }: { panel: Panel; hot: ReadonlySet<string> }) {
-  const { drawn, management } = useMemo(() => portCounts(panel, hot), [panel, hot]);
+  const { all, management } = useMemo(() => portCounts(panel, hot), [panel, hot]);
   return (
     <>
       {(["up", "down", "off", "other"] as const).map(
         (state) =>
-          (drawn[state] > 0 || state === "up" || state === "down") && (
+          (all[state] > 0 || state === "up" || state === "down") && (
             <span key={state}>
               <i data-port={state} />
-              {PORT_TEXT[state]} {drawn[state]} 口
+              {PORT_TEXT[state]} {all[state]} 口
             </span>
           ),
       )}
-      {drawn.hot > 0 && (
+      {all.hot > 0 && (
         <span>
           <i data-hot="" />
-          有风险 {drawn.hot} 口
+          有风险 {all.hot} 口
         </span>
       )}
-      {management.length > 0 && <span>管理口 {management.map((port) => `${port.name} ${PORT_TEXT[port.state]}`).join("，")}</span>}
+      {management.length > 0 && <span>其中管理口 {management.map((port) => `${port.name} ${PORT_TEXT[port.state]}`).join("，")}</span>}
     </>
   );
 }

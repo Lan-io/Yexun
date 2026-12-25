@@ -10,6 +10,7 @@ import {
   commandName,
   megabytes,
   memberValue,
+  missingRiskPorts,
   placeText,
   portRows,
   portsCut,
@@ -59,6 +60,7 @@ export function Sections({
   const none = <p className="quiet">{failed ? `${word}采集失败，没有数据。` : `${word}没有数据。`}</p>;
   const levels = useMemo(() => new Map([...levelOf].map(([name, level]) => [portKey(name), level])), [levelOf]);
   const ports = useMemo(() => portRows(device, (name) => levels.get(portKey(name)) ?? ""), [device, levels]);
+  const missingPorts = useMemo(() => missingRiskPorts(device, [...levelOf.keys()]), [device, levelOf]);
   const hurt = ports.some((row) => row.level);
   const { interfaces, environment, resources } = device;
   const temps = environment?.temperature?.items ?? [];
@@ -66,7 +68,7 @@ export function Sections({
   const serial = text(identity?.serial_number);
 
   const drawers: { key: string; name: string; summary: string; body: () => ReactNode }[] = [
-    { key: "ports", name: "接口", summary: portsSummary(device), body: () => (interfaces ? <Interfaces rows={ports} cut={portsCut(device)} /> : none) },
+    { key: "ports", name: "接口", summary: portsSummary(device), body: () => (interfaces ? <Interfaces rows={ports} cut={portsCut(device)} missingPorts={missingPorts} /> : none) },
     {
       key: "heat",
       name: "温度与内存",
@@ -162,7 +164,7 @@ export function Alarms({ device }: { device: DevicePayload }) {
         {view.unrated ? (
           <div className="section-warn">
             <span>活跃告警未评估：告警命令输出未识别，不能当作正常。</span>
-            <Link to={link(`${HOME}/risks`)}>查看解析提示</Link>
+            <Link to={link(`${HOME}/risks/parse`)}>查看解析提示</Link>
           </div>
         ) : (
           alarms.active_sample.length === 0 && (
@@ -223,12 +225,27 @@ export function Alarms({ device }: { device: DevicePayload }) {
 
 const STATES: PortState[] = ["up", "down", "off", "other"];
 
-function Interfaces({ rows, cut }: { rows: readonly PortRow[]; cut: { kept: number; total: number } | null }) {
+function Interfaces({
+  rows,
+  cut,
+  missingPorts,
+}: {
+  rows: readonly PortRow[];
+  cut: { kept: number; total: number } | null;
+  missingPorts: readonly string[];
+}) {
+  const [scope, setScope] = useState<"all" | "physical">("all");
   const [state, setState] = useState<PortState | "">("");
   const [find, setFind] = useState("");
+  const physicalCount = useMemo(() => rows.filter((row) => row.physical).length, [rows]);
+  const hasBoth = !cut && physicalCount > 0 && physicalCount < rows.length;
+  const scoped = useMemo(
+    () => (hasBoth && scope === "physical" ? rows.filter((row) => row.physical) : rows),
+    [hasBoth, scope, rows],
+  );
   const words = find.trim().toLowerCase();
-  const found = rows.filter((row) => (!state || portState(row.state) === state) && `${row.name} ${row.line}`.toLowerCase().includes(words));
-  const count = (key: PortState) => rows.filter((row) => portState(row.state) === key).length;
+  const found = scoped.filter((row) => (!state || portState(row.state) === state) && `${row.name} ${row.line}`.toLowerCase().includes(words));
+  const count = (key: PortState) => scoped.filter((row) => portState(row.state) === key).length;
   const columns: Column<PortRow>[] = [
     {
       key: "name",
@@ -245,22 +262,37 @@ function Interfaces({ rows, cut }: { rows: readonly PortRow[]; cut: { kept: numb
   ];
   return (
     <>
+      {cut && missingPorts.length > 0 && (
+        <p className="section-warn">
+          当夜只存了 {cut.kept}/{cut.total} 行接口，风险涉及的 {missingPorts.join("、")} 未在已存清单中。
+        </p>
+      )}
       <div className="section-line">
+        {hasBoth && (
+          <div className="segments" role="group" aria-label="接口范围">
+            <button type="button" aria-pressed={scope === "all"} onClick={() => setScope("all")}>
+              全部（含逻辑口）<span>{rows.length}</span>
+            </button>
+            <button type="button" aria-pressed={scope === "physical"} onClick={() => setScope("physical")}>
+              仅物理口<span>{physicalCount}</span>
+            </button>
+          </div>
+        )}
         <div className="segments" role="group" aria-label="按状态筛选接口">
           {(["", ...STATES.filter((key) => count(key) > 0)] as const).map((key) => (
             <button key={key} type="button" aria-pressed={state === key} onClick={() => setState(key)}>
-              {key ? PORT_TEXT[key] : "全部"}
-              <span>{key ? count(key) : rows.length}</span>
+              {key ? PORT_TEXT[key] : cut ? "已存" : "全部"}
+              <span>{key ? count(key) : cut ? `${cut.kept}/${cut.total}` : scoped.length}</span>
             </button>
           ))}
         </div>
         <input type="search" placeholder="接口名或描述" aria-label="过滤接口" value={find} onChange={(event) => setFind(event.target.value)} />
       </div>
-      <Short key={`${state} ${words}`} rows={found} what="个接口">
+      <Short key={`${scope} ${state} ${words}`} rows={found} what="个接口">
         {(shown) => <Table caption="接口" columns={columns} rows={shown} rowKey={(row) => row.name} />}
       </Short>
       <p className="count">
-        {cut && `这一夜只存了 ${cut.total} 个接口里的前 ${cut.kept} 个。`}
+        {cut && `这一夜只存了 ${cut.kept}/${cut.total} 行接口，上方筛选仅计已存行，按钮摘要为全部 ${cut.total} 个接口（含逻辑口）的合计。`}
         先列有风险的端口，其余按接口名。误码是端口累计计数，只作提示，不定级、不扣分。
       </p>
     </>

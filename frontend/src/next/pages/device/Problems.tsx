@@ -1,7 +1,7 @@
 import type { DevicePayload } from "../../../api/types";
 import { isHot } from "../../lib/board";
 import { monthDay } from "../../lib/dates";
-import { otherWarnings, quietNote } from "../../lib/device";
+import { missingRiskPorts, portsCut, quietNote, unparsedView } from "../../lib/device";
 import type { Night } from "../../lib/nights";
 import { holdText, rank, replacedText, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
 import { Missing } from "../../parts/Notes";
@@ -34,16 +34,17 @@ export function Problems({
   onRetry: () => void;
 }) {
   const { word } = useNext();
-  const warnings = otherWarnings(device.analysis.parse_warnings ?? []);
+  const unparsed = unparsedView(device.analysis.parse_warnings ?? []);
+  const cut = portsCut(device);
   const lines = row?.lines ?? [];
   const recovered = row?.recovered ?? [];
-  const note = quietNote(row, view.hasReport, word, warnings.length > 0);
+  const note = quietNote(row, view.hasReport, word, unparsed.shown.length > 0);
   return (
     <section className="pane problems" aria-label="当前问题">
       {lines.length > 0 && (
         <ul>
           {lines.map((line) => (
-            <Problem key={line.key} line={line} open={line.key === active} alone={lines.length === 1} nights={bands.get(line.row.code ?? "")} dates={dates} word={word} onPick={onPick} />
+            <Problem key={line.key} line={line} device={device} cut={cut} open={line.key === active} alone={lines.length === 1} nights={bands.get(line.row.code ?? "")} dates={dates} word={word} onPick={onPick} />
           ))}
         </ul>
       )}
@@ -55,12 +56,12 @@ export function Problems({
       )}
       {note && <p className="problems-quiet">{note}</p>}
       {recovered.length > 0 && <p className="problems-back">{`${word}恢复：${recovered.join("；")}`}</p>}
-      {warnings.length > 0 && (
+      {unparsed.shown.length > 0 && (
         <div className="problems-warn">
           <p>
-            <b>{warnings.length} 项输出未解析，按「未评估」处理，不能当作正常。</b>
+            <b>{unparsed.heading}</b>
           </p>
-          {warnings.map((item, i) => (
+          {unparsed.shown.map((item, i) => (
             <p key={i}>{item.message}</p>
           ))}
         </div>
@@ -72,6 +73,8 @@ export function Problems({
 
 function Problem({
   line,
+  device,
+  cut,
   open,
   alone,
   nights,
@@ -80,6 +83,8 @@ function Problem({
   onPick,
 }: {
   line: RiskLine;
+  device: DevicePayload;
+  cut: { kept: number; total: number } | null;
   open: boolean;
   alone: boolean;
   nights: Night[] | undefined;
@@ -90,6 +95,7 @@ function Problem({
   const { hold } = line;
   const age = line.fresh && !line.held ? `${word}新增` : line.days !== null ? `已持续 ${line.days} 夜` : "";
   const added = line.addedPorts > 0 ? `${word}新增 ${line.addedPorts} 个端口` : line.held ? "" : replacedText(line);
+  const missing = cut ? missingRiskPorts(device, line.row.ports?.length ? line.row.ports : line.row.port ? [line.row.port] : []) : [];
   const { impact, recommendation } = line.row;
   const head = (
     <>
@@ -113,6 +119,11 @@ function Problem({
         <span>{nights && dates.length ? monthDay(dates[0]) : ""}</span>
         <span data-hot={isHot(line) || undefined}>{[age, added].filter(Boolean).join("，")}</span>
       </p>
+      {cut && missing.length > 0 && (
+        <p className="problems-missing">
+          {missing.join("、")} 未在当夜已存的 {cut.kept}/{cut.total} 行接口清单中。
+        </p>
+      )}
       {hold && (hold.state === "active" || line.due) && (
         <p className="problems-hold">
           {line.due ? "挂起已到期" : "已挂起"}：{holdText(hold)}

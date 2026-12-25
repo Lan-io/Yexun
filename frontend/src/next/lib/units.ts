@@ -17,21 +17,34 @@ export function secondsBetween(start: string | null | undefined, end: string | n
   return a === null || b === null || b < a ? null : b - a;
 }
 
-/** 「6 分 53 秒」. */
-export function durationText(seconds: number): string {
+export interface DurationPart {
+  value: number;
+  unit: string;
+  /** Zero-pad seconds when preceded by minutes (e.g. 7 分 05 秒). */
+  pad?: boolean;
+}
+
+/** Parts for rendering a duration with Roll/small units; matches `durationText` semantics. */
+export function durationParts(seconds: number): DurationPart[] {
   const whole = Math.round(seconds);
-  if (whole < 60) return `${whole} 秒`;
+  if (whole < 60) return [{ value: whole, unit: "秒" }];
   if (whole >= 3600) {
     // Rounded before it is split, so that 1:59:58 is 2 小时 and never 1 小时 60 分.
     const minutes = Math.round(whole / 60);
-    return minutes % 60 ? `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分` : `${minutes / 60} 小时`;
+    return minutes % 60
+      ? [{ value: Math.floor(minutes / 60), unit: "小时" }, { value: minutes % 60, unit: "分" }]
+      : [{ value: minutes / 60, unit: "小时" }];
   }
-  return whole % 60 ? `${Math.floor(whole / 60)} 分 ${whole % 60} 秒` : `${whole / 60} 分`;
+  return whole % 60
+    ? [{ value: Math.floor(whole / 60), unit: "分" }, { value: whole % 60, unit: "秒", pad: true }]
+    : [{ value: whole / 60, unit: "分" }];
 }
 
-/** The same rounded to one unit, as figure and unit: 11 分. */
-export function roundDuration(seconds: number): [value: string, unit: string] {
-  return seconds < 60 ? [String(Math.round(seconds)), "秒"] : [String(Math.round(seconds / 60)), "分"];
+/** 「6 分 53 秒」. */
+export function durationText(seconds: number): string {
+  return durationParts(seconds)
+    .map((part) => `${part.pad ? String(part.value).padStart(2, "0") : part.value} ${part.unit}`)
+    .join(" ");
 }
 
 export function sizeText(bytes: number | null | undefined): string {

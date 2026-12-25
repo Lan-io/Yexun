@@ -6,7 +6,7 @@ import type { AssistPayload, DeviceCard, FleetPayload, MatrixCell, PipelinePaylo
 import { skipReason, type AssistRun } from "../../lib/assistRun.ts";
 import { stageDue, stageLabel, stageReason, waitMinutes } from "../../lib/pipeline.ts";
 import { monthDay } from "./dates.ts";
-import { clock, durationText, roundDuration, secondsBetween, stampSeconds } from "./units.ts";
+import { clock, durationText, secondsBetween, stampSeconds } from "./units.ts";
 import { failReason } from "./wording.ts";
 
 export type Round = "basic" | "standard";
@@ -38,15 +38,27 @@ export interface Stage {
   unknown?: boolean;
 }
 
-const span = (start: string | null | undefined, end: string | null | undefined): string[] => {
+const span = (start: string | null | undefined, end: string | null | undefined, exactSeconds?: number | null): string[] => {
   const from = clock(start);
   const to = clock(end);
   if (from && to) {
-    const seconds = secondsBetween(start, end);
+    const seconds = typeof exactSeconds === "number" ? exactSeconds : secondsBetween(start, end);
     return [`${from} 至 ${to}`, ...(seconds === null ? [] : [`用时 ${durationText(seconds)}`])];
   }
   return from ? [`${from} 开始`] : to ? [`${to} 结束`] : [];
 };
+
+/** Prefer the round's own summary clock so Collect, Overview and History agree; fall back to wrapper timestamps. */
+function roundSpan(run: RunSummary | null, row?: PipelineStage): { start: string | null | undefined; end: string | null | undefined; seconds: number | null } {
+  if (run?.started_at && run?.finished_at) {
+    return {
+      start: run.started_at,
+      end: run.finished_at,
+      seconds: typeof run.duration_s === "number" ? run.duration_s : secondsBetween(run.started_at, run.finished_at),
+    };
+  }
+  return { start: row?.started_at, end: row?.finished_at, seconds: secondsBetween(row?.started_at, row?.finished_at) };
+}
 
 /** What became of the devices of a round that did not all answer; nothing when all did, the figure of the page has that. */
 function shortfall(run: RunSummary | null): string[] {
@@ -88,11 +100,12 @@ function tonightStage(p: PipelinePayload, row: PipelineStage, run: RunSummary | 
   const why = stageReason(row);
   if (row.state === "complete") {
     const short = shortfall(run);
+    const time = row.stage === "basic" || row.stage === "standard" ? roundSpan(run, row) : { start: row.started_at, end: row.finished_at, seconds: null };
     return {
       name,
       state: ["完成", ...short].join("，"),
       dot: short.length ? "part" : "done",
-      lines: [...span(row.started_at, row.finished_at), ...(row.lock_wait_s ? [`等锁 ${waitMinutes(row.lock_wait_s)} 分`] : [])],
+      lines: [...span(time.start, time.end, time.seconds), ...(row.lock_wait_s ? [`等锁 ${waitMinutes(row.lock_wait_s)} 分`] : [])],
     };
   }
   const stage: Stage = { name, state: stageLabel(row), dot: DOT[row.state] ?? "bad", lines: [], why };
@@ -121,7 +134,7 @@ function pastRound(round: Round, run: RunSummary | null, log: BatchLog): Stage {
   if (!run) return { name, state: log === "reading" ? "读取中" : log ? "未取到" : "没有记录", dot: "wait", lines: [], unknown: log !== "" };
   const short = shortfall(run);
   if (!run.finished_at) return { name, state: "没有结束记录", dot: "part", lines: span(run.started_at, null) };
-  return { name, state: ["完成", ...short].join("，"), dot: short.length ? "part" : "done", lines: span(run.started_at, run.finished_at) };
+  return { name, state: ["完成", ...short].join("，"), dot: short.length ? "part" : "done", lines: span(run.started_at, run.finished_at, run.duration_s) };
 }
 
 export interface AiInput {
@@ -378,7 +391,7 @@ export function collectHead({
   const lengths = ROUNDS.map((round) => runs[round]?.duration_s ?? null);
   const time =
     lengths[0] !== null && lengths[1] !== null
-      ? `基础巡检和标准巡检共用时 ${roundDuration(lengths[0] + lengths[1]).join(" ")}。`
+      ? `基础巡检和标准巡检共用时 ${durationText(lengths[0] + lengths[1])}。`
       : ROUNDS.filter((_, i) => lengths[i] === null && !stages[i]?.unknown && !stages[i]?.state.startsWith("完成"))
           .map((round) => `没有${ROUND_NAME[round]}的结束记录。`)
           .join("");

@@ -89,3 +89,12 @@ export function otherNight(search: string, day: string | null): string {
   const text = next.toString();
   return text && `?${text}`;
 }
+
+/** Address inside the cockpit keeping the selected night, plus 90-night span only for the history page. */
+export function cockpitLink(path: string, asked: string | null, latest: string | null, historyDays: 30 | 90): string {
+  const next = new URLSearchParams();
+  if (asked && asked !== latest) next.set("date", asked);
+  if (historyDays === 90 && /\/history$/.test(path)) next.set("days", "90");
+  const text = next.toString();
+  return text ? `${path}?${text}` : path;
+}

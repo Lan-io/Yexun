@@ -3,7 +3,7 @@ import type { BackupCell, DevicePayload, MetaDetail, ParseWarning, TempItem, Tre
 import { monthDay } from "./dates.ts";
 import type { Night } from "./nights.ts";
 import { missedText, rank, type FleetRow } from "./overview.ts";
-import { buildPanel, comparePorts, partState } from "./panel.ts";
+import { buildPanel, comparePorts, isPhysicalPort, partState, portKey } from "./panel.ts";
 import { words } from "../../lib/words.ts";
 
 /** Newest night before the one on screen on which the device was collected; null within the 30 nights. */
@@ -159,6 +159,27 @@ export function otherWarnings(warnings: readonly ParseWarning[]): ParseWarning[]
   return warnings.filter((row) => !/^(?:活跃告警|Trap|近期日志)/.test(row.message ?? ""));
 }
 
+export interface UnparsedView {
+  total: number;
+  shown: ParseWarning[];
+  inAlarms: number;
+  heading: string;
+}
+
+/** Keeps the total warning count aligned with the overview while explaining entries shown under Alarms & Logs. */
+export function unparsedView(warnings: readonly ParseWarning[]): UnparsedView {
+  const shown = otherWarnings(warnings);
+  const total = warnings.length;
+  const inAlarms = total - shown.length;
+  const heading =
+    shown.length === 0
+      ? ""
+      : inAlarms > 0
+        ? `共 ${total} 项输出未解析，按「未评估」处理，不能当作正常（另 ${inAlarms} 项见下方「告警与日志」）。`
+        : `${total} 项输出未解析，按「未评估」处理，不能当作正常。`;
+  return { total, shown, inAlarms, heading };
+}
+
 // ------------------------------------------------------------------ tables
 
 type QuietRow = Pick<FleetRow, "card" | "lines" | "failed" | "measured" | "note" | "unparsed" | "group">;
@@ -179,6 +200,32 @@ export interface PortRow {
   /** The collected line without the name in front. */
   line: string;
   level: string;
+  physical: boolean;
+}
+
+const LOGICAL_INTERFACE_RE = /^(?:vlanif|vlan-if|eth-trunk|bagg|bond|loopback|inloop|null|tunnel|virtual-if|aux|cellular|ppp)\d/i;
+
+/** True for physical or logical interface names, false for chassis/optical/fan/power labels. */
+export const isInterfacePortName = (name: string): boolean => {
+  const trimmed = name.trim();
+  return Boolean(trimmed) && (isPhysicalPort(trimmed) || LOGICAL_INTERFACE_RE.test(trimmed));
+};
+
+/** Interface names referenced by risks that are missing from a truncated interface sample. */
+export function missingRiskPorts(device: DevicePayload, ports: readonly string[]): string[] {
+  if (!portsCut(device) || !device.interfaces) return [];
+  const present = new Set(device.interfaces.sample.map((row) => portKey(row.name ?? "")));
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of ports) {
+    const name = raw.trim();
+    if (!isInterfacePortName(name)) continue;
+    const key = portKey(name);
+    if (present.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    missing.push(name);
+  }
+  return missing;
 }
 
 /** Ports with a risk first, then by name. ``levels``: port key → level. */
@@ -187,7 +234,13 @@ export function portRows(device: DevicePayload, level: (name: string) => string)
     .map((row) => {
       const name = row.name ?? "";
       const line = (row.line ?? "").trim();
-      return { name, state: row.state ?? "", line: name && line.startsWith(name) ? line.slice(name.length).trim() : line, level: level(name) };
+      return {
+        name,
+        state: row.state ?? "",
+        line: name && line.startsWith(name) ? line.slice(name.length).trim() : line,
+        level: level(name),
+        physical: isPhysicalPort(name),
+      };
     })
     .sort((a, b) => (a.level || "P9").localeCompare(b.level || "P9") || comparePorts(a.name, b.name));
 }
@@ -198,7 +251,8 @@ export function portsSummary(device: DevicePayload): string {
   if (!device.interfaces || !totals) return "—";
   const panel = buildPanel(device, new Map());
   const drawn = panel.up + panel.down + panel.off + panel.other;
-  const whole = !portsCut(device) && drawn > 0;
+  const cut = portsCut(device);
+  const whole = !cut && drawn > 0;
   const [up, down, off, other] = whole
     ? [panel.up, panel.down, panel.off, panel.other]
     : [totals.up ?? 0, totals.down ?? 0, totals.admin_down ?? 0, totals.other ?? 0];
@@ -208,6 +262,7 @@ export function portsSummary(device: DevicePayload): string {
     off ? `管理关闭 ${off}` : "",
     other ? `状态未知 ${other}` : "",
     whole ? (logical ? `另有逻辑口 ${logical} 个` : "") : "含逻辑口",
+    cut ? `仅存 ${cut.kept}/${cut.total} 行` : "",
     errorText(totals),
   ]
     .filter(Boolean)

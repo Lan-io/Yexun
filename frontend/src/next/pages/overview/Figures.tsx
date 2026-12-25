@@ -3,6 +3,7 @@ import { changedCount, changeText, lengthOf, openRound, roundText, type Bar, typ
 import { monthDay } from "../../lib/dates";
 import type { HistoryNight } from "../../lib/history";
 import type { Overview } from "../../lib/overview";
+import { Duration } from "../../parts/Duration";
 import { Curve, Figure, rangeText } from "../../parts/Figure";
 import { Roll } from "../../parts/Roll";
 import { Tip, useTip } from "../../parts/Tip";
@@ -61,7 +62,6 @@ export function Figures({
     ) : (
       "—"
     );
-  const whole = Math.round(seconds ?? 0);
   return (
     <>
       <Figure name="健康设备率" value={number(rate, "%")} note={day || changeText(rate, before?.rate, " 个百分点") || (rate === null ? "没有简报" : "")}>
@@ -93,22 +93,7 @@ export function Figures({
       </Figure>
       <Figure
         name="巡检用时"
-        value={
-          seconds === null ? (
-            "—"
-          ) : (
-            <>
-              {whole >= 60 && (
-                <>
-                  <Roll value={Math.floor(whole / 60)} quick={quick} />
-                  <small>分</small>
-                </>
-              )}
-              {whole >= 60 ? String(whole % 60).padStart(2, "0") : whole}
-              <small>秒</small>
-            </>
-          )
-        }
+        value={seconds === null ? "—" : <Duration seconds={seconds} roll quick={quick} />}
         note={past ? [day, seconds === null ? "没有用时记录" : ""].filter(Boolean).join("，") : length.note || changeText(seconds, before?.seconds, " 秒")}
       >
         <Curve none={none} dashed values={nights.map((item) => item.seconds)} pick={pick} label={rangeText(nights.map((item) => item.seconds), " 秒")} />

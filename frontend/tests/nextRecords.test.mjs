@@ -6,7 +6,7 @@ import { aiStage, axisOf, beforeText, byStart, collectFigure, collectHead, devic
 import { addDays } from "../src/next/lib/dates.ts";
 import { buildOverview } from "../src/next/lib/overview.ts";
 import { filesOf, heldLevels, historyNights, periodText, rateFloor, recordsOf } from "../src/next/lib/history.ts";
-import { clock, durationText, roundDuration, secondsBetween, sizeText } from "../src/next/lib/units.ts";
+import { clock, durationParts, durationText, secondsBetween, sizeText } from "../src/next/lib/units.ts";
 
 const DAY = "2026-12-23";
 const day = (n) => addDays(DAY, n);
@@ -20,8 +20,10 @@ test("times, durations and sizes", () => {
   assert.deepEqual([9, 60, 413, 3000, 3600, 5400].map(durationText), ["9 秒", "1 分", "6 分 53 秒", "50 分", "1 小时", "1 小时 30 分"]);
   // A few seconds before the full hour: carried over, never 「60 分」.
   assert.deepEqual([3599, 3629, 3630, 7169, 7170, 7198, 7200].map(durationText), ["59 分 59 秒", "1 小时", "1 小时 1 分", "1 小时 59 分", "2 小时", "2 小时", "2 小时"]);
-  assert.deepEqual(roundDuration(657), ["11", "分"]);
-  assert.deepEqual(roundDuration(0), ["0", "秒"]);
+  assert.deepEqual(durationParts(463), [{ value: 7, unit: "分" }, { value: 43, unit: "秒", pad: true }]);
+  assert.deepEqual(durationParts(425), [{ value: 7, unit: "分" }, { value: 5, unit: "秒", pad: true }]);
+  assert.equal(durationText(425), "7 分 05 秒");
+  assert.deepEqual(durationParts(60), [{ value: 1, unit: "分" }]);
   assert.deepEqual([0, 512, 2048, 48_640, 2_000_000, null].map(sizeText), ["0 B", "512 B", "2.0 KB", "48 KB", "1.91 MB", "—"]);
 });
 
@@ -236,7 +238,14 @@ test("collection: stages of tonight with their real times", () => {
   assert.deepEqual([stages[0].state, stages[0].dot, stages[0].lines], ["完成，失败 1 台", "part", ["02:30:00 至 02:31:40", "用时 1 分 40 秒"]]);
   assert.deepEqual([stages[2].state, stages[2].dot], ["完成", "done"]);
   assert.deepEqual(collectFigure(stages, deviceRows(night(), DONE)), { value: 1, total: 2, label: "" });
-  assert.deepEqual(headOf(night(), DONE), { title: "1 台设备采集失败", text: "基础巡检和标准巡检共用时 3 分。" });
+  assert.deepEqual(headOf(night(), DONE), { title: "1 台设备采集失败", text: "基础巡检和标准巡检共用时 3 分 20 秒。" });
+  const driftBatch = batch(
+    stage("basic", "complete", "", "02:29:58", "02:31:40"),
+    stage("standard", "complete", "", "02:31:59", "02:33:40"),
+    DONE.stages[2],
+    DONE.stages[3],
+  );
+  assert.deepEqual(stagesOf(night(), driftBatch, NO_AI)[0].lines, ["02:30:00 至 02:31:40", "用时 1 分 40 秒"], "uses run summary clock instead of wrapper timestamps");
 });
 
 test("collection: later stages have no clock time of their own", () => {
