@@ -29,7 +29,7 @@ from aion.assist.run import UseCase
 from aion.assist.settings import DataLevel
 
 NAME = "fault_guide"
-PROMPT_VERSION = "fault-guide-v1"
+PROMPT_VERSION = "fault-guide-v2"
 MAX_RISKS = 10
 MAX_PORTS = 8
 _SEVERITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
@@ -37,11 +37,17 @@ _SAFE = re.compile(r"[^A-Za-z0-9_.-]+")  # same as the queue's item id rule
 
 # Steps are advice for a person; they may say "check on site", never change the device.
 ACTION_WORDS = ("重启", "复位", "重置", "下发", "删除", "格式化", "修改配置", "更改配置", "回退配置", "清除配置")
+# Causes may state factual root causes (e.g. peer rebooted), never advise changing the device.
+_CAUSE_ADVICE = re.compile(
+    r"(?:建议|可以|尝试|需要|请|应|手动|执行|进行|通过)[^，。；！？\n]{0,6}("
+    + "|".join(re.escape(w) for w in ACTION_WORDS)
+    + r")"
+)
 
 SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某台网络设备当天只读巡检后，规则引擎给出的一条风险项（风险级别 severity、风险代码 code、问题 problem、影响 impact、规则建议 recommendation，以及设备厂商 vendor、型号 model、角色 role，可能还有相关端口 ports）。
 
 请给值班人员写一张「故障指导」卡片，用简体中文，按 JSON Schema 输出：
-- causes：1 到 4 条可能原因，每条一句话，从最常见的写起。
+- causes：1 到 4 条可能原因，每条一句话，从最常见的写起；只描述客观故障成因，不要写处置建议。
 - steps：1 到 5 条排查步骤，按先后顺序，每条一句话。只写查看、核对、现场检查之类的动作。
 - commands：最多 5 条帮助排查的只读查看命令，device_id 必须照抄输入里的 device_id。Huawei、H3C 设备只用 display 开头的命令，DPtech 设备只用 show 开头的命令；单行，不带管道、分号或重定向。没有把握就给空数组。
 
@@ -141,14 +147,19 @@ def check_answer(answer: dict[str, Any], model_input: Any) -> list[str]:
     for i, cmd in enumerate(answer.get("commands") or []):
         if isinstance(cmd, dict) and cmd.get("device_id") != device_id:
             errors.append(f"$.commands[{i}]: not the risk's device")
-    for field in ("causes", "steps"):
-        for i, text in enumerate(answer.get(field) or []):
-            if not isinstance(text, str):
-                continue
-            for word in ACTION_WORDS:
-                if word in text:
-                    errors.append(f"$.{field}[{i}]: suggests a change ({word})")
-                    break
+    for i, text in enumerate(answer.get("causes") or []):
+        if not isinstance(text, str):
+            continue
+        found = _CAUSE_ADVICE.search(text)
+        if found:
+            errors.append(f"$.causes[{i}]: suggests a change ({found.group(1)})")
+    for i, text in enumerate(answer.get("steps") or []):
+        if not isinstance(text, str):
+            continue
+        for word in ACTION_WORDS:
+            if word in text:
+                errors.append(f"$.steps[{i}]: suggests a change ({word})")
+                break
     return errors
 
 

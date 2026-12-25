@@ -26,7 +26,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-254 | `this PR` | #265 | Briefing prompt `briefing-v2` orders whom to handle first and why, skips held risks; real-model eval 8/8 passed (0 out-of-scope devices) |
+| LAN-267 | `this PR` | — | Fix `log_triage` `max_tokens` cutoffs (`logs-v3`: 7500/240/24000) and `fault_guide` false positives (`fault-guide-v2`, embedded identifier numbers) |
+| LAN-254 | `48ff892` | #265 | Briefing prompt `briefing-v2` orders whom to handle first and why, skips held risks; real-model eval 8/8 passed (0 out-of-scope devices) |
 | LAN-266 | `4cc437e` | #298 | Remove legacy cockpit `/old`, presentation mode `/wall`, `NotoSerifSC` fonts, and dead legacy libs/tests; tighten `page_of` allowlist; on aiom & cloud (2026-12-25) |
 | LAN-265 | `4e06e6c` | #297 | Overview device-state card fills the side column when AI box is absent; on aiom & cloud (2026-12-25) |
 | LAN-251 | `cc39e29` | #295 | New cockpit opens at `/deck`, old bookmarks redirect; on aiom & cloud (2026-12-25); `/old` & `/wall` removed in LAN-266 |

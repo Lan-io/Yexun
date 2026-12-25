@@ -21,7 +21,7 @@ for p in (_SRC, _ROOT / "tests"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from aion.assist.check import command_violation, fact_errors, numbers_in, schema_errors  # noqa: E402
+from aion.assist.check import command_violation, fact_errors, identifier_numbers, numbers_in, schema_errors  # noqa: E402
 from aion.assist.client import ChatClient, urllib_transport  # noqa: E402
 from aion.assist.pseudonym import Pseudonymizer  # noqa: E402
 from aion.assist.run import AssistRefused, UseCase, input_hash, run_use_case, write_result  # noqa: E402
@@ -372,6 +372,15 @@ class CheckTests(unittest.TestCase):
     def test_numbers(self) -> None:
         self.assertEqual(numbers_in("CPU 91% 于 2026-12-14，3.0 倍"), {"91", "2026", "12", "14", "3"})
         self.assertEqual(numbers_in({"a": 2, "b": [1.5, True]}), {"2", "1.5"})
+        self.assertEqual(identifier_numbers("GigabitEthernet4/1/2 Vlanif522 Optical4 FAN1 40GE1/0/1"), {"4", "522", "1", "40"})
+        self.assertEqual(identifier_numbers("192.0.2.11"), set())
+        model_input = {"ports": ["GigabitEthernet4/1/2", "Vlanif522", "40GE1/0/1"], "ip": "192.0.2.11"}
+        ok = {"summary": "检查 4 号槽位、Vlanif522 与 40GE1/0/1", "device_ids": [], "commands": []}
+        self.assertEqual(fact_errors(ok, model_input=model_input, inventory=_INVENTORY), [])
+        bad_port = {"summary": "检查 9 号槽位", "device_ids": [], "commands": []}
+        self.assertTrue(fact_errors(bad_port, model_input=model_input, inventory=_INVENTORY))
+        bad_ip = {"summary": "检查 192 号节点", "device_ids": [], "commands": []}
+        self.assertTrue(fact_errors(bad_ip, model_input=model_input, inventory=_INVENTORY))
 
     def test_schema_subset(self) -> None:
         self.assertEqual(schema_errors({"summary": "x", "device_ids": [], "commands": []}, _SCHEMA), [])

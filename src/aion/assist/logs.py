@@ -37,15 +37,16 @@ from aion.assist.settings import DataLevel
 
 NAME = "log_triage"
 KEY = "day"
-PROMPT_VERSION = "logs-v2"
+PROMPT_VERSION = "logs-v3"
 MAX_PER_DEVICE = 8
 MAX_LINES = 60
-LINE_MAX = 300
-# ~2 chars per token for log JSON: ~4.5k tokens of input. 60 examples (~17k chars) overflowed a
-# 16k context (LAN-203); input plus ``ANSWER_TOKENS`` must fit the host's context (32k, LAN-204).
-INPUT_CHARS = 9000
-# Grouping is thinking-heavy: 8000 ran out mid-thought on a real day (LAN-204). ~4 min at ~65 tok/s.
-ANSWER_TOKENS = 16000
+LINE_MAX = 240
+# ~2 chars per token for log JSON: ~3.75k tokens of input. Staying under 7.5k chars trims per-line
+# noise while keeping every device in the round-robin share, leaving room for ``ANSWER_TOKENS`` in 32k.
+INPUT_CHARS = 7500
+# Grouping is thinking-heavy: 16000 still ran out on 31-line multi-vendor days (LAN-267).
+# Keep input + schema + ANSWER_TOKENS strictly below 32768 tokens.
+ANSWER_TOKENS = 24000
 _GROUP_MAX = 8
 
 SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某一天各台网络设备近 24 小时的日志行里，现有告警规则都没识别出来的那部分（密文已遮挡，同一类消息只留一条样例，count 是这一类在当天出现的次数）。
@@ -63,7 +64,8 @@ SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某�
 - 只根据输入里的日志内容归类，不要编造设备、端口、地址、次数或日志内容。
 - 不要判断严重级别，不要建议忽略、压制或关闭任何告警，不要给任何配置命令。
 - 看不出规律的日志可以不归组。
-- omitted 是因篇幅没有发送的样例条数，不要猜测它们的内容。"""
+- omitted 是因篇幅没有发送的样例条数，不要猜测它们的内容。
+- 思考时直接按日志模块和事件特征快速归组，不要逐条反复复核或重写草稿，确定分组后直接输出最终 JSON。"""
 
 ANSWER_SCHEMA: dict[str, Any] = {
     "type": "object",
