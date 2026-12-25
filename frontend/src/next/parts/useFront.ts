@@ -13,6 +13,8 @@ const COLLECTED = new Set<Night>(["ok", "p0", "p1", "p2", "p3", "unrated"]);
 
 export interface Front {
   panel: Panel | null;
+  /** Loaded device payload when available. */
+  data: DevicePayload | null;
   /** The device had no data that night: the day the outline is taken from. */
   ghostOf: string | undefined;
   waiting: boolean;
@@ -53,6 +55,7 @@ export function useFront(
   }, [data, ghost, row]);
   return {
     panel,
+    data,
     ghostOf: ghost && last ? monthDay(last) : undefined,
     waiting: loading || (ghost && known === "loading"),
     why: ghost ? (known === "missing" ? "近 30 夜未取到，没有可参照的面板。" : "没有可参照的面板。") : data ? noFront(data, word, last) : "",

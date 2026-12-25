@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { dayTitle, daysBetween, neighbours, nightEnd, nightWord, otherNight, taipeiToday } from "../src/next/lib/dates.ts";
+import { cockpitLink, dayTitle, daysBetween, neighbours, nightEnd, nightWord, otherNight, taipeiToday } from "../src/next/lib/dates.ts";
 import { findDevices, kindName, vendorName } from "../src/next/lib/find.ts";
 import { movedTo } from "../src/next/lib/moved.ts";
 import { identity, MAIN, OTHER, pageOf, sectionOf, visible } from "../src/next/lib/sections.ts";
@@ -162,6 +162,14 @@ test("another night keeps the 90 nights chosen, and nothing that belongs to the 
   assert.equal(otherNight("?date=2026-12-20&days=90", null), "?days=90");
   assert.equal(otherNight("?date=2026-12-21&diff=dev-01@2026-12-21", "2026-12-20"), "?date=2026-12-20");
   assert.equal(otherNight("?date=2026-12-20", null), "");
+});
+
+test("cockpitLink keeps 90-night span only for the history page", () => {
+  assert.equal(cockpitLink("/deck/history", null, "2026-12-25", 90), "/deck/history?days=90");
+  assert.equal(cockpitLink("/deck/history", "2026-12-24", "2026-12-25", 90), "/deck/history?date=2026-12-24&days=90");
+  assert.equal(cockpitLink("/deck/history", "2026-12-25", "2026-12-25", 90), "/deck/history?days=90");
+  assert.equal(cockpitLink("/deck", "2026-12-24", "2026-12-25", 90), "/deck?date=2026-12-24");
+  assert.equal(cockpitLink("/deck/history", null, "2026-12-25", 30), "/deck/history");
 });
 
 test("two pages never style the same class: every stylesheet is loaded on every page", () => {

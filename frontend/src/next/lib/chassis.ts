@@ -47,14 +47,14 @@ export const NOTED = 2;
 export const hotPortsOf = (lines: readonly RiskLine[]): Set<string> =>
   new Set(lines.filter(isHot).flatMap(({ row }) => (row.ports?.length ? row.ports : row.port ? [row.port] : [])).map(portKey));
 
-/** Ports in the drawing by state; a management port has a line of its own in words. */
-export function portCounts(panel: Panel, hot: ReadonlySet<string>): { drawn: Record<PortState | "hot", number>; management: Port[] } {
+/** All physical ports (management port included) by state, matching `panel` and `portsInUse`; management ports are also listed by name. */
+export function portCounts(panel: Panel, hot: ReadonlySet<string>): { all: Record<PortState | "hot", number>; management: Port[] } {
   const slots = panel.units.flatMap((unit) => unit.slots);
   const portsOf = (own: boolean) => slots.filter((slot) => (slot.key === "management") === own).flatMap((slot) => slot.groups.flatMap((group) => group.ports));
-  const ports = portsOf(false);
+  const ports = portsOf(true).concat(portsOf(false));
   const count = (state: PortState) => ports.filter((port) => port.state === state).length;
   return {
-    drawn: { up: count("up"), down: count("down"), off: count("off"), other: count("other"), hot: ports.filter((port) => hot.has(portKey(port.name))).length },
+    all: { up: count("up"), down: count("down"), off: count("off"), other: count("other"), hot: ports.filter((port) => hot.has(portKey(port.name))).length },
     management: portsOf(true),
   };
 }

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, useAutoRefresh, useGateMode, useResource, type Resource } from "../api/client";
 import type { Dataset, DayRow, DaysPayload, FleetPayload, PipelinePayload } from "../api/types";
@@ -6,7 +6,7 @@ import { accessOf, type Access, type GateMode, type Me } from "../lib/access";
 import { parseYmd } from "../lib/calendar";
 import { readDataset, writeDataset } from "../lib/dataset";
 import { needsBatch, newestNight, nothingToWaitFor } from "./lib/batch";
-import { isLastNight, nightEnd, nightWord, otherNight, taipeiToday } from "./lib/dates";
+import { cockpitLink, isLastNight, nightEnd, nightWord, otherNight, taipeiToday } from "./lib/dates";
 
 interface Next {
   /** The night on screen, or null until the list of days is here. */
@@ -40,6 +40,8 @@ interface Next {
   /** 「昨夜」 or the date of the night on screen. */
   end: string;
   lastNight: boolean;
+  historyDays: 30 | 90;
+  setHistoryDays: (days: 30 | 90) => void;
   setDate: (date: string) => void;
   /** Address inside the cockpit that stays on the night on screen. */
   link: (path: string) => string;
@@ -59,6 +61,13 @@ export function NextProvider({ children }: { children: ReactNode }) {
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const [historyDays, setHistoryDays] = useState<30 | 90>(() => (params.get("days") === "90" ? 90 : 30));
+
+  useEffect(() => {
+    if (/\/history$/.test(location.pathname) && params.get("days") === "90") {
+      setHistoryDays(90);
+    }
+  }, [location.pathname, params]);
 
   const raw = params.get("date");
   const asked = raw && parseYmd(raw) ? raw : null;
@@ -90,12 +99,11 @@ export function NextProvider({ children }: { children: ReactNode }) {
   );
 
   // The newest night carries no date in the address, so a page left open moves on to the next one.
-  const search = useCallback((day: string | null) => (day && day !== latest ? `?date=${day}` : ""), [latest]);
   const setDate = useCallback(
     (day: string) => navigate({ pathname: location.pathname, search: otherNight(location.search, day === latest ? null : day) }),
     [navigate, location.pathname, location.search, latest],
   );
-  const link = useCallback((path: string) => `${path}${asked ? search(asked) : ""}`, [asked, search]);
+  const link = useCallback((path: string) => cockpitLink(path, asked, latest, historyDays), [asked, latest, historyDays]);
   const value = useMemo<Next>(() => {
     const days = daysState.data?.days ?? [];
     const withData = days.filter((day) => day.data_present || day.has_analysis).map((day) => day.date);
@@ -120,10 +128,12 @@ export function NextProvider({ children }: { children: ReactNode }) {
       word: date ? nightWord(date, newest) : "当夜",
       end: date ? nightEnd(date, newest) : "",
       lastNight: date !== null && isLastNight(date, newest),
+      historyDays,
+      setHistoryDays,
       setDate,
       link,
     };
-  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, asking, me, fleet, batch.data, batch.error, batch.retry, setDate, link]);
+  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, asking, me, fleet, batch.data, batch.error, batch.retry, historyDays, setDate, link]);
 
   return <NextContext.Provider value={value}>{children}</NextContext.Provider>;
 }

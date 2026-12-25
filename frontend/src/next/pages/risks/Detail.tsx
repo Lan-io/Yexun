@@ -6,6 +6,7 @@ import { faultGuideKey, faultGuideView } from "../../../lib/assist";
 import { codeLabel } from "../../../lib/status";
 import { isHot } from "../../lib/board";
 import { monthDay } from "../../lib/dates";
+import { missingRiskPorts, portsCut } from "../../lib/device";
 import { bandsOf, riskBand, type Night } from "../../lib/nights";
 import { vendorName } from "../../lib/find";
 import { rank, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
@@ -90,13 +91,18 @@ function Place({ name, ip, device }: { name: string; ip: string; device: FleetRo
 /** The device, with this risk alone pointed at. Where it cannot be drawn, the fans or power supplies in words. */
 function Front({ row, lines, nights, spare }: { row: FleetRow | undefined; lines: readonly RiskLine[]; nights: RiskNights; spare: ReactNode }) {
   const { date, word } = useNext();
-  const { panel, ghostOf, waiting, why, what, error, retry } = useFront(row, date, word, nights.device ?? undefined, nights.days, nights.device ? "ok" : nights.error ? "missing" : "loading");
+  const { panel, data, ghostOf, waiting, why, what, error, retry } = useFront(row, date, word, nights.device ?? undefined, nights.days, nights.device ? "ok" : nights.error ? "missing" : "loading");
   if (!row) return null;
   if (error) return <Missing what={what} error={error} onRetry={retry} />;
   if (panel || waiting) return <div className="risk-front">{panel && <Chassis bare titled name={row.name} panel={panel} lines={lines} ghostOf={ghostOf} word={word} active={lines[0]?.key} />}</div>;
+  const line = lines[0];
+  const cut = data ? portsCut(data) : null;
+  const missing =
+    data && cut && line ? missingRiskPorts(data, line.row.ports?.length ? line.row.ports : line.row.port ? [line.row.port] : []) : [];
+  const note = missing.length > 0 && cut ? `${why}${missing.join("、")} 未在当夜已存的 ${cut.kept}/${cut.total} 行接口清单中。` : why;
   return (
     <>
-      <p className="risk-why">{why}</p>
+      <p className="risk-why">{note}</p>
       {spare}
     </>
   );

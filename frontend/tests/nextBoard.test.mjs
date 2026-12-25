@@ -129,19 +129,21 @@ test("steps: a length only for what was finished, otherwise its state", () => {
   const fleet = fleetOf();
   const past = stepsOf(batchStages(fleet, null), fleet, null);
   assert.deepEqual(past.map((step) => [step.name, step.seconds, step.when]), [
-    ["基础巡检", 36, "02:30"],
-    ["标准巡检", 413, "02:34 至 02:41"],
+    ["基础巡检", 200, "02:30"],
+    ["标准巡检", 200, "02:34 至 02:41"],
     ["拂晓简报", null, "02:41:15"],
     ["登记表", null, ""],
   ]);
   const stage = (name, state, extra) => ({ stage: name, due: "02:30", state, reason: "", started_at: at("02:41:09"), finished_at: at("02:41:12"), exit_code: 0, skip_count: 0, last_skip_at: null, lock_wait_s: null, wait_started_at: null, ...extra });
   const tonight = {
     day: "2026-12-23", now: at("08:00:00"), available: true, total: 4, stages: [
-      stage("basic", "complete", { started_at: at("02:30:04"), finished_at: at("02:34:08") }), stage("standard", "complete"),
+      stage("basic", "complete", { started_at: at("02:30:02"), finished_at: at("02:34:08") }), stage("standard", "complete"),
       stage("report", "failed", { exit_code: 1, reason: "exit_nonzero" }), stage("registration", "blocked", { reason: "report_incomplete" }),
     ],
   };
   const steps = stepsOf(batchStages(fleet, tonight), fleet, tonight);
-  assert.deepEqual(steps.map((step) => step.seconds), [244, 3, null, null]);
+  assert.deepEqual(steps.map((step) => step.seconds), [200, 200, null, null]);
   assert.deepEqual(steps.slice(2).map((step) => [step.state, step.fault]), [["失败", true], ["受阻", true]]);
+  const withoutRun = fleetOf({ runs: { basic: null, standard: null } });
+  assert.equal(stepsOf(batchStages(withoutRun, tonight), withoutRun, tonight)[0].seconds, 246, "falls back to wrapper timestamps when run summary is absent");
 });

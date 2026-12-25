@@ -6,7 +6,8 @@ import { monthDay } from "../lib/dates";
 import { EXTRA, filesOf, heldLevels, historyNights, periodText, rateFloor, recordsOf, type HistoryNight } from "../lib/history";
 import { buildOverview } from "../lib/overview";
 import { HOME } from "../lib/sections";
-import { roundDuration } from "../lib/units";
+import { durationText } from "../lib/units";
+import { Duration } from "../parts/Duration";
 import { Curve } from "../parts/Figure";
 import { Loading, Missing } from "../parts/Notes";
 import { Table, type Column } from "../parts/Table";
@@ -19,7 +20,7 @@ const FIRST = 10;
 
 /** LAN-247: four figures on one date axis, and a line per night with its two files. */
 export function History() {
-  const { date, firstDay, fleet, latest, word } = useNext();
+  const { date, firstDay, fleet, latest, setHistoryDays, word } = useNext();
   const [params, setParams] = useSearchParams();
   const span = params.get("days") === "90" ? 90 : 30;
   const loaded = useResource<TimelinePayload>(date ? api.timeline(date, span) : null);
@@ -39,8 +40,13 @@ export function History() {
 
   const choose = (days: number) => {
     const next = new URLSearchParams(params);
-    if (days === 30) next.delete("days");
-    else next.set("days", String(days));
+    if (days === 30) {
+      next.delete("days");
+      setHistoryDays(30);
+    } else {
+      next.set("days", String(days));
+      setHistoryDays(90);
+    }
     setParams(next, { replace: true });
   };
   // Another night keeps the span chosen here.
@@ -122,7 +128,7 @@ function Figures({ nights, held, pick, spans }: { nights: readonly HistoryNight[
   const topRisky = Math.max(4, ...nights.map((night) => night.risky ?? 0));
   const topTotal = Math.max(1, ...nights.map((night) => night.collected?.total ?? 0));
   const topSeconds = Math.max(1, ...nights.map((night) => night.seconds ?? 0));
-  const [minutes, unit] = shown.seconds === null ? ["—", ""] : roundDuration(shown.seconds);
+  const lastTime = nights[last].seconds === null ? "—" : durationText(nights[last].seconds);
   // Dates near the pointed one would run into it.
   const room = Math.ceil(nights.length / 5);
   const ticks = [0, Math.floor(nights.length / 2), last];
@@ -175,11 +181,11 @@ function Figures({ nights, held, pick, spans }: { nights: readonly HistoryNight[
           />
         </div>
         <div className="history-row" data-row="time">
-          <Reading name="巡检用时" value={shown.seconds === null ? null : minutes} unit={` ${unit}`} />
+          <Reading name="巡检用时" value={shown.seconds === null ? null : <Duration seconds={shown.seconds} />} unit="" />
           <Bars
             nights={nights}
             pick={pick}
-            label={`巡检用时，${end} ${minutes} ${unit}`}
+            label={`巡检用时，${end} ${lastTime}`}
             draw={({ seconds }) => seconds !== null && <u style={{ height: `${Math.max(3, (seconds / topSeconds) * 94)}%` }} />}
             known={(night) => night.seconds !== null}
           />
@@ -240,7 +246,7 @@ function shortNights(nights: readonly HistoryNight[]): string {
   return short.length ? short.map((night) => `${monthDay(night.date)} ${night.collected?.ok}/${night.collected?.total}`).join("、") : "无";
 }
 
-function Reading({ name, value, unit, note }: { name: string; value: number | string | null; unit: string; note?: string }) {
+function Reading({ name, value, unit, note }: { name: string; value: ReactNode; unit: string; note?: string }) {
   return (
     <div className="history-reading">
       <strong className="num">
@@ -301,7 +307,7 @@ function Records({ nights }: { nights: readonly HistoryNight[] }) {
     { key: "rate", head: "健康设备率", label: "健康设备率", right: true, cell: (night) => (night.rate === null ? "—" : `${night.rate}%`) },
     { key: "risky", head: "P0–P2 设备", label: "P0–P2 设备", right: true, cell: (night) => night.risky ?? "—" },
     { key: "ok", head: "采集成功", label: "采集成功", right: true, cell: (night) => (night.collected ? `${night.collected.ok}/${night.collected.total}` : "—") },
-    { key: "time", head: "用时", label: "用时", right: true, cell: (night) => (night.seconds === null ? "—" : roundDuration(night.seconds).join(" ")) },
+    { key: "time", head: "用时", label: "用时", right: true, cell: (night) => (night.seconds === null ? "—" : durationText(night.seconds)) },
     {
       key: "files",
       head: access.canDownload ? "下载" : "简报",
