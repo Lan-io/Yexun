@@ -2,7 +2,7 @@
 import type { Dataset } from "../../api/types";
 import type { Access, GateMode } from "../../lib/access";
 
-export const HOME = "/next";
+export const HOME = "/deck";
 
 export type SectionKey =
   | "overview"

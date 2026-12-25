@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { PageGuard } from "./components/PageGuard";
 import { Loader } from "./components/ui";
-import { ROUTER_BASENAME } from "./api/client";
+import { oldBasename } from "./lib/entry";
 import { loadPage } from "./lib/lazyload";
 import { DeckProvider } from "./state";
 
@@ -18,6 +18,9 @@ const Backups = lazy(loadPage(() => import("./pages/Backups")));
 const Ask = lazy(loadPage(() => import("./pages/Ask")));
 const Accounts = lazy(loadPage(() => import("./pages/Accounts")));
 const Holds = lazy(loadPage(() => import("./pages/Holds")));
+/** /old, or nothing for /wall (LAN-251). The routes and links below are written as they always were. */
+const BASENAME = oldBasename(window.location.pathname, import.meta.env.BASE_URL);
+
 const Wall = lazy(loadPage(() => import("./wall/Wall")));
 
 function RedirectToDeck() {
@@ -38,7 +41,7 @@ function NotFound() {
 
 function Guarded({ children }: { children: ReactNode }) {
   return (
-    <PageGuard at={useLocation().pathname} home={`${ROUTER_BASENAME ?? ""}/deck`.replace("//", "/")}>
+    <PageGuard at={useLocation().pathname} home={`${BASENAME ?? ""}/deck`}>
       {children}
     </PageGuard>
   );
@@ -46,7 +49,7 @@ function Guarded({ children }: { children: ReactNode }) {
 
 export default function App() {
   return (
-    <BrowserRouter basename={ROUTER_BASENAME}>
+    <BrowserRouter basename={BASENAME}>
       <Guarded>
         <DeckProvider>
           <Routes>

@@ -10,7 +10,7 @@
 
 [English](README.md) · 简体中文
 
-![夜巡驾驶舱总览](docs/images/cockpit-overview.png)
+![夜巡驾驶舱总览](docs/images/cockpit-overview.webp)
 
 ## 概述
 
@@ -45,10 +45,9 @@
   忽略时间戳与密文重新加密带来的差异。
 - **每日交付物。** `analysis.json`、可打印的 A4 HTML 日报「拂晓简报」，以及 Excel 设备登记表。
 - **只读驾驶舱。** React + TypeScript 单页应用，构建为静态文件，由 Python 标准库 HTTP 服务提供；
-  服务仅绑定 `127.0.0.1`，仅响应 `GET`。数据来自由文件存储重建的 SQLite 索引。视图包括总览、设备群、风险台账、
-  历史时间线、采集作业、配置备份（月历视图，仅管理员可下载）、系统架构、问答、单设备档案、账号与审计（仅管理员）、
-  挂起清单（仅管理员），
-  以及 1920×1080 汇报模式（`/wall`）。访问使用个人账号（角色、可选的 TOTP 双因素与默认关闭的 RADIUS 登录），
+  服务仅绑定 `127.0.0.1`，仅响应 `GET`。数据来自由文件存储重建的 SQLite 索引。页面包括总览、设备、风险、历史、采集、
+  备份（30 夜一眼看完，仅管理员可下载）、问答、架构，管理员另有挂起和账号（含审计）。
+  旧界面在 `/old` 保留一段时间，1920×1080 汇报模式（`/wall`）也在其中。访问使用个人账号（角色、可选的 TOTP 双因素与默认关闭的 RADIUS 登录），
   门禁码保留用于公开演示与退回。字体与图表代码均随包分发，不从外网加载任何资源。
 - **脱敏演示数据。** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py) 替换主机名、站点、地址、
   MAC 地址、序列号与账号，随后扫描全部输出文件，发现残留标识即拒绝发布。
@@ -164,16 +163,16 @@ AION_DATA_ROOT=sample-data .venv/bin/python scripts/serve_cockpit_api.py
 
 ## 界面截图
 
-截取自 `scripts/build_sample_dataset.py` 用测试 fixtures 生成的示例数据根（见[无设备体验驾驶舱](#无设备体验驾驶舱)），
-新 clone 跑出来的就是这些界面。主机名与地址为示例值。
+图里是 22 台设备的虚构数据，带几处故障，各种状态都看得到。主机名与地址为示例值。
+新 clone 用[示例数据根](#无设备体验驾驶舱)跑出来是同样的页面，只有 5 台设备。
 
-| 风险台账 | 设备群 |
+| 风险 | 设备 |
 | --- | --- |
-| ![风险台账](docs/images/cockpit-risks.png) | ![设备群](docs/images/cockpit-fleet.png) |
+| ![一条风险和它在设备上的位置](docs/images/cockpit-risks.webp) | ![设备页](docs/images/cockpit-device.webp) |
 
-| 单设备档案 | 汇报模式（`/wall`） |
+| 一夜的采集 | 架构 |
 | --- | --- |
-| ![单设备档案](docs/images/cockpit-device.png) | ![汇报模式](docs/images/cockpit-wall.png) |
+| ![一夜的采集会话](docs/images/cockpit-collection.webp) | ![立体架构图](docs/images/cockpit-architecture.webp) |
 
 ## 目录结构
 

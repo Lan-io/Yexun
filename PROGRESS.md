@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 **Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -15,7 +15,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 ## 1. Active
 
 - **All ports kept** (LAN-242, merged, not on aiom): `interfaces_sample` holds every parsed port, new `physical_total` / `physical_up`; port data is complete only from the night after it is deployed, which needs the owner's OK. The demo sanitizer now also drops port descriptions inside recorded rows: republish the online demo after merge.
-- **Cockpit redesign** (LAN-240): the new cockpit at `/next` beside `/deck` (`frontend/src/next/`, not deployed). Every page is built and merged. On 2026-12-24 the owner fixed the dark look (`DESIGN.md`, reference pictures in `docs/designs/baseline/`; what pages say: `docs/cockpit-content.md`) and left quality checks and merges to Claude. Order: LAN-255 dark base, fonts and icon rail (merged) → LAN-256 overview board and chassis (merged) → LAN-257 three.js architecture page (merged) → LAN-258 the other pages, one PR each (merged) → LAN-250 sign-in and report header (merged) → LAN-248 questions and accounts (merged): every page has the new look. Next: small fixes after the reviews (LAN-234, LAN-236, LAN-235, LAN-233), then LAN-251 switches `/` over once the owner has seen the whole. The mark is 「点阵月」 (LAN-259), on `/next` only so far. LAN-254 (AI prompt, #265) waits for one run against the real model on the Mac. Each page is reviewed in a browser before it merges; the switch and aiom wait for the owner.
+- **Cockpit redesign** (LAN-240): every page is built and merged (`frontend/src/next/`, not deployed). On 2026-12-24 the owner fixed the dark look (`DESIGN.md`, reference pictures in `docs/designs/baseline/`; what pages say: `docs/cockpit-content.md`) and left quality checks and merges to Claude. LAN-251 puts it at `/deck`, sends the old addresses to their new pages and keeps the old cockpit at `/old` and `/wall`; it merges only after the owner has seen the whole, together with LAN-254 (AI prompt, #265, waits for one run against the real model on the Mac). After it: compare one night of real data between `/deck` and `/old` on aiom, then, once it has been quiet for a while, one PR that removes the old cockpit. Steps and three ways back: `docs/ops-migrate-gw-to-vm.md`「切换到新界面」.
 - **AI-OM-assist daily 13:00 + run button** (LAN-237, on aiom since 2026-12-21, `1a1a532`, rollback `98da247`; the grant check that falsely failed is fixed there since 2026-12-23, `98906ab`): the model pass runs once a day at 13:00 (was 03:00; LAN-228 is on aiom) and an administrator can start it from the overview (`立即执行` → `schtasks /run`, `aionweb` holds the run right on that one task only). Offline = 「跳过」, nothing retried that day, queue kept. Deploy and rollback: `docs/ops-migrate-gw-to-vm.md`「LAN-237」; redeploy re-registers tasks (one `aiomsvc` password rotation). Review follow-ups LAN-233–LAN-236 wait on the owner.
 - **Overview redesign** (LAN-220–LAN-227): live on aiom since 2026-12-19 (`258e7f1`; rollback `d85a34c`, before the redesign `884cfb1`). Rules: `docs/reporting.md`「风险挂起清单」.
 - **Hold from the cockpit** (LAN-230, on aiom since 2026-12-21 with `1a1a532`): an administrator suspends a P0–P2 risk on the overview and manages it on 09 挂起清单. Writes go to `config/holds/risk-holds.yaml` (`aionweb` may write that directory only). A `#` inside a note is kept; comments in the old file do not block the first save. Display only; nightly and scores do not read it.
@@ -29,6 +29,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-233 | `0dd31a9` | #294 | Q&A answers queries starting like an order; default-deny operation verbs cover review cases; not deployed |
 | LAN-264 | `35b41bc` | #296 | Motion switch removed from `/next`; motion always on unless OS requests reduced motion; not deployed |
 | LAN-263 | `6659e1d` | #293 | No 3D loaded where no graphics card can draw it; still picture clickable; backup missed count fixed; not deployed |
 | LAN-262 | `0686a54` | #292 | Six overviews opened at once take 0.3 s instead of 6.1 s; first come, first served; nginx lets five people open the cockpit at the same moment; not deployed |

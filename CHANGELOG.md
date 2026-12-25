@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-251: The new cockpit opens at `/deck`, the old one moves to `/old` (2026-12-24)
+
+- **Changed**: `/`, `/deck` and everything below it is the new cockpit. The old one keeps all its pages under `/old` until it is removed; `/wall` stays where it was.
+- **Added**: old bookmarks lead to their new pages (`frontend/src/next/lib/moved.ts`): `/deck/fleet` to the overview or, with `?inspect=`, to the device, `/deck/timeline` to the history, `/deck/ops` to the collection, the tabs and a chosen risk of `/deck/risks`, and `/next/*` to `/deck/*`. The night, the period and a chosen change come along.
+- **Changed**: after the sign-in addresses under `/old` are taken too.
+- **Changed**: `docs/cockpit-guide.md`, which the Q&A reads, describes the new pages; the old names stay in it, so questions with either name find the same section. New page names in the router examples.
+- **Changed**: the pictures of both READMEs; `DESIGN.md`, `PRODUCT.md` and `yexun-brand.md` no longer call the new look not built.
+- **Way back**: open `/old`; or revert this one commit, which needs no restart; or the commit before the upgrade (`docs/ops-migrate-gw-to-vm.md`「切换到新界面」).
+- **Boundary**: no page is changed. No API, batch or nginx change, no dependency. Not deployed; merges after the owner has seen the new cockpit.
+
 ### LAN-233: The Q&A answers questions that begin like an order (2026-12-24)
 
 - **Fixed**: 「帮我看看哪些设备关闭了端口」, 「帮我查一下最近重启过的设备」, 「给我看看今天有没有设备重启」 and 「把今天有端口关闭的设备列一下」 were refused as operations. The rule layer now reads clause by clause and defaults to refusing operation verbs unless the clause clearly asks about past events, causes, methods or status.

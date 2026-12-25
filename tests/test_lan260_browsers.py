@@ -48,18 +48,18 @@ WIDTHS = {"desktop": (1440, 900), "phone": (390, 844)}
 SIZES = {**WIDTHS, "screen": (1920, 1080), "tablet": (768, 1024)}
 ADMIN, READER, ASKER = "boss", "ann", "bob"
 PAGES = {
-    "overview": "/next",
-    "device": "/next/device/dev-01",
-    "risks": "/next/risks",
-    "history": "/next/history",
-    "collect": "/next/collect",
-    "backups": "/next/backups",
-    "ask": "/next/ask",
-    "arch": "/next/arch",
-    "holds": "/next/holds",
-    "accounts": "/next/accounts",
-    "audit": "/next/accounts/audit",
-    "nowhere": "/next/there-is-no-such-page",
+    "overview": "/deck",
+    "device": "/deck/device/dev-01",
+    "risks": "/deck/risks",
+    "history": "/deck/history",
+    "collect": "/deck/collect",
+    "backups": "/deck/backups",
+    "ask": "/deck/ask",
+    "arch": "/deck/arch",
+    "holds": "/deck/holds",
+    "accounts": "/deck/accounts",
+    "audit": "/deck/accounts/audit",
+    "nowhere": "/deck/there-is-no-such-page",
 }
 FOR_ADMINS = ("holds", "accounts", "audit")
 
@@ -182,7 +182,7 @@ class Look:
         """The page has its data: a heading, and nothing says any more that it is being read."""
         expect(self.page.locator("main").first).to_be_visible()
         # Where the runner draws the architecture in space, it computes the picture: about ten seconds.
-        slow = {"timeout": 15_000} if "/next/arch" in self.page.url else {}
+        slow = {"timeout": 15_000} if "/deck/arch" in self.page.url else {}
         expect(self.page.locator("main .loading")).to_have_count(0, **slow)
         self.page.wait_for_load_state("networkidle")
 
@@ -296,7 +296,7 @@ def test_things_move_unless_the_system_says_no(window: Any, width: str) -> None:
     """LAN-264: no switch for motion any more; who had switched it off sees it move again."""
     with window(ADMIN, width) as look:
         look.page.add_init_script("sessionStorage.seen ??= localStorage.setItem('yexun-still', '1') ?? 'once'")
-        page = look.open("/next/")
+        page = look.open(PAGES["overview"])
         assert page.evaluate(MOVING) > 0
         assert page.evaluate("localStorage.getItem('yexun-still')") is None
         if width == "phone":
@@ -312,7 +312,7 @@ def test_things_move_unless_the_system_says_no(window: Any, width: str) -> None:
 def test_signing_in_and_out(window: Any, width: str) -> None:
     with window(None, width) as look:
         page = look.page
-        page.goto(look.site + "/next/history?days=90")
+        page.goto(look.site + "/deck/history?days=90")
         expect(page).to_have_url(re.compile(r"/_gate/"))
         assert page.evaluate(STICKING_OUT) == []
         look.had_no_errors()
@@ -325,8 +325,43 @@ def test_signing_in_and_out(window: Any, width: str) -> None:
         page.get_by_label("密码").fill(PW)
         page.get_by_role("button", name="登录").click()
         # After a wrong try too: back to the page that was asked for, with what was chosen on it (LAN-261).
-        expect(page).to_have_url(re.compile(r"/next/history\?days=90$"))
+        expect(page).to_have_url(re.compile(r"/deck/history\?days=90$"))
         expect(page.get_by_role("main")).to_contain_text("健康设备率")
+
+
+def test_an_old_address_leads_to_its_new_page(window: Any) -> None:
+    """LAN-251: bookmarks of the cockpit of before, and of the time when the new one stood under /next."""
+    moved = {
+        "/": "/deck",
+        "/deck/fleet": "/deck",
+        "/deck/fleet?inspect=dev-01": "/deck/device/dev-01",
+        "/deck/timeline?days=90": "/deck/history?days=90",
+        "/deck/ops": "/deck/collect",
+        "/deck/risks?tab=change": "/deck/risks/change",
+        "/next/backups": "/deck/backups",
+    }
+    with window(ADMIN) as look:
+        for old, new in moved.items():
+            page = look.open(old)
+            expect(page).to_have_url(look.site + new)
+            expect(page.locator("main h1, main h2").first).to_be_visible()
+        look.had_no_errors()
+
+
+def test_the_cockpit_of_before_still_opens(window: Any) -> None:
+    """LAN-251: under /old until it is removed, and the wall where it was."""
+    with window(ADMIN) as look:
+        page = look.page
+        page.goto(look.site + "/old")
+        expect(page).to_have_url(look.site + "/old/deck")
+        page.get_by_role("link", name="风险台账").first.click()
+        expect(page).to_have_url(re.compile(r"/old/deck/risks"))
+        expect(page.locator(".rail")).to_be_visible()
+        page.reload()
+        expect(page).to_have_url(re.compile(r"/old/deck/risks"))
+        page.goto(look.site + "/wall")
+        expect(page.locator(".wall-viewport")).to_be_visible()
+        look.had_no_errors()
 
 
 def test_a_first_opening_asks_for_little(window: Any) -> None:
@@ -362,8 +397,6 @@ def test_the_architecture_stands_in_space_only_with_a_card(window: Any, graphics
             page.locator(".arch-list button", has_text="拂晓简报").click()
             expect(page.locator(".arch h2", has_text="拂晓简报")).to_be_visible()
         look.had_no_errors()
-
-
 def test_a_view_in_space_that_does_not_load_says_so(window: Any) -> None:
     with window(ADMIN) as look:
         page = look.page
@@ -394,7 +427,7 @@ def test_another_page_starts_at_its_top_and_back_returns(window: Any, width: str
         left = look.scroll_to(300)
         assert left > 100
         _menu(look, "采集", width)
-        expect(page).to_have_url(re.compile(r"/next/collect"))
+        expect(page).to_have_url(re.compile(r"/deck/collect"))
         look.settled()
         look.reaches(0)
         page.go_back()
@@ -427,7 +460,7 @@ def test_another_night_stays_in_place(window: Any, name: str, width: str) -> Non
 def test_an_old_link_to_a_change_says_at_once_that_it_is_gone(window: Any) -> None:
     for width, (across, down) in WIDTHS.items():
         with window(ADMIN, width) as look:
-            page = look.open("/next/backups?diff=dev-01@2026-01-01")
+            page = look.open("/deck/backups?diff=dev-01@2026-01-01")
             note = page.locator(".diff-lost")
             expect(note).to_be_visible()
             box = note.bounding_box()
@@ -449,7 +482,7 @@ def test_an_old_link_to_a_change_says_at_once_that_it_is_gone(window: Any) -> No
 
 def test_a_phone_is_worked_with_a_finger(window: Any) -> None:
     with window(ADMIN, "phone") as look:
-        page = look.open("/next")
+        page = look.open("/deck")
         bar = page.get_by_role("navigation", name="底部导航")
         # Room for a fingertip.
         for target in bar.locator("a:visible, button:visible").all():
@@ -471,7 +504,7 @@ def test_a_phone_is_worked_with_a_finger(window: Any) -> None:
         expect(bar.get_by_role("link", name="架构")).to_be_in_viewport()
         assert page.evaluate(STICKING_OUT) == []
         bar.get_by_role("link", name="账号").tap()
-        expect(page).to_have_url(re.compile(r"/next/accounts"))
+        expect(page).to_have_url(re.compile(r"/deck/accounts"))
         expect(more).to_have_attribute("aria-expanded", "false")
         look.settled()
 
@@ -489,7 +522,7 @@ def test_a_finger_opens_a_device(window: Any) -> None:
     with window(ADMIN, "phone") as look:
         page = look.open(PAGES["backups"])
         page.locator(".backup-name").first.tap()
-        expect(page).to_have_url(re.compile(r"/next/device/dev-\d\d"))
+        expect(page).to_have_url(re.compile(r"/deck/device/dev-\d\d"))
         look.settled()
         look.reaches(0)
         look.had_no_errors()
@@ -507,7 +540,7 @@ def test_a_reader_sees_no_file_anywhere(window: Any, user: str) -> None:
             page = look.open(address)
             assert page.locator(FILES).count() == 0, name
             assert "下载" not in page.locator("body").inner_text(), name
-            assert page.locator("a[href*='/next/holds'], a[href*='/next/accounts']").count() == 0, name
+            assert page.locator("a[href*='/deck/holds'], a[href*='/deck/accounts']").count() == 0, name
             if name in FOR_ADMINS:
                 expect(page.locator("main")).to_contain_text("只给管理员看")
         page = look.open(PAGES["backups"])
@@ -532,7 +565,7 @@ def test_a_reader_gets_no_file_by_its_address(window: Any) -> None:
         assert got.value.path().stat().st_size > 0
         look.had_no_errors()
     with window(READER) as look:
-        page = look.open("/next")
+        page = look.open("/deck")
         files: list[Any] = []
         page.on("download", files.append)
         for address in sorted(addresses):

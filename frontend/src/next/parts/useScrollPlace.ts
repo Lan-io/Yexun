@@ -127,7 +127,7 @@ export function useScrollPlace(): void {
       at.current.shown = null;
       at.current.top = window.scrollY;
     };
-    // Outside /next the browser goes on doing this itself.
+    // Outside the cockpit the browser goes on doing this itself.
     const onHide = () => {
       const { entry: open, top } = at.current;
       if (open !== null) places.current!.set(open, top);
