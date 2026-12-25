@@ -207,6 +207,8 @@ def test_nightly_code_does_not_know_the_hold_list() -> None:
         if "risk-holds" in (text := p.read_text(encoding="utf-8")) or "cockpit.holds" in text
     ]
     assert sorted(users) == [
+        # LAN-254: the commentary leaves risks on hold out of what it asks the model. Not a nightly stage.
+        "src/aion/assist/briefing.py",
         "src/aion/auth/api.py",
         "src/aion/cockpit/deck.py",
         "src/aion/cockpit/holds.py",

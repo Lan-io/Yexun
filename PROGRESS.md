@@ -14,10 +14,10 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **Cockpit redesign** (LAN-240): live on `aiom` (`4e06e6c`, rollback `21080ee`) and `cloud` demo (`20261225-104512`) since 2026-12-25; full-port data (LAN-242) starts from the 2026-12-26 nightly. Legacy `/old` and `/wall` removed in LAN-266. Remaining: observe one nightly batch on `aiom` (LAN-252) and AI briefing prompt v2 (LAN-254, PR #265, waits for `dev-mac.token` refresh).
+- **Cockpit redesign** (LAN-240): live on `aiom` (`4cc437e`, rollback `21080ee`) and `cloud` demo (`20261225-132832`) since 2026-12-25; full-port data (LAN-242) starts from the 2026-12-26 nightly. Legacy `/old` and `/wall` removed in LAN-266 (`4cc437e`). AI briefing prompt v2 (LAN-254, PR #265) verified on the dev Mac (8/8 passed, 0 out-of-scope devices) and merged. Remaining: observe one nightly batch on `aiom` (LAN-252).
 - **AI-OM-assist daily 13:00 + run button** (LAN-237, on aiom since 2026-12-21, `1a1a532`, rollback `98da247`; grant check fixed 2026-12-23, `98906ab`): runs once daily at 13:00 (`2026-12-25` run drained: briefing done, 5 items queued by guardrails/`max_tokens`), admin can trigger manually from overview (`立即执行`). Review follow-ups LAN-233–LAN-236 are all merged and deployed on `aiom` (`4e06e6c`).
 - **Hold from the cockpit** (LAN-230, on aiom since 2026-12-21 with `1a1a532`): an administrator suspends a P0–P2 risk on the overview and manages it on 挂起清单. Writes go to `config/holds/risk-holds.yaml` (`aionweb` may write that directory only). Display only; nightly and scores do not read it.
-- **Personal cockpit accounts** (LAN-213): live on aiom since 2026-12-18 (LAN-219); all six child issues (LAN-214–LAN-219) are Done. Removing the gate code and Q&A passcode, and switching RADIUS on, each need the owner's OK. Rules: `docs/accounts.md`.
+- **Personal cockpit accounts** (LAN-213): closed 2026-12-25 (`Done`); live on aiom since 2026-12-18 (LAN-219), all six child issues (LAN-214–LAN-219) Done. Removing the gate code and Q&A passcode, and switching RADIUS on, each need the owner's OK. Rules: `docs/accounts.md`.
 - **Cockpit Q&A** (LAN-205–LAN-210): live on aiom since 2026-12-18; LAN-233 operation-verb fix deployed 2026-12-25. Scope and limits: `docs/assist.md`「问答」.
 - Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). `AI-OM-assist` live on aiom since 2026-12-18 against the dev Mac (summary + log levels only); rollback in §3.
 - LAN-76 / 77 / 78 cancelled; LAN-75 (MarkItDown) optional. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
@@ -26,7 +26,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-266 | `this PR` | — | Remove legacy cockpit `/old`, presentation mode `/wall`, `NotoSerifSC` fonts, and dead legacy libs/tests; tighten `page_of` allowlist; sync docs |
+| LAN-254 | `this PR` | #265 | Briefing prompt `briefing-v2` orders whom to handle first and why, skips held risks; real-model eval 8/8 passed (0 out-of-scope devices) |
+| LAN-266 | `4cc437e` | #298 | Remove legacy cockpit `/old`, presentation mode `/wall`, `NotoSerifSC` fonts, and dead legacy libs/tests; tighten `page_of` allowlist; on aiom & cloud (2026-12-25) |
 | LAN-265 | `4e06e6c` | #297 | Overview device-state card fills the side column when AI box is absent; on aiom & cloud (2026-12-25) |
 | LAN-251 | `cc39e29` | #295 | New cockpit opens at `/deck`, old bookmarks redirect; on aiom & cloud (2026-12-25); `/old` & `/wall` removed in LAN-266 |
 | LAN-233 | `0dd31a9` | #294 | Q&A answers queries starting like an order; default-deny operation verbs cover review cases; on aiom (2026-12-25) |

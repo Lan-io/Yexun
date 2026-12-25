@@ -14,6 +14,12 @@ Use it before and after changing the model, the model host or the prompt::
     python scripts/eval_assist.py --root <sample root> --out temp/assist-eval/before.json
     python scripts/eval_assist.py --root <sample root> --compare temp/assist-eval/before.json
 
+``--briefing-cases`` (LAN-254) needs no data root: it runs the briefing over the made-up
+nights in ``briefing_cases.py`` (faults, none, several, one on hold, collection failures), prints every
+answer in full and points out a risk that is said again::
+
+    python scripts/eval_assist.py --briefing-cases --out temp/assist-eval/cases.json
+
 ``--host`` picks a host from the ``assist`` section (default: ``current``); the
 section's ``enabled`` flag is not needed for an evaluation, the host's data
 levels and every other gate still apply.
@@ -35,6 +41,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from aion.assist import briefing
+from aion.assist.briefing_cases import CASE_HOLDS, CASE_INVENTORY, CASES
 from aion.assist.client import Transport, urllib_transport
 from aion.assist.run import AssistRefused, run_use_case
 from aion.assist.queue import Registered
@@ -76,6 +84,7 @@ def _eval_one(
     inventory: list[dict[str, Any]],
     transport: Transport,
     monotonic: Callable[[], float],
+    whole: bool = False,
 ) -> dict[str, Any]:
     started = monotonic()
     row: dict[str, Any] = {"day": day, "use_case": name}
@@ -98,6 +107,11 @@ def _eval_one(
         row.update(status=result.status, errors=result.errors)
         if result.answer is not None:
             row.update(_row_text(result.answer))
+            if name == briefing.NAME:
+                row["repeats"] = briefing.repeats(result.answer, model_input)
+                row["strangers"] = briefing.strangers(result.answer, model_input, inventory)
+            if whole:
+                row["answer"] = result.answer
     row["seconds"] = round(monotonic() - started, 2)
     return row
 
@@ -166,6 +180,46 @@ def evaluate(
     }
 
 
+def case_builder(_root: Path, day: str, _inventory: list[dict[str, Any]]) -> list[tuple[str, Any]]:
+    return [(briefing.KEY, briefing.briefing_input(CASES[day], CASE_HOLDS.get(day)))]
+
+
+def evaluate_cases(
+    settings: AssistSettings,
+    *,
+    transport: Transport = urllib_transport,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> list[dict[str, Any]]:
+    """The briefing over the made-up nights of ``briefing_cases`` (LAN-254), whole answers kept."""
+    reg = Registered(briefing.USE_CASE, case_builder)
+    rows = []
+    for name in CASES:
+        [(_, model_input)] = case_builder(Path(), name, CASE_INVENTORY)
+        rows.append(_eval_one(settings, reg, name, briefing.NAME, None, model_input, CASE_INVENTORY, transport, monotonic, whole=True))
+    return rows
+
+
+def _print_cases(rows: list[dict[str, Any]]) -> None:
+    for row in rows:
+        print(f"== {row['day']}: {row['status']}, {row['seconds']} s")
+        for err in row.get("errors") or []:
+            print(f"   error: {err}")
+        answer = row.get("answer") or {}
+        if answer:
+            print(f"   {answer.get('summary')}")
+        for item in answer.get("focus") or []:
+            print(f"   - {item.get('device_id')}: {item.get('note')}")
+        for item in answer.get("commands") or []:
+            print(f"   $ {item.get('device_id')}: {item.get('command')}")
+        for words in row.get("repeats") or []:
+            print(f"   repeats the risk: {words}")
+        for device in row.get("strangers") or []:
+            print(f"   names a device without a risk to handle: {device}")
+    passed = sum(1 for row in rows if row["status"] == "ok")
+    repeat, strange = (sum(1 for r in rows if r.get(key)) for key in ("repeats", "strangers"))
+    print(f"[ok] {briefing.PROMPT_VERSION}: {passed}/{len(rows)} passed the checks, {repeat} repeat a risk, {strange} name another device")
+
+
 def _summary_line(report: dict[str, Any]) -> str:
     parts = [
         f"{name} {uc.get('prompt_version')} {uc.get('passed')}/{uc.get('days')}"
@@ -190,9 +244,18 @@ def compare_text(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _write_report(path: Path, report: dict[str, Any]) -> None:
+    out = path if path.is_absolute() else PROJECT_ROOT / path
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"[ok] report={out}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Evaluate model use cases on a sample data root (LAN-192 / LAN-193).")
-    parser.add_argument("--root", type=Path, required=True, help="sample or demo data root (has DEMO_MANIFEST.json)")
+    what = parser.add_mutually_exclusive_group(required=True)
+    what.add_argument("--root", type=Path, help="sample or demo data root (has DEMO_MANIFEST.json)")
+    what.add_argument("--briefing-cases", action="store_true", help="the briefing over built-in made-up nights, whole answers printed")
     parser.add_argument("--config", type=Path, default=None, help="settings.yaml with the assist section")
     parser.add_argument("--host", default=None, help="host name in assist.hosts (default: assist.current)")
     parser.add_argument("--out", type=Path, default=None, help="write the report JSON here")
@@ -203,8 +266,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None, *, transport: Transport = urllib_transport) -> int:
     args = build_parser().parse_args(argv)
-    root = args.root.resolve()
-    if not is_demo_root(root):
+    root = args.root.resolve() if args.root else None
+    if root is not None and not is_demo_root(root):
         print(f"[error] not a sample or demo data root (no DEMO_MANIFEST.json): {root}", file=sys.stderr)
         return 2
     try:
@@ -214,13 +277,19 @@ def main(argv: list[str] | None = None, *, transport: Transport = urllib_transpo
         if not name or name not in assist.hosts:
             raise ConfigError(f"assist host not found: {name!r}")
         assist = replace(assist, enabled=True, current=name)
-        inventory = load_inventory(inventory_file(root))
+        inventory = load_inventory(inventory_file(root)) if root is not None else CASE_INVENTORY
         before = json.loads(args.compare.read_text(encoding="utf-8")) if args.compare else None
     except (ConfigError, InventoryError, OSError, ValueError) as exc:
         print(f"[error] {exc}", file=sys.stderr)
         return 2
 
     try:
+        if root is None:
+            rows = evaluate_cases(assist, transport=transport)
+            _print_cases(rows)
+            if args.out is not None:
+                _write_report(args.out, {"prompt_version": briefing.PROMPT_VERSION, "model": assist.hosts[name].model, "rows": rows})
+            return 0
         chosen = {args.use_case: REGISTRY[args.use_case]} if args.use_case else None
         report = evaluate(root, assist, inventory, use_cases=chosen, transport=transport)
     except AssistRefused as refused:
@@ -236,8 +305,5 @@ def main(argv: list[str] | None = None, *, transport: Transport = urllib_transpo
         for line in compare_text(before, report):
             print(line)
     if args.out is not None:
-        out = args.out if args.out.is_absolute() else PROJECT_ROOT / args.out
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print(f"[ok] report={out}")
+        _write_report(args.out, report)
     return 0

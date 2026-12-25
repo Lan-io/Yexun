@@ -6,7 +6,9 @@ summary). Nothing is recomputed and nothing is added: the model only puts the
 day into words. Management addresses are left out; hostnames stay (they are
 pseudonymized at send time for hosts that do not take real names).
 
-Answer: a short Chinese summary, up to five devices worth a look, and up to five
+Answer (v2, LAN-254): which device to handle first and why. The fault itself, its age and
+its figures are on the page already, so the prompt asks the model not to repeat them.
+A sentence with the order, up to five devices with a reason each, and up to five
 read-only commands to check them. The checks in ``aion.assist.check`` hold every
 number, device and command to the input and the read-only rule.
 
@@ -16,33 +18,65 @@ Change the prompt or the schema only together with ``PROMPT_VERSION``.
 from __future__ import annotations
 
 import json
+import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from aion.assist.queue import Registered
 from aion.assist.run import UseCase
 from aion.assist.settings import DataLevel
+from aion.cockpit.holds import STATE_ACTIVE, assemble_holds
+from aion.config import PROJECT_ROOT
 
 NAME = "briefing"
 KEY = "day"
-PROMPT_VERSION = "briefing-v1"
+PROMPT_VERSION = "briefing-v2"
 MAX_RISKS = 12
 MAX_TOP = 3
+_RISK_KEYS = (
+    "device_id",
+    "hostname",
+    "vendor",
+    "role",
+    "severity",
+    "problem",
+    "impact",
+    "trend_label",
+    "consecutive_days",
+)
 _SEVERITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+#: The rule engine's word for the worst risk (``risk_engine._risk_level``; a test compares them).
+_LEVEL_WORD = {"P0": "CRITICAL", "P1": "HIGH", "P2": "MEDIUM"}
+#: Counts of the report that no risk goes into. The others count risks on hold too.
+_PLAIN_COUNTS = ("inspected", "backup_changed")
 
 SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某一天全网设备只读巡检后，由规则引擎算好的结果（风险等级、计数、健康设备率、风险条目及其趋势、资源占用最高的设备、配置备份摘要）。
 
-请写一段给值班人员看的晨间摘要，用简体中文，按 JSON Schema 输出：
-- summary：2 到 4 句话，先说整体情况，再说最值得关注的问题。只陈述输入里有的事实。
-- focus：最多 5 台值得看一眼的设备。device_id 必须照抄输入里的 device_id，note 用一句话说明原因。没有就给空数组。
+值班人员在同一页的设备表里已经看得到每台设备的故障名称、持续天数和数值。你只回答两件事：先处理谁，为什么。用简体中文，按 JSON Schema 输出：
+- summary：一到两句，不超过 60 个字。第一句写处理顺序，用设备的角色或 hostname 指明是哪台，例如「先确认失联的核心设备，再处理出口防火墙」。只有一台时只写这一台。没有 P0、P1、P2 风险时写「没有需要优先处理的设备。」，有 P3 时可以加一句「其余提示项可在例行维护时处理。」。
+- focus：需要处理的设备，按处理顺序排，最多 5 台，每台只出现一次。device_id 必须照抄输入里的 device_id。note 不超过 40 个字，写它为什么排在这个位置：影响范围（看 role）、后果（看 impact）、状态是否不明、是否新出现（看 trend_label），再写第一步核实什么。单独读这一句也要看得懂。没有 P0、P1、P2 风险时给空数组。
 - commands：最多 5 条帮助核实问题的只读查看命令。Huawei、H3C 设备只用 display 开头的命令，DPtech 设备只用 show 开头的命令，单行，不带管道、分号或重定向。device_id 必须照抄输入。没有把握就给空数组。
 
+怎么排：
+- 只写 risks 里的设备。值班人员已挂起的风险不在 risks 里，on_hold 只是它们的条数，不要提，也不要猜是哪台。risks 为空就按没有风险写，资源占用再高也不要点名。
+- 级别高的在前。同级里，影响范围大的在前，采集失败的在前（当前状态不明）。
+- 采集失败的设备先确认是否在线，再谈其它问题，不要推测它坏在哪里。
+
+写法：
+- 不复述输入里的 problem，不写故障名称、端口号、级别代号、持续天数和百分比。
+- summary 和 note 里不写数字，hostname 里的数字除外。
+- 不写「建议关注」「请及时处理」「总体平稳」这类对谁都成立的话。
+
+对照：
+- 不好：「风扇故障，已持续多天，建议尽快处理。」
+- 好：「散热少了一份冗余，设备仍在运行，先备好备件再更换。」
+
 硬性要求：
-- 只用输入里出现过的数字，不要自己计算新数字（不要相减、求和、算百分比）。
+- 只陈述输入里有的事实。温度是否正常、有没有备用链路、影响哪些业务，输入里没有就不要写。
 - 不要编造设备、端口、地址或告警。
 - 不要给任何配置命令或修改建议（不要 system-view、undo、save、reset、reboot、configure 等）。
-- 风险等级以输入为准，不要改判。
-- 设备用输入里的 hostname 称呼。"""
+- 风险等级以输入为准，不要改判。"""
 
 ANSWER_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -98,21 +132,51 @@ def _pick(row: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
     return {k: row[k] for k in keys if row.get(k) not in (None, "")}
 
 
-def briefing_input(analysis: dict[str, Any]) -> dict[str, Any]:
-    """The minimal summary-level view of one ``analysis.json``."""
+def _split_held(
+    risks: list[dict[str, Any]], trend: dict[str, Any], holds: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Risks still to handle, and risks on hold. Same rule as the overview (``dayChanges``):
+    a port that went bad that night brings an older held risk back for the night."""
+    held = {(h.get("device_id"), h.get("code")) for h in holds if h.get("state") == STATE_ACTIVE}
+    more_ports = {
+        (r.get("device_id"), r.get("code"))
+        for r in (trend.get("new") or [] if trend.get("available") else [])
+        if isinstance(r, dict) and r.get("port")
+    }
+
+    def on_hold(row: dict[str, Any]) -> bool:
+        key = (row.get("device_id"), row.get("code"))
+        return key in held and not (row.get("trend") == "continuing" and key in more_ports)
+
+    return [r for r in risks if not on_hold(r)], [r for r in risks if on_hold(r)]
+
+
+def briefing_input(analysis: dict[str, Any], holds: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The minimal summary-level view of one ``analysis.json``.
+
+    ``holds``: the hold list with states (``assemble_holds``). A risk on hold is left out and
+    only counted, so the model cannot put it first (LAN-254). Reason and note are not sent.
+    Nor is anything else that tells of it: its device in the busiest devices, and the level and
+    the figures of the night, which the report works out with every risk.
+    """
     counts = _dict(analysis.get("counts"))
     trend = _dict(analysis.get("trend"))
     profiles = _dict(analysis.get("profiles"))
 
     risks_raw = [r for r in analysis.get("risks") or [] if isinstance(r, dict)]
     risks_raw.sort(key=lambda r: (_SEVERITY_ORDER.get(str(r.get("severity")), 9), str(r.get("device_id"))))
+    open_risks, held = _split_held(risks_raw, trend, holds or [])
+    held_devices = {r.get("device_id") for r in held}
+    held_codes = {r.get("code") for r in held}
     risks = [
-        _pick(r, ("device_id", "hostname", "vendor", "role", "severity", "problem", "trend_label", "consecutive_days"))
-        for r in risks_raw[:MAX_RISKS]
+        # ``impact`` (LAN-254) is the rule engine's own sentence: the ground for a reason.
+        _pick(r, _RISK_KEYS)
+        for r in open_risks[:MAX_RISKS]
     ]
 
     def top(rows: Any) -> list[dict[str, Any]]:
-        return [_pick(r, ("device_id", "hostname", "value")) for r in (rows or [])[:MAX_TOP] if isinstance(r, dict)]
+        kept = [r for r in rows or [] if isinstance(r, dict) and r.get("device_id") not in held_devices]
+        return [_pick(r, ("device_id", "hostname", "value")) for r in kept[:MAX_TOP]]
 
     collection = {
         name: _pick(p, ("eligible", "succeeded", "failed", "skipped", "incomplete"))
@@ -121,19 +185,22 @@ def briefing_input(analysis: dict[str, Any]) -> dict[str, Any]:
     }
     out: dict[str, Any] = {
         "date": analysis.get("date"),
-        "risk_level": analysis.get("risk_level"),
+        "risk_level": _LEVEL_WORD.get(str(open_risks[0].get("severity")) if open_risks else "", "LOW")
+        if held
+        else analysis.get("risk_level"),
         "inventory_total": analysis.get("inventory_total"),
         "inspected_count": analysis.get("inspected_count"),
-        "healthy_devices": analysis.get("healthy_devices"),
-        "healthy_rate_percent": analysis.get("healthy_rate"),
-        "collection": collection,
-        "counts": {k: v for k, v in counts.items() if isinstance(v, int)},
-        "risk_total": len(risks_raw),
+        "healthy_devices": None if held else analysis.get("healthy_devices"),
+        "healthy_rate_percent": None if held else analysis.get("healthy_rate"),
+        "collection": None if "collect_fail" in held_codes else collection,
+        "counts": {k: v for k, v in counts.items() if isinstance(v, int) and (not held or k in _PLAIN_COUNTS)},
+        "risk_total": len(open_risks),
         "risks": risks,
-        "trend": trend.get("counts") if trend.get("available") else None,
+        "on_hold": len(held),
+        "trend": trend.get("counts") if trend.get("available") and not held else None,
         "top_cpu_percent": top(analysis.get("top_cpu")),
         "top_memory_percent": top(analysis.get("top_memory")),
-        "backup_summary": analysis.get("backup_summary") or "",
+        "backup_summary": None if "backup_missing" in held_codes else analysis.get("backup_summary") or "",
     }
     return {k: v for k, v in out.items() if v is not None}
 
@@ -146,7 +213,54 @@ def build(root: Path, day: str, _inventory: list[dict[str, Any]]) -> list[tuple[
     analysis = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(analysis, dict) or analysis.get("date") != day:
         return []
-    return [(KEY, briefing_input(analysis))]
+    # Reads the hold list, never writes it. A list that cannot be read holds nothing back.
+    holds = assemble_holds(Path(root), date.fromisoformat(day), program_root=PROJECT_ROOT)["items"]
+    return [(KEY, briefing_input(analysis, holds))]
+
+
+def repeats(answer: dict[str, Any], model_input: dict[str, Any]) -> list[str]:
+    """Risks the answer says again, as ``"<device_id>: <words>"``. For the evaluation only.
+
+    A repeated sentence is a style fault, not a wrong fact: it never drops an answer. A
+    hostname may be written anywhere, so it does not count.
+    """
+    risks = [r for r in model_input.get("risks") or [] if isinstance(r, dict)]
+    names = sorted({str(r["hostname"]) for r in risks if r.get("hostname")}, key=len, reverse=True)
+    notes = [row for row in answer.get("focus") or [] if isinstance(row, dict)]
+
+    def plain(text: Any) -> str:
+        out = str(text or "")
+        for name in names:
+            out = out.replace(name, " ")
+        return out
+
+    found: list[str] = []
+    for risk in risks:
+        device = str(risk.get("device_id"))
+        said = [plain(answer.get("summary"))]
+        said += [plain(row.get("note")) for row in notes if row.get("device_id") == device]
+        words = next((w for w in _phrases(plain(risk.get("problem"))) if any(w in text for text in said)), None)
+        if words:
+            found.append(f"{device}: {words}")
+    return found
+
+
+def strangers(answer: dict[str, Any], model_input: dict[str, Any], inventory: list[dict[str, Any]]) -> list[str]:
+    """Devices the answer names although no risk to handle was sent for them, one on hold included.
+    For the evaluation only."""
+    asked = {str(r.get("device_id")) for r in model_input.get("risks") or [] if isinstance(r, dict)}
+    rows = [r for key in ("focus", "commands") for r in answer.get(key) or [] if isinstance(r, dict)]
+    ids = {str(r.get("device_id")) for r in rows}
+    text = " ".join([str(answer.get("summary") or ""), *(str(r.get("note") or "") for r in rows)])
+    ids |= {str(r["id"]) for r in inventory if str(r["hostname"]) in text or str(r["id"]) in text}
+    return sorted(ids - asked)
+
+
+def _phrases(problem: str) -> list[str]:
+    """Pieces of a risk sentence that count as saying it again: 4 characters in a row, a part or a figure."""
+    parts = re.findall(r"[A-Za-z]*\d+(?:[/_:.-]\w+)+|\d{2,}", problem)
+    runs = re.findall(r"[\u4e00-\u9fff]{4,}|[A-Za-z]{2,} ?[\u4e00-\u9fff]{2,}", problem)
+    return parts + [run[i : i + 4] for run in runs for i in range(len(run) - 3)]
 
 
 REGISTERED = Registered(USE_CASE, build)

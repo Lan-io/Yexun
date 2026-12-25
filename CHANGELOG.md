@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-254: AI commentary says whom to handle first and why (2026-12-25)
+
+- **Changed**: briefing prompt `briefing-v2`. One or two sentences with the order, then per device why it comes there and what to check first. Fault names, ports, days and figures are already in the device rows and are not to be repeated. A quiet night gets one fixed sentence.
+- **Changed**: the briefing input carries the rule engine's `impact` sentence of each risk, so a reason has something to stand on. Still summary level.
+- **Changed**: risks on hold are left out of the input and only counted, by the rule of the overview, so the model cannot put a device that waits for a spare part first. The level of the night is that of the risks still to handle, a device on hold is not among the busiest devices, and figures that count it (health rate, counts, trend) are left out that night. Another risk of the same device is still sent. The hold list is read, never written.
+- **Added**: `eval_assist.py --briefing-cases` runs the prompt over eight made-up nights (one fault, none, hints only, several, one on hold, all on hold, the device on hold with the highest CPU, failed collections), prints whole answers and points out a risk that is said again and a device nobody asked about. No data root needed.
+- **Boundary**: the answer format, its limits and every check are unchanged; repeating a fault is a matter of style and never drops an answer. No other use case, no permission, schedule or page change. Local model only.
+- **Verified**: full pytest, pyright, Markdown lint; real-model eval on `ornith-1.5-35b-a3b-uncensored-mlx` (2026-12-25): 8/8 passed checks, 0 named another/held device, 3 repeated only generic subsystem words (`电源模块`, `CPU`, `NTP`, `采集失败`, `风扇故障`).
+
 ### LAN-266: Remove legacy cockpit (`/old`) and presentation mode (`/wall`) (2026-12-25)
 
 - **Removed**: legacy cockpit pages, components, styles, `/wall` presentation mode (`frontend/src/{App.tsx,deck.tsx,state.tsx,pages/,wall/,components/,styles/}`), unused legacy libs (`glass.ts`, `chain.ts`, `fleet.ts`, `health.ts`, `entry.ts`), `NotoSerifSC` subset fonts/license, and `glass.test.mjs` / `health.test.mjs`.
