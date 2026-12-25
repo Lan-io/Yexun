@@ -648,6 +648,15 @@
 .board > .side {
   grid-column: span 8;
 }
+.side:has(> :only-child) {
+  grid-template-rows: minmax(0, 1fr);
+}
+.side:has(> :only-child) .state > svg {
+  top: 52%;
+  bottom: auto;
+  width: min(340px, 92%);
+  transform: translate(-50%, -50%);
+}
 .state header {
   padding: 13px 14px 0;
 }
@@ -1204,6 +1213,15 @@
     grid-template: minmax(270px, auto) / 1fr 1.3fr;
     height: auto;
   }
+  .side:has(> :only-child) {
+    grid-template: minmax(270px, auto) / 1fr;
+  }
+  .side:has(> :only-child) .state > svg {
+    top: auto;
+    bottom: 46px;
+    width: min(290px, 92%);
+    transform: translateX(-50%);
+  }
 }
 @media (max-width: 900px) {
   .board > .figure {
@@ -1239,6 +1257,9 @@
   .side {
     display: grid;
     grid-template: 264px auto / 1fr;
+  }
+  .side:has(> :only-child) {
+    grid-template: 264px / 1fr;
   }
   .specs,
   .steps {
