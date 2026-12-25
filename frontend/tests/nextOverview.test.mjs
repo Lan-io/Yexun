@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { dayChanges } from "../src/lib/changes.ts";
-import { fleetTotals, riskDeviceCount } from "../src/lib/fleet.ts";
 import {
   FAULT_WORDS,
   blocksOf,
@@ -109,17 +108,17 @@ test("the numbers are the current overview's numbers for the same night", () => 
   ]) {
     const view = buildOverview(fleet, "昨夜");
     const old = dayChanges(fleet.analysis, fleet.devices, fleet.holds?.items);
-    const totals = fleetTotals(fleet);
-    assert.equal(view.rows.length, totals.devices);
+    assert.equal(view.rows.length, fleet.devices.length);
     assert.equal(view.rate, fleet.analysis?.healthy_rate ?? null);
     assert.equal(view.rows.reduce((sum, row) => sum + row.lines.length, 0), fleet.analysis?.risks.length ?? 0, "risk rows");
     const atRisk = view.rows.filter((row) => row.lines.length).length;
-    assert.equal(fleet.analysis ? atRisk : null, riskDeviceCount(fleet), "devices with a risk");
+    const expectedAtRisk = fleet.analysis ? new Set(fleet.analysis.risks.map((row) => row.device_id)).size : null;
+    assert.equal(fleet.analysis ? atRisk : null, expectedAtRisk, "devices with a risk");
     if (!fleet.analysis) continue;
     assert.equal(ids(view, "hot").length + ids(view, "held").length, old.devices, "devices with P0–P2");
     assert.equal(view.fresh, old.groups.new.length);
     assert.equal(view.recovered, old.resolved.length);
-    assert.equal(view.changed, totals.backupChanged.length);
+    assert.equal(view.changed, fleet.devices.filter((d) => d.backup?.status === "changed").length);
   }
 });
 

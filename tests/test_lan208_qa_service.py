@@ -344,7 +344,7 @@ def test_with_accounts_the_sign_in_service_decides(serve: Callable[..., Client])
     people = {"s=ann": (403, "ann"), "s=bob": (204, "bob"), "s=cat": (204, "cat"), "s=down": (503, "")}
     calls: list[tuple[str, str, str]] = []
 
-    def account(cookie: str, asked: str, ip: str) -> tuple[int, str]:
+    def account(cookie: str, asked: str, ip: str, _idle: str | None) -> tuple[int, str]:
         calls.append((cookie, asked, ip))
         return people.get(cookie, (401, ""))
 
@@ -366,7 +366,7 @@ def test_with_accounts_the_sign_in_service_decides(serve: Callable[..., Client])
 
 
 def test_without_the_header_the_account_is_never_asked(serve: Callable[..., Client]) -> None:
-    def account(*_a: str) -> tuple[int, str]:
+    def account(*_a: str | None) -> tuple[int, str]:
         raise AssertionError("not in this mode")
 
     c = serve(account=account)

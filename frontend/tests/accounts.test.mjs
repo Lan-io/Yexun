@@ -61,7 +61,7 @@ test("audit words", () => {
 });
 
 test("every download link asks first", () => {
-  for (const name of ["components/Shell", "pages/Operations", "pages/Backups"]) {
+  for (const name of ["next/Shell", "next/pages/History", "next/pages/Backups", "next/pages/backups/Difference"]) {
     assert.match(readFileSync(new URL(`../src/${name}.tsx`, import.meta.url), "utf8"), /canDownload/);
   }
 });

@@ -7,7 +7,7 @@ import { batchStages, firstRow, leadText, lengthOf, loadsOf, openRound, runOf, s
 import { monthDay } from "../lib/dates";
 import { historyNights } from "../lib/history";
 import { still } from "../lib/motion";
-import { bandsOf } from "../lib/nights";
+import { bandsOf, newcomers } from "../lib/nights";
 import { blocksOf, buildOverview, GROUPS, groupName, headline, inGroup, isKind, kindsOf, nightCaption, type Group } from "../lib/overview";
 import { HOME } from "../lib/sections";
 import { HoldDialog, type HoldAsk } from "../parts/HoldDialog";
@@ -47,7 +47,7 @@ const NONE: never[] = [];
 function Night({ fleet, kept, onKeep, refocus }: { fleet: FleetPayload; kept: Kept; onKeep: (next: Kept) => void; refocus: MutableRefObject<boolean> }) {
   const { access, date, end, firstDay, latest, pipeline, setDate, word } = useNext();
   const timeline = useResource<TimelinePayload>(date ? api.timeline(date, 30) : null);
-  const view = useMemo(() => buildOverview(fleet, word), [fleet, word]);
+  const view = useMemo(() => buildOverview(fleet, word, newcomers(timeline.data?.end === date ? timeline.data : null)), [fleet, word, timeline.data, date]);
   const bands = useMemo(() => (timeline.data ? bandsOf(timeline.data, firstDay) : []), [timeline.data, firstDay]);
   const dates = useMemo(() => timeline.data?.series.map((night) => night.date) ?? [], [timeline.data]);
   const nights = useMemo(() => new Map(bands.map((band) => [band.device_id, band.nights])), [bands]);
@@ -108,7 +108,7 @@ function Night({ fleet, kept, onKeep, refocus }: { fleet: FleetPayload; kept: Ke
   return (
     <div className="board" ref={page}>
       <Lead fleet={fleet} caption={at !== null && at !== last && captions[at] ? nightCaption(captions[at], monthDay(captions[at].date)) : ""} />
-      {errors.length > 0 && <p className="board-warn">挂起清单有 {errors.length} 条没有读取：{errors.join("；")}。</p>}
+      {errors.length > 0 && <p className="board-warn">{fleet.holds?.unread ? "挂起清单没有读到" : `挂起清单有 ${errors.length} 条没有读取`}：{errors.join("；")}。</p>}
       <Load loads={loads} onDevice={show} />
       <Figures
         view={view}

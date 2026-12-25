@@ -7,6 +7,28 @@ Earlier phases: [`progress-phase6.md`](progress-phase6.md).
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-258 | `375cb58` | #284 | A night's collection of `/next` as a staircase of sessions; on aiom & cloud (2026-12-25) |
+| LAN-258 | `0683c34` | #283 | History of `/next` on the board; on aiom & cloud (2026-12-25) |
+| LAN-183 | `59fa298` | #285 | `pr-lint` runs no longer cancel each other |
+| LAN-258 | `101d181` | #281 | A risk of `/next` opens on its device; the hold list counts the days to the review; on aiom & cloud (2026-12-25) |
+| LAN-257 | `31d447b` | #282 | The night on the architecture page of `/next` as seven small bodies with their names; on aiom & cloud (2026-12-25) |
+| LAN-258 | `0f6332a` | #280 | Device page of `/next` on the board, led by the device itself; on aiom & cloud (2026-12-25) |
+| LAN-257 | `17079ec` | #279 | The architecture of `/next` in space (three.js, only on that page), with a list and still pictures where it cannot be drawn; on aiom & cloud (2026-12-25) |
+| LAN-256 | `485746c` | #276 | Overview of `/next` as a board of panels with the device drawn; says what is missing as missing; on aiom & cloud (2026-12-25) |
+| LAN-250 | `ed08fe2` | #278 | A refused sign-in form is taken in before the connection closes (WinError 10053 in CI); on aiom & cloud (2026-12-25) |
+| LAN-255 | `f5a6ea2` | #277 | The browser keeps fonts and scripts between visits; on aiom & cloud (2026-12-25) |
+| LAN-259 | `31ab1ca` | #275 | The dot-matrix moon as the mark of `/next`; on aiom & cloud (2026-12-25) |
+| LAN-255 | `7c062c3` | #274 | Dark look, fonts and icon rail of the new cockpit under `/next`; `DESIGN.md` fixes the look; on aiom & cloud (2026-12-25) |
+| LAN-247 | `3e6cbcc` | #268 | History, collection and backups of the new cockpit under `/next`; on aiom & cloud (2026-12-25) |
+| LAN-246 | `620cf7a` | #267 | Risks and hold list of the new cockpit under `/next`; a problem that could not be read no longer counts as a recovery and keeps its hold; on aiom & cloud (2026-12-25) |
+| LAN-245 | `6f6c616` | #266 | Device page of the new cockpit under `/next`: problems with their own nights, port panel, trends, six sections; on aiom & cloud (2026-12-25) |
+| LAN-253 | `23c700f` | #264 | Nights of one risk as a read-only query `/api/device/{id}/risks`, shared with the hold list; on aiom & cloud (2026-12-25) |
+| LAN-244 | `f69eecd` | #263 | Overview of the new cockpit under `/next`; on aiom & cloud (2026-12-25) |
+| LAN-243 | `fbf73dd` | #262 | Page frame of the new cockpit under `/next`: menu, date picker, device finder, 30-night bands, phone layout; links start at the top and back and another night keep the place (follow-up fixes); on aiom & cloud (2026-12-25) |
+| LAN-242 | `6c6bf50` | #261 | Every parsed port is kept, physical ports are counted on their own, demo rows drop port descriptions; on aiom & cloud (2026-12-25) |
+| LAN-241 | `c228ba6` | #260 | Cockpit redesign rules (`DESIGN.md`), merged clickable mockup, 75 pictures of every page and state, refined mark; documents only |
+| LAN-239 | `21080ee` | #258 | Cockpit v2 reverted: pages, styles and documents back to `98906ab`; on aiom since 2026-12-23 (rollback `d6226e1`) |
+| LAN-238 | `d6226e1` | #256 | Cockpit v2: 总览 and 风险台账 become 今日, five pages plus a menu, light and dark themes, wall and sign-in pages redrawn; on aiom on 2026-12-23 only. Reverted by LAN-239 |
 | LAN-231 | `70f7da5` | #251 | Tests for sign-in hashes, the second-factor switch, lost download rights and every way files are handed out, plus a real nginx + cockpit download test for read-only accounts |
 | LAN-229 | `8fc7a5d` | #252 | Q&A no longer reads 「一周一共」 as Monday; redaction covers 「密码改成 X」 and `community read X`; a damaged password hash is refused instead of dropping the connection |
 | LAN-228 | `8fc7a5d` | #252 | `AI-OM-assist` once a day, one pass (was every 30 minutes 08:00–22:00); on aiom; LAN-237 moves it from 03:00 to 13:00 |

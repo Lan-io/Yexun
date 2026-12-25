@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router";
-import { api } from "../api/client";
+import { api, useBehind } from "../api/client";
 import { batchNotice } from "./lib/batch";
-import { neighbours, monthDay } from "./lib/dates";
+import { clockText, neighbours, monthDay } from "./lib/dates";
 import { demoData, HOME, identity, MAIN, OTHER, sectionOf, visible, type Section, type SectionKey } from "./lib/sections";
-import { setStill, stillBySystem } from "./lib/motion";
 import { readTheme, saveTheme, type Theme } from "./lib/theme";
 import { DayPicker } from "./parts/DayPicker";
 import { Finder } from "./parts/Finder";
@@ -14,7 +13,6 @@ import { DawnMark, Mark } from "./parts/Mark";
 import { Empty, Loading, Missing } from "./parts/Notes";
 import { useDismiss } from "./parts/useDismiss";
 import { useScrollPlace } from "./parts/useScrollPlace";
-import { useStill } from "./parts/useStill";
 import { useNext } from "./state";
 
 /** On a phone these four sit in the bottom bar; the rest is under 更多. */
@@ -25,7 +23,7 @@ const typing = (target: EventTarget | null) =>
 
 /** A narrow bar of icons, the bar of the night on top, and the page. */
 export function Shell() {
-  const { access, date, days, daysState, setDate } = useNext();
+  const { access, date, days, daysState, fleet, setDate } = useNext();
   const { pathname } = useLocation();
   const current = sectionOf(pathname);
   const [theme, setTheme] = useState<Theme>(readTheme);
@@ -37,9 +35,12 @@ export function Shell() {
   const other = visible(OTHER, access.admin);
   const name = [...MAIN, ...OTHER].find((section) => section.key === current)?.name;
 
+  // Several device pages may be open side by side: each tab says which device it is.
+  const deviceId = /^\/device\/([^/]+)/.exec(pathname.slice(HOME.length))?.[1];
+  const title = deviceId ? fleet.data?.devices.find((card) => card.device_id === deviceId)?.hostname || deviceId : name;
   useEffect(() => {
-    document.title = name ? `${name} - 夜巡` : "夜巡";
-  }, [name]);
+    document.title = title ? `${title} - 夜巡` : "夜巡";
+  }, [title]);
 
   useScrollPlace();
 
@@ -80,12 +81,12 @@ export function Shell() {
             <Entry key={section.key} section={section} current={current} tip />
           ))}
         </nav>
-        <Motion tip />
         <Account>{personal}</Account>
       </aside>
       <div className="stage">
         <TopBar name={name} home={device} />
         <main className={board ? "board-page" : "sheet pane"} id="sheet" tabIndex={-1}>
+          <Stale />
           {current !== "collect" && !home && <Batch />}
           <Guard at={`${pathname}?${date}`}>
             {date || arch ? (
@@ -109,7 +110,6 @@ export function Shell() {
             <Entry key={section.key} section={section} current={current} />
           ))}
           <hr />
-          <Motion />
           {personal}
         </More>
       </nav>
@@ -142,26 +142,6 @@ function Entry({ section, current, tip = false }: { section: Section; current: S
       <Icon name={section.key} />
       {!tip && section.name}
     </Link>
-  );
-}
-
-/** Stops everything that moves. Where the system already asks for that, there is nothing to switch. */
-function Motion({ tip = false }: { tip?: boolean }) {
-  const still = useStill();
-  const text = stillBySystem() ? "系统已关闭动效" : still ? "动效已停" : "动效开着";
-  return (
-    <button
-      type="button"
-      className={tip ? "motion" : undefined}
-      aria-pressed={!still}
-      aria-label={tip ? `动效，${still ? "已停" : "开着"}` : undefined}
-      data-tip={tip ? text : undefined}
-      disabled={stillBySystem()}
-      onClick={() => setStill(!still)}
-    >
-      <Icon name={still ? "still" : "moving"} />
-      {!tip && text}
-    </button>
   );
 }
 
@@ -233,6 +213,16 @@ function More({ active, children }: { active: boolean; children: ReactNode }) {
       </button>
       {open && <div className="night-pop">{children}</div>}
     </div>
+  );
+}
+
+/** The refresh of this open page fails: how old its figures are. Gone by itself once one works again. */
+function Stale() {
+  const since = useBehind();
+  return (
+    <p className="stale" role="status">
+      {since !== null && `刷新没有成功，数字停在 ${clockText(since)}。`}
+    </p>
   );
 }
 

@@ -19,12 +19,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
+import posixpath
+import re
 import sqlite3
 import sys
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -36,7 +39,7 @@ from aion.auth.assist_run import bad_value as assist_run_bad_value
 from aion.auth.cli import DEFAULT_DB
 from aion.auth.store import Account, AuthError, Policy, Session, Store
 from aion.config import PROJECT_ROOT, ConfigError, resolve_data_root
-from aion.demo.gate import GATE_PREFIX, GATE_TZ, FormHandler, client_ip, read_cookie
+from aion.demo.gate import GATE_PREFIX, GATE_TZ, IDLE_HEADER, FormHandler, client_ip, read_cookie
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
@@ -65,6 +68,42 @@ def same_site(headers: Any) -> bool:
     return origin in (None, "null") or urlparse(origin).netloc == headers.get("Host")
 
 
+def idle_of(value: str | None) -> float:
+    """Seconds since the person last did something (LAN-235), as the page says. No header: this request is the act.
+
+    Whatever else stands there is no act: a page can only make a session end earlier with it.
+    """
+    if value is None:
+        return 0
+    return float(value) if value.isascii() and value.isdigit() and len(value) < 10 else math.inf
+
+
+def split_uri(uri: str) -> tuple[str, str]:
+    """Path as nginx reads it (unquoted, dots and double slashes folded) and raw query of what it was asked for."""
+    parts = urlparse("/" + uri.lstrip("/") if uri.startswith("/") else uri)  # ``//export/x`` is a path, not a host
+    return posixpath.normpath(unquote(parts.path)), parts.query
+
+
+def download_of(uri: str, today: date) -> tuple[str, dict[str, Any]]:
+    """What the audit keeps of a download: the path, with the day of the file (LAN-234).
+
+    The day is read as the read-only API reads it: none means today, and one that is no date gets no file.
+    That one is marked and its text is not kept. A backup has its day in the path.
+    """
+    from aion.cockpit.index import parse_iso_date
+
+    asked, query = split_uri(uri)
+    path = "".join(c for c in asked if c.isprintable())[:200]
+    if not path.startswith("/export/") or path.startswith("/export/backup/"):
+        return path, {}
+    raw = parse_qs(query, keep_blank_values=True).get("date", [""])[0]
+    try:
+        day = parse_iso_date(raw) if raw else today
+    except ValueError:
+        return path, {"bad_date": True}
+    return f"{path}?date={day.isoformat()}", {}
+
+
 class Accounts:
     """The store, opened when the account file appears: ``init-admin`` needs no restart of the service."""
 
@@ -81,6 +120,17 @@ class Accounts:
 def default_holds_roots() -> tuple[Path, Path]:
     """Same roots the cockpit reads: data root first, then the program root."""
     return resolve_data_root(), PROJECT_ROOT
+
+
+# Where a person may be sent after signing in: a page of the cockpit, nothing else. The text comes from outside,
+# so it is held against what such an address looks like, not searched for what is wrong with it.
+_PAGE = re.compile(r"/(?:deck|next)(?:[/?][\w\-./~%=&@+,:?]*)?", re.ASCII)
+_UP = re.compile(r"\.\.|%2e", re.IGNORECASE)
+
+
+def page_of(text: str) -> str:
+    """The address asked for before the sign-in, or nothing when it is not one of a page here (LAN-261)."""
+    return text if len(text) <= 600 and _PAGE.fullmatch(text) and not _UP.search(text) else ""
 
 
 def make_handler(
@@ -125,13 +175,15 @@ def make_handler(
             body = json.dumps(value, ensure_ascii=False).encode("utf-8")
             self._send(code, body, content_type="application/json; charset=utf-8")
 
-        def _go(self, where: str, token: str | None = None) -> None:
+        def _go(self, where: str, token: str | None = None, *, stays: bool = False) -> None:
             headers = {"Location": where}
             if token is not None:
-                age = SESSION_S if token else 0
+                # A viewer's page may stay open for days: the cookie then lives as long as the browser, the
+                # session on this side still ends after two hours without a request.
+                age = "" if token and stays else f"; Max-Age={SESSION_S if token else 0}"
                 flags = "; Secure" if secure_cookie else ""
                 headers["Set-Cookie"] = (
-                    f"{COOKIE_NAME}={token}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{flags}"
+                    f"{COOKIE_NAME}={token}; Path=/{age}; HttpOnly; SameSite=Strict{flags}"
                 )
             self._send(303, headers=headers)
 
@@ -140,6 +192,9 @@ def make_handler(
 
         def _token(self) -> str | None:
             return read_cookie(self.headers.get("Cookie"), COOKIE_NAME)
+
+        def _session(self, store: Store) -> Session | None:
+            return store.session(self._token(), idle_of(self.headers.get(IDLE_HEADER)))
 
         # ----------------------------------------------------------- entry
 
@@ -166,7 +221,9 @@ def make_handler(
             if path.startswith(f"{GATE_PREFIX}/") and name in checks:
                 self._guarded(lambda store: self._check(store, name, checks[name]))
             elif path in (GATE_PREFIX, f"{GATE_PREFIX}/"):
-                self._guarded(lambda store: self._home(store.session(self._token())))
+                # nginx adds the address as it came, "&" included, so all of the query is it.
+                to = page_of(self.path.partition("?")[2].removeprefix("to="))
+                self._guarded(lambda store: self._home(self._session(store), to))
             elif path in (f"{GATE_PREFIX}/password", f"{GATE_PREFIX}/totp-setup"):
                 self._guarded(lambda store: self._own(store, name))
             else:
@@ -219,18 +276,17 @@ def make_handler(
         # ---------------------------------------------------------- checks
 
         def _check(self, store: Store, name: str, allowed: Callable[[Account], bool]) -> None:
-            session = store.session(self._token())
+            session = self._session(store)
             if session is None or session.stage != "full":
                 self._send(401)
                 return
             account, ok = session.account, allowed(session.account)
-            asked = unquote(urlparse(self.headers.get("X-Original-URI") or "").path)
+            uri = self.headers.get("X-Original-URI") or ""
             if name == "auth-export":
-                what = "".join(c for c in asked if c.isprintable())[:200]
-                store.audit(
-                    "export" if ok else "export_denied", actor=account.username, target=what, ip=client_ip(self)
-                )
-            elif name == "auth-ask" and ok and asked == ASK_PATH:
+                what, note = download_of(uri, date.today())
+                kind = "export" if ok else "export_denied"
+                store.audit(kind, actor=account.username, target=what, ip=client_ip(self), **note)
+            elif name == "auth-ask" and ok and split_uri(uri)[0] == ASK_PATH:
                 store.audit("ask", actor=account.username, ip=client_ip(self))
             self._send(204 if ok else 403, headers={"X-Aion-User": account.username})
 
@@ -278,7 +334,7 @@ def make_handler(
                 if post
                 else ("me", "accounts", "audit", api.HOLD_READ, api.ASSIST_READ)
             )
-            session = store.session(self._token())
+            session = self._session(store)
             if name not in known:
                 self._json(404, {"error": "not_found"})
             elif session is None or session.stage != "full":
@@ -321,19 +377,19 @@ def make_handler(
 
         # ----------------------------------------------------------- pages
 
-        def _home(self, session: Session | None) -> None:
+        def _home(self, session: Session | None, to: str = "") -> None:
             if session is None:
-                self._send(200, pages.login(self._now()))
+                self._send(200, pages.login(self._now(), to=to))
             elif session.stage == "totp":
-                self._send(200, pages.second_factor(self._now()))
+                self._send(200, pages.second_factor(self._now(), to=to))
             elif session.stage == "change":
-                self._send(200, pages.forced_change(self._now()))
+                self._send(200, pages.forced_change(self._now(), to=to))
             else:
-                self._go("/")
+                self._go(to or "/")
 
         def _own(self, store: Store, name: str) -> None:
             """Pages of a signed-in person about the own account."""
-            session = store.session(self._token())
+            session = self._session(store)
             if session is None or session.stage != "full":
                 self._go(f"{GATE_PREFIX}/")
             elif name == "password":
@@ -348,33 +404,36 @@ def make_handler(
         def _expired(self) -> None:
             self._send(401, pages.login(self._now(), "expired"))
 
-        def _enter(self, store: Store, account: Account, *, code_checked: bool, **detail: Any) -> None:
+        def _enter(self, store: Store, account: Account, to: str, *, code_checked: bool, **detail: Any) -> None:
             """Open the session for the next stage; the one used so far is void."""
             store.close_session(self._token(), client_ip(self))
             stage = next_stage(account, code_checked=code_checked)
             token = store.open_session(account.username, client_ip(self), stage, **detail)
-            self._go("/" if stage == "full" else f"{GATE_PREFIX}/", token)
+            where = (to or "/") if stage == "full" else f"{GATE_PREFIX}/" + (f"?to={to}" if to else "")
+            self._go(where, token, stays=stage == "full" and account.stays)
 
         def _login(self, store: Store, form: dict[str, str]) -> None:
+            to = page_of(form.get("to", ""))
             result = store.authenticate(form.get("username", ""), form.get("password", ""), client_ip(self))
             if result.account is None:
-                self._send(_STATUS[result.status], pages.login(self._now(), result.status))
+                self._send(_STATUS[result.status], pages.login(self._now(), result.status, to=to))
                 return
-            self._enter(store, result.account, code_checked=False)
+            self._enter(store, result.account, to, code_checked=False)
 
         def _totp(self, store: Store, form: dict[str, str]) -> None:
-            session = store.session(self._token())
+            session = self._session(store)
             if session is None or session.stage != "totp":
                 self._expired()
                 return
+            to = page_of(form.get("to", ""))
             result = store.check_totp(session.account.username, form.get("code", ""), client_ip(self))
             if result.account is not None:
-                self._enter(store, result.account, code_checked=True)
+                self._enter(store, result.account, to, code_checked=True)
             elif result.status == "wrong":
-                self._send(401, pages.second_factor(self._now(), "code_wrong"))
+                self._send(401, pages.second_factor(self._now(), "code_wrong", to=to))
             else:
                 store.close_session(self._token())
-                self._send(_STATUS[result.status], pages.login(self._now(), result.status))
+                self._send(_STATUS[result.status], pages.login(self._now(), result.status, to=to))
 
         def _confirm(self, store: Store, session: Session, form: dict[str, str]) -> str | None:
             """The password again, before a change to the own account; counts towards the lock."""
@@ -382,14 +441,14 @@ def make_handler(
             return None if result.status == "ok" else ("old_wrong" if result.status == "wrong" else result.status)
 
         def _password(self, store: Store, form: dict[str, str]) -> None:
-            session = store.session(self._token())
+            session = self._session(store)
             if session is None or session.stage == "totp":
                 self._expired()
                 return
             if session.account.source != "local":
                 self._send(403, pages.password_elsewhere(self._now()))
                 return
-            page = pages.change if session.stage == "full" else pages.forced_change
+            to = page_of(form.get("to", ""))
             new, why = form.get("new", ""), None
             if new != form.get("repeat", ""):
                 why = "password_mismatch"
@@ -405,14 +464,16 @@ def make_handler(
                         raise
                     why = str(exc)
             if why is not None:
-                self._send(_STATUS.get(why, 400), page(self._now(), why))
+                own = session.stage == "full"
+                page = pages.change(self._now(), why) if own else pages.forced_change(self._now(), why, to=to)
+                self._send(_STATUS.get(why, 400), page)
                 return
             # Both stages are past the second factor. Every old session is gone; this browser gets a new one.
             token = store.open_session(session.account.username, client_ip(self))
-            self._go("/", token)
+            self._go(to or "/", token, stays=session.account.stays)
 
         def _bind(self, store: Store, form: dict[str, str]) -> None:
-            session = store.session(self._token())
+            session = self._session(store)
             if session is None or session.stage != "full":
                 self._expired()
                 return
@@ -436,6 +497,8 @@ def make_handler(
 
 
 class AuthServer(ThreadingHTTPServer):
+    # nginx asks here once for every file and every answer, so a few pages opened at once are a hundred questions (LAN-262).
+    request_queue_size = 128
     daemon_threads = True
     # On Windows SO_REUSEADDR would let a second process share the port.
     allow_reuse_address = os.name != "nt"

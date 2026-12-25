@@ -18,6 +18,18 @@
   grid-column: span 9;
   align-self: start;
 }
+/* Said before the wall: above it on a narrow screen, beside it on a wide one. */
+@media (min-width: 1241px) {
+  .board > .backup-read[data-lost] {
+    grid-area: 1 / 16 / auto / span 9;
+  }
+  .board > .backup-read[data-lost] + .backup-wall {
+    grid-row: 1;
+  }
+}
+.board > .backup-read:focus {
+  outline: none;
+}
 .backup-wall > header {
   display: flex;
   flex-wrap: wrap;
@@ -188,6 +200,22 @@
 }
 
 /* One change, line by line */
+/* The change of an old link that is not there. */
+.diff-lost {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 18px;
+}
+.diff-lost h2 {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 500;
+}
+.diff-lost p {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
 .diff header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

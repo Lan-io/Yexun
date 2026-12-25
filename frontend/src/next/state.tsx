@@ -26,17 +26,22 @@ interface Next {
   access: Access;
   /** How far the question who is signed in has got. */
   signIn: "loading" | "failed" | "done";
+  /** That question itself, to say why it failed and to ask again. */
+  signInState: Resource<unknown>;
   /** Devices and risks of the night on screen; the menu count and the finder read it on every page. */
   fleet: Resource<FleetPayload>;
   /** Tonight's batch. Never read for a demo dataset, which has none. */
   pipeline: PipelinePayload | null;
+  /** The request for it failed: then nothing is known of the batch, which is not the same as no batch. */
+  batchError: Error | null;
+  retryBatch: () => void;
   /** 「昨夜」 or 「当夜」 for the night on screen. */
   word: "昨夜" | "当夜";
   /** 「昨夜」 or the date of the night on screen. */
   end: string;
   lastNight: boolean;
   setDate: (date: string) => void;
-  /** Address inside /next that stays on the night on screen. */
+  /** Address inside the cockpit that stays on the night on screen. */
   link: (path: string) => string;
 }
 
@@ -107,15 +112,18 @@ export function NextProvider({ children }: { children: ReactNode }) {
       gateMode,
       access,
       signIn,
+      signInState: asking ?? me,
       fleet,
       pipeline: batch.data,
+      batchError: batch.error,
+      retryBatch: batch.retry,
       word: date ? nightWord(date, newest) : "当夜",
       end: date ? nightEnd(date, newest) : "",
       lastNight: date !== null && isLastNight(date, newest),
       setDate,
       link,
     };
-  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, fleet, batch.data, setDate, link]);
+  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, asking, me, fleet, batch.data, batch.error, batch.retry, setDate, link]);
 
   return <NextContext.Provider value={value}>{children}</NextContext.Provider>;
 }

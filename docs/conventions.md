@@ -220,7 +220,7 @@ python scripts/serve_cockpit_api.py --port 8766
   `frontend_missing`（提示 `git pull`，不写采集机 `npm install`；不 500）。静态路径不托管 `raw/` `data/` `backups/`
   `reports/` 目录。退出码：`0` 进程结束 / `2` 参数错误。无 `run_cockpit.py` / 无 8765。采集机启动 = 拉代码 + `.venv` +
   `run_cockpit_api.ps1`，见 `docs/ops-windows-cockpit.md`。换机见 `docs/ops-windows-migrate.md`。离线许可见上文「离线许可」；默认不强制，失败则不听端口。
-  行为由 `tests/test_cockpit_api.py`、`tests/test_cockpit_deck.py`、`tests/test_cockpit_quality.py` 锁住（无 Playwright）。
+  行为由 `tests/test_cockpit_api.py`、`tests/test_cockpit_deck.py`、`tests/test_cockpit_quality.py` 锁住；页面在真浏览器里的测试见「开发流程」。
   `GET /api/days` 另返回 `dataset`（`local` / `demo`，演示根另有 `kind`：`demo` 脱敏 / `sample` 示例）；数据根有 `DEMO_MANIFEST.json` 时为演示根，读清单不回退到程序根。
 - 脱敏演示数据（LAN-155）：`python scripts/build_demo_dataset.py --out DIR [--source ROOT] [--days N | --all-days]`
   （`src/aion/demo/sanitize.py`）。只读数据根的 `data/` `reports/analysis.json` `reports/daily_inspection.html` 与清单，
@@ -247,13 +247,15 @@ npm run build
 ```
 
 源码为 React + Vite（LAN-155 重构），自绘 SVG 图表，字体随包离线；运行时只有 stdlib HTTP 托管 dist。
-响应式规则集中在 `frontend/src/styles/responsive.css`（内容限宽、2K/4K 等比放大、≤ 900 px 手机布局）。
 
-改版期间（LAN-240）同一个 `index.html` 里有两套界面，`src/main.tsx` 按路径只加载其中一套（LAN-243）：
+`src/main.tsx` 直接加载新驾驶舱（LAN-243，LAN-251 切换，LAN-266 删除旧界面 `/old` 与 `/wall`）：
 
-- `/next`：新界面，代码与样式都在 `frontend/src/next/`，纯函数在 `next/lib/` 并有 `tests/next*.test.mjs`。
-- 其余路径：旧界面，入口 `frontend/src/deck.tsx`，旧样式只在这里引入。
-- 两套共用 `src/api/` 和 `src/lib/`，不共用样式；互相跳转用普通链接（整页加载）。旧界面不放新界面的入口。
+- 代码与样式都在 `frontend/src/next/`，共用接口与纯函数在 `src/api/` 与 `src/lib/`，测试在 `frontend/tests/`。
+- `/deck` 和其余路径都在新界面内渲染；旧网址和 `/next/*` 由 `next/lib/moved.ts` 转到对应的新页。
+
+第一次打开要少要文件（LAN-262）：同一个办公出口的人共用 nginx 的一份限额。公共依赖、接口与 `src/lib/` 合成一个 `shared-*.js`（`vite.config.ts`）；
+界面自己写的汉字合成一个字体文件 `NotoSansSC-Interface.woff2`，由 `frontend/tools/build_next_fonts.py` 从源码里收集。新写的字不在里面也能正常显示，只是多要一个分片，不必每次重做。
+`tests/test_lan260_browsers.py` 数第一次打开的请求数，`tests/test_lan218_web_stack.py` 按这个数同时开 5 份，不许出现 429。
 
 提交的 dist 以 `/` 为根；云端挂子路径时用 `AION_BASE=/aion/ npm run build` 另行构建，不提交该产物。
 
@@ -329,6 +331,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cockpit_api.ps
 - **PR 正文**：按 `.github/pull_request_template.md` 填满四节：What changed、Related ticket（`Fixes` / `Refs` / `Part of LAN-<n>`）、How it was verified（勾上实际跑过的检查，写命令和结果）、Scope。
 - **开 PR 的方式**：网页会自动带模板；`gh pr create` 要先把模板复制成文件填好，再用 `--body-file` 传入，`--body` 会跳过模板。
 - **开 PR 前自查**：本地跑测试、类型检查和 Markdown lint（`AGENTS.md`「Commands」），再跑 `python scripts/check_pr.py --title "<标题>" --body-file <正文文件>`，与 CI 的 `pr-lint` 是同一个检查。
+- **真浏览器测试**（LAN-260）：CI 的 `browsers` 用示例数据、aiom 的 nginx 模板和真的登录服务，把驾驶舱每页和登录页在 Chromium、Firefox、WebKit（Linux）与 Edge（Windows）里走一遍，桌面和手机宽度都有；浅色界面、1920 宽的大屏和 768 宽的平板另查一遍横向溢出、报错和文字对比度（不低于 4.5）。
+  失败时在该次运行的附件里留下截图和操作记录。暂不设为必过项。本地跑：装 `playwright`（版本见 `ci.yml`，只作开发用，不进 `requirements.txt`、不上 aiom）、`nginx` 和 `openssl`，再执行
+  `AION_BROWSER=chromium python -m pytest tests/test_lan260_browsers.py`；不设 `AION_BROWSER` 时整个文件跳过。
 - **必过检查**：`main` 合并前要 `tests`、`frontend`、`pr-lint` 和 CodeQL 全部通过。Dependabot 的 PR 不查标题和模板，按「依赖与兼容范围」处理；外部贡献者没有 Linear 票，写 `Fixes #<issue>` 即可。
 - **审阅与行为准则**：`.github/CODEOWNERS` 把全部路径归维护者，每个 PR 自动请求维护者审阅；所有参与者遵守 `CODE_OF_CONDUCT.md`（Contributor Covenant 2.1）。
 - **改规则**：要改这些约定，先改本节，再改 `scripts/check_pr.py` 和 `tests/test_check_pr.py`，同一个 PR 提交。

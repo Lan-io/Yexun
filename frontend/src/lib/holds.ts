@@ -1,4 +1,5 @@
 /** LAN-230: words and checks for suspending a risk. The server decides; this only keeps the form honest. */
+import { TOO_MANY } from "./words.ts";
 
 export const HOLD_REASONS = ["等备件", "已报修", "接受风险", "其他"] as const;
 export type HoldReason = (typeof HOLD_REASONS)[number];
@@ -19,6 +20,8 @@ export interface HoldsPayload {
   items: HoldRow[];
   errors: string[];
   damaged: boolean;
+  /** Nothing of the file could be read: then there is no telling how many holds there are. */
+  unread?: boolean;
   /** The new file exists and the old config/risk-holds.yaml is still on disk. */
   legacy_retired?: boolean;
 }
@@ -90,6 +93,7 @@ export function holdFailureText(code: string, message?: string): string {
   if (message) return message;
   const known: Record<string, string> = {
     network: "连不上登录服务，请稍后再试。",
+    too_many: `${TOO_MANY}。`,
     forbidden: "只有管理员能挂起风险。",
     bad_value: "填写的内容不能保存，请检查原因和复核日期。",
     unknown_device: "这台设备不在设备清单里。",

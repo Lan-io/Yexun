@@ -68,7 +68,7 @@
   padding-top: 13px;
   background: linear-gradient(var(--night-line), var(--night-line)) center top / 22px 1px no-repeat;
 }
-.rail :is(.menu a, .motion) {
+.rail .menu a {
   position: relative;
   display: grid;
   place-items: center;
@@ -82,7 +82,6 @@
     color var(--quick),
     background var(--quick);
 }
-.rail :is(.menu a, .motion):hover:enabled,
 .rail .menu a:hover {
   color: var(--moon);
 }
@@ -92,13 +91,6 @@
     0 1px 0 rgba(255, 255, 255, 0.11) inset,
     0 4px 12px rgba(0, 0, 0, 0.5);
   color: var(--moon);
-}
-.rail .motion {
-  margin-top: auto;
-}
-.rail .motion:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 /* The name of an icon, beside it. */
 .rail [data-tip]::after {
@@ -127,7 +119,7 @@
 }
 .account {
   position: relative;
-  margin-top: 8px;
+  margin-top: auto;
 }
 .account > button {
   position: relative;
@@ -195,7 +187,7 @@
   .rail {
     padding: 6px 0;
   }
-  .rail :is(.menu a, .motion) {
+  .rail .menu a {
     height: 32px;
   }
   .brand {

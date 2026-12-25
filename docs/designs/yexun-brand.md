@@ -4,7 +4,7 @@
 
 - 旧版视觉参考：`docs/designs/mockups/yexun-brand.html`。两份效果图为预览加载了 Google Fonts，正式驾驶舱不得这样做。
 - 标志文件：`docs/designs/assets/`。
-- 负责人 2026-12-24 改定深色方向（`DESIGN.md`），并选定新标志「点阵月」。`/next` 已换（`frontend/src/next/parts/Mark.tsx`，LAN-259），登录页（`src/aion/demo/gate_mark.py`）、503 页和简报抬头也已换（LAN-250）。旧界面仍用旧标志：`frontend/src/components/YexunMark.tsx` 和 `frontend/public/favicon.svg`，几何见 git 历史（`git show 21080ee:docs/designs/yexun-brand.md`）。
+- 负责人 2026-12-24 改定深色方向（`DESIGN.md`），并选定新标志「点阵月」。驾驶舱已换（`frontend/src/next/parts/Mark.tsx`，LAN-259、LAN-251），登录页（`src/aion/demo/gate_mark.py`）、503 页和简报抬头也已换（LAN-250）。观察期内的旧界面（`/old`、`/wall`）仍用旧标志：`frontend/src/components/YexunMark.tsx` 和 `frontend/public/favicon.svg`，几何见 git 历史（`git show 21080ee:docs/designs/yexun-brand.md`）。
 - 色值和字体的单一来源是 `frontend/src/next/styles/base.css`；本文件给出命名和用法。
 
 ## 命名
@@ -71,7 +71,7 @@ SVG 文件是几何和颜色的唯一来源，代码照抄，不另画，也不�
 
 - 只改透明度，不移动、不缩放、不闪。
 - 样式在 `yexun-mark-hero.css`，要和大图的 SVG 一起内联进页面（用 `<img>` 引用时外部样式进不去，只会显示静止图）。分组靠 class `yx-s0` 到 `yx-s23` 和 `yx-lamp`，没有行内 `style`，不需要放宽 CSP，也不需要脚本。
-- 静止图就是完成态。系统设为减少动态，或页面关掉动效（根元素带 `still`）时，直接显示完成态。
+- 静止图就是完成态。系统设为减少动态时，直接显示完成态。
 - 同一页放两枚大图时，渐变 id 要改成不同的。
 
 ### 拂晓简报子标志

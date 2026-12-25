@@ -46,7 +46,7 @@ test("problems are explained", () => {
 });
 
 test("answers are text nodes and examples fit the limit", () => {
-  const page = readFileSync(new URL("../src/pages/Ask.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../src/next/pages/Ask.tsx", import.meta.url), "utf8");
   assert.ok(!page.includes("dangerouslySetInnerHTML") && !page.includes("innerHTML"));
   assert.ok(EXAMPLES.every((q) => q.length <= MAX_QUESTION));
 });

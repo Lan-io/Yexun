@@ -7,14 +7,121 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-### LAN-254: AI commentary says whom to handle first and why (2026-12-24)
+### LAN-254: AI commentary says whom to handle first and why (2026-12-25)
 
 - **Changed**: briefing prompt `briefing-v2`. One or two sentences with the order, then per device why it comes there and what to check first. Fault names, ports, days and figures are already in the device rows and are not to be repeated. A quiet night gets one fixed sentence.
 - **Changed**: the briefing input carries the rule engine's `impact` sentence of each risk, so a reason has something to stand on. Still summary level.
 - **Changed**: risks on hold are left out of the input and only counted, by the rule of the overview, so the model cannot put a device that waits for a spare part first. The level of the night is that of the risks still to handle, a device on hold is not among the busiest devices, and figures that count it (health rate, counts, trend) are left out that night. Another risk of the same device is still sent. The hold list is read, never written.
 - **Added**: `eval_assist.py --briefing-cases` runs the prompt over eight made-up nights (one fault, none, hints only, several, one on hold, all on hold, the device on hold with the highest CPU, failed collections), prints whole answers and points out a risk that is said again and a device nobody asked about. No data root needed.
 - **Boundary**: the answer format, its limits and every check are unchanged; repeating a fault is a matter of style and never drops an answer. No other use case, no permission, schedule or page change. Local model only.
-- **Verified**: full pytest, pyright, Markdown lint; hold states, new ports and a broken hold list have tests; answers off the format end as 「失败」 and a stored answer of any shape still opens. Not verified: the wording of a real model, which needs the dev Mac.
+- **Verified**: full pytest, pyright, Markdown lint; real-model eval on `ornith-1.5-35b-a3b-uncensored-mlx` (2026-12-25): 8/8 passed checks, 0 named another/held device, 3 repeated only generic subsystem words (`电源模块`, `CPU`, `NTP`, `采集失败`, `风扇故障`).
+
+### LAN-266: Remove legacy cockpit (`/old`) and presentation mode (`/wall`) (2026-12-25)
+
+- **Removed**: legacy cockpit pages, components, styles, `/wall` presentation mode (`frontend/src/{App.tsx,deck.tsx,state.tsx,pages/,wall/,components/,styles/}`), unused legacy libs (`glass.ts`, `chain.ts`, `fleet.ts`, `health.ts`, `entry.ts`), `NotoSerifSC` subset fonts/license, and `glass.test.mjs` / `health.test.mjs`.
+- **Changed**: `frontend/src/main.tsx` now mounts `./next/main` directly with inline `bootFailed` and keeps `loadPage` reload-once protection (LAN-225). `src/aion/auth/service.py` `page_of` allowlist narrowed from `deck|old|wall|next` to `deck|next`.
+- **Changed**: updated frontend/Python tests, living docs (`DESIGN.md`, `PRODUCT.md`, READMEs, `docs/{accounts,cockpit-content,conventions,ops-migrate-gw-to-vm,ops-windows-cockpit}.md`, `docs/designs/yexun-wall.md`), and archived older `PROGRESS.md` rows to `docs/archive/progress-phase7.md`.
+- **Boundary**: kept `frontend/src/api/*`, `frontend/src/next/`, all shared `frontend/src/lib/*`, and active fonts (`HedvigLettersSerif`, `HostGrotesk`, `NotoSansSC`, `YexunMono`). No nightly, risk rule, or `AI-OM-assist` changes. No dependency.
+- **Verified**: `npm run build`, frontend tests, full `pytest`, `pyright`, `lint_markdown.py`, and CI checks (incl. `browsers` and `web-stack`).
+
+### LAN-265: Overview device-state card fills the side column when AI box is absent (2026-12-25)
+
+- **Fixed**: when `AiBox` is not rendered (cloud demo, sample data or assist disabled), `.side` left a ~290 px empty gap below the device-state ring. `.side:has(> :only-child)` now lets the device-state card fill the column and centers its ring cleanly at desktop, tablet and phone widths.
+- **Boundary**: CSS only in `frontend/src/next/styles/overview.css`; when `AiBox` is shown (e.g. `aiom`), layout is unchanged. No dependency.
+
+### LAN-251: The new cockpit opens at `/deck`, the old one moves to `/old` (2026-12-24)
+
+- **Changed**: `/`, `/deck` and everything below it is the new cockpit. The old one keeps all its pages under `/old` until it is removed; `/wall` stays where it was.
+- **Added**: old bookmarks lead to their new pages (`frontend/src/next/lib/moved.ts`): `/deck/fleet` to the overview or, with `?inspect=`, to the device, `/deck/timeline` to the history, `/deck/ops` to the collection, the tabs and a chosen risk of `/deck/risks`, and `/next/*` to `/deck/*`. The night, the period and a chosen change come along.
+- **Changed**: after the sign-in addresses under `/old` are taken too.
+- **Changed**: `docs/cockpit-guide.md`, which the Q&A reads, describes the new pages; the old names stay in it, so questions with either name find the same section. New page names in the router examples.
+- **Changed**: the pictures of both READMEs; `DESIGN.md`, `PRODUCT.md` and `yexun-brand.md` no longer call the new look not built.
+- **Way back**: open `/old`; or revert this one commit, which needs no restart; or the commit before the upgrade (`docs/ops-migrate-gw-to-vm.md`「切换到新界面」).
+- **Boundary**: no page is changed. No API, batch or nginx change, no dependency. Not deployed; merges after the owner has seen the new cockpit.
+
+### LAN-233: The Q&A answers questions that begin like an order (2026-12-24)
+
+- **Fixed**: 「帮我看看哪些设备关闭了端口」, 「帮我查一下最近重启过的设备」, 「给我看看今天有没有设备重启」 and 「把今天有端口关闭的设备列一下」 were refused as operations. The rule layer now reads clause by clause and defaults to refusing operation verbs unless the clause clearly asks about past events, causes, methods or status.
+- **Fixed**: orders the rule missed are refused there, not only by the router: 「把端口关了」, 「能不能重启下这台防火墙」, 「把配置改一下」, 「麻烦把这条策略禁用」, device-first, mixed English/Chinese, spaced/traditional variants, conditional actions, platform mutations and device command execution.
+- **Added**: a sentence that asks to look and to operate (「看看 dev-01，然后重启它」) is refused as a whole with its own answer, 「…请去掉操作的话单独再问一次」.
+- **Boundary**: scope, data levels, read-only command check and accounts are unchanged; nothing is ever executed on a device. No dependency. Not deployed.
+- **Verified**: full `pytest` (over 220 operation/query sentences, 16 new labelled questions), pyright, Markdown lint; router rates with characters only verified on holdout and an independent test set.
+
+### LAN-264: Things move in the new cockpit, without a switch for it (2026-12-24)
+
+- **Removed** at the owner's word: the motion switch at the foot of the side bar and in the phone menu of `/next`, its icons, and the choice it kept in the browser. A choice kept from before no longer counts and is deleted when the page opens.
+- **Unchanged**: where the system asks for less motion, everything stands still, now by one media rule. The dark and light look keep their switch. A computer without a graphics card gets the still picture of the architecture (LAN-263).
+- **Added** to the browser tests: things move although the old choice is there, no switch is left, and nothing moves where the system says so.
+- **Boundary**: `/deck` and the sign-in page never had the switch. No dependency. Not deployed.
+- **Verified**: full `pytest`, pyright, frontend tests; pictures at 1440 x 900 (dark, light), 1280 x 600 and 390 px.
+
+### LAN-263: The architecture page without a graphics card shows its picture at once (2026-12-24)
+
+- **Changed**: before anything of the 3D part is loaded, the page asks the browser whether this computer has a graphics card (`frontend/src/next/lib/space.ts`: the browser's own word on slow graphics, then the name of the renderer; a no is asked again without the wish for speed, since Firefox also says no when only its own pages are put together without the card). Without a card or without WebGL 2 the still picture stands there from the start: no 578 KB of three.js, no computing, nothing on the console. The line 「立体图没有打开」 stands there only when the view in space was tried and failed. In doubt it counts as a card.
+- **Added**: the components on the still picture can be pressed like those in space, and the part or step chosen is marked on it (`frontend/src/next/lib/archStill.ts`).
+- **Fixed**: the backup page no longer counts a device as missed on nights before it was first collected; its figure is that of the overview, the collection and the history page.
+- **Added** to the browser tests: the three cases (card, software, no 3D); all pages in the light look, at 1920 and at 768 px, checked for what sticks out, errors and text with a contrast under 4.5. About 30 s more per browser.
+- **Boundary**: computers with a card see no change. `/deck` is unchanged. No dependency. Not deployed.
+- **Verified**: full `pytest`, pyright, frontend tests; pictures at 1440 and 390 px compared with the view in space: the same 26 components and names.
+
+### LAN-262: Several people can open the cockpit at the same moment (2026-12-24)
+
+- **Changed**: the read-only API works out one answer at a time (`src/aion/cockpit/turns.py`). Threads side by side only took the interpreter from each other. First come, first served, also while others keep asking. The same question asked while it waits is answered once; work that has begun is never joined, so no answer is older than its request and nothing is cached. Work of more than a second no longer holds the next one.
+- **Changed**: JSON without indent (a third smaller, written by the C encoder); 128 waiting connections instead of 5, for the sign-in, gate and Q&A services too; nginx asks the first two once per file.
+- **Fixed**: files and downloads take no turn, and answers are sent outside of it. A client that says nothing is dropped after 30 s, one that takes nothing after 300 s; a closed page leaves no traceback in the log.
+- **Changed**: a first opening of the overview asks for 17 files and answers instead of 38: one shared script for what both cockpits use, and one font file for the characters of the interface instead of thirteen (207 KB for about 700 KB). Every glyph is drawn as before.
+- **Changed** (nginx on aiom): 100 requests at once and a burst of 160 per address (40 and 100). Five first openings at the same moment used to be refused 61 of 175 requests. Limits on signing in are unchanged. Works after `setup_aion_web.ps1` ran again.
+- **Fixed** (from the second full test): a device that both rounds skipped no longer counts as collected on the collection page, which now has the figure of the overview and the history and says 「2 台跳过」.
+- **Fixed**: the questions page says 「登录身份未取到」 with a retry when the identity could not be read, not 「问答没有启用」.
+- **Fixed**: too many requests read 「请求太频繁，请稍后再试」 on the holds, accounts, audit and questions pages too, in both cockpits.
+- **Verified**: overviews at once, sample data of 22 devices and 31 nights: 1 / 3 / 6 took 0.67 / 2.8 / 6.1 s, now 0.24 / 0.26 / 0.29 s; six with another device and night each 5.6 s, now 1.0 s; one request after another 0.23 s, now 0.19 s. 740 answers are the same item by item. Full `pytest` with nginx, pyright, frontend tests.
+- **Boundary**: no process, service or dependency more; read-only and `127.0.0.1` only as before. aiom itself was not measured. Not deployed.
+
+### LAN-261: Six wrong figures and missing words from the first full test, and five small ones (2026-12-24)
+
+- **Fixed**: a night whose last steps did not finish has no index row; the pages then read what was collected from the summaries of the two rounds. They used to show 0 of 22 (`collected_rows` in `src/aion/cockpit/index.py`).
+- **Added**: a page whose refresh fails says so in one small line, 「刷新没有成功，数字停在 14:05。」, keeps its figures, tries again every minute and at once when the network is back; the line then goes by itself.
+- **Fixed**: 「较前日新增」 of the history page counts new risks like the risk page (new field `new_risks` of the timeline), not ports.
+- **Fixed**: a hold file that cannot be read is 「没有读到」 (new field `unread`), not an empty list. An identity that could not be read says so, with a retry. Reasons are in Chinese; codes and English stay out.
+- **Changed**: a device never collected up to that night is not counted as missed, on the overview, the collection and the history page; one that was collected before the nights shown is (new field `seen_before`); the browser tab of a device page carries its name; a fault guide to be tried again says 「下次运行时再解读」.
+- **Added**: after the sign-in the page asked for opens. Only addresses under `/next`, `/deck` and `/wall` are taken, matched as a whole (`page_of`); everything else opens the start page. Too many tries at once get a page in Chinese instead of the one of nginx.
+- **Boundary**: collection, the batch and the risk rules are unchanged; the lock and the request limits too. `/deck` keeps its figures on a finished night. The nginx part works after `setup_aion_web.ps1` ran again (steps in `docs/ops-migrate-gw-to-vm.md`). No dependency. Not deployed.
+- **Verified**: full `pytest` with nginx, pyright, frontend tests, Markdown lint; 78 browser checks at 1440 and 390 px.
+
+### LAN-260: The new cockpit in real browsers, with every change (2026-12-24)
+
+- **Added**: CI job `browsers`: Chromium, Firefox and WebKit on Linux, Edge on Windows. `tests/test_lan260_browsers.py` opens every page of `/next` and the sign-in page at desktop and phone width, behind the nginx template of aiom, the real sign-in service and the real read-only API, on the sample data. It checks: nothing sticks out sideways, no error in the console and no failed request, the place on the page after another page, back, reload and another night, the phone worked with a finger, the note of an old backup link in view at once, no file for a read-only account.
+- **Added**: a failed test leaves a picture and a trace in the artifacts of the run, for 7 days.
+- **Changed**: the nginx and sign-in set-up of `tests/test_lan218_web_stack.py` can be used by other tests and also stops nginx on Windows.
+- **Dependency**: `playwright` 1.66.1 for this job only; not in `requirements.txt`, not on aiom. Evaluation in the PR.
+- **Boundary**: tests, CI and documents only. The job is not a required check yet. Without `AION_BROWSER` the file is skipped.
+
+### LAN-235: A viewer's open page stays signed in, an administrator's ends after two idle hours (2026-12-24)
+
+- **Changed**: a viewer stays signed in as long as a page is open (a wall screen); two hours without any request still end the session. No absolute limit for local viewers; viewers whose password RADIUS checks keep the 8 hours. Their cookie carries no lifetime and goes with the browser.
+- **Fixed**: the refresh of an open page no longer keeps an administrator signed in: two hours after the last press, key, wheel or page opened the session ends, 8 hours stay the limit. Both cockpits send `X-Aion-Idle` (seconds since then) with every request; the Q&A service passes it on. It can only end a session earlier: missing means now, as before, and junk means no act. The role is read from the account file each time.
+- **Unchanged**: kick, disable, role, password and second-factor changes end every session at once, however long it has been open.
+- **Fixed**: a downloaded file, risk code, vendor or device word called `constructor` or `toString` is shown as it was written. The tables that translate such words know only their own entries (`frontend/src/lib/words.ts`).
+- **Boundary**: no database change (going back needs none), no nginx change, no dependency; downloads, permissions, lock and audit are unchanged. Not deployed.
+- **Verified**: full `pytest` with nginx, pyright, frontend tests, Markdown lint; sessions of both roles over 2 hours, 8 hours and 26 to 100 hours on a false clock; 39 browser checks of the header in both cockpits.
+
+### LAN-234, LAN-236: The day of a download in the audit; sign-in on the architecture page (2026-12-24)
+
+- **Fixed** (LAN-234): the audit keeps the day of a downloaded report or registration table: `/export/registration.xlsx?date=2026-12-23`. It used to drop it. The day is read as the read-only API reads it (none means today); one that is no date is marked `bad_date` and its text is not kept. Leading slashes are folded before the address is read, so `//export/…` keeps its path, and `//api/qa/ask` is an asked question too.
+- **Added** (LAN-234): `/next/accounts/audit` says 「拂晓简报 12月22日」, 「登记表 …」 or the device and 「配置备份 …」. Older lines say 「没有记日期」. A manual run of the AI pass names the scheduled task.
+- **Changed** (LAN-236): the entry on the architecture page names the sign-in service (`:8770`), the lock (5 failures within 1 hour, 15 minutes) and the session (8 hours, 2 hours idle); the Q&A service names the embedding service (`:8768`). A test compares them with the back end. The map is shared, so `/deck/arch` shows the same two texts; that is all that changes there.
+- **Fixed** (LAN-258): with the result of one round only, the large figure of `/next/collect` says 「基础巡检成功」, not 「采集成功」.
+- **Boundary**: who may download, lock and session limits are unchanged; no API, database or dependency change. Not deployed.
+- **Verified**: full `pytest`, pyright, frontend tests, Markdown lint; browser checks of the audit and the architecture page at 390 to 1920 px.
+
+### LAN-258: Four fixes after the review of collection and backups (2026-12-24)
+
+- **Fixed**: `/next/collect` says when the batch log of last night could not be read, with the reason and a retry. While it is still being read, at the first opening or after the retry, that is said too. A round without a run file is then 「读取中」 or 「未取到」, not 「没有记录」, its sessions read 「—」, not 「未采集」, and the title does not call the night a good one.
+- **Fixed**: the sessions stand in the order they started, not by device id, so they make a staircase whatever the devices are numbered.
+- **Fixed**: `/next/backups?diff=…` for a change that is not there (older than the 30 nights, no change that night, unknown device, damaged link) says so. It used to show the newest change, which may be of another device. It is said above the wall on a narrow screen, beside it on a wide one.
+- **Fixed**: a device collected again by hand later that day no longer changes the result of the night on `/next/collect`: failures are counted from the run files like the counts of the rounds, and such a session has no bar. A round that was stopped has no run file; its end is then the one in the batch log. The folded table of commands and sizes still shows the files as they are now.
+- **Boundary**: frontend and documents only; no API or dependency change; `/deck` is unchanged. Not deployed.
+- **Verified**: frontend tests (279), Markdown lint; checks in a browser at 390, 1100 and 1440 px.
 
 ### LAN-248: Questions and accounts of the new cockpit on the board (2026-12-24)
 

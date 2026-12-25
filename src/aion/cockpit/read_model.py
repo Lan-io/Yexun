@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from aion.cockpit.index import is_valid_analysis
+from aion.cockpit.index import collected_rows, is_valid_analysis
 from aion.cockpit.models import (
     DISPLAY_STATUSES,
     DaySummary,
@@ -468,6 +468,8 @@ def assemble_day(
     finally:
         if owns_conn and active is not None:
             active.close()
+    if day_row is None and data_present:
+        index_devices = collected_rows(root, day)
 
     v2_index_valid = False
     inspected_map: dict[str, dict[str, Any]] = {}
@@ -712,6 +714,25 @@ def clamp_history_days(raw: int | None) -> int:
     return raw
 
 
+def _seen_before(root: Path, conn: sqlite3.Connection | None, start: date, device_ids: set[str]) -> set[str]:
+    """Those of ``device_ids`` that were collected, or tried, on any kept night before ``start``: index first, then the folders."""
+    first = start.isoformat()
+    found: set[str] = set()
+    if conn is not None and device_ids:
+        rows = conn.execute(
+            "SELECT DISTINCT device_id FROM device_index WHERE day < ? AND (basic_status IS NOT NULL OR standard_status IS NOT NULL)",
+            (first,),
+        )
+        found = {str(row[0]) for row in rows} & device_ids
+    data = root / "data"
+    nights = sorted((p for p in data.iterdir() if len(p.name) == 10 and p.name < first), reverse=True) if data.is_dir() else []
+    for night in nights:
+        if found == device_ids:
+            break
+        found |= {device_id for device_id in device_ids - found if (night / device_id).is_dir()}
+    return found
+
+
 def assemble_history(
     root: Path,
     end: date,
@@ -734,6 +755,7 @@ def assemble_history(
             )
             for item in span
         ]
+        earlier = _seen_before(root, conn, span[0], {row["id"] for row in inventory})
     finally:
         if conn is not None:
             conn.close()
@@ -774,7 +796,8 @@ def assemble_history(
                 )
     devices = []
     for row in inventory:
-        devices.append(by_id.pop(row["id"]))
+        # LAN-261: a device without a record on these nights is new only if there is none before them either.
+        devices.append({**by_id.pop(row["id"]), "seen_before": row["id"] in earlier})
     for device_id in sorted(by_id):
         devices.append(by_id[device_id])
     return {

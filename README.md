@@ -11,7 +11,7 @@ deterministic risk analysis, daily reports and a local web cockpit.
 
 English · [简体中文](README.zh-CN.md)
 
-![Yexun cockpit overview](docs/images/cockpit-overview.png)
+![Yexun cockpit overview](docs/images/cockpit-overview.webp)
 
 ## Overview
 
@@ -59,11 +59,10 @@ The system has been in nightly production use since September 2026.
   and an Excel asset register.
 - **Read-only cockpit.** A React + TypeScript single-page application, served as static files by a
   Python standard-library HTTP server that binds to `127.0.0.1` and answers `GET` only. It reads a
-  SQLite index rebuilt from the file store. Views: overview, device fleet, risk ledger, timeline,
-  collection jobs, configuration backups (calendar view, downloads for administrators only),
-  architecture, Q&A, per-device record, accounts and audit (administrators only), a hold list
-  (administrators only; `config/holds/risk-holds.yaml` on the machine) and a 1920×1080
-  presentation mode (`/wall`). Access uses personal accounts with roles, optional TOTP second
+  SQLite index rebuilt from the file store. Pages: overview, one per device, risks, history,
+  collection, configuration backups (30 nights at a glance, downloads for administrators only), Q&A,
+  architecture, and for administrators holds (`config/holds/risk-holds.yaml` on the machine) and
+  accounts with the audit. Access uses personal accounts with roles, optional TOTP second
   factor and RADIUS login (off by default); the access-code gate stays for the public demo and as
   rollback. Fonts and chart code are bundled, so the cockpit loads nothing from the internet.
 - **Sanitized demo data.** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py)
@@ -196,17 +195,17 @@ healthy. H3C has no basic fixtures and is not included. The cockpit marks the da
 
 ## Screenshots
 
-Captured from the sample data root that `scripts/build_sample_dataset.py` builds from the test fixtures
-(see [Try the cockpit without devices](#try-the-cockpit-without-devices)), so a fresh clone shows the same
-screens. Hostnames and addresses are placeholders.
+The pictures show invented data of 22 devices, with a few faults, so that every kind of state is in them.
+Hostnames and addresses are placeholders. The [sample data root](#try-the-cockpit-without-devices) of a
+fresh clone shows the same pages with five devices.
 
-| Risk ledger | Device fleet |
+| Risks | Device |
 | --- | --- |
-| ![Risk ledger](docs/images/cockpit-risks.png) | ![Device fleet](docs/images/cockpit-fleet.png) |
+| ![One risk on its device](docs/images/cockpit-risks.webp) | ![Device page](docs/images/cockpit-device.webp) |
 
-| Device record | Presentation mode (`/wall`) |
+| Collection of one night | Architecture |
 | --- | --- |
-| ![Device record](docs/images/cockpit-device.png) | ![Presentation mode](docs/images/cockpit-wall.png) |
+| ![Collection sessions of one night](docs/images/cockpit-collection.webp) | ![Architecture in space](docs/images/cockpit-architecture.webp) |
 
 ## Project layout
 

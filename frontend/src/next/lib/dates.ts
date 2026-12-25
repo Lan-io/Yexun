@@ -20,6 +20,14 @@ export function taipeiMinutes(now: Date = new Date()): number {
   return taipei.getUTCHours() * 60 + taipei.getUTCMinutes();
 }
 
+/** 「14:05」 in Taipei, with the date when it is not today. */
+export function clockText(at: number, now: Date = new Date()): string {
+  const minutes = taipeiMinutes(new Date(at));
+  const clock = [Math.floor(minutes / 60), minutes % 60].map((part) => String(part).padStart(2, "0")).join(":");
+  const day = taipeiToday(new Date(at));
+  return day === taipeiToday(now) ? clock : `${monthDay(day)} ${clock}`;
+}
+
 export function addDays(ymd: string, count: number): string {
   return new Date(Date.parse(`${ymd}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
 }

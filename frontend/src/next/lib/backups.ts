@@ -1,7 +1,7 @@
 /** LAN-247: configuration backups of 30 nights and the baseline, one line per device. Pure. */
 import type { AssistPayload, BackupCell, BackupDiffPayload, BackupsPayload, BaselineHit, BaselinePayload, BaselineRule } from "../../api/types";
 import { baselineAssistView, configChangeView } from "../../lib/assist.ts";
-import { diffEmptyText } from "../../lib/backups.ts";
+import { diffEmptyText, parseDiffParam } from "../../lib/backups.ts";
 import { monthDay } from "./dates.ts";
 import { vendorName } from "./find.ts";
 
@@ -51,7 +51,8 @@ export const FILTERS: BackupFilter[] = ["missing", "none", "changed", "first", "
 
 export const filterOf = (square: Square): BackupFilter => (square === "changed-size" ? "changed" : square);
 
-export function backupLines(months: readonly BackupsPayload[], dates: readonly string[]): BackupLine[] {
+/** ``unborn``: devices never collected up to that night. They are not missed there, as on the other pages. */
+export function backupLines(months: readonly BackupsPayload[], dates: readonly string[], unborn: ReadonlySet<string> = new Set()): BackupLine[] {
   const newest = months[months.length - 1];
   return (newest?.devices ?? [])
     .map((device) => {
@@ -69,7 +70,7 @@ export function backupLines(months: readonly BackupsPayload[], dates: readonly s
         cell: own[own.length - 1],
       };
     })
-    .filter((line) => line.enabled || line.last !== "none")
+    .filter((line) => (line.enabled && !unborn.has(line.id)) || line.last !== "none")
     .sort((a, b) => FILTERS.indexOf(filterOf(a.last)) - FILTERS.indexOf(filterOf(b.last)) || a.id.localeCompare(b.id));
 }
 
@@ -90,6 +91,24 @@ export function latestChange(lines: readonly BackupLine[]): { line: BackupLine; 
     if (at >= 0 && (!best || at > best.at)) best = { line, at };
   }
   return best;
+}
+
+const NO_CHANGE: Record<Square, string> = { ...SQUARE_TEXT, same: "配置没有变化", missing: "备份缺失", first: "是首次备份，没有可比的" };
+
+/**
+ * The change an address asks for, ``null`` for none: where it is, or why it cannot be shown. Another change
+ * is never put in its place, it may be of another device.
+ */
+export function askedChange(raw: string | null, lines: readonly BackupLine[], dates: readonly string[]): { line: BackupLine; at: number } | { why: string } | null {
+  if (raw === null) return null;
+  const asked = parseDiffParam(raw);
+  if (!asked) return { why: "链接不完整，认不出是哪台设备、哪一夜。" };
+  const line = lines.find((one) => one.id === asked.deviceId);
+  if (!line) return { why: `备份清单里没有设备 ${asked.deviceId}。` };
+  const at = dates.indexOf(asked.date);
+  if (at < 0) return { why: `${line.name}：${asked.date} 不在这 ${dates.length} 夜里。` };
+  if (hasChange(line.squares[at])) return { line, at };
+  return { why: `${line.name}：${monthDay(asked.date)}${NO_CHANGE[line.squares[at]]}。` };
 }
 
 export function bandLabel(line: BackupLine, dates: readonly string[], end: string): string {

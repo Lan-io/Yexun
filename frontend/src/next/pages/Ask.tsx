@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { qaCall } from "../../api/client";
-import { AI_LABEL, EXAMPLES, isModelText, loginProblem, MAX_QUESTION, pageMode, type QaStatus, type Turn } from "../../lib/ask";
+import { AI_LABEL, EXAMPLES, isModelText, loginProblem, MAX_QUESTION, pageMode, statusProblem, type QaFailure, type QaStatus, type Turn } from "../../lib/ask";
 import { sourcesOf, textOf, turnState } from "../lib/ask";
 import { monthDay } from "../lib/dates";
 import { CopyButton } from "../parts/CopyButton";
-import { Empty, Loading, Unread } from "../parts/Notes";
+import { Empty, Loading, Missing, Unread } from "../parts/Notes";
 import { StepIcon } from "../parts/StepIcon";
 import { useEdgeLight } from "../parts/useEdgeLight";
 import { useNext } from "../state";
@@ -14,15 +14,15 @@ const STATUS_MS = 60_000;
 
 /** LAN-205 / LAN-209 in the new cockpit. The service is separate: without it every other page works. */
 export function Ask() {
-  const { demo } = useNext();
+  const { demo, signIn, signInState } = useNext();
   const [status, setStatus] = useState<QaStatus | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<QaFailure | null>(null);
   const refresh = useCallback(async () => {
     try {
       setStatus(await qaCall<QaStatus>("status"));
-      setFailed(false);
-    } catch {
-      setFailed(true);
+      setFailure(null);
+    } catch (error) {
+      setFailure(failureOf(error));
     }
   }, []);
   useEffect(() => {
@@ -40,7 +40,8 @@ export function Ask() {
 
   const page = useRef<HTMLDivElement>(null);
   useEdgeLight(page);
-  const mode = pageMode(status, failed);
+  const mode = pageMode(status, failure !== null);
+  const unread = signIn === "failed" && (mode === "off" || mode === "not_allowed") ? signInState.error : null;
   const online = status?.model_online !== false;
   return (
     <div className="ask" ref={page}>
@@ -57,16 +58,27 @@ export function Ask() {
         )}
       </header>
       {mode === "loading" && <Loading what="问答" />}
-      {mode === "off" &&
+      {/* Without the sign-in service nobody knows whether this account may ask: that is said, not guessed. */}
+      {unread && (
+        <Missing
+          what="登录身份"
+          error={unread}
+          onRetry={() => {
+            signInState.retry();
+            void refresh();
+          }}
+        />
+      )}
+      {!unread && mode === "off" &&
         (demo ? (
           <Empty>演示环境不提供问答。</Empty>
-        ) : failed ? (
-          <Unread what="问答" reason="问答服务没有响应，其它页面不受影响。" onRetry={() => void refresh()} />
+        ) : failure ? (
+          <Unread what="问答" reason={statusProblem(failure)} onRetry={() => void refresh()} />
         ) : (
           <Empty>问答没有启用。</Empty>
         ))}
       {mode === "no_passcode" && <Empty>还没有设置问答口令，由负责人在采集机上设置。</Empty>}
-      {mode === "not_allowed" && <Empty>您的账号没有开通问答，请联系管理员。</Empty>}
+      {!unread && mode === "not_allowed" && <Empty>您的账号没有开通问答，请联系管理员。</Empty>}
       {mode === "login" && <Passcode onDone={refresh} />}
       {mode === "ready" && <Room online={online} onRefused={refresh} onModel={onModel} />}
     </div>

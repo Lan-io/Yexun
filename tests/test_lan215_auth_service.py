@@ -8,10 +8,11 @@ import sys
 import tempfile
 import threading
 import unittest
+from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest import mock
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
@@ -121,6 +122,34 @@ class LoginTests(ServiceCase):
         self.assertEqual((code, headers["Location"], self.cookie(headers)), (303, "/_gate/", ""))
         self.assertEqual(self.check("auth", cookie), 401)  # ended on the server, not only in the browser
 
+    def test_back_to_the_page_asked_for(self) -> None:
+        """LAN-261: through every step of the sign-in, and never to another site."""
+        page = "/next/history?date=2026-12-23&days=90"
+        field = 'name="to" value="/next/history?date=2026-12-23&amp;days=90"'
+        self.assertIn(field, self.call("GET", f"/_gate/?to={page}")[2])
+        form = {"username": "ann", "password": ANN_PW, "to": page}
+        self.assertIn(field, self.call("POST", "/_gate/login", {**form, "password": "nope"})[2])
+        code, headers, _ = self.call("POST", "/_gate/login", form)
+        self.assertEqual((code, headers["Location"]), (303, page))
+        self.assertEqual(self.call("GET", f"/_gate/?to={page}", cookie=self.cookie(headers))[1]["Location"], page)
+
+        self.store.reset_password("ann", "temporary-pw-1", actor="boss")
+        code, headers, _ = self.call("POST", "/_gate/login", {**form, "password": "temporary-pw-1"})
+        self.assertEqual(headers["Location"], f"/_gate/?to={page}")
+        cookie = self.cookie(headers)
+        self.assertIn(field, self.call("GET", headers["Location"], cookie=cookie)[2])
+        new = {"new": NEW_PW, "repeat": "other", "to": page}
+        self.assertIn(field, self.call("POST", "/_gate/password", new, cookie)[2])
+        code, headers, _ = self.call("POST", "/_gate/password", {**new, "repeat": NEW_PW}, cookie)
+        self.assertEqual((code, headers["Location"]), (303, page))
+
+        for bad in ("https://example.com/next", "//example.com", "/next/../export/x", '/next/"><b>'):
+            shown = self.call("GET", f"/_gate/?to={quote(bad, safe='/:.')}")[2]
+            self.assertNotIn(bad, shown)
+            self.assertEqual('name="to"' in shown, "<b>" in bad, bad)  # %22 stays %22
+            code, headers, _ = self.call("POST", "/_gate/login", {**form, "password": NEW_PW, "to": bad})
+            self.assertEqual((code, headers["Location"]), (303, "/"), bad)
+
     def test_wrong_unknown_and_disabled_look_the_same(self) -> None:
         self.store.update_account("ann", enabled=False, actor="boss")
         answers = {
@@ -195,8 +224,90 @@ class RoleTests(ServiceCase):
             self.assertEqual(self.check("auth-export", ann, X_Original_URI=path), 403)
             self.assertEqual(self.check("auth-export", boss, X_Original_URI=path), 204)
         denied = self.store.read_audit(kind="export_denied")
-        self.assertEqual([(r["actor"], r["target"]) for r in denied][-1], ("ann", "/export/registration.xlsx"))
+        self.assertEqual([(r["actor"], r["target"]) for r in denied][-1], ("ann", "/export/registration.xlsx?date=2026-12-18"))
         self.assertEqual(len(self.store.read_audit(kind="export")), 2)
+
+    def test_audit_keeps_the_day_of_a_download(self) -> None:
+        """LAN-234: which day, whatever way the address is written; the decision itself never changes."""
+        boss, _ = self.sign_in("boss", BOSS_PW)
+        today = date.today().isoformat()
+        cases = {
+            "/export/daily_inspection.html?date=2026-12-18": "/export/daily_inspection.html?date=2026-12-18",
+            "//export/daily_inspection.html?date=2026-12-18": "/export/daily_inspection.html?date=2026-12-18",
+            "///export/registration.xlsx?x=1&date=2026-12-17&date=2026-12-18": "/export/registration.xlsx?date=2026-12-17",
+            "/deck/.%2E/export/./registration.xlsx?date=2026-12-18": "/export/registration.xlsx?date=2026-12-18",
+            "/export/%72egistration.xlsx?date=2026%2D12%2D18": "/export/registration.xlsx?date=2026-12-18",
+            # The read-only API gives out today's file then.
+            "/export/registration.xlsx": f"/export/registration.xlsx?date={today}",
+            "/export/registration.xlsx?date=": f"/export/registration.xlsx?date={today}",
+            "/export/backup/2026-12-18/dev-01.cfg?date=2026-01-01": "/export/backup/2026-12-18/dev-01.cfg",
+            "//export/backup/2026-12-18/dev-01.cfg": "/export/backup/2026-12-18/dev-01.cfg",
+        }
+        for uri, kept in cases.items():
+            with self.subTest(uri=uri):
+                self.assertEqual(self.check("auth-export", boss, X_Original_URI=uri), 204)
+                row = self.store.read_audit(kind="export")[0]
+                self.assertEqual((row["target"], row["detail"]), (kept, {}))
+        for raw in ("2026-13-40", "yesterday", "%0a%3Cb%3E"):
+            with self.subTest(date=raw):
+                self.assertEqual(self.check("auth-export", boss, X_Original_URI=f"/export/registration.xlsx?date={raw}"), 204)
+                row = self.store.read_audit(kind="export")[0]
+                self.assertEqual((row["target"], row["detail"]), ("/export/registration.xlsx", {"bad_date": True}))
+
+    def test_an_open_page(self) -> None:
+        """LAN-235: a viewer's page may stay open, an administrator's ends two hours after the last thing done."""
+        ann, _ = self.sign_in("ann", ANN_PW)
+        code, headers, _ = self.call("POST", "/_gate/login", {"username": "boss", "password": BOSS_PW})
+        boss = self.cookie(headers)
+        self.assertIn("Max-Age=28800;", headers["Set-Cookie"])
+        code, headers, _ = self.call("POST", "/_gate/login", {"username": "ann", "password": ANN_PW})
+        self.assertNotIn("Max-Age", headers["Set-Cookie"])  # as long as the browser is open; the service still ends it
+        for flag in ("Path=/;", "HttpOnly", "SameSite=Strict", "Secure"):
+            self.assertIn(flag, headers["Set-Cookie"])
+        start, ended = self.now, None
+        while self.now - start < 26 * 3600:  # over 2 hours, over 8 hours, into the next day
+            self.now += 300
+            idle = str(int(self.now - start))
+            self.assertEqual(self.check("auth", ann, X_Aion_Idle=idle), 204)
+            if ended is None and self.check("auth", boss, X_Aion_Idle=idle) == 401:
+                ended = self.now - start
+        self.assertEqual(ended, 2 * 3600)
+        self.assertEqual(self.call("GET", "/api/auth/me", cookie=ann, X_Aion_Idle="1")[0], 200)
+        self.now += 2 * 3600 + 1
+        self.assertEqual(self.check("auth", ann), 401)
+
+    def test_what_a_page_says_of_itself_is_not_trusted(self) -> None:
+        # Junk, a negative or a huge number is no act; and saying "viewer" in a header makes nobody one.
+        for said in ("-5", "abc", "", "1e9", "\u00b2", "9" * 40, "0x0", " "):
+            with self.subTest(said=said):
+                boss, _ = self.sign_in("boss", BOSS_PW)
+                self.now += 3600
+                self.assertEqual(self.check("auth", boss, X_Aion_Idle=said), 204)
+                self.now += 3601
+                self.assertEqual(self.check("auth", boss), 401)
+        boss, _ = self.sign_in("boss", BOSS_PW)
+        for _ in range(9):
+            self.now += 3000
+            self.check("auth", boss, X_Aion_Idle="0", X_Aion_User="ann", X_Aion_Role="viewer")
+        self.assertEqual(self.check("auth", boss), 204)
+        self.now += 1801
+        self.assertEqual(self.check("auth", boss, X_Aion_Idle="0"), 401)  # eight hours, whatever it says
+
+    def test_a_long_open_page_is_signed_out_at_once(self) -> None:
+        boss, _ = self.sign_in("boss", BOSS_PW)
+        for change in (
+            lambda: self.store.kick("ann", actor="boss"),
+            lambda: self.store.update_account("ann", enabled=False, actor="boss"),
+            lambda: self.store.update_account("ann", role="admin", actor="boss"),
+            lambda: self.store.reset_password("ann", ANN_PW, must_change=False, actor="boss"),
+        ):
+            self.store.update_account("ann", enabled=True, role="viewer", actor="boss")
+            ann, _ = self.sign_in("ann", ANN_PW)
+            for _ in range(20):
+                self.now += 3600
+                self.assertEqual(self.check("auth", ann, X_Aion_Idle="99999"), 204)
+            change()
+            self.assertEqual(self.check("auth", ann, X_Aion_Idle="0"), 401)
 
     def test_admin_and_question_switch(self) -> None:
         ann, _ = self.sign_in("ann", ANN_PW)
@@ -276,8 +387,10 @@ class SecondFactorTests(ServiceCase):
         self.assertEqual(self.call("POST", "/_gate/totp", {"code": self.code(secret)}, cookie)[0], 401)
         self.assertEqual(self.call("POST", "/_gate/password", {"new": NEW_PW, "repeat": NEW_PW}, cookie)[0], 401)
         self.now += 30
-        code, headers, _ = self.call("POST", "/_gate/totp", {"code": self.code(secret)}, cookie)
-        self.assertEqual((code, headers["Location"]), (303, "/"))
+        wrong = self.call("POST", "/_gate/totp", {"code": "000000", "to": "/next/collect"}, cookie)[2]
+        self.assertIn('name="to" value="/next/collect"', wrong)
+        code, headers, _ = self.call("POST", "/_gate/totp", {"code": self.code(secret), "to": "/next/collect"}, cookie)
+        self.assertEqual((code, headers["Location"]), (303, "/next/collect"))
         self.assertEqual(self.check("auth", self.cookie(headers)), 204)
         self.assertEqual(self.check("auth", cookie), 401)
 
