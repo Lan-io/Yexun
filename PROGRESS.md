@@ -29,6 +29,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-251 | `cc39e29` | #295 | New cockpit opens at `/deck` (old at `/old` as hidden fallback, `/wall` unchanged); old bookmarks redirect; not deployed |
 | LAN-233 | `0dd31a9` | #294 | Q&A answers queries starting like an order; default-deny operation verbs cover review cases; not deployed |
 | LAN-264 | `35b41bc` | #296 | Motion switch removed from `/next`; motion always on unless OS requests reduced motion; not deployed |
 | LAN-263 | `6659e1d` | #293 | No 3D loaded where no graphics card can draw it; still picture clickable; backup missed count fixed; not deployed |

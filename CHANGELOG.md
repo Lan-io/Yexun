@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-265: Overview device-state card fills the side column when AI box is absent (2026-12-25)
+
+- **Fixed**: when `AiBox` is not rendered (cloud demo, sample data or assist disabled), `.side` left a ~290 px empty gap below the device-state ring. `.side:has(> :only-child)` now lets the device-state card fill the column and centers its ring cleanly at desktop, tablet and phone widths.
+- **Boundary**: CSS only in `frontend/src/next/styles/overview.css`; when `AiBox` is shown (e.g. `aiom`), layout is unchanged. No dependency.
+
 ### LAN-251: The new cockpit opens at `/deck`, the old one moves to `/old` (2026-12-24)
 
 - **Changed**: `/`, `/deck` and everything below it is the new cockpit. The old one keeps all its pages under `/old` until it is removed; `/wall` stays where it was.
