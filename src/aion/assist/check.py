@@ -29,6 +29,9 @@ _WRITE_WORDS = re.compile(
 )
 # ASCII word boundaries: in Python ``\w`` also matches CJK, which would hide "共3处" from the check.
 _NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])", re.ASCII)
+# Numbers attached to letters inside device identifiers (e.g. GigabitEthernet4/1/2, Vlanif522, 40GE1/0/1).
+# Does not match IPv4 octets because of the adjacent dot.
+_EMBEDDED_NUMBER = re.compile(r"(?<=[A-Za-z])\d+(?![\d.])|(?<![\d.])\d+(?=[A-Za-z])", re.ASCII)
 
 
 def command_violation(vendor: str, command: str) -> str | None:
@@ -162,6 +165,19 @@ def numbers_in(obj: Any) -> set[str]:
     return found
 
 
+def identifier_numbers(obj: Any) -> set[str]:
+    """Numbers embedded in identifier tokens of ``obj`` (e.g. ``GigabitEthernet4/1/2`` -> ``4``)."""
+    found: set[str] = set()
+    for text in _strings(obj):
+        for m in _EMBEDDED_NUMBER.finditer(text):
+            try:
+                value = float(m.group(0))
+            except ValueError:
+                continue
+            found.add(str(int(value)) if value.is_integer() else repr(value))
+    return found
+
+
 def fact_errors(
     answer: dict[str, Any],
     *,
@@ -174,7 +190,7 @@ def fact_errors(
         for row in inventory
         if isinstance(row, dict) and isinstance(row.get("id"), str)
     }
-    allowed_numbers = numbers_in(model_input)
+    allowed_numbers = numbers_in(model_input) | identifier_numbers(model_input)
 
     for path, key, value in _walk(answer):
         if key in ("device_id", "device_ids"):

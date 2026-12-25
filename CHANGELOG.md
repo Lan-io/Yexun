@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-267: Fix `log_triage` thinking cutoffs and `fault_guide` false-positive checks (2026-12-25)
+
+- **Changed** (`src/aion/assist/logs.py`, `logs-v3`): trimmed `LINE_MAX` to 240 and `INPUT_CHARS` to 7500 while keeping round-robin coverage across devices, raised `ANSWER_TOKENS` to 24000 (still under 32K tokens total), and instructed the model to group concisely without re-checking drafts line by line.
+- **Fixed** (`src/aion/assist/check.py`): `fact_errors` now also allows numbers embedded inside identifier tokens of `model_input` (`GigabitEthernet4/1/2` → `4`, `Vlanif522` → `522`, `40GE1/0/1` → `40`, `1`). IPv4 octets and invented numbers remain rejected; `numbers_in` is unchanged.
+- **Fixed** (`src/aion/assist/fault_guide.py`, `fault-guide-v2`): `steps` keeps blocking every `ACTION_WORDS` entry; `causes` now allows factual root-cause descriptions (e.g., 「对端设备重启」) while still blocking advisory/imperative change phrasing via `_CAUSE_ADVICE` (and `_WRITE_WORDS` across all fields).
+- **Boundary**: no change to collection, risk rules, read-only command checks, or data levels. No dependency.
+- **Verified**: real-model eval on `ornith-1.5-35b-a3b-uncensored-mlx`: `logs-v3` sample 7/7 (mean 30.1 s) & 21-device stress test 23.7 s (4 clean groups, 0 cutoffs); `fault-guide-v2` 3/3 `alarm_port_down` (18–31 s) & sample 6/7 (1 legitimate catch of unmentioned `123`); full `pytest`, `pyright`, and `lint_markdown.py`.
+
 ### LAN-254: AI commentary says whom to handle first and why (2026-12-25)
 
 - **Changed**: briefing prompt `briefing-v2`. One or two sentences with the order, then per device why it comes there and what to check first. Fault names, ports, days and figures are already in the device rows and are not to be repeated. A quiet night gets one fixed sentence.

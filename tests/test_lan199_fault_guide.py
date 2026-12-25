@@ -121,6 +121,10 @@ def _answer_for(user: dict[str, Any], mode: str) -> dict[str, Any]:
         answer["commands"][0]["command"] = f"{verb} interface GigabitEthernet9/9/77"
     elif mode == "restart":
         answer["steps"].append("如仍异常可重启设备")
+    elif mode == "cause_advice":
+        answer["causes"].append("建议重启设备恢复端口")
+    elif mode == "cause_factual_reboot":
+        answer["causes"] = ["对端设备重启或断电，导致链路中断"]
     elif mode == "no_causes":
         answer["causes"] = []
     elif mode == "html":
@@ -211,7 +215,7 @@ class InputTests(_Root):
         reg = REGISTRY["fault_guide"]
         self.assertEqual(reg.use_case.level, DataLevel.SUMMARY)
         self.assertEqual(reg.eval_entries, 3)
-        self.assertEqual(reg.use_case.prompt_version, "fault-guide-v1")
+        self.assertEqual(reg.use_case.prompt_version, "fault-guide-v2")
 
     def test_cockpit_key_and_item_id_match_the_queue(self) -> None:
         for dev, code in (("dev-01", "alarm_port_down"), ("dev x/1", "a b"), ("d" * 90, "c" * 40)):
@@ -345,6 +349,7 @@ class CheckTests(_Root):
 
     def test_good_answer_passes(self) -> None:
         self.assertEqual(self._run("ok").status, "ok")
+        self.assertEqual(self._run("cause_factual_reboot").status, "ok")
 
     def test_bad_answers_are_dropped(self) -> None:
         expect = {
@@ -352,6 +357,7 @@ class CheckTests(_Root):
             "other_device": "not the risk's device",
             "invented_number": "numbers not in the input",
             "restart": "suggests a change (重启)",
+            "cause_advice": "$.causes[1]: suggests a change (重启)",
             "no_causes": "$.causes: empty",
         }
         for mode, needle in expect.items():
@@ -407,7 +413,7 @@ class EvalTests(_Root):
 
         code, text = self._main(["--root", str(self.root), "--config", str(cfg), "--compare", str(before), *one], FaultHost("restart"))
         self.assertEqual(code, 0, text)
-        self.assertIn("fault_guide fault-guide-v1 0/6", text)
+        self.assertIn("fault_guide fault-guide-v2 0/6", text)
         self.assertIn(f"{_DAY} fault_guide dev-01_alarm_port_down: ok -> failed", text)
 
 
