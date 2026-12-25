@@ -46,6 +46,6 @@ test("summary and line reference text", () => {
 });
 
 test("baseline panel renders text only, never HTML", () => {
-  const src = readFileSync(new URL("../src/components/BackupBaseline.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/next/pages/backups/Baseline.tsx", import.meta.url), "utf8");
   assert.ok(!src.includes("dangerouslySetInnerHTML"));
 });

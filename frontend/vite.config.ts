@@ -26,7 +26,7 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     assetsInlineLimit: 0,
-    // LAN-262: what both cockpits use, in one file instead of ten small ones, each a request of a first opening.
+    // LAN-262: shared vendor, api and lib modules in one file instead of ten small ones, each a request of a first opening.
     // Pages that are loaded on their own, and three.js with the architecture page, stay apart.
     rollupOptions: {
       output: {

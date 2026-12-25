@@ -110,13 +110,11 @@ test("only an administrator with a personal account is offered the button", () =
 });
 
 test("the component renders only for administrators, with no inline script or raw HTML", () => {
-  const source = readFileSync(new URL("../src/components/AssistRunBar.tsx", import.meta.url), "utf8");
-  assert.match(source, /access\.admin \? <Bar \/> : null/);
-  assert.doesNotMatch(source, /dangerouslySetInnerHTML|innerHTML|eval\(|new Function|<script/);
-  const overview = readFileSync(new URL("../src/pages/Overview.tsx", import.meta.url), "utf8");
-  assert.ok(overview.indexOf("<AssistRunBar />") > 0, "the overview mounts it");
-  const note = readFileSync(new URL("../src/components/AssistNote.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(note, /AssistRunBar/, "AssistNote returns nothing without a briefing, so the bar lives outside it");
+  const hook = readFileSync(new URL("../src/next/parts/useAssistRun.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(hook, /dangerouslySetInnerHTML|innerHTML|eval\(|new Function|<script/);
+  const box = readFileSync(new URL("../src/next/pages/overview/AiBox.tsx", import.meta.url), "utf8");
+  assert.match(box, /useAssistRun\(access\.admin/);
+  assert.doesNotMatch(box, /dangerouslySetInnerHTML|innerHTML|eval\(|new Function|<script/);
 });
 
 test("the audit page names the kind and says what became of the press", () => {

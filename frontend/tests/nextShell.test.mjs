@@ -1,26 +1,12 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { isOldPath, oldBasename } from "../src/lib/entry.ts";
 import { dayTitle, daysBetween, neighbours, nightEnd, nightWord, otherNight, taipeiToday } from "../src/next/lib/dates.ts";
 import { findDevices, kindName, vendorName } from "../src/next/lib/find.ts";
 import { movedTo } from "../src/next/lib/moved.ts";
 import { identity, MAIN, OTHER, pageOf, sectionOf, visible } from "../src/next/lib/sections.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-
-test("the cockpit of before opens under /old and /wall only, also under a sub-path", () => {
-  for (const path of ["/old", "/old/", "/old/deck/risks", "/wall", "/wall/"]) assert.equal(isOldPath(path, "/"), true, path);
-  for (const path of ["/", "/home", "/deck", "/deck/old", "/older", "/wallpaper", "/next", "/deck/fleet"]) assert.equal(isOldPath(path, "/"), false, path);
-  assert.equal(isOldPath("/aion/old/deck", "/aion/"), true);
-  assert.equal(isOldPath("/aion/wall", "/aion"), true);
-  assert.equal(isOldPath("/old", "/aion/"), false);
-  // Its own links and routes are written as before; only what stands in front of them differs.
-  assert.deepEqual(
-    [["/old/deck/risks", "/"], ["/wall", "/"], ["/aion/old/deck", "/aion/"], ["/aion/wall", "/aion/"]].map(([path, base]) => oldBasename(path, base)),
-    ["/old", undefined, "/aion/old", "/aion"],
-  );
-});
 
 test("every old address leads to its new page (LAN-251)", () => {
   const night = "date=2026-12-20";
@@ -62,16 +48,11 @@ test("every old address leads to its new page (LAN-251)", () => {
     const first = pathname.split("/")[2];
     assert.ok(!first || pages.includes(`path="${first}`), want);
   }
-  // Every route of the cockpit of before is in the list.
-  for (const [, route] of read("../src/App.tsx").matchAll(/path="(\/[^":]*?)\/?(?::id)?"/g)) {
-    if (route !== "/wall") assert.ok(ways.some(([path]) => path === route || path.startsWith(`${route}/`)), route);
-  }
 });
 
-test("the two apps do not share style sheets", () => {
+test("the entry loads no style sheets; the cockpit loads its own", () => {
   const imports = (file) => [...read(file).matchAll(/import\s+"([^"]+\.css)"/g)].map((m) => m[1]);
   assert.deepEqual(imports("../src/main.tsx"), []);
-  assert.equal(imports("../src/deck.tsx").length, 10);
   for (const sheet of imports("../src/next/main.tsx")) assert.match(sheet, /^\.\/styles\//);
 });
 

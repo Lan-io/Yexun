@@ -62,8 +62,7 @@ The system has been in nightly production use since September 2026.
   SQLite index rebuilt from the file store. Pages: overview, one per device, risks, history,
   collection, configuration backups (30 nights at a glance, downloads for administrators only), Q&A,
   architecture, and for administrators holds (`config/holds/risk-holds.yaml` on the machine) and
-  accounts with the audit. The previous cockpit stays at `/old` for a while, with its 1920×1080
-  presentation mode (`/wall`). Access uses personal accounts with roles, optional TOTP second
+  accounts with the audit. Access uses personal accounts with roles, optional TOTP second
   factor and RADIUS login (off by default); the access-code gate stays for the public demo and as
   rollback. Fonts and chart code are bundled, so the cockpit loads nothing from the internet.
 - **Sanitized demo data.** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py)

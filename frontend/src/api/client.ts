@@ -15,7 +15,7 @@ export class ApiError extends Error {
 }
 
 // Read-only API on 127.0.0.1. A session cache keeps navigation instant; the auto
-// refresh below clears it so an open page (a /wall screen left on for days) picks up
+// refresh below clears it so an open page left on for days picks up
 // the next night's data without a reload.
 const cache = new Map<string, Promise<unknown>>();
 

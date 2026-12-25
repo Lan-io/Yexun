@@ -348,19 +348,13 @@ def test_an_old_address_leads_to_its_new_page(window: Any) -> None:
         look.had_no_errors()
 
 
-def test_the_cockpit_of_before_still_opens(window: Any) -> None:
-    """LAN-251: under /old until it is removed, and the wall where it was."""
+def test_removed_old_and_wall_show_not_found(window: Any) -> None:
+    """LAN-266: /old and /wall are removed and show the not-found page inside the cockpit shell."""
     with window(ADMIN) as look:
-        page = look.page
-        page.goto(look.site + "/old")
-        expect(page).to_have_url(look.site + "/old/deck")
-        page.get_by_role("link", name="风险台账").first.click()
-        expect(page).to_have_url(re.compile(r"/old/deck/risks"))
-        expect(page.locator(".rail")).to_be_visible()
-        page.reload()
-        expect(page).to_have_url(re.compile(r"/old/deck/risks"))
-        page.goto(look.site + "/wall")
-        expect(page.locator(".wall-viewport")).to_be_visible()
+        for path in ("/old", "/old/deck/risks", "/wall"):
+            page = look.open(path)
+            expect(page.locator("main h1", has_text="没有这个页面")).to_be_visible()
+            expect(page.locator(".wall-viewport")).to_have_count(0)
         look.had_no_errors()
 
 
