@@ -57,14 +57,20 @@ The system has been in nightly production use since September 2026.
   re-encrypted secrets ignored.
 - **Daily deliverables.** `analysis.json`, a printable A4 HTML report (「拂晓简报」, Dawn Brief)
   and an Excel asset register.
-- **Read-only cockpit.** A React + TypeScript single-page application, served as static files by a
-  Python standard-library HTTP server that binds to `127.0.0.1` and answers `GET` only. It reads a
-  SQLite index rebuilt from the file store. Pages: overview, one per device, risks, history,
-  collection, configuration backups (30 nights at a glance, downloads for administrators only), Q&A,
-  architecture, and for administrators holds (`config/holds/risk-holds.yaml` on the machine) and
-  accounts with the audit. Access uses personal accounts with roles, optional TOTP second
-  factor and RADIUS login (off by default); the access-code gate stays for the public demo and as
-  rollback. Fonts and chart code are bundled, so the cockpit loads nothing from the internet.
+- **Read-only cockpit.** A dark-first React + TypeScript single-page application, served as static
+  files by a Python standard-library HTTP server that binds to `127.0.0.1`, queues requests cleanly
+  for concurrent viewers, and answers `GET` only. It reads a SQLite index rebuilt from the file
+  store. Pages: overview (with an interactive chassis front-panel port map backed by full-port
+  collection), one per device, risks (with 30-night per-risk history), history, collection,
+  configuration backups (30 nights at a glance, downloads for administrators only), Q&A,
+  architecture (interactive 3D view with automatic 2D static fallback when no GPU / WebGL 2 is
+  available), and for administrators holds (`config/holds/risk-holds.yaml` on the machine) and
+  accounts with the audit. Optional local AI commentary (`briefing-v2` prioritizing whom to handle
+  first while skipping held risks, log triage, config diff/baseline explanations, fault guidance
+  cards, and an admin manual trigger) is shown separately as "for reference only". Access uses
+  personal accounts with roles, optional TOTP second factor and RADIUS login (off by default);
+  the access-code gate stays for the public demo and as rollback. Fonts and chart code are
+  bundled, so the cockpit loads nothing from the internet.
 - **Sanitized demo data.** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py)
   replaces hostnames, sites, addresses, MAC addresses, serial numbers and account names, then scans
   every output file for leftover identifiers and refuses to publish on any match.
@@ -130,10 +136,12 @@ python3 -m venv .venv
 .venv/bin/python scripts/lint_markdown.py
 ```
 
-The suite currently includes about 1,400 pytest tests covering read-only command enforcement, module
-import boundaries, three-vendor parsers, the risk engine, reporting, cockpit APIs and the demo
-sanitizer. On Windows, use `.venv\Scripts\python.exe`, as [CI](.github/workflows/ci.yml) does.
-Windows-only tests (file locks, PowerShell wrappers) are skipped on macOS and Linux.
+The suite currently includes about 1,900 pytest tests covering read-only command enforcement, module
+import boundaries, three-vendor parsers, the risk engine, reporting, cockpit APIs, auth/Q&A and the
+demo sanitizer, alongside about 290 frontend unit tests, nginx dual-mode `web-stack` tests, and
+4-browser Playwright E2E checks (`browsers`). On Windows, use `.venv\Scripts\python.exe`, as
+[CI](.github/workflows/ci.yml) does. Windows-only tests (file locks, PowerShell wrappers) are
+skipped on macOS and Linux.
 
 ### Frontend
 
@@ -278,6 +286,8 @@ repository.
 | [`docs/conventions.md`](docs/conventions.md) | Directory layout, CLI, encoding rules |
 | [`docs/assist.md`](docs/assist.md) | Phase 7 model commentary and Q&A: model hosts, data tiers, queue, display |
 | [`docs/accounts.md`](docs/accounts.md) | Cockpit personal accounts: roles, lockout, TOTP, RADIUS, audit |
+| [`DESIGN.md`](DESIGN.md) | Cockpit visual design system and layout guidelines |
+| [`docs/cockpit-guide.md`](docs/cockpit-guide.md) | Cockpit page guide and navigation reference |
 | [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | Building, publishing and gating the sanitized demo |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development setup, ground rules, pull requests |
 | [`SECURITY.md`](SECURITY.md) | Reporting vulnerabilities; read-only and SSH security design |
@@ -288,5 +298,5 @@ Most project documents are written in Chinese.
 ## License
 
 Released under the [MIT License](LICENSE). The fonts bundled in `frontend/src/assets/fonts/`
-(Noto Serif SC subsets, Yexun Mono, a renamed IBM Plex Mono subset, Noto Sans SC, Host Grotesk and
-Hedvig Letters Serif) are licensed under the SIL Open Font License 1.1; see the license files in that directory.
+(Yexun Mono, a renamed IBM Plex Mono subset, Noto Sans SC, Host Grotesk and Hedvig Letters Serif)
+are licensed under the SIL Open Font License 1.1; see the license files in that directory.

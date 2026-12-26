@@ -64,7 +64,7 @@ Aug 14 2026 09:34:35+08:00 SITE-A-9F-Core-S12700E-stack %%01NTP/4/PEER_SELE(l)[4
 Aug 14 2026 09:33:54+08:00 SITE-A-9F-Core-S12700E-stack %%01NTP/4/SOURCE_LOST(l)[41]:System synchronization source lost. (SourceAddress=172.16.2.245, Reason=Stratum increase detected)
 Aug 14 2026 09:16:44+08:00 SITE-A-9F-Core-S12700E-stack %%01NTP/4/STRATUM_CHANGE(l)[42]:System stratum changes from 5 to 4. (SourceAddress=172.16.2.245)
 
-Aug 14 2026 09:06:27+08:00 SITE-A-9F-Core-S12700E-stack %%01SSH/4/SSH_FAIL(s)[43]:Failed to login through SSH. (IP=172.16.107.145, VpnInstanceName=MGT, UserName=xlyclx, Times=1, FailedReason=User password authentication failed)
+Aug 14 2026 09:06:27+08:00 SITE-A-9F-Core-S12700E-stack %%01SSH/4/SSH_FAIL(s)[43]:Failed to login through SSH. (IP=172.16.107.145, VpnInstanceName=MGT, UserName=ops_user, Times=1, FailedReason=User password authentication failed)
 Aug 14 2026 09:00:36+08:00 SITE-A-9F-Core-S12700E-stack %%01NTP/4/STRATUM_CHANGE(l)[44]:System stratum changes from 16 to 5. (SourceAddress=172.16.2.245)
 
 Aug 14 2026 09:00:36+08:00 SITE-A-9F-Core-S12700E-stack %%01NTP/4/LEAP_CHANGE(l)[45]:System leap changes from 3 to 0 after clock update.

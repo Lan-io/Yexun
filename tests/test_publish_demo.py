@@ -569,7 +569,7 @@ class TestScripts(unittest.TestCase):
             publish.script_prune_delete(lay, STAMP, ["/srv/aion-demo/20261101"]),
         ]
         for s in scripts:
-            for forbidden in ("set-code", "revoke", "/var/lib/aion-gate", "cat \"$GATE\"", "aqunta", "8090", "app-v3"):
+            for forbidden in ("set-code", "revoke", "/var/lib/aion-gate", "cat \"$GATE\"", "other-demo", "8090", "app-v3"):
                 self.assertNotIn(forbidden, s)
             # gate.json is only ever hashed
             for line in s.splitlines():
@@ -592,7 +592,7 @@ class TestScripts(unittest.TestCase):
             "/srv/aion-demo-v3/20261101",
             "/srv/aion-demo/../etc",
             "/opt/aion/releases/latest",
-            "/etc/nginx/sites-available/aqunta-demo",
+            "/etc/nginx/sites-available/other-demo",
             "/",
         ]
         for p in good:
@@ -665,7 +665,7 @@ class TestCloudDemoTemplates(unittest.TestCase):
             self.assertIn(unit, script)
         for needle in ("/_gate/", "/api/days", '"401"', '"200"', "-checkend", "<3>ALERT"):
             self.assertIn(needle, script)
-        for forbidden in ("aqunta", "8090", "8790", "0.0.0.0", "gate.json"):
+        for forbidden in ("other-demo", "8090", "8790", "0.0.0.0", "gate.json"):
             self.assertNotIn(forbidden, script + service)
         self.assertNotIn(b"\r\n", (self.DEPLOY / "aion-healthcheck.sh").read_bytes())
 

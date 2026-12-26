@@ -18,12 +18,12 @@
 - **禁用项**：禁止 CSS `zoom`（同步清除 `responsive.css` 中残留的 `zoom: 1.2 / 1.5`）；工作台禁用全局 `100dvh; overflow: hidden` 锁滚动，完整保留 `Ctrl+F`；不引入 HUD、`W` 值守模式、战术图标或声呐/表盘装饰；禁止外链资源（`CSP: default-src 'self'`，`assetsInlineLimit: 0`）；`frontend/dist/*` 不得出现大写 `AION` 或 `AXION`（`tests/test_cockpit_frontend.py` 强门禁）。
 - **机械扫描基线**：`impeccable detect --scope layout frontend/src` 当前 `0` 项；全量 `./.impeccable/run.sh detect frontend/src --json` 仅剩 **4 项 `codex-grid-background`**（`components.css:224` `.ruler`、`gate.css:13` `.gate-grid`、`pages.css:11` `.landing-grid`、`v3.css:533` `.l-core::before`）；另查出 `responsive.css:19-33` 残留 `zoom: 1.2 / 1.5`，将在 Slice 1 一并清除。
 - **协作与 Git 规则**：
-  - 在独立 `git worktree` 中按切片拉分支工作，不改动主目录 `/Users/lan-io/项目/ai-om-platform`。
+  - 在独立 `git worktree` 中按切片拉分支工作，不改动主目录 `<repo-root>`。
   - **PR 标题与 Commit 标题一律不写旧父票号**（统一归属 `LAN-166`）。
   - 切片 PR 1–3 正文写 `Part of LAN-166`；仅最后一片 PR 4 正文写 `Fixes LAN-166`。
   - 每个修改 `frontend/` 的 PR 必须同步运行 `cd frontend && npm run build` 并提交更新后的 `frontend/dist/*`。
   - 每个 PR 合并前留给 Claude 审查。
-  - **解释器**：worktree 里没有 `.venv`，也不得另建。pytest / pyright / markdown lint 一律用主目录解释器 `/Users/lan-io/项目/ai-om-platform/.venv/bin/python`，pyright 加 `--pythonpath` 指向同一解释器（本文各切片「回归测试范围」已按此书写）。
+  - **解释器**：worktree 里没有 `.venv`，也不得另建。pytest / pyright / markdown lint 一律用主目录解释器 `<repo-root>/.venv/bin/python`，pyright 加 `--pythonpath` 指向同一解释器（本文各切片「回归测试范围」已按此书写）。
   - **文档同步（`AGENTS.md`「文档同步与写入预算」）**：Slice 1 在 `PROGRESS.md` §1 登记 LAN-166（≤ 5 行：目标、边界、当前切片、下一步），并在 `CHANGELOG.md` `[Unreleased]` 顶部开一条 LAN-166 条目；Slice 2、3 只更新 §1 的「当前切片 / 下一步」并在同一 CHANGELOG 条目追加一行；Slice 4 从 §1 移出、§2 加一行，CHANGELOG 条目补验证结果（全条 ≤ 15 行）。测试数、哈希等细节写 PR 描述，不写 `PROGRESS.md`。
   - **本计划文件**随 Slice 1 PR 一并提交（目前只在主目录、未入库）。
   - **Slice 1 与 Slice 2 须紧挨着合并**：Slice 1 移除侧栏 `RailChain` 后，到 Slice 2 页头四站轨道上线前，界面上看不到夜间流水线。
@@ -174,9 +174,9 @@ flowchart LR
 
 - `cd frontend && npm run build`（含 `tsc --noEmit`，0 errors）
 - `DO_NOT_TRACK=1 IMPECCABLE_LIVE_COPY_AGENT=off ./.impeccable/run.sh detect frontend/src --json` → `[]`（0 findings）
-- `/Users/lan-io/项目/ai-om-platform/.venv/bin/python -m pytest tests/test_cockpit_frontend.py tests/test_cockpit_offline_runtime.py tests/test_cockpit_code_labels.py tests/test_cockpit_api.py`
-- `/Users/lan-io/项目/ai-om-platform/.venv/bin/python -m pyright --pythonpath /Users/lan-io/项目/ai-om-platform/.venv/bin/python src scripts tests`（0 errors）
-- `/Users/lan-io/项目/ai-om-platform/.venv/bin/python scripts/lint_markdown.py`（检查 `DESIGN.md`）
+- `<repo-root>/.venv/bin/python -m pytest tests/test_cockpit_frontend.py tests/test_cockpit_offline_runtime.py tests/test_cockpit_code_labels.py tests/test_cockpit_api.py`
+- `<repo-root>/.venv/bin/python -m pyright --pythonpath <repo-root>/.venv/bin/python src scripts tests`（0 errors）
+- `<repo-root>/.venv/bin/python scripts/lint_markdown.py`（检查 `DESIGN.md`）
 
 #### 浏览器截图与验收清单
 
@@ -245,8 +245,8 @@ flowchart LR
 #### 回归测试范围
 
 - `cd frontend && npm run build` & `impeccable detect`（0 findings）
-- `/Users/lan-io/项目/ai-om-platform/.venv/bin/python -m pytest tests/test_cockpit_frontend.py tests/test_cockpit_offline_runtime.py tests/test_cockpit_deck.py tests/test_cockpit_quality.py`
-- `/Users/lan-io/项目/ai-om-platform/.venv/bin/python -m pyright --pythonpath /Users/lan-io/项目/ai-om-platform/.venv/bin/python src scripts tests`
+- `<repo-root>/.venv/bin/python -m pytest tests/test_cockpit_frontend.py tests/test_cockpit_offline_runtime.py tests/test_cockpit_deck.py tests/test_cockpit_quality.py`
+- `<repo-root>/.venv/bin/python -m pyright --pythonpath <repo-root>/.venv/bin/python src scripts tests`
 
 #### 浏览器截图与验收清单（LAN-166 验收 6 & 7）
 
@@ -289,8 +289,8 @@ flowchart LR
 #### 回归测试范围
 
 - `cd frontend && npm run build` & `impeccable detect`（0 findings）
-- `/Users/lan-io/项目/ai-om-platform/.venv/bin/python -m pytest tests/test_cockpit_frontend.py tests/test_cockpit_offline_runtime.py tests/test_cockpit_code_labels.py tests/test_cockpit_quality.py`
-- `/Users/lan-io/项目/ai-om-platform/.venv/bin/python -m pyright --pythonpath /Users/lan-io/项目/ai-om-platform/.venv/bin/python src scripts tests`
+- `<repo-root>/.venv/bin/python -m pytest tests/test_cockpit_frontend.py tests/test_cockpit_offline_runtime.py tests/test_cockpit_code_labels.py tests/test_cockpit_quality.py`
+- `<repo-root>/.venv/bin/python -m pyright --pythonpath <repo-root>/.venv/bin/python src scripts tests`
 
 #### 浏览器截图与验收清单
 
@@ -335,9 +335,9 @@ flowchart LR
 #### 回归测试范围（全仓终验）
 
 - `cd frontend && npm run build` & `impeccable detect`（0 findings）
-- `/Users/lan-io/项目/ai-om-platform/.venv/bin/python -m pytest tests`（全量 100% 通过）
-- `/Users/lan-io/项目/ai-om-platform/.venv/bin/python -m pyright --pythonpath /Users/lan-io/项目/ai-om-platform/.venv/bin/python src scripts tests`（0 errors）
-- `/Users/lan-io/项目/ai-om-platform/.venv/bin/python scripts/lint_markdown.py`（0 errors）
+- `<repo-root>/.venv/bin/python -m pytest tests`（全量 100% 通过）
+- `<repo-root>/.venv/bin/python -m pyright --pythonpath <repo-root>/.venv/bin/python src scripts tests`（0 errors）
+- `<repo-root>/.venv/bin/python scripts/lint_markdown.py`（0 errors）
 
 #### 浏览器截图与验收清单（全路由终验）
 

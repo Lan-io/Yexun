@@ -381,7 +381,7 @@ cd frontend && npm run build
 
 ## Appendix B：独立盲审（EGM Review）风险核查与待拍板决策
 
-完整汇总存档：[consolidated_review_report.md](file:///Users/lan-io/.gemini/antigravity/brain/8b31769a-5949-4956-996d-94bd38cb0570/scratch/egm_review/consolidated_review_report.md)。三路无历史包袱独立 Goldfish 评审（`egm-codebase-details`：5 Blocker / 7 Major / 2 Nit；`egm-zoom-out`：3 Blocker / 5 Major / 1 Nit；`egm-implementation-readiness`：4 Blocker / 6 Major / 1 Nit）已将其核查出的代码矛盾与就绪缺口 **全部直接修正回本文 §1–§5 与 Appendix A**，核心修正包括：
+历史盲审汇总已完成归档并全部吸收至本文 §1–§5 与 Appendix A。三路无历史包袱独立 Goldfish 评审（`egm-codebase-details`：5 Blocker / 7 Major / 2 Nit；`egm-zoom-out`：3 Blocker / 5 Major / 1 Nit；`egm-implementation-readiness`：4 Blocker / 6 Major / 1 Nit）已将其核查出的代码矛盾与就绪缺口 **全部直接修正回本文 §1–§5 与 Appendix A**，核心修正包括：
 
 1. **纠偏虚构代码与越权风险判定**：撤回初稿中虚构的 `interface_errors` 风险码映射任务及线框中自编的 `[P2] CRC误码148 [-6]`（严守 `AGENTS.md` 不得篡改 `P0–P3` 语义），将其正名为中性/告警物理遥测并严格区分 `null`（`—`）与 `0`。
 2. **纠偏 Phase 7 幻觉与 Windows 脚本路径**：撤回 `AIR-GAPPED · LOCAL LLM READY` 与虚构 `Local 35B-MoE` 节点（保持 `NO MODEL AT RUNTIME`），并将 E2 的目标运维脚本从不存在的 `deploy/aiom/` systemd 修正为 `deploy/aiom/setup_aion_web.ps1`。
