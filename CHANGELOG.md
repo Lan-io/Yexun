@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-269: Audit README, architecture diagrams, templates, privacy hygiene, and Linear metadata (2026-12-26)
+
+- **Changed** (`README.md`, `README.zh-CN.md`): removed deleted `Noto Serif SC` font entry from License; updated test counts and CI coverage (~1,900 pytest tests, ~290 frontend tests, `web-stack`, 4-browser `browsers`); described redesigned dark-first cockpit features (full-port chassis panel, 30-night per-risk timeline, 3D/static architecture fallback, turn-queued API, optional local AI commentary); added `DESIGN.md` and `docs/cockpit-guide.md` to documentation table.
+- **Changed** (`docs/images/architecture.svg`, `docs/images/architecture.zh-CN.svg`): updated edge auth label to personal accounts, replaced `/wall` with Q&A, added optional local AI pill (`13:00 / Q&A`).
+- **Fixed** (`.github/ISSUE_TEMPLATE/feature_request.yml`): changed non-existent `enhancement` label to `Feature`.
+- **Changed** (privacy hygiene): replaced a real SSH login username with `ops_user` in Huawei S12700E logbuffer fixture and baseline JSON; replaced co-hosted service name in `tests/test_publish_demo.py` and `CHANGELOG.md`; removed local absolute user paths from `docs/designs/`; removed cloud-host patch count, co-hosted service name, and deleted branch note from `PROGRESS.md`.
+- **Changed** (`docs/conventions.md`, `PROGRESS.md`): aligned Linear project name to `Yexun`, documented no-agent `Co-Authored-By` commit policy, recorded `LAN-268` commit/PR, and marked `LAN-75` cancelled.
+- **Boundary**: docs, SVGs, issue template, test placeholders, and single fixture username only; no git history rewrite, no `v0.7.0` tag yet, no RFC 1918/MAC fixture edits, no runtime or frontend build changes.
+
 ### LAN-268: Fix cockpit review consistency issues (2026-12-26)
 
 - **Fixed (D1, D2, D6)** (`panel.ts`, `chassis.ts`, `device.ts`, `Stage.tsx`, `Sections.tsx`, `Problems.tsx`, `useFront.ts`, `Detail.tsx`): `portCounts()` now includes management ports to match `panel`, `portsInUse`, `portsSummary`, and backend `physical_total`/`physical_up` (legend says `其中管理口 …`); full interface drawers gain an `全部（含逻辑口） / 仅物理口` scope toggle defaulting to all rows; truncated samples show `仅存 kept/total 行` (dropping hardcoded `前 N 个`), label the status filter `已存 kept/total`, and report missing interface names referenced by risks (skipping non-interface hardware labels).
@@ -1133,7 +1142,7 @@ First tagged version: Phase 6 (hardening, stabilization and packaging) from 2026
 
 - **Docs** (`docs/ops-cloud-demo.md`): rollout record — `:443` on `e4b7b19` with batch `20261204-150532`, `:8443` v3 retired (service, site, ufw v4/v6, fail2ban `port = http,https`, directories; security group closed by the owner), health-check timer installed.
 - **Docs** (`PROGRESS.md`): LAN-158 moved from §1 to §2; LAN-168 round 2 queued (LAN-169 → LAN-170, LAN-171 in parallel).
-- **Boundary**: docs only. aiom pushed to `e4b7b19` (no `deploy/aiom/` change, setup not rerun); `gate.json` sha256 unchanged on both hosts; `aqunta-demo` / `:8090` / `:8790` untouched.
+- **Boundary**: docs only. aiom pushed to `e4b7b19` (no `deploy/aiom/` change, setup not rerun); `gate.json` sha256 unchanged on both hosts; co-hosted non-project service untouched.
 - **Verified**: `publish_demo.py --with-app` self-check passed twice (first with `--migrate-app-dir`); health check all-pass, and alerts when `aion-cockpit` is stopped; `lint_markdown.py`.
 
 ### fix (cloud demo): health check runs as a static system user (2026-12-04)

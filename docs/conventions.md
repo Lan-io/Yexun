@@ -311,7 +311,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cockpit_api.ps
 
 任务规格以 Linear 为准。人和各个 Agent 建票、写 PR 时按同一套约定：
 
-- **项目**：所有票挂项目 `AI-OM-Platform`，团队 `Lan-io`（前缀 `LAN-`）；本仓库以外的事不进这个项目。
+- **项目**：所有票挂项目 `Yexun`，团队 `Lan-io`（前缀 `LAN-`）；本仓库以外的事不进这个项目。
 - **类型标签**：每张票恰好一个：`Bug`（行为错误）、`Feature`（新能力）、`Improvement`（已有能力变好）、`Docs`（只改文档）、`Research`（调研、审阅，不直接改代码）、`Operations`（部署、发布、生产机操作）。`模块`、`厂商` 标签按需加，可多选。
 - **里程碑**：挂当前阶段（现为 `Phase 7 — 配置分析、故障指导与本地模型辅助`）；跨阶段的规划挂目标阶段。
 - **优先级**：`Urgent` 日批中断或日报数据错误；`High` 本周要做；`Medium` 默认；`Low` 有空再做。不留 `No priority`。
@@ -327,6 +327,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cockpit_api.ps
 
 - **先有票**：开工前在 Linear 建票或认领票（上一节），一个分支、一个 PR 只做一张票。
 - **分支**：从最新 `main` 开分支，名字建议 `lan-<n>-<短描述>`（小写英文、连字符）；工具强制前缀时照用（如 Claude Code 的 `claude/...`）。`main` 由规则集保护，不能直接推，只能经 PR 合并。
+- **提交署名**：所有提交须使用维护者自己的 Git Author 身份，不添加编程 Agent 的 `Co-Authored-By` 尾注（2026-12-26 负责人决定）。
 - **PR 标题**：`<type>(LAN-<n>): <summary>`，英文、祈使句、不超过 100 个字符。`type` 取 `feat` `fix` `docs` `test` `refactor` `perf` `ci` `build` `deps` `sec` `chore` `revert` 之一；不兼容的改动在冒号前加 `!`。仓库只开 squash 合并（merge commit 与 rebase 合并关闭），squash 提交标题取 PR 标题，所以标题就是 `main` 上的提交说明。
 - **PR 正文**：按 `.github/pull_request_template.md` 填满四节：What changed、Related ticket（`Fixes` / `Refs` / `Part of LAN-<n>`）、How it was verified（勾上实际跑过的检查，写命令和结果）、Scope。
 - **开 PR 的方式**：网页会自动带模板；`gh pr create` 要先把模板复制成文件填好，再用 `--body-file` 传入，`--body` 会跳过模板。

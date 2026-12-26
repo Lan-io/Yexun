@@ -44,10 +44,14 @@
 - **跨日对比。** 识别新增、持续（含持续天数）与已恢复的风险；对比 CPU 与内存变化；将配置与上一份非空备份比对，
   忽略时间戳与密文重新加密带来的差异。
 - **每日交付物。** `analysis.json`、可打印的 A4 HTML 日报「拂晓简报」，以及 Excel 设备登记表。
-- **只读驾驶舱。** React + TypeScript 单页应用，构建为静态文件，由 Python 标准库 HTTP 服务提供；
-  服务仅绑定 `127.0.0.1`，仅响应 `GET`。数据来自由文件存储重建的 SQLite 索引。页面包括总览、设备、风险、历史、采集、
-  备份（30 夜一眼看完，仅管理员可下载）、问答、架构，管理员另有挂起和账号（含审计）。访问使用个人账号（角色、可选的 TOTP 双因素与默认关闭的 RADIUS 登录），
-  门禁码保留用于公开演示与退回。字体与图表代码均随包分发，不从外网加载任何资源。
+- **只读驾驶舱。** 默认深色的 React + TypeScript 单页应用，构建为静态文件，由 Python 标准库 HTTP 服务提供；
+  服务仅绑定 `127.0.0.1`，通过请求排队支持多人同时打开，仅响应 `GET`。数据来自由文件存储重建的 SQLite 索引。
+  页面包括总览（含基于全量端口采集的交互式机箱面板）、设备、风险（含单条风险 30 夜历史）、历史、采集、
+  备份（30 夜一眼看完，仅管理员可下载）、问答、架构（立体 3D 视图，无显卡或不支持 WebGL 2 时自动降级为静态图），
+  管理员另有挂起和账号（含审计）。可选的本地模型旁路解读（`briefing-v2` 优先排序并跳过已挂起风险、日志归类、
+  配置差异与基线解释、故障指导卡片及管理员手动执行）独立展示并标注「仅供参考」。访问使用个人账号（角色、
+  可选的 TOTP 双因素与默认关闭的 RADIUS 登录），门禁码保留用于公开演示与退回。字体与图表代码均随包分发，
+  不从外网加载任何资源。
 - **脱敏演示数据。** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py) 替换主机名、站点、地址、
   MAC 地址、序列号与账号，随后扫描全部输出文件，发现残留标识即拒绝发布。
 
@@ -103,8 +107,9 @@ python3 -m venv .venv
 .venv/bin/python scripts/lint_markdown.py
 ```
 
-测试集目前包含约 1,400 个 pytest 用例，覆盖只读命令守卫、模块导入边界、三厂商解析器、风险引擎、日报与脱敏扫描。
-Windows 上使用 `.venv\Scripts\python.exe`，与 [CI](.github/workflows/ci.yml) 一致。Windows 专属测试（文件锁、
+测试集目前包含约 1,900 个 pytest 用例，覆盖只读命令守卫、模块导入边界、三厂商解析器、风险引擎、日报、驾驶舱 API、
+鉴权 / 问答与脱敏扫描，另有约 290 个前端单元测试、nginx 双登录模式 `web-stack` 全栈测试，以及四浏览器 Playwright E2E 测试
+（`browsers`）。Windows 上使用 `.venv\Scripts\python.exe`，与 [CI](.github/workflows/ci.yml) 一致。Windows 专属测试（文件锁、
 PowerShell 包装脚本）在 macOS 与 Linux 上自动跳过。
 
 ### 前端
@@ -230,6 +235,8 @@ tests/           pytest 测试集；fixtures 来自真实设备回显
 | [`docs/conventions.md`](docs/conventions.md) | 目录结构、CLI、编码规范 |
 | [`docs/assist.md`](docs/assist.md) | Phase 7 模型旁路解读与问答：模型机、数据分级、队列、显示 |
 | [`docs/accounts.md`](docs/accounts.md) | 驾驶舱个人账号：角色、锁定、TOTP、RADIUS、审计 |
+| [`DESIGN.md`](DESIGN.md) | 驾驶舱视觉设计规范与布局约定 |
+| [`docs/cockpit-guide.md`](docs/cockpit-guide.md) | 驾驶舱页面使用与导航说明 |
 | [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | 脱敏演示的构建、发布与门禁 |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | 开发环境、基本规则、PR 流程（英文） |
 | [`SECURITY.md`](SECURITY.md) | 漏洞报告方式；只读与 SSH 安全设计（英文） |
@@ -237,5 +244,5 @@ tests/           pytest 测试集；fixtures 来自真实设备回显
 
 ## 许可证
 
-本项目以 [MIT 许可证](LICENSE) 发布。`frontend/src/assets/fonts/` 中随附的字体（Noto Serif SC 子集、由
+本项目以 [MIT 许可证](LICENSE) 发布。`frontend/src/assets/fonts/` 中随附的字体（由
 IBM Plex Mono 子集更名而来的 Yexun Mono、Noto Sans SC、Host Grotesk 和 Hedvig Letters Serif）采用 SIL Open Font License 1.1，许可文件位于同一目录。

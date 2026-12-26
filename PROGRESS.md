@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 **Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -20,13 +20,14 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 - **Personal cockpit accounts** (LAN-213): closed 2026-12-25 (`Done`); live on aiom since 2026-12-18 (LAN-219), all six child issues (LAN-214–LAN-219) Done. Removing the gate code and Q&A passcode, and switching RADIUS on, each need the owner's OK. Rules: `docs/accounts.md`.
 - **Cockpit Q&A** (LAN-205–LAN-210): live on aiom since 2026-12-18; LAN-233 operation-verb fix deployed 2026-12-25. Scope and limits: `docs/assist.md`「问答」.
 - Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). `AI-OM-assist` live on aiom since 2026-12-18 against the dev Mac (summary + log levels only); rollback in §3.
-- LAN-76 / 77 / 78 cancelled; LAN-75 (MarkItDown) optional. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
+- LAN-75 / 76 / 77 / 78 cancelled. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-268 | `this PR` | — | Fix cockpit review consistency issues (D1–D7, O1, §7 nav risk count): management port counts, interface filter scope, unparsed count wording, parse link, truncated sample notices, unified duration clock/precision, 90-night nav persistence, guide motion line |
+| LAN-269 | `this PR` | — | Public repo audit: update README/SVGs, scrub privacy residuals (fixture username, co-hosted service, local paths), fix issue template label, align GitHub ruleset and Linear project `Yexun` |
+| LAN-268 | `eb62a14` | #300 | Fix cockpit review consistency issues (D1–D7, O1, §7 nav risk count): management port counts, interface filter scope, unparsed count wording, parse link, truncated sample notices, unified duration clock/precision, 90-night nav persistence, guide motion line |
 | LAN-267 | `ded7d67` | #299 | Fix `log_triage` `max_tokens` cutoffs (`logs-v3`: 7500/240/24000) and `fault_guide` false positives (`fault-guide-v2`, embedded identifier numbers) |
 | LAN-254 | `48ff892` | #265 | Briefing prompt `briefing-v2` orders whom to handle first and why, skips held risks; real-model eval 8/8 passed (0 out-of-scope devices) |
 | LAN-266 | `4cc437e` | #298 | Remove legacy cockpit `/old`, presentation mode `/wall`, `NotoSerifSC` fonts, and dead legacy libs/tests; tighten `page_of` allowlist; on aiom & cloud (2026-12-25) |
@@ -75,7 +76,6 @@ These hold until an explicit owner decision changes them.
 - Owner name + phone in the report footer / registration come only from aiom `config/settings.yaml` `report`; never commit them (`docs/ops-migrate-gw-to-vm.md`).
 - Cockpit sign-in on aiom is by personal account (2026-12-18, owner). Rollback: `switch_login.ps1 -Mode gate`; code before accounts (LAN-214–LAN-218): `dbfb7cd`. Keep `AION-web-gate`, its code and the Q&A passcode until the owner decides.
 - Model side-commentary (2026-12-18, owner): aiom `assist` section → dev Mac (`personal`, summary + log), token in `config/assist-dev-mac.token`. Rollback: restore `config/settings.yaml.bak-assist-20261218`, `register_aiom_tasks.ps1 -DisableAssist`.
-- Branch `wip/lan-162-tactical` is an archive of the superseded LAN-162 tactical draft: salvage from it, never merge it.
 
 ## 4. Pitfalls (keep short; one line each)
 
@@ -121,5 +121,4 @@ These hold until an explicit owner decision changes them.
   workbench in LAN-155; open a ticket if a skill for the new pages is wanted.
 - Demo: `registration.xlsx` is withheld (binary, not sanitized); a sanitized workbook needs openpyxl
   rewriting and its own ticket. Tile board on very wide screens still groups by role row.
-- Cloud host (shared with `aqunta-demo`): 108 pending Ubuntu security updates on 2026-12-04, 47 days uptime; patch + reboot needs an owner window.
 - Security review 2026-11-20 (open): per-device `legacy_algorithms: false` needs one approved single-device real check before any inventory flip.
