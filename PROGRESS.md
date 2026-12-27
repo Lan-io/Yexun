@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 **Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -26,6 +26,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-275 | `this PR` | #302 | Harden SQLite v3 index reliability: cross-process/thread write mutex (`index_write_lock`) across rebuild/prune/cleanup, temp-DB atomic rebuild with full-history corruption recovery, WAL checkpoint/DELETE settle retries, `meta_*.json` fallback, registration state guards, cleanup index/assist/orphan-tmp sync, fingerprint-cached direct state reads, and WAL `auth.db` concurrency (schema stays v3) |
 | LAN-269 | `this PR` | — | Public repo audit: update README/SVGs, scrub privacy residuals (fixture username, co-hosted service, local paths), fix issue template label, align GitHub ruleset and Linear project `Yexun` |
 | LAN-268 | `eb62a14` | #300 | Fix cockpit review consistency issues (D1–D7, O1, §7 nav risk count): management port counts, interface filter scope, unparsed count wording, parse link, truncated sample notices, unified duration clock/precision, 90-night nav persistence, guide motion line |
 | LAN-267 | `ded7d67` | #299 | Fix `log_triage` `max_tokens` cutoffs (`logs-v3`: 7500/240/24000) and `fault_guide` false positives (`fault-guide-v2`, embedded identifier numbers) |
