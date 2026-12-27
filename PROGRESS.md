@@ -26,7 +26,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-275 | `this PR` | — | Harden SQLite v3 index reliability: temp-DB atomic rebuild with full-history corruption recovery, WAL checkpoint/DELETE settle retries, `meta_*.json` fallback, registration state guards, cleanup index/assist/orphan-tmp sync, fingerprint-cached direct state reads, and WAL `auth.db` concurrency (schema stays v3) |
+| LAN-275 | `this PR` | #302 | Harden SQLite v3 index reliability: cross-process/thread write mutex (`index_write_lock`) across rebuild/prune/cleanup, temp-DB atomic rebuild with full-history corruption recovery, WAL checkpoint/DELETE settle retries, `meta_*.json` fallback, registration state guards, cleanup index/assist/orphan-tmp sync, fingerprint-cached direct state reads, and WAL `auth.db` concurrency (schema stays v3) |
 | LAN-269 | `this PR` | — | Public repo audit: update README/SVGs, scrub privacy residuals (fixture username, co-hosted service, local paths), fix issue template label, align GitHub ruleset and Linear project `Yexun` |
 | LAN-268 | `eb62a14` | #300 | Fix cockpit review consistency issues (D1–D7, O1, §7 nav risk count): management port counts, interface filter scope, unparsed count wording, parse link, truncated sample notices, unified duration clock/precision, 90-night nav persistence, guide motion line |
 | LAN-267 | `ded7d67` | #299 | Fix `log_triage` `max_tokens` cutoffs (`logs-v3`: 7500/240/24000) and `fault_guide` false positives (`fault-guide-v2`, embedded identifier numbers) |

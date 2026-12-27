@@ -828,7 +828,7 @@ class TestCleanupIndexAndTempSync(unittest.TestCase):
             self.assertEqual(failed, [])
             self.assertTrue(locked_tmp.is_file())
 
-            with patch("aion.cleanup.prune_index_days", side_effect=IndexSettleError("busy")):
+            with patch("aion.cleanup._prune_index_days_unlocked", side_effect=IndexSettleError("busy")):
                 code = cleanup.main(["--root", str(root), "--date-ref", date_ref.isoformat()])
             self.assertEqual(code, 1)
             self.assertEqual(_sha256(index_path), before_hash)

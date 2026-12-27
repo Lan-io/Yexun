@@ -20,6 +20,14 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from aion.cockpit.lock import (
+    DEFAULT_INDEX_LOCK_TIMEOUT_S,
+    IndexLockError,
+    IndexLockTimeoutError,
+    assert_index_lock_held,
+    index_lock_path,
+    index_write_lock,
+)
 from aion.health import analysis_fleet_health
 from aion.paths import (
     cockpit_index_file,
@@ -873,7 +881,7 @@ def _verify_schema_version(conn: sqlite3.Connection) -> None:
         )
 
 
-def rebuild_index(
+def _rebuild_index_unlocked(
     root: Path,
     *,
     day: date | None = None,
@@ -881,15 +889,11 @@ def rebuild_index(
     now: datetime | None = None,
     index_path: Path | None = None,
 ) -> RebuildResult:
-    """Build the cockpit index into a temp DB, settle to DELETE, and replace atomically.
-
-    If the live index is corrupted, rebuild all surviving days from disk instead
-    of wiping history to only the requested day. On any failure before replace,
-    the existing database file is left untouched.
-    """
+    """Internal unlocked rebuild implementation. Caller must hold ``index_write_lock``."""
     if all_days and day is not None:
         raise ValueError("--date and --all-days are mutually exclusive")
     path = index_path or cockpit_index_file(root)
+    assert_index_lock_held(path)
     stamp = now or datetime.now()
     state = _inspect_existing_index(path)
     tmp_path = _make_temp_db_path(path)
@@ -974,6 +978,36 @@ def rebuild_index(
         raise
 
 
+def rebuild_index(
+    root: Path,
+    *,
+    day: date | None = None,
+    all_days: bool = False,
+    now: datetime | None = None,
+    index_path: Path | None = None,
+    lock_timeout_s: float = DEFAULT_INDEX_LOCK_TIMEOUT_S,
+) -> RebuildResult:
+    """Build the cockpit index into a temp DB, settle to DELETE, and replace atomically.
+
+    Serializes all writers via ``index_write_lock`` for the entire inspect,
+    backup, modify, verify, settle, and replace lifecycle. If the live index is
+    corrupted, rebuilds all surviving days from disk instead of wiping history
+    to only the requested day. On any failure before replace, the existing
+    database file is left untouched.
+    """
+    if all_days and day is not None:
+        raise ValueError("--date and --all-days are mutually exclusive")
+    path = index_path or cockpit_index_file(root)
+    with index_write_lock(path, timeout_s=lock_timeout_s):
+        return _rebuild_index_unlocked(
+            root,
+            day=day,
+            all_days=all_days,
+            now=now,
+            index_path=path,
+        )
+
+
 def _date_dir_names(parent: Path) -> set[str]:
     if not parent.is_dir():
         return set()
@@ -990,22 +1024,52 @@ def _date_dir_names(parent: Path) -> set[str]:
     return names
 
 
-def prune_index_days(
+def _prune_index_days_dry_run(
+    root: Path,
+    *,
+    path: Path,
+    date_ref: date,
+    ignore_data_days: set[str] | None = None,
+    ignore_report_days: set[str] | None = None,
+) -> list[str]:
+    if not path.is_file():
+        return []
+    data_days = _date_dir_names(root / "data") - (ignore_data_days or set())
+    report_days = _date_dir_names(root / "reports") - (ignore_report_days or set())
+    keep_days = data_days | report_days
+    ref_key = date_ref.isoformat()
+    ro_conn: sqlite3.Connection | None = None
+    try:
+        ro_conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+        ro_conn.execute("PRAGMA busy_timeout=5000;")
+        rows = ro_conn.execute("SELECT day FROM day_index ORDER BY day").fetchall()
+        return [
+            str(row[0])
+            for row in rows
+            if str(row[0]) < ref_key and str(row[0]) not in keep_days
+        ]
+    except (OSError, sqlite3.Error) as exc:
+        print(
+            f"[warn] dry-run index prune skipped ({path}): {exc}",
+            file=sys.stderr,
+        )
+        return []
+    finally:
+        if ro_conn is not None:
+            ro_conn.close()
+
+
+def _prune_index_days_unlocked(
     root: Path,
     *,
     date_ref: date,
-    dry_run: bool = False,
     ignore_data_days: set[str] | None = None,
     ignore_report_days: set[str] | None = None,
     index_path: Path | None = None,
 ) -> list[str]:
-    """Remove expired ghost rows from ``cockpit.sqlite`` via temp-DB atomic replace.
-
-    Never creates an index file. Days with ``day >= date_ref`` or still present
-    in surviving ``data/`` or ``reports/`` directories are kept. Days whose
-    ``data/`` expired while ``reports/`` remains have ``data_present`` set to 0.
-    """
+    """Internal unlocked prune implementation. Caller must hold ``index_write_lock``."""
     path = index_path or cockpit_index_file(root)
+    assert_index_lock_held(path)
     if not path.is_file():
         return []
     data_days = _date_dir_names(root / "data") - (ignore_data_days or set())
@@ -1013,28 +1077,11 @@ def prune_index_days(
     keep_days = data_days | report_days
     ref_key = date_ref.isoformat()
 
-    if dry_run:
-        ro_conn: sqlite3.Connection | None = None
-        try:
-            ro_conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-            ro_conn.execute("PRAGMA busy_timeout=5000;")
-            rows = ro_conn.execute("SELECT day FROM day_index ORDER BY day").fetchall()
-            return [str(row[0]) for row in rows if str(row[0]) < ref_key and str(row[0]) not in keep_days]
-        except (OSError, sqlite3.Error) as exc:
-            print(
-                f"[warn] dry-run index prune skipped ({path}): {exc}",
-                file=sys.stderr,
-            )
-            return []
-        finally:
-            if ro_conn is not None:
-                ro_conn.close()
-
     state = _inspect_existing_index(path)
     if state == "missing":
         return []
     if state == "corrupt":
-        rebuild_index(root, all_days=True, index_path=path)
+        _rebuild_index_unlocked(root, all_days=True, index_path=path)
         return []
 
     src_conn: sqlite3.Connection | None = None
@@ -1093,6 +1140,42 @@ def prune_index_days(
             tmp_conn.close()
         _remove_db_files(tmp_path)
         raise
+
+
+def prune_index_days(
+    root: Path,
+    *,
+    date_ref: date,
+    dry_run: bool = False,
+    ignore_data_days: set[str] | None = None,
+    ignore_report_days: set[str] | None = None,
+    index_path: Path | None = None,
+    lock_timeout_s: float = DEFAULT_INDEX_LOCK_TIMEOUT_S,
+) -> list[str]:
+    """Remove expired ghost rows from ``cockpit.sqlite`` via temp-DB atomic replace.
+
+    Never creates an index file. Days with ``day >= date_ref`` or still present
+    in surviving ``data/`` or ``reports/`` directories are kept. Days whose
+    ``data/`` expired while ``reports/`` remains have ``data_present`` set to 0.
+    Non-dry-run executions hold ``index_write_lock`` for the full lifecycle.
+    """
+    path = index_path or cockpit_index_file(root)
+    if dry_run:
+        return _prune_index_days_dry_run(
+            root,
+            path=path,
+            date_ref=date_ref,
+            ignore_data_days=ignore_data_days,
+            ignore_report_days=ignore_report_days,
+        )
+    with index_write_lock(path, timeout_s=lock_timeout_s):
+        return _prune_index_days_unlocked(
+            root,
+            date_ref=date_ref,
+            ignore_data_days=ignore_data_days,
+            ignore_report_days=ignore_report_days,
+            index_path=path,
+        )
 
 
 def _settle_journal_for_readers(

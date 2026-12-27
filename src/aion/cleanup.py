@@ -21,7 +21,13 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable
 
-from aion.cockpit.index import prune_index_days
+from aion.cockpit.index import (
+    DEFAULT_INDEX_LOCK_TIMEOUT_S,
+    IndexLockError,
+    _prune_index_days_unlocked,
+    index_write_lock,
+    prune_index_days,
+)
 from aion.config import ConfigError, load_settings, resolve_data_root
 from aion.paths import cockpit_index_file
 
@@ -477,20 +483,20 @@ def run_cleanup(
     retention: dict[str, int],
     dry_run: bool,
     now: float | None = None,
+    lock_timeout_s: float = DEFAULT_INDEX_LOCK_TIMEOUT_S,
 ) -> dict[str, Any]:
-    items = collect_expired(root, date_ref=date_ref, retention=retention)
-    assist_items = collect_expired_assist(root, date_ref=date_ref, retention=retention)
-    all_items = items + assist_items
-    removed, failed = _apply_cleanup(all_items, root=root, dry_run=dry_run)
-
-    orphan_candidates = collect_orphan_temp_files(root, now=now)
-    orphan_deleted, orphan_failed = _cleanup_orphan_temp_files(
-        orphan_candidates, root=root, dry_run=dry_run
-    )
-    failed.extend(orphan_failed)
-
-    pruned_index_days: list[str] = []
     if dry_run:
+        items = collect_expired(root, date_ref=date_ref, retention=retention)
+        assist_items = collect_expired_assist(root, date_ref=date_ref, retention=retention)
+        all_items = items + assist_items
+        removed, failed = _apply_cleanup(all_items, root=root, dry_run=True)
+
+        orphan_candidates = collect_orphan_temp_files(root, now=now)
+        orphan_deleted, orphan_failed = _cleanup_orphan_temp_files(
+            orphan_candidates, root=root, dry_run=True
+        )
+        failed.extend(orphan_failed)
+
         ignore_data_days = {
             item.item_date.isoformat() for item in items if item.target == "data"
         }
@@ -507,15 +513,32 @@ def run_cleanup(
         for day_key in pruned_index_days:
             print(f"[dry-run] index-prune {day_key}")
     else:
-        try:
-            pruned_index_days = prune_index_days(
-                root, date_ref=date_ref, dry_run=False
+        index_path = cockpit_index_file(root)
+        # Hold the unified index write lock across directory deletion, orphan
+        # temp cleanup, and index pruning so concurrent rebuilds never see a
+        # half-deleted day tree or overwrite pruned rows with a stale snapshot.
+        with index_write_lock(index_path, timeout_s=lock_timeout_s):
+            items = collect_expired(root, date_ref=date_ref, retention=retention)
+            assist_items = collect_expired_assist(root, date_ref=date_ref, retention=retention)
+            all_items = items + assist_items
+            removed, failed = _apply_cleanup(all_items, root=root, dry_run=False)
+
+            orphan_candidates = collect_orphan_temp_files(root, now=now)
+            orphan_deleted, orphan_failed = _cleanup_orphan_temp_files(
+                orphan_candidates, root=root, dry_run=False
             )
-            if pruned_index_days:
-                print(f"[index-prune] days={','.join(pruned_index_days)}")
-        except (OSError, sqlite3.Error) as exc:
-            print(f"[error] cockpit index prune failed: {exc}", file=sys.stderr)
-            failed.append(cockpit_index_file(root))
+            failed.extend(orphan_failed)
+
+            pruned_index_days = []
+            try:
+                pruned_index_days = _prune_index_days_unlocked(
+                    root, date_ref=date_ref, index_path=index_path
+                )
+                if pruned_index_days:
+                    print(f"[index-prune] days={','.join(pruned_index_days)}")
+            except (OSError, sqlite3.Error) as exc:
+                print(f"[error] cockpit index prune failed: {exc}", file=sys.stderr)
+                failed.append(index_path)
 
     mode = "dry-run" if dry_run else "delete"
     print(
@@ -550,7 +573,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         epilog=(
             "Exit codes: 0 = success (including dry-run); "
-            "1 = some expired paths could not be deleted (the rest were); "
+            "1 = some expired paths could not be deleted (the rest were) or index write lock could not be acquired; "
             "2 = invalid arguments or settings (including a --date-ref after today). "
             "Only YYYY-MM-DD directories (or dated log filenames) are removed. "
             ".gitkeep and the --date-ref day are never deleted. "
@@ -632,6 +655,9 @@ def main(argv: list[str] | None = None) -> int:
         except (CleanupError, ConfigError) as exc:
             print(f"[error] {exc}", file=sys.stderr)
             return 2
+        except IndexLockError as exc:
+            print(f"[error] {exc}", file=sys.stderr)
+            return 1
         return 1 if result["failed"] else 0
 
     config_path = args.config
@@ -654,4 +680,7 @@ def main(argv: list[str] | None = None) -> int:
     except (CleanupError, ConfigError) as exc:
         print(f"[error] {exc}", file=sys.stderr)
         return 2
+    except IndexLockError as exc:
+        print(f"[error] {exc}", file=sys.stderr)
+        return 1
     return 1 if result["failed"] else 0
