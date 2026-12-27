@@ -118,6 +118,8 @@ def _init_admin(args: argparse.Namespace) -> str:
     except AuthError:
         if not existed:  # leave nothing half made behind
             args.db.unlink(missing_ok=True)
+            Path(f"{args.db}-wal").unlink(missing_ok=True)
+            Path(f"{args.db}-shm").unlink(missing_ok=True)
         raise
     return f"administrator {args.username} created in {args.db}"
 

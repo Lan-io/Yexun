@@ -25,12 +25,26 @@ import json
 import shutil
 import sqlite3
 import tempfile
+import threading
+import time as _time
 from dataclasses import dataclass
 from datetime import datetime, time
 from pathlib import Path
 from typing import Any
 
 STAGES: tuple[str, ...] = ("basic", "standard", "report", "registration")
+
+_DAY_INDEX_CACHE_LOCK = threading.Lock()
+_DAY_INDEX_CACHE_MAX = 128
+_DAY_INDEX_CACHE: dict[
+    tuple[str, str], tuple[tuple[Any, ...], dict[str, Any] | None]
+] = {}
+
+
+def clear_day_index_cache() -> None:
+    """Clear the cached ``day_index`` rows (for tests or manual invalidation)."""
+    with _DAY_INDEX_CACHE_LOCK:
+        _DAY_INDEX_CACHE.clear()
 
 # Task Scheduler start times of the four daily wrappers (docs/ops-windows-*-schedule.md).
 # The cockpit pipeline status reads this table.
@@ -193,13 +207,21 @@ def _classify_registration(
     problem = _pairing(log, strict_single=False)
     if problem:
         return Decision("ambiguous", problem)
-    status = _registration_status(root, day)
+    status, rebuilt = _registration_status(root, day)
     if status == "unreadable":
         return Decision("ambiguous", "index_unreadable")
     if status == "current":
+        if log.starts:
+            last = log.exits[-1]
+            if last[1] != 0:
+                return Decision("ambiguous", "exit_summary_conflict")
+            if rebuilt is None or rebuilt < log.starts[-1]:
+                return Decision("ambiguous", "finished_before_start")
         return Decision("complete", "registration_current")
     if len(log.starts) >= 2:
         return Decision("ambiguous", "duplicate_start")
+    if status == "mismatch":
+        return Decision("ambiguous", "registration_partial")
     return Decision("not_started", "registration_not_current")
 
 
@@ -322,46 +344,53 @@ def _report_fresh(root: Path, day: str) -> datetime | None:
     return generated
 
 
-def _registration_status(root: Path, day: str) -> str:
+def _registration_status(root: Path, day: str) -> tuple[str, datetime | None]:
     xlsx_path = root / "reports" / day / "registration.xlsx"
     row = _read_day_index(root, day)
     if isinstance(row, dict) and row.get("error"):
-        return "unreadable"
-    if _registration_current(root, day):
-        return "current"
+        return "unreadable", None
+    rebuilt = _registration_current(root, day, row=row)
+    if rebuilt is not None:
+        return "current", rebuilt
     if not xlsx_path.is_file() and row is None:
-        return "missing"
-    return "mismatch"
+        return "missing", None
+    return "mismatch", None
 
 
-def _registration_current(root: Path, day: str) -> bool:
+def _registration_current(
+    root: Path, day: str, *, row: dict[str, Any] | None = None
+) -> datetime | None:
     analysis_path = root / "reports" / day / "analysis.json"
     xlsx_path = root / "reports" / day / "registration.xlsx"
     if not analysis_path.is_file() or not xlsx_path.is_file():
-        return False
-    if _mtime(xlsx_path) < _mtime(analysis_path):
-        return False
+        return None
+    try:
+        if xlsx_path.stat().st_size <= 0:
+            return None
+        if _mtime(xlsx_path) < _mtime(analysis_path):
+            return None
+    except OSError:
+        return None
     generated = _report_fresh(root, day)
     if generated is None:
-        return False
-    row = _read_day_index(root, day)
+        return None
     if not isinstance(row, dict):
-        return False
+        return None
     if row.get("error"):
-        return False
+        return None
     if int(row.get("has_analysis_json") or 0) != 1:
-        return False
+        return None
     if int(row.get("has_daily_inspection_html") or 0) != 1:
-        return False
+        return None
     if int(row.get("has_registration_xlsx") or 0) != 1:
-        return False
+        return None
     rebuilt = _parse_ts(row.get("rebuilt_at"))
     if rebuilt is None or rebuilt < generated:
-        return False
+        return None
     for profile in _PROFILES:
         summary = _load_json(root / "data" / day / f"summary_{profile}.json")
         if not isinstance(summary, dict):
-            return False
+            return None
         for summary_key, index_key in (
             ("eligible_count", f"{profile}_eligible"),
             ("attempted_count", f"{profile}_attempted"),
@@ -371,44 +400,152 @@ def _registration_current(root: Path, day: str) -> bool:
             left = _int_field(summary, summary_key)
             right = row.get(index_key)
             if left is None or right != left:
-                return False
-    return True
+                return None
+    return rebuilt
 
 
-def _read_day_index(root: Path, day: str) -> dict[str, Any] | None:
-    """Copy the sqlite file before reading it so the live file gains no sidecar."""
-    source = root / "data" / "cockpit.sqlite"
-    if not source.is_file():
-        return None
+_DAY_INDEX_SQL = """
+SELECT has_analysis_json, has_daily_inspection_html,
+       has_registration_xlsx, rebuilt_at,
+       basic_eligible, basic_attempted, basic_succeeded, basic_failed,
+       standard_eligible, standard_attempted,
+       standard_succeeded, standard_failed
+FROM day_index WHERE day = ?
+"""
+
+
+def _db_fingerprint(source: Path) -> tuple[tuple[Any, ...], bool] | None:
     try:
-        with tempfile.TemporaryDirectory(prefix="aion-index-") as tmp:
-            dest = Path(tmp) / "cockpit.sqlite"
-            shutil.copy2(source, dest)
-            for suffix in ("-wal", "-shm"):
-                side = Path(str(source) + suffix)
-                if side.is_file():
-                    shutil.copy2(side, Path(str(dest) + suffix))
-            conn = sqlite3.connect(dest)
-            try:
-                conn.row_factory = sqlite3.Row
-                found = conn.execute(
-                    """
-                    SELECT has_analysis_json, has_daily_inspection_html,
-                           has_registration_xlsx, rebuilt_at,
-                           basic_eligible, basic_attempted, basic_succeeded, basic_failed,
-                           standard_eligible, standard_attempted,
-                           standard_succeeded, standard_failed
-                    FROM day_index WHERE day = ?
-                    """,
-                    (day,),
-                ).fetchone()
-            finally:
+        st = source.stat()
+        with source.open("rb") as fh:
+            header = fh.read(100)
+    except FileNotFoundError:
+        return None
+    wal_path = Path(f"{source}-wal")
+    wal_fp: tuple[int, int, bytes] | None = None
+    try:
+        wal_st = wal_path.stat()
+        with wal_path.open("rb") as fh:
+            wal_head = fh.read(32)
+        wal_fp = (wal_st.st_mtime_ns, wal_st.st_size, wal_head)
+    except FileNotFoundError:
+        wal_fp = None
+    is_wal = (wal_fp is not None) or (
+        len(header) >= 20 and header[18:20] == b"\x02\x02"
+    )
+    return (st.st_mtime_ns, st.st_size, st.st_ino, header, wal_fp), is_wal
+
+
+def _is_transient_read_error(exc: BaseException) -> bool:
+    if isinstance(exc, PermissionError):
+        return True
+    if isinstance(exc, sqlite3.OperationalError):
+        msg = str(exc).lower()
+        return "locked" in msg or "busy" in msg
+    return False
+
+
+def _query_day_index_direct(source: Path, day: str) -> dict[str, Any] | None:
+    for attempt in range(3):
+        conn: sqlite3.Connection | None = None
+        try:
+            conn = sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)
+            conn.execute("PRAGMA busy_timeout=5000;")
+            conn.row_factory = sqlite3.Row
+            found = conn.execute(_DAY_INDEX_SQL, (day,)).fetchone()
+            if found is None:
+                return None
+            return {key: found[key] for key in found.keys()}
+        except (PermissionError, sqlite3.OperationalError) as exc:
+            if not _is_transient_read_error(exc) or attempt == 2:
+                raise
+            _time.sleep(0.02)
+        finally:
+            if conn is not None:
                 conn.close()
-    except (OSError, sqlite3.Error):
-        return {"error": "index_unreadable"}
+    return None
+
+
+def _query_day_index_wal_copy(source: Path, day: str) -> dict[str, Any] | None:
+    """Copy a WAL-mode DB before reading so the live directory gains no sidecar."""
+    with tempfile.TemporaryDirectory(prefix="aion-index-") as tmp:
+        dest = Path(tmp) / "cockpit.sqlite"
+        shutil.copy2(source, dest)
+        for suffix in ("-wal", "-shm"):
+            side = Path(str(source) + suffix)
+            if side.is_file():
+                shutil.copy2(side, Path(str(dest) + suffix))
+        conn = sqlite3.connect(dest)
+        try:
+            conn.row_factory = sqlite3.Row
+            found = conn.execute(_DAY_INDEX_SQL, (day,)).fetchone()
+        finally:
+            conn.close()
     if found is None:
         return None
     return {key: found[key] for key in found.keys()}
+
+
+def _read_day_index(root: Path, day: str) -> dict[str, Any] | None:
+    """Read one ``day_index`` row without copying DELETE-mode DBs on every request.
+
+    DELETE-mode indexes are queried directly via ``?mode=ro`` and cached by
+    ``(mtime_ns, size, ino, header, wal_fp)``. WAL-mode indexes fall back to a
+    temp copy on cache miss so the live directory never gains a ``-shm`` sidecar.
+    Read/SQLite errors are never cached.
+    """
+    source = root / "data" / "cockpit.sqlite"
+    try:
+        cache_key = (str(source.resolve()), day)
+    except OSError:
+        return {"error": "index_unreadable"}
+    if not source.is_file():
+        with _DAY_INDEX_CACHE_LOCK:
+            _DAY_INDEX_CACHE.pop(cache_key, None)
+        return None
+    try:
+        fp_info = _db_fingerprint(source)
+    except OSError:
+        with _DAY_INDEX_CACHE_LOCK:
+            _DAY_INDEX_CACHE.pop(cache_key, None)
+        return {"error": "index_unreadable"}
+    if fp_info is None:
+        with _DAY_INDEX_CACHE_LOCK:
+            _DAY_INDEX_CACHE.pop(cache_key, None)
+        return None
+    fp, is_wal = fp_info
+
+    with _DAY_INDEX_CACHE_LOCK:
+        cached = _DAY_INDEX_CACHE.get(cache_key)
+        if cached is not None and cached[0] == fp:
+            cached_row = cached[1]
+            return dict(cached_row) if cached_row is not None else None
+
+    try:
+        result = (
+            _query_day_index_wal_copy(source, day)
+            if is_wal
+            else _query_day_index_direct(source, day)
+        )
+    except (OSError, sqlite3.Error):
+        with _DAY_INDEX_CACHE_LOCK:
+            _DAY_INDEX_CACHE.pop(cache_key, None)
+        return {"error": "index_unreadable"}
+
+    try:
+        fp_after = _db_fingerprint(source)
+    except OSError:
+        fp_after = None
+    if fp_after is not None and fp_after[0] == fp:
+        with _DAY_INDEX_CACHE_LOCK:
+            if len(_DAY_INDEX_CACHE) >= _DAY_INDEX_CACHE_MAX and cache_key not in _DAY_INDEX_CACHE:
+                oldest = next(iter(_DAY_INDEX_CACHE))
+                _DAY_INDEX_CACHE.pop(oldest, None)
+            _DAY_INDEX_CACHE[cache_key] = (
+                fp,
+                dict(result) if result is not None else None,
+            )
+    return dict(result) if result is not None else None
 
 
 def _has_meta(root: Path, day: str, profile: str) -> bool:
@@ -416,7 +553,11 @@ def _has_meta(root: Path, day: str, profile: str) -> bool:
     if not day_dir.is_dir():
         return False
     name = f"meta_{profile}.json"
-    for child in day_dir.iterdir():
+    try:
+        children = list(day_dir.iterdir())
+    except OSError:
+        return False
+    for child in children:
         if child.is_dir() and (child / name).is_file():
             return True
     return False

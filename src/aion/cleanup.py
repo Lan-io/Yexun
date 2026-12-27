@@ -10,15 +10,20 @@ GFS monthly snapshots are not implemented (day-count policy only).
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
+import sqlite3
 import sys
+import time
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable
 
+from aion.cockpit.index import prune_index_days
 from aion.config import ConfigError, load_settings, resolve_data_root
+from aion.paths import cockpit_index_file
 
 # Default keep window in days (inclusive of date-ref via age >= retain).
 DEFAULT_RETENTION_DAYS: dict[str, int] = {
@@ -39,6 +44,10 @@ _SETTINGS_KEY: dict[str, str] = {
 
 _DATE_DIR_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DATE_IN_NAME_RE = re.compile(r"(\d{4}-\d{2}-\d{2})")
+_ASSIST_QUEUE_DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_")
+_FINAL_ASSIST_STATES = frozenset({"done", "failed", "expired"})
+_ORPHAN_TMP_SUFFIXES = (".tmp", ".tmp-wal", ".tmp-shm", ".tmp-journal")
+ORPHAN_TMP_AGE_S = 24 * 3600
 
 # Day-directory trees (conventions.md).
 _DIR_TARGETS = ("raw", "data", "backups", "reports")
@@ -243,26 +252,284 @@ def _apply_cleanup(
     return removed, failed
 
 
+def _safe_is_symlink(path: Path) -> bool:
+    try:
+        return path.is_symlink()
+    except OSError:
+        return True
+
+
+def _load_queue_state(path: Path) -> str | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    state = data.get("state")
+    return str(state) if state is not None else None
+
+
+def collect_expired_assist(
+    root: Path,
+    *,
+    date_ref: date,
+    retention: dict[str, int],
+) -> list[CleanupItem]:
+    """Collect expired dated directories/records/final queue files under ``assist/``.
+
+    Never touches ``run.lock``, ``run-state.json``, ``status.json``,
+    ``qa/model.lock``, ``qa/passcode.json``, ``.gitkeep``, symlinks, or
+    days ``>= date_ref``.
+    """
+    assist_root = root / "assist"
+    if not assist_root.is_dir() or _safe_is_symlink(assist_root):
+        return []
+    data_retain = retention.get("data", DEFAULT_RETENTION_DAYS["data"])
+    logs_retain = retention.get("logs", DEFAULT_RETENTION_DAYS["logs"])
+    found: list[CleanupItem] = []
+
+    try:
+        entries = sorted(assist_root.iterdir(), key=lambda p: p.name)
+    except OSError:
+        entries = []
+    for child in entries:
+        if child.name == ".gitkeep" or _safe_is_symlink(child):
+            continue
+        if not child.is_dir():
+            continue
+        item_date = _parse_dir_date(child.name)
+        if item_date is None or not is_expired(item_date, date_ref, data_retain):
+            continue
+        found.append(
+            CleanupItem(
+                path=child,
+                target="assist",
+                item_date=item_date,
+                age_days=(date_ref - item_date).days,
+                retain_days=data_retain,
+            )
+        )
+
+    records_dir = assist_root / "qa" / "records"
+    if records_dir.is_dir() and not _safe_is_symlink(records_dir):
+        try:
+            record_entries = sorted(records_dir.iterdir(), key=lambda p: p.name)
+        except OSError:
+            record_entries = []
+        for child in record_entries:
+            if child.name == ".gitkeep" or _safe_is_symlink(child) or not child.is_file():
+                continue
+            if not child.name.endswith(".jsonl"):
+                continue
+            item_date = _parse_dir_date(child.stem)
+            if item_date is None or not is_expired(item_date, date_ref, logs_retain):
+                continue
+            found.append(
+                CleanupItem(
+                    path=child,
+                    target="assist",
+                    item_date=item_date,
+                    age_days=(date_ref - item_date).days,
+                    retain_days=logs_retain,
+                )
+            )
+
+    queue_dir = assist_root / "queue"
+    if queue_dir.is_dir() and not _safe_is_symlink(queue_dir):
+        try:
+            queue_entries = sorted(queue_dir.iterdir(), key=lambda p: p.name)
+        except OSError:
+            queue_entries = []
+        min_non_final_age = max(data_retain, 30)
+        for child in queue_entries:
+            if child.name == ".gitkeep" or _safe_is_symlink(child) or not child.is_file():
+                continue
+            if not child.name.endswith(".json"):
+                continue
+            match = _ASSIST_QUEUE_DATE_RE.match(child.name)
+            if not match:
+                continue
+            try:
+                item_date = parse_iso_date(match.group(1))
+            except CleanupError:
+                continue
+            if not is_expired(item_date, date_ref, data_retain):
+                continue
+            age_days = (date_ref - item_date).days
+            state = _load_queue_state(child)
+            if state in _FINAL_ASSIST_STATES or age_days >= min_non_final_age:
+                found.append(
+                    CleanupItem(
+                        path=child,
+                        target="assist",
+                        item_date=item_date,
+                        age_days=age_days,
+                        retain_days=data_retain,
+                    )
+                )
+    return found
+
+
+def _orphan_tmp_base(path: Path) -> Path | None:
+    name = path.name
+    for suffix in (".tmp-wal", ".tmp-shm", ".tmp-journal"):
+        if name.endswith(suffix):
+            return path.with_name(name[: -len(suffix)] + ".tmp")
+    return None
+
+
+def collect_orphan_temp_files(
+    root: Path,
+    *,
+    now: float | None = None,
+    max_age_s: float = ORPHAN_TMP_AGE_S,
+) -> list[Path]:
+    """Collect ``*.tmp`` (and ``*.tmp-wal/-shm/-journal``) files older than ``max_age_s``.
+
+    Never scans ``temp/recovery/`` and never matches live DB, lock, or data files.
+    """
+    now_ts = time.time() if now is None else now
+    candidate_dirs: list[Path] = [
+        root / "data",
+        root / "assist",
+        root / "assist" / "queue",
+        root / "assist" / "qa",
+    ]
+    reports_root = root / "reports"
+    if reports_root.is_dir() and not _safe_is_symlink(reports_root):
+        try:
+            report_entries = sorted(reports_root.iterdir(), key=lambda p: p.name)
+        except OSError:
+            report_entries = []
+        for entry in report_entries:
+            if _safe_is_symlink(entry) or not entry.is_dir():
+                continue
+            if _parse_dir_date(entry.name) is None:
+                continue
+            assist_day = entry / "assist"
+            if assist_day.is_dir() and not _safe_is_symlink(assist_day):
+                candidate_dirs.append(assist_day)
+
+    found: list[Path] = []
+    for folder in candidate_dirs:
+        if not folder.is_dir() or _safe_is_symlink(folder):
+            continue
+        try:
+            children = sorted(folder.iterdir(), key=lambda p: p.name)
+        except OSError:
+            continue
+        for child in children:
+            if _safe_is_symlink(child) or not child.is_file():
+                continue
+            if not child.name.endswith(_ORPHAN_TMP_SUFFIXES):
+                continue
+            try:
+                st = child.stat()
+            except OSError:
+                continue
+            if (now_ts - st.st_mtime) < max_age_s:
+                continue
+            base = _orphan_tmp_base(child)
+            if base is not None and base.exists():
+                try:
+                    base_age = now_ts - base.stat().st_mtime
+                except OSError:
+                    continue
+                if base_age < max_age_s:
+                    continue
+            found.append(child)
+    return sorted(found)
+
+
+def _cleanup_orphan_temp_files(
+    paths: list[Path],
+    *,
+    root: Path,
+    dry_run: bool,
+) -> tuple[list[Path], list[Path]]:
+    removed: list[Path] = []
+    failed: list[Path] = []
+    for path in paths:
+        label = _rel(root, path)
+        if dry_run:
+            print(f"[dry-run] orphan-tmp {label}")
+            continue
+        try:
+            path.unlink()
+        except PermissionError as exc:
+            print(f"[skip] orphan-tmp {label} in use: {exc}")
+            continue
+        except OSError as exc:
+            if path.exists():
+                print(f"[error] orphan-tmp {label} not deleted: {exc}", file=sys.stderr)
+                failed.append(path)
+            continue
+        print(f"[delete] orphan-tmp {label}")
+        removed.append(path)
+    return removed, failed
+
+
 def run_cleanup(
     *,
     root: Path,
     date_ref: date,
     retention: dict[str, int],
     dry_run: bool,
+    now: float | None = None,
 ) -> dict[str, Any]:
     items = collect_expired(root, date_ref=date_ref, retention=retention)
-    removed, failed = _apply_cleanup(items, root=root, dry_run=dry_run)
+    assist_items = collect_expired_assist(root, date_ref=date_ref, retention=retention)
+    all_items = items + assist_items
+    removed, failed = _apply_cleanup(all_items, root=root, dry_run=dry_run)
+
+    orphan_candidates = collect_orphan_temp_files(root, now=now)
+    orphan_deleted, orphan_failed = _cleanup_orphan_temp_files(
+        orphan_candidates, root=root, dry_run=dry_run
+    )
+    failed.extend(orphan_failed)
+
+    pruned_index_days: list[str] = []
+    if dry_run:
+        ignore_data_days = {
+            item.item_date.isoformat() for item in items if item.target == "data"
+        }
+        ignore_report_days = {
+            item.item_date.isoformat() for item in items if item.target == "reports"
+        }
+        pruned_index_days = prune_index_days(
+            root,
+            date_ref=date_ref,
+            dry_run=True,
+            ignore_data_days=ignore_data_days,
+            ignore_report_days=ignore_report_days,
+        )
+        for day_key in pruned_index_days:
+            print(f"[dry-run] index-prune {day_key}")
+    else:
+        try:
+            pruned_index_days = prune_index_days(
+                root, date_ref=date_ref, dry_run=False
+            )
+            if pruned_index_days:
+                print(f"[index-prune] days={','.join(pruned_index_days)}")
+        except (OSError, sqlite3.Error) as exc:
+            print(f"[error] cockpit index prune failed: {exc}", file=sys.stderr)
+            failed.append(cockpit_index_file(root))
+
     mode = "dry-run" if dry_run else "delete"
     print(
         f"[summary] mode={mode} date-ref={date_ref.isoformat()} "
-        f"candidates={len(items)} deleted={0 if dry_run else len(removed)} failed={len(failed)}"
+        f"candidates={len(all_items)} deleted={0 if dry_run else len(removed)} failed={len(failed)}"
     )
     return {
         "mode": mode,
         "date_ref": date_ref.isoformat(),
-        "candidates": items,
+        "candidates": all_items,
         "deleted": removed,
         "failed": failed,
+        "pruned_index_days": pruned_index_days,
+        "orphan_tmp_deleted": orphan_deleted,
     }
 
 

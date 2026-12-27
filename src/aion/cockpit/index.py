@@ -8,12 +8,17 @@ The healthy-device columns use ``aion.health`` (pure, same as the report).
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
+import sys
+import time
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from aion.health import analysis_fleet_health
 from aion.paths import (
@@ -103,10 +108,15 @@ CREATE TABLE IF NOT EXISTS device_index (
 """
 
 
+class IndexSettleError(sqlite3.OperationalError):
+    """Raised when WAL checkpoint or switching journal_mode to DELETE fails."""
+
+
 @dataclass(frozen=True)
 class RebuildResult:
     index_path: Path
     days: tuple[date, ...]
+    recovered_all_days: bool = False
 
 
 def _as_int(value: Any) -> int | None:
@@ -484,6 +494,184 @@ def _risk_by_device(analysis: Any) -> dict[str, str | None]:
     return out
 
 
+def _inspect_existing_index(path: Path) -> Literal["missing", "ok", "corrupt"]:
+    """Inspect an existing SQLite index without deleting or modifying it."""
+    if not path.exists():
+        return "missing"
+    st = path.stat()
+    if st.st_size == 0:
+        return "corrupt"
+    conn: sqlite3.Connection | None = None
+    try:
+        conn = sqlite3.connect(str(path), timeout=5.0)
+        conn.execute("PRAGMA busy_timeout=5000;")
+        check = conn.execute("PRAGMA integrity_check;").fetchone()
+        if check is None or str(check[0]).lower() != "ok":
+            return "corrupt"
+        tables = {
+            str(row[0])
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        if not {"day_index", "device_index"}.issubset(tables):
+            return "corrupt"
+        return "ok"
+    except sqlite3.Error as err:
+        if _is_transient_lock_error(err):
+            raise
+        if _is_confirmed_corruption(err):
+            return "corrupt"
+        raise
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _make_temp_db_path(target: Path) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    return target.parent / f".{target.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+
+
+def _open_temp_db(tmp_path: Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(str(tmp_path), timeout=5.0)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA busy_timeout=5000;")
+        conn.row_factory = sqlite3.Row
+        _ensure_schema(conn)
+        return conn
+    except BaseException:
+        conn.close()
+        raise
+
+
+def _backup_db_to_temp(src_path: Path, tmp_path: Path) -> sqlite3.Connection:
+    src_conn: sqlite3.Connection | None = None
+    tmp_conn: sqlite3.Connection | None = None
+    try:
+        src_conn = sqlite3.connect(str(src_path), timeout=5.0)
+        src_conn.execute("PRAGMA busy_timeout=5000;")
+        # Open target in default DELETE mode to avoid page-size mismatch during backup().
+        tmp_conn = sqlite3.connect(str(tmp_path), timeout=5.0)
+        src_conn.backup(tmp_conn)
+    except BaseException:
+        if tmp_conn is not None:
+            tmp_conn.close()
+        raise
+    finally:
+        if src_conn is not None:
+            src_conn.close()
+    assert tmp_conn is not None
+    try:
+        tmp_conn.execute("PRAGMA journal_mode=WAL;")
+        tmp_conn.execute("PRAGMA busy_timeout=5000;")
+        tmp_conn.row_factory = sqlite3.Row
+        _ensure_schema(tmp_conn)
+        return tmp_conn
+    except BaseException:
+        tmp_conn.close()
+        raise
+
+
+def _atomic_replace_db(
+    tmp_path: Path,
+    target_path: Path,
+    *,
+    max_retries: int = 20,
+    retry_delay_s: float = 0.05,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Atomically replace target DB with a settled temp DB, retrying transient locks."""
+    for suffix in ("-wal", "-shm", "-journal"):
+        Path(f"{tmp_path}{suffix}").unlink(missing_ok=True)
+    for attempt in range(max_retries + 1):
+        try:
+            os.replace(tmp_path, target_path)
+            break
+        except PermissionError:
+            if attempt == max_retries:
+                raise
+            sleep(min(retry_delay_s * (attempt + 1), 0.25))
+    for suffix in ("-wal", "-shm", "-journal"):
+        try:
+            Path(f"{target_path}{suffix}").unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _meta_profile_data(
+    data_dir: Path, profile: str
+) -> tuple[dict[str, int | None], dict[str, str | None]]:
+    """Aggregate per-device meta_<profile>.json counts when summary is missing.
+
+    Mirrors ``aion.analysis.load_day._batch_from_device_meta`` and
+    ``_status_from_meta``. ``eligible`` stays ``None`` so callers can tell an
+    interrupted batch apart from a completed summary batch.
+    """
+    empty: dict[str, int | None] = {
+        "eligible": None,
+        "attempted": None,
+        "succeeded": None,
+        "failed": None,
+    }
+    if not data_dir.is_dir():
+        return empty, {}
+    try:
+        children = sorted(
+            (p for p in data_dir.iterdir() if p.is_dir() and not p.name.startswith(".")),
+            key=lambda p: p.name,
+        )
+    except OSError:
+        return empty, {}
+    succeeded = 0
+    failed = 0
+    saw_meta = False
+    statuses: dict[str, str | None] = {}
+    for device_dir in children:
+        meta_path = device_dir / f"meta_{profile}.json"
+        if not meta_path.is_file():
+            continue
+        meta = _load_json(meta_path)
+        if not isinstance(meta, dict):
+            # File exists on disk so the profile ran, but counts require a readable object.
+            saw_meta = True
+            continue
+        stated = meta.get("profile")
+        if stated is not None and str(stated).strip() and str(stated).strip() != profile:
+            continue
+        saw_meta = True
+        if meta.get("success") is True:
+            succeeded += 1
+            statuses[device_dir.name] = "ok"
+        else:
+            failed += 1
+            statuses[device_dir.name] = "fail"
+    if not saw_meta:
+        return empty, {}
+    return (
+        {
+            "eligible": None,
+            "attempted": succeeded + failed,
+            "succeeded": succeeded,
+            "failed": failed,
+        },
+        statuses,
+    )
+
+
+def _profile_day_data(
+    root: Path, day: date, profile: str
+) -> tuple[dict[str, int | None], dict[str, str | None]]:
+    raw = _load_json(summary_profile_file(profile, day, root))
+    if isinstance(raw, dict):
+        return _summary_counts(raw), _device_statuses(raw)
+    compat = _load_json(data_day_dir(day, root) / "summary.json")
+    if isinstance(compat, dict) and compat.get("profile") == profile:
+        return _summary_counts(compat), _device_statuses(compat)
+    return _meta_profile_data(data_day_dir(day, root), profile)
+
+
 def rebuild_day(
     conn: sqlite3.Connection,
     day: date,
@@ -504,10 +692,7 @@ def rebuild_day(
     counts: dict[str, dict[str, int | None]] = {}
     statuses: dict[str, dict[str, str | None]] = {}
     for profile in _PROFILES:
-        raw = _load_json(summary_profile_file(profile, day, root))
-        payload = raw if isinstance(raw, dict) else None
-        counts[profile] = _summary_counts(payload)
-        statuses[profile] = _device_statuses(payload)
+        counts[profile], statuses[profile] = _profile_day_data(root, day, profile)
 
     analysis_path = daily_analysis_file(day, root)
     html_path = daily_inspection_html_file(day, root)
@@ -677,6 +862,17 @@ def rebuild_day(
     conn.commit()
 
 
+def _verify_schema_version(conn: sqlite3.Connection) -> None:
+    row = conn.execute(
+        "SELECT value FROM schema_meta WHERE key = 'version'"
+    ).fetchone()
+    found = str(row[0]) if row and row[0] is not None else None
+    if found != SCHEMA_VERSION:
+        raise sqlite3.DatabaseError(
+            f"unexpected cockpit index schema version: {found!r} != {SCHEMA_VERSION!r}"
+        )
+
+
 def rebuild_index(
     root: Path,
     *,
@@ -685,52 +881,293 @@ def rebuild_index(
     now: datetime | None = None,
     index_path: Path | None = None,
 ) -> RebuildResult:
+    """Build the cockpit index into a temp DB, settle to DELETE, and replace atomically.
+
+    If the live index is corrupted, rebuild all surviving days from disk instead
+    of wiping history to only the requested day. On any failure before replace,
+    the existing database file is left untouched.
+    """
     if all_days and day is not None:
         raise ValueError("--date and --all-days are mutually exclusive")
     path = index_path or cockpit_index_file(root)
     stamp = now or datetime.now()
-    conn = connect_index(path)
-    try:
-        if all_days:
-            days = discover_days(root)
-            keep = {d.isoformat() for d in days}
-            for item in days:
-                rebuild_day(conn, item, root=root, rebuilt_at=stamp)
-            if keep:
-                placeholders = ",".join("?" for _ in keep)
-                conn.execute(
-                    f"DELETE FROM device_index WHERE day NOT IN ({placeholders})",
-                    tuple(keep),
-                )
-                conn.execute(
-                    f"DELETE FROM day_index WHERE day NOT IN ({placeholders})",
-                    tuple(keep),
-                )
-            else:
-                conn.execute("DELETE FROM device_index")
-                conn.execute("DELETE FROM day_index")
-            conn.commit()
+    state = _inspect_existing_index(path)
+    tmp_path = _make_temp_db_path(path)
+    tmp_conn: sqlite3.Connection | None = None
+    recovered_all_days = False
+
+    def _build_all_days(conn: sqlite3.Connection, extra_day: date | None) -> list[date]:
+        discovered = discover_days(root)
+        target_days = (
+            sorted(set(discovered) | {extra_day}) if extra_day is not None else discovered
+        )
+        for item in target_days:
+            rebuild_day(conn, item, root=root, rebuilt_at=stamp)
+        keep = {d.isoformat() for d in target_days}
+        if keep:
+            placeholders = ",".join("?" for _ in keep)
+            conn.execute(
+                f"DELETE FROM device_index WHERE day NOT IN ({placeholders})",
+                tuple(keep),
+            )
+            conn.execute(
+                f"DELETE FROM day_index WHERE day NOT IN ({placeholders})",
+                tuple(keep),
+            )
         else:
+            conn.execute("DELETE FROM device_index")
+            conn.execute("DELETE FROM day_index")
+        conn.commit()
+        return target_days
+
+    try:
+        if all_days or state == "corrupt":
+            target_extra = None if all_days else (day or date.today())
+            if state == "corrupt":
+                recovered_all_days = True
+            tmp_conn = _open_temp_db(tmp_path)
+            days = _build_all_days(tmp_conn, target_extra)
+            if state == "corrupt":
+                print(
+                    f"[warn] cockpit index corrupted ({path}); rebuilding full history ({len(days)} day(s))",
+                    file=sys.stderr,
+                )
+        elif state == "missing":
             target = day or date.today()
             days = [target]
-            rebuild_day(conn, target, root=root, rebuilt_at=stamp)
-        _settle_journal_for_readers(conn)
-        return RebuildResult(index_path=path, days=tuple(days))
+            tmp_conn = _open_temp_db(tmp_path)
+            rebuild_day(tmp_conn, target, root=root, rebuilt_at=stamp)
+        else:
+            target = day or date.today()
+            try:
+                tmp_conn = _backup_db_to_temp(path, tmp_path)
+            except sqlite3.Error as err:
+                if not _is_confirmed_corruption(err):
+                    raise
+                _remove_db_files(tmp_path)
+                tmp_path = _make_temp_db_path(path)
+                recovered_all_days = True
+                tmp_conn = _open_temp_db(tmp_path)
+                days = _build_all_days(tmp_conn, target)
+                print(
+                    f"[warn] cockpit index corrupted ({path}); rebuilding full history ({len(days)} day(s))",
+                    file=sys.stderr,
+                )
+            else:
+                days = [target]
+                rebuild_day(tmp_conn, target, root=root, rebuilt_at=stamp)
+
+        _verify_schema_version(tmp_conn)
+        _settle_journal_for_readers(tmp_conn)
+        tmp_conn.close()
+        tmp_conn = None
+        _atomic_replace_db(tmp_path, path)
+        return RebuildResult(
+            index_path=path,
+            days=tuple(days),
+            recovered_all_days=recovered_all_days,
+        )
+    except BaseException:
+        if tmp_conn is not None:
+            tmp_conn.close()
+        _remove_db_files(tmp_path)
+        raise
+
+
+def _date_dir_names(parent: Path) -> set[str]:
+    if not parent.is_dir():
+        return set()
+    names: set[str] = set()
+    try:
+        entries = list(parent.iterdir())
+    except OSError:
+        return set()
+    for entry in entries:
+        if not entry.is_dir():
+            continue
+        if day_from_dirname(entry.name) is not None:
+            names.add(entry.name)
+    return names
+
+
+def prune_index_days(
+    root: Path,
+    *,
+    date_ref: date,
+    dry_run: bool = False,
+    ignore_data_days: set[str] | None = None,
+    ignore_report_days: set[str] | None = None,
+    index_path: Path | None = None,
+) -> list[str]:
+    """Remove expired ghost rows from ``cockpit.sqlite`` via temp-DB atomic replace.
+
+    Never creates an index file. Days with ``day >= date_ref`` or still present
+    in surviving ``data/`` or ``reports/`` directories are kept. Days whose
+    ``data/`` expired while ``reports/`` remains have ``data_present`` set to 0.
+    """
+    path = index_path or cockpit_index_file(root)
+    if not path.is_file():
+        return []
+    data_days = _date_dir_names(root / "data") - (ignore_data_days or set())
+    report_days = _date_dir_names(root / "reports") - (ignore_report_days or set())
+    keep_days = data_days | report_days
+    ref_key = date_ref.isoformat()
+
+    if dry_run:
+        ro_conn: sqlite3.Connection | None = None
+        try:
+            ro_conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+            ro_conn.execute("PRAGMA busy_timeout=5000;")
+            rows = ro_conn.execute("SELECT day FROM day_index ORDER BY day").fetchall()
+            return [str(row[0]) for row in rows if str(row[0]) < ref_key and str(row[0]) not in keep_days]
+        except (OSError, sqlite3.Error) as exc:
+            print(
+                f"[warn] dry-run index prune skipped ({path}): {exc}",
+                file=sys.stderr,
+            )
+            return []
+        finally:
+            if ro_conn is not None:
+                ro_conn.close()
+
+    state = _inspect_existing_index(path)
+    if state == "missing":
+        return []
+    if state == "corrupt":
+        rebuild_index(root, all_days=True, index_path=path)
+        return []
+
+    src_conn: sqlite3.Connection | None = None
+    try:
+        src_conn = sqlite3.connect(str(path), timeout=5.0)
+        src_conn.execute("PRAGMA busy_timeout=5000;")
+        rows = src_conn.execute(
+            "SELECT day, data_present FROM day_index ORDER BY day"
+        ).fetchall()
     finally:
-        conn.close()
+        if src_conn is not None:
+            src_conn.close()
+
+    ghost_days = sorted(
+        str(day_val)
+        for day_val, _ in rows
+        if str(day_val) < ref_key and str(day_val) not in keep_days
+    )
+    clear_data_present = sorted(
+        str(day_val)
+        for day_val, dp in rows
+        if int(dp or 0) == 1 and str(day_val) not in data_days and str(day_val) in report_days
+    )
+    if not ghost_days and not clear_data_present:
+        return []
+
+    tmp_path = _make_temp_db_path(path)
+    tmp_conn: sqlite3.Connection | None = None
+    try:
+        tmp_conn = _backup_db_to_temp(path, tmp_path)
+        if ghost_days:
+            placeholders = ",".join("?" for _ in ghost_days)
+            tmp_conn.execute(
+                f"DELETE FROM device_index WHERE day IN ({placeholders})",
+                tuple(ghost_days),
+            )
+            tmp_conn.execute(
+                f"DELETE FROM day_index WHERE day IN ({placeholders})",
+                tuple(ghost_days),
+            )
+        if clear_data_present:
+            placeholders = ",".join("?" for _ in clear_data_present)
+            tmp_conn.execute(
+                f"UPDATE day_index SET data_present = 0 WHERE day IN ({placeholders})",
+                tuple(clear_data_present),
+            )
+        tmp_conn.commit()
+        _verify_schema_version(tmp_conn)
+        _settle_journal_for_readers(tmp_conn)
+        tmp_conn.close()
+        tmp_conn = None
+        _atomic_replace_db(tmp_path, path)
+        return ghost_days
+    except BaseException:
+        if tmp_conn is not None:
+            tmp_conn.close()
+        _remove_db_files(tmp_path)
+        raise
 
 
-def _settle_journal_for_readers(conn: sqlite3.Connection) -> None:
-    """Leave the finished index in rollback-journal (DELETE) mode (LAN-172).
+def _settle_journal_for_readers(
+    conn: sqlite3.Connection,
+    *,
+    max_retries: int = 5,
+    retry_delay_s: float = 0.1,
+    busy_timeout_ms: int = 500,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Checkpoint WAL and leave the index in rollback-journal (DELETE) mode (LAN-172).
 
     Writers use WAL while rebuilding, but a WAL database cannot be opened with
     ``?mode=ro`` from a directory the reader cannot write (the cloud demo runs
     under ``ProtectSystem=strict``; ``aionweb`` on aiom only reads ``data/``):
     SQLite has to create ``-shm``. A DELETE-mode file needs only a shared lock.
-    If a reader holds the file and the switch stays busy, keep WAL: readers then
-    fall back to JSON as before, and the next rebuild tries again.
+    Retries briefly on busy locks and raises ``IndexSettleError`` instead of
+    swallowing ``OperationalError`` if the switch still fails.
     """
+    if conn.in_transaction:
+        conn.commit()
+    prev_row = conn.execute("PRAGMA busy_timeout;").fetchone()
+    prev_timeout = int(prev_row[0]) if prev_row and prev_row[0] is not None else 5000
+    conn.execute(f"PRAGMA busy_timeout={int(busy_timeout_ms)};")
     try:
-        conn.execute("PRAGMA journal_mode=DELETE;").fetchone()
-    except sqlite3.OperationalError:
-        pass
+        for attempt in range(max_retries + 1):
+            try:
+                mode_row = conn.execute("PRAGMA journal_mode;").fetchone()
+                mode = (
+                    str(mode_row[0]).lower()
+                    if mode_row and mode_row[0] is not None
+                    else ""
+                )
+                if mode == "wal":
+                    ckpt = conn.execute("PRAGMA wal_checkpoint(TRUNCATE);").fetchone()
+                    if (
+                        ckpt is None
+                        or int(ckpt[0]) != 0
+                        or (int(ckpt[1]) > 0 and int(ckpt[2]) < int(ckpt[1]))
+                    ):
+                        if attempt < max_retries:
+                            sleep(retry_delay_s * (attempt + 1))
+                            continue
+                        raise IndexSettleError(
+                            f"WAL checkpoint remained busy after {max_retries + 1} attempts: "
+                            f"{tuple(ckpt) if ckpt else None}"
+                        )
+                row = conn.execute("PRAGMA journal_mode=DELETE;").fetchone()
+                new_mode = str(row[0]).lower() if row and row[0] is not None else ""
+                if new_mode != "delete":
+                    if attempt < max_retries:
+                        sleep(retry_delay_s * (attempt + 1))
+                        continue
+                    raise IndexSettleError(
+                        f"Failed to switch journal_mode to DELETE (stuck in {new_mode!r}) "
+                        f"after {max_retries + 1} attempts"
+                    )
+                check = conn.execute("PRAGMA integrity_check;").fetchone()
+                if check is None or str(check[0]).lower() != "ok":
+                    raise sqlite3.DatabaseError(
+                        f"cockpit index failed integrity_check after settle: "
+                        f"{check[0] if check else None}"
+                    )
+                return
+            except sqlite3.OperationalError as exc:
+                if isinstance(exc, IndexSettleError):
+                    raise
+                if _is_transient_lock_error(exc) and attempt < max_retries:
+                    sleep(retry_delay_s * (attempt + 1))
+                    continue
+                raise IndexSettleError(
+                    f"Failed to settle SQLite journal mode to DELETE: {exc}"
+                ) from exc
+    finally:
+        try:
+            conn.execute(f"PRAGMA busy_timeout={prev_timeout};")
+        except sqlite3.Error:
+            pass

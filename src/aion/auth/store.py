@@ -115,6 +115,19 @@ class AuthError(Exception):
     """``args[0]`` is a short code: ``last_admin``, ``exists``, ``unknown_account``, ``bad_username`` ..."""
 
 
+_BUSY_TIMEOUT_MS = 10_000
+_WRITE_RETRIES = 5
+_WRITE_RETRY_DELAY_S = 0.05
+
+
+def _is_busy_error(exc: sqlite3.OperationalError) -> bool:
+    msg = str(exc).lower()
+    if "database is locked" in msg or "database is busy" in msg:
+        return True
+    code = getattr(exc, "sqlite_errorcode", None)
+    return code in (5, 6, 261, 517)
+
+
 @dataclass(frozen=True)
 class Policy:
     user_max_fails: int = 5
@@ -228,8 +241,13 @@ class Store:
                 version = db.execute("PRAGMA user_version").fetchone()[0]
                 if version == 0 and create:
                     db.executescript("BEGIN IMMEDIATE;" + _SCHEMA + "COMMIT;")
+                    db.execute("PRAGMA journal_mode = WAL")
                 elif version != SCHEMA_VERSION:
                     raise AuthError("bad_database")
+                else:
+                    mode = db.execute("PRAGMA journal_mode").fetchone()
+                    if mode is None or str(mode[0]).lower() != "wal":
+                        db.execute("PRAGMA journal_mode = WAL")
         except sqlite3.DatabaseError as exc:
             raise AuthError("bad_database") from exc
 
@@ -238,7 +256,9 @@ class Store:
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         try:
             db.row_factory = sqlite3.Row
+            db.execute(f"PRAGMA busy_timeout = {_BUSY_TIMEOUT_MS}")
             db.execute("PRAGMA foreign_keys = ON")
+            db.execute("PRAGMA synchronous = NORMAL")
             yield db
         finally:
             db.close()
@@ -246,11 +266,19 @@ class Store:
     @contextmanager
     def _write(self) -> Iterator[sqlite3.Connection]:
         with self._connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+            for attempt in range(_WRITE_RETRIES + 1):
+                try:
+                    db.execute("BEGIN IMMEDIATE")
+                    break
+                except sqlite3.OperationalError as exc:
+                    if not _is_busy_error(exc) or attempt == _WRITE_RETRIES:
+                        raise
+                    time.sleep(_WRITE_RETRY_DELAY_S * (attempt + 1))
             try:
                 yield db
             except BaseException:
-                db.execute("ROLLBACK")
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
                 raise
             db.execute("COMMIT")
 
@@ -653,7 +681,17 @@ class Store:
                 return None
             seen = now if row["stays"] else now - max(idle, 0)
             if seen - row["seen_at"] >= SEEN_EVERY_S:
-                db.execute("UPDATE sessions SET seen_at = MAX(seen_at, ?) WHERE id = ?", (seen, key))
+                for attempt in range(_WRITE_RETRIES + 1):
+                    try:
+                        db.execute(
+                            "UPDATE sessions SET seen_at = MAX(seen_at, ?) WHERE id = ? AND seen_at <= ?",
+                            (seen, key, seen - SEEN_EVERY_S),
+                        )
+                        break
+                    except sqlite3.OperationalError as exc:
+                        if not _is_busy_error(exc) or attempt == _WRITE_RETRIES:
+                            raise
+                        time.sleep(_WRITE_RETRY_DELAY_S * (attempt + 1))
         return Session(key, row["stage"], _account(row))
 
     def close_session(self, token: str | None, ip: str = "") -> None:

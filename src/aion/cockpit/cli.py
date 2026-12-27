@@ -89,6 +89,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[error] {exc}", file=sys.stderr)
         return 2
 
+    if result.recovered_all_days:
+        print(
+            "[warn] recovered full history after index corruption",
+            file=sys.stderr,
+        )
     day_list = ",".join(d.isoformat() for d in result.days) or "(none)"
     print(f"[ok] index={result.index_path}")
     print(f"[ok] days={len(result.days)} {day_list}")
