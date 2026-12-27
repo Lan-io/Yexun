@@ -70,24 +70,35 @@
 
 1. **缺少一等公民的「观测契约」**：早期演进以「先出日报、遇问题补一条 `parse_warnings`」为主，`parse_warnings` 是面向人工阅读的非结构化中文提示列表（甚至 `risk_nights.py` L76 需要靠前缀字符串 `text.startswith(label)` 反推分节名），而非机器可聚合的结构化质量事实。
 2. **「解析结果」与「解析过程元数据」耦合**：解析器只返回业务 JSON，不返回「输入了多少候选行、识别了多少行、跳过了多少未知行/未知枚举、哪些字段来自回退」，导致一旦落盘，解析过程上下文即永久丢失。
-3. **能力缺失与解析失败没有统一语义状态机**：除了 H3C 告警的 3 条 `ConfirmedUnsupported` 规则外，缺少跨厂商/跨命令的五态分类标准，致使「设备不支持」「命令超时」「输出截断」「正则失配」全部坍缩为 `null` 或 `0`。
+3. **能力缺失与解析失败没有统一语义状态机**：除了 H3C 告警的 3 条 `ConfirmedUnsupported` 规则外，缺少跨厂商/跨命令的双层正交状态分类标准，致使「未采集」「设备不支持」「命令超时」「输出截断」「部分解析」「正则失配」全部坍缩为 `null` 或 `0`。
 4. **统计维度缺失**：当前没有任何按 `(vendor, model, software_version)` 聚合的质量报表或历史基线，新增机型或升级设备软件版本后，解析退化只能靠人工肉眼翻看日报或原始输出发现。
 
 ---
 
-## 4. 统一质量评价模型设计（7 项指标 + 5 态语义）
+## 4. 统一质量评价模型设计（7 项指标 + 双层正交状态语义）
 
-### 4.1 统一五态语义分类（杜绝混淆）
+### 4.1 双层正交状态语义边界（彻底防止能力差异被误判为解析失败）
 
-每个「设备 × 命令」与「设备 × 业务分节/字段」必须落入以下 5 个互斥状态之一，**任何未识别字段绝不得自动归为 `ok`**：
+为彻底消除「设备不支持」「未采集」「命令失败」「未评估」「合法缺失」「部分解析」「解析失败」之间的语义混淆，质量模型采用**命令层 × 分节/字段评估层**双层互斥状态机，**任何未识别字段绝不得自动归为 `ok`，任何上游未采集或设备能力差异绝不得归为解析失败**：
 
-| 状态码 | 含义 | 是否计入命令失败 | 是否计入解析失败 | 典型判据 |
+#### 1. 命令层状态（Command Status，按设备 × Profile × 命令判定）
+
+| 状态码 | 含义 | 归因判定顺序 | 计入命令失败 | 计入解析失败 |
 | --- | --- | --- | --- | --- |
-| `ok` | 采集成功、输出完整且字段已正确解析（或明确返回无数据态如 `empty`） | 否 | 否 | `cmd.ok=True` 且完整性通过且解析产出完整 |
-| `device_unsupported` | 已知或经 CLI 拒绝判定的设备/版本不支持 | 否 | 否（计入能力覆盖分母） | 命中 `capabilities.py` `ConfirmedUnsupported`，或 `rejected=True`（区分 `confirmed` 与 `unconfirmed_rejected`） |
-| `command_failed` | SSH 连接/超时/通道异常导致未获得有效命令输出 | **是** | 否（上游无输入） | `cmd.ok=False` 且 `rejected=False`（含设备不可达、idle timeout、阶段超时） |
-| `field_missing` | 命令成功执行且格式已识别，但设备确实未返回该可选字段（如单电源无冗余、无堆叠、无配置变更） | 否 | 否（计入字段覆盖率） | 命中已知合法表格/结构，但该可选字段未出现或为设备明确声明的空值 |
-| `parse_failed` / `parse_partial` | 命令成功且非空白、非不支持，但输出完整度异常或正则完全/部分未命中、存在未知枚举/未知行 | 否 | **是** | 截断、解析异常、`count=0` 且原始非空、未识别行占比 `>0`、未知状态词、声明行数与解析行数不符 |
+| `not_collected` | 设备不可达、SSH 建连/认证失败或该 profile 未运行 | 优先级 1：无有效 SSH 会话 | 否（计入采集失败） | **否** |
+| `device_unsupported` | 设备/软件版本不支持该命令，细分为 `confirmed_unsupported`（命中 `capabilities.py`）与 `unconfirmed_rejected`（`rejected=True` 但尚未登记能力表） | 优先级 2：命中能力表或 CLI 拒绝 | **否**（前者移出命令成功率分母，后者单列提示补能力表） | **否** |
+| `command_failed` | 会话已建立，但该命令因空闲超时、通道断开或阶段超时失败（`ok=False` 且 `rejected=False`） | 优先级 3：传输/超时异常 | **是** | **否** |
+| `command_ok` | 命令正常返回，进入完整性与解析评估 | 优先级 4：`ok=True` 且非拒绝 | 否 | 交由分节/字段层判定 |
+
+#### 2. 分节与字段评估层状态（Section / Field Status，按设备 × 13 项平台能力判定）
+
+| 状态码 | 上游前提 | 精确判据 | 计入解析失败 | 与 `risk_nights.py` 对齐语义 |
+| --- | --- | --- | --- | --- |
+| `not_evaluated` | 上游命令为 `not_collected`、`command_failed`、`device_unsupported` 或历史 `raw_expired` 无法复核 | 缺少有效输入，**不能据此推定设备正常** | **否**（归因于采集/命令/能力层，不污染解析成功率） | `not_collected` / `not_evaluated` |
+| `field_missing` | `command_ok` 且输出结构已识别 | 合法输出中某个**可选**字段未出现或设备明确返回无对象（如接入交换机无堆叠、单电源无备源、告警表为标准空响应 `empty`） | **否**（计入可选字段覆盖率，不计入解析失败） | `absent` / 合法空值 |
+| `parse_partial` | `command_ok` 且部分命中 | 命中部分结构，但存在以下任一缺陷：(a) 输出截断/退格残余/`\uFFFD`；(b) `unknown_lines > 0` 或 `unknown_tokens` 非空；(c) 声明数与解析数不符（如 DPtech `The number of ports: N != total`）；(d) 局部日志时间戳失效或 `identity` 字段回退库存 | **是（单独列为部分解析 `needs_review`，绝不视作 `ok`）** | 标记质量降级提示（不改 P0–P3） |
+| `parse_failed` | `command_ok` 且原始输出非空白、非 CLI 拒绝 | 解析器抛出异常（`stage_error_kind="parse"`），或必需分节解析产出 0 条有效记录且非已知标准空响应 | **是** | `not_evaluated`（触发 `parse_warnings`） |
+| `ok` | `command_ok` 且完整性全过 | 全部预期核心字段源自设备实测（`source="device"`），`unknown_lines == 0`、`unknown_tokens == ()`、声明数核对一致 | 否 | 正常可评估 |
 
 ### 4.2 七大质量指标精确定义与计算方式
 
@@ -95,13 +106,13 @@
 
 | # | 指标名称 | 精确公式 | 计算口径与数据来源 |
 | --- | --- | --- | --- |
-| 1 | **Collection Success Rate**（采集成功率） | `devices_both_profiles_ok / eligible_devices`（同时分列 `basic` 与 `standard` 各自成功率） | 复用 `summary_<profile>.json`（缺失时回退 `meta_<profile>.json`，与 `load_day.py` 对齐）；仅统计 `enabled=True` 且 `eligible` 设备 |
-| 2 | **Command Success Rate**（命令成功率） | `cmd_ok_count / (cmd_planned_count - cmd_confirmed_unsupported_count)` | 复用 `meta_<profile>.json` 的 `commands[]` 与 `capabilities.py`；将「已确认不支持」移出失败分母，并单独统计 `unconfirmed_rejected_count` 提示补充能力表 |
+| 1 | **Collection Success Rate**（采集成功率） | `devices_both_profiles_ok / eligible_devices`（同时分列 `basic` 与 `standard` 各自成功率） | 复用 `summary_<profile>.json`（缺失时回退 `meta_<profile>.json`，与 `load_day.py` 对齐）；仅统计 `enabled=True` 且 `eligible` 设备；失败设备直接记为 `not_collected` |
+| 2 | **Command Success Rate**（命令成功率） | `cmd_ok_count / (cmd_planned_count - cmd_not_collected_count - cmd_confirmed_unsupported_count)` | 复用 `meta_<profile>.json` 的 `commands[]` 与 `capabilities.py`；将 `confirmed_unsupported` 移出失败分母，同时单列 `unconfirmed_rejected_count` 驱动能力表维护 |
 | 3 | **Output Integrity**（输出完整性） | `integrity_clean_commands / cmd_ok_count`（同时记录逐项缺陷计数） | 离线扫描 `raw/<day>/<id>/*.txt` 与 `data/` 结构化结果，确定性检查 5 项不变量：(a) 无 `[collect truncated]` 截断标记；(b) 无残留分页/退格控制符（`--More--` / `\x08`）；(c) 无 UTF-8 替换符 `\uFFFD`；(d) 非空必需命令非仅含回显/空白；(e) **声明数交叉校验**（如 DPtech `The number of ports: N` vs `interfaces.total`，Huawei/H3C 槽位表头 vs 有效行） |
-| 4 | **Parser Success Rate**（解析成功率） | `parsed_clean_sections / evaluable_sections`（其中 `evaluable = total_sections - unsupported - command_failed`） | 基于分节契约表（`basic`: `identity`, `resources`, `interfaces`; `standard`: `power`, `fans`, `temperature`, `alarms`, `traps`, `logs`, `ntp`, `stack`, `clock`, `config_backup`）；仅当该分节无解析异常、非全空失配且 `unknown_ratio == 0` 记为 `clean`（部分解析记为 `partial`，单独曝光） |
-| 5 | **Field Coverage**（字段覆盖率） | `populated_from_device_fields / expected_applicable_fields` | 按 `basic`/`standard` 字段契约检查必填与可选字段；显式区分 `source="device"`（设备实测解析）与 `source="inventory_fallback"`（清单回填，**不计入分子**）；对已确认不支持的分节字段移出分母 |
-| 6 | **Unknown Field Detection**（未知字段/未识别检测） | 记录 `unknown_line_count`、`unknown_token_count`、`unrecognized_ratio = unknown_lines / candidate_data_lines` 及样本指纹（脱敏结构模板） | 不改业务字段语义，由解析器轻量返回 `diagnostics`：未命中行计数、未知状态枚举（如非常规风扇/电源/接口状态词）、归入 `other`/`generic` 的条目数、时间戳未解析日志行占比；任何 `unknown > 0` 强制标为 `needs_review`，绝不静默归为正常 |
-| 7 | **Device Capability Coverage**（设备能力覆盖度） | `supported_and_evaluated_capabilities / total_platform_capabilities`（按 `(vendor, model, software_version)` 矩阵展示） | 对标平台标准能力清单（13 项：`version/identity`, `cpu`, `memory`, `interfaces`, `power`, `fans`, `temperature`, `alarms`, `traps`, `logs`, `ntp`, `stack`, `config_backup`），区分 `supported_ok`、`supported_failed`、`confirmed_unsupported`、`unconfirmed_rejected`、`not_configured`（如死采集或命令未规划） |
+| 4 | **Parser Success Rate**（解析成功率） | `ok_sections / evaluable_sections`（其中 `evaluable = total_sections - not_evaluated`，即严格排除 `not_collected`、`command_failed`、`device_unsupported`） | 同时分列 `ok_rate`、`parse_partial_rate` 与 `parse_failed_rate`，防止部分解析被掩盖或设备不支持被误算作解析失败 |
+| 5 | **Field Coverage**（字段覆盖率） | `populated_from_device_fields / expected_applicable_fields` | 按 `basic`/`standard` 字段契约检查必填与可选字段；显式区分 `source="device"`（设备实测解析）与 `source="inventory_fallback"`（清单回填，**不计入分子**）；`not_evaluated` / `device_unsupported` 对应字段移出分母 |
+| 6 | **Unknown Field Detection**（未知字段/未识别检测） | 记录 `unknown_line_count`、`unknown_token_count`、`unrecognized_ratio = unknown_lines / candidate_data_lines` 及样本指纹（脱敏结构模板） | 不改业务字段语义，由解析器轻量返回 `diagnostics`：未命中行计数、未知状态枚举（如非常规风扇/电源/接口状态词）、归入 `other`/`generic` 的条目数、时间戳未解析日志行占比；任何 `unknown > 0` 强制落入 `parse_partial` 并标为 `needs_review` |
+| 7 | **Device Capability Coverage**（设备能力覆盖度） | `supported_and_evaluated_capabilities / total_platform_capabilities`（按 `(vendor, model, software_version)` 矩阵展示） | 对标平台标准能力清单（13 项：`version/identity`, `cpu`, `memory`, `interfaces`, `power`, `fans`, `temperature`, `alarms`, `traps`, `logs`, `ntp`, `stack`, `config_backup`），区分 `supported_ok`、`supported_degraded`、`confirmed_unsupported`、`unconfirmed_rejected`、`not_configured`（如死采集或命令未规划） |
 
 ### 4.3 数据模型、存储方式与零硬编码扩展接口
 
@@ -111,15 +122,15 @@
   - `commands[]` 新增：`section: str | None`、`rejected: bool`、`truncated: bool`、`duration_ms: int | None`、`raw_lines: int`。
   - 顶层新增：`stage_error_kind: "ssh" | "parse" | "io" | None`，彻底拆解 SSH 采集失败与解析器异常。
 - **`identity.json` 增补来源标记**：新增 `field_sources: {"hostname": "device" | "inventory", "model": "device" | "inventory", "software_version": "device" | "missing"}`，保持原字段值 100% 兼容。
-- **解析诊断旁路块 `_diagnostics`（或独立单文件 `data/<day>/<id>/parse_diagnostics_<profile>.json`）**：
-  - **推荐独立写入 `data/<day>/<id>/parse_diagnostics_<profile>.json`**，优点是不污染既有 `resources.json`/`environment.json`/`interfaces.json` 的任何字段结构，也不影响 `analysis.json` 与现有测试断言。
-  - 每个解析器仅需用公共轻量工具（`src/aion/parsers/_diagnostics.py`，零外部依赖、符合 `test_import_boundaries.py`）收集结构化计数：
+- **解析诊断旁路文件 `data/<day>/<id>/parse_diagnostics_<profile>.json`**：
+  - 独立写入旁路文件，不污染既有 `resources.json`/`environment.json`/`interfaces.json` 的任何字段结构，也不影响 `analysis.json` 与现有测试断言。
+  - 每个解析器使用公共轻量工具（`src/aion/parsers/_diagnostics.py`，零外部依赖、符合 `test_import_boundaries.py`）收集结构化计数：
 
 ```python
 @dataclass(frozen=True)
 class SectionDiag:
     section: str              # e.g. "interfaces", "temperature", "logs"
-    status: str               # "ok" | "partial" | "unparsed" | "empty" | "unsupported"
+    status: str               # "ok" | "field_missing" | "parse_partial" | "parse_failed" | "not_evaluated"
     inputs: tuple[str, ...]   # command names consulted
     candidate_lines: int = 0
     parsed_lines: int = 0
@@ -136,10 +147,10 @@ class SectionDiag:
 避免为每种设备型号写独立统计代码，采用**数据驱动契约 + 统一评估器**：
 
 - `src/aion/quality/contracts.py`：以纯声明式表格定义 `basic` / `standard` 的 13 项平台能力、每项能力对应的 JSON 文件与必填/可选字段清单、完整性校验规则。新增厂商或型号时**只需维护 `profiles/capabilities.py` 与对应 parser 的 `SectionDiag`，统计引擎零改动**。
-- `src/aion/quality/evaluate.py`：离线纯函数 `evaluate_day(day, root)`，直接读取已有 `raw/<day>/`（可选，存在则做完整性检查；超过 30 天被 `cleanup.py` 清理后优雅降级为 `raw_expired` 不报错）、`data/<day>/`、`meta_*.json`、`parse_diagnostics_*.json` 与 `profiles/capabilities.py`，输出结构化质量报告。
-- **独立存储位置**：
+- `src/aion/quality/evaluate.py`：离线纯函数 `evaluate_day(day, root)`，直接读取已有 `raw/<day>/`（可选，存在则做完整性检查；超过 30 天被 `cleanup.py` 清理后优雅降级为 `not_evaluated` / `raw_expired` 不报错）、`data/<day>/`、`meta_*.json`、`parse_diagnostics_*.json` 与 `profiles/capabilities.py`，输出结构化质量报告。
+- **独立存储与统一 SQLite `v3 → v4` 迁移规划**：
   - 日级文件：`reports/<day>/quality.json`（与 `analysis.json` 并列，不改 `analysis.json` 主体结构，向后兼容旧日期）。
-  - SQLite 索引投影：在 `data/cockpit.sqlite` 升级 `SCHEMA_VERSION`（当前为 2 → 3），增加 `quality_day` 与 `quality_device` 汇总表（含 `vendor`、`model`、`software_version` 维度索引），供驾驶舱和历史质量趋势毫秒级查询。
+  - SQLite 索引投影：经核实 `main`（`b0c9b1d`）的 `src/aion/cockpit/index.py` L29 当前 `SCHEMA_VERSION` **已为 `"3"`**。为避免 P0/P1/P2 反复修改表结构：**P0 保持 `SCHEMA_VERSION = "3"` 不变**；**P1 与 P2 统筹执行唯一一次 `v3 → v4` 迁移**（在 P1 `T8-13` 一次性在 `_SCHEMA_SQL` 中声明 `quality_day`、`quality_device` 以及 P2 所需的 `device_metrics`、`risk_facts`、`port_transitions` 五张增量表，P1 先写入前两张，P2 写入后三张，均支持缺省空表与全历史 `--all-days` 重建）。
   - **云端脱敏兼容**：`quality.json` 中 `unknown_tokens` 只记录受控状态枚举词或脱敏模式标签（不含 IP/主机名/原始日志行），并纳入 `build_demo_dataset.py` 脱敏与泄漏扫描流水线。
 
 ---
@@ -161,8 +172,8 @@ class SectionDiag:
 1. **采集阶段（`collect.py`）**：仅扩展 `meta_<profile>.json` 的 4 个标量字段及落盘 `parse_diagnostics_<profile>.json`，**不增加任何 SSH 命令、不改变命令执行顺序、不延长 SSH 会话时间**。
 2. **解析层（`parsers/`）**：新增纯数据模块 `src/aion/parsers/_diagnostics.py`（仅依赖 Python 标准库），不违反 `tests/test_import_boundaries.py`；既有 `parse_*` 函数签名保持默认兼容（可通过可选返回或 `parse_*_with_diagnostics` 渐进接入）。
 3. **分析与日报层（`analysis/`、`report/`）**：`risk_engine.py`、`day_trends.py`、`daily_inspection.html` 的 P0–P3 与健康设备率逻辑**零改动**。`reports/<day>/quality.json` 为独立旁路产物，失败不阻断正式日报交付。
-4. **登记表与索引（`cockpit/index.py`）**：SQLite `SCHEMA_VERSION` 平滑升级并在重建时自动索引 `quality.json`，旧日期无 `quality.json` 时对应列为空，保持 100% 向前兼容。
-5. **死采集治理**：质量报告的「能力覆盖矩阵」会直接将 `device` 和 Huawei `environment` 标为 `collected_unparsed`（已采未解析），由负责人在数据事实支持下决定是「补解析」还是「从 `standard` 移出以缩短采集耗时」，而非盲目删除。
+4. **登记表与索引（`cockpit/index.py`）**：`main`（`b0c9b1d`）当前 `SCHEMA_VERSION` 已为 `"3"`；P0 保持 v3 不变，P1（`T8-13`）与 P2（`T8-21`/`T8-22`）统筹执行单次 `v3 → v4` 迁移（一次性声明 `quality_day`、`quality_device`、`device_metrics`、`risk_facts`、`port_transitions` 五张增量表），旧日期无 `quality.json` 时对应列为空，保持 100% 向前兼容。
+5. **死采集治理**：质量报告的「能力覆盖矩阵」会直接将 `device` 和 Huawei `environment` 标为 `not_configured` / `collected_unparsed`（已采未解析），由负责人在数据事实支持下决定是「补解析」还是「从 `standard` 移出以缩短采集耗时」，而非盲目删除。
 
 ---
 
@@ -174,7 +185,7 @@ class SectionDiag:
 | --- | --- | --- | --- |
 | Step A | 采集元数据增强 + CLI 拒绝统一 | 低 | `collect.py`、`cli_reject.py`、`*_basic.py`（统一拒绝判定、分离 parse 异常、落盘 `rejected`/`truncated`/`section`/`duration_ms`） |
 | Step B | `SectionDiag` 轻量诊断协议 + 三厂商 parser 埋点 | 中 | `parsers/_diagnostics.py` + 6 个 parser 渐进埋点（先补 `basic` 与高风险 `standard` 传感器/日志/端口） |
-| Step C | 离线质量评估引擎 + `quality.json` + SQLite 投影 | 中 | `src/aion/quality/`、`cockpit/index.py`、CLI 入口 `scripts/evaluate_quality.py` |
+| Step C | 离线质量评估引擎 + `quality.json` + SQLite `v3 → v4` 投影 | 中 | `src/aion/quality/`、`cockpit/index.py`、CLI 入口 `scripts/evaluate_quality.py` |
 | Step D | 质量回归样本补全（含 H3C `basic` 脱敏样本与异常变异测试） + 驾驶舱只读质量视图 | 中低 | `tests/fixtures/`、`cockpit/api.py`、驾驶舱 `Collect` / `Risks -> parse` 页轻量展示 |
 
 ---
@@ -186,8 +197,8 @@ class SectionDiag:
 | `meta_*.json` 新增字段影响 `recovery/state.py` 完成度判定 | 低 | `state.py` 仅校验 `summary_*.json` 与既有键；新增 `tests/test_quality_meta_compat.py` 覆盖新旧两版 `meta` |
 | parser 埋点误改现有解析正则导致业务数据变化 | 中 | **严禁在埋点阶段顺手改解析规则**；使用现有全部 92 个测试套件 + 全部 `standard_parse_baseline.json` 快照零差异校验 |
 | `parse_diagnostics` 漏泄敏感文本（如含 IP/账号的原始日志行）到 `quality.json` 或云端 Demo | 中 | `SectionDiag` 禁止存原始日志整行，只存脱敏结构指纹/状态词（限长 32 字符），且 `demo/sanitize.py` 对 `quality.json` 执行全量扫描 |
-| 历史日期（>30 天 `raw/` 已清理）重跑质量评估报错 | 低 | `Output Integrity` 区分 `raw_present` 与 `raw_expired`，缺失 `raw/` 时标记 `null` 而非失败 |
-| `basic` 解析诊断产生过多误报噪音 | 中 | 严格区分 `field_missing`（可选字段本就不存在，如接入交换机无堆叠）与 `parse_failed`（命令成功且非空但核心字段失配），并在生产前用全部脱敏样本离线校准 |
+| 历史日期（>30 天 `raw/` 已清理）重跑质量评估报错 | 低 | `Output Integrity` 区分 `raw_present` 与 `raw_expired`，缺失 `raw/` 时标记 `not_evaluated` / `null` 而非失败 |
+| `basic` 解析诊断产生过多误报噪音 | 中 | 严格区分 `field_missing`（合法可选缺失）、`device_unsupported`（能力差异）、`not_evaluated`（上游缺输入）与 `parse_partial`/`parse_failed`，并在生产前用全部脱敏样本离线校准 |
 
 ---
 
@@ -196,8 +207,8 @@ class SectionDiag:
 1. **契约与边界守护**：
    - 保持 `tests/test_import_boundaries.py` 与 `tests/test_readonly_commands.py` 全绿；新增断言确保 `src/aion/quality/` 不导入 `ssh`、`collect`、`assist`。
 2. **变异注入测试（Mutation Fixture Tests）**：
-   - 构造针对 7 项指标的确定性合成用例：截断输出（`[collect truncated]`）、退格残余（`\x08`）、未知风扇/电源状态词、DPtech 声明端口数 `N != parsed`、95% 传感器漏解析（`count = 1/20`）、`basic` CPU 正则失配、`identity` 回退清单、已确认不支持 vs 未确认 CLI 拒绝、解析器抛异常 vs SSH 超时。
-   - 断言：每一种退化都能被准确归类到五态之一且**不被标为正常**，同时断言 `risk_engine.py` 输出的 P0–P3 风险列表与健康设备率 **100% 不变**。
+   - 构造针对 7 项指标与双层正交状态机的确定性合成用例：设备不可达（`not_collected`）、已登记不支持 vs 未登记 CLI 拒绝（`confirmed_unsupported` / `unconfirmed_rejected`）、SSH 命令超时（`command_failed`）、合法可选空字段（`field_missing`）、截断输出（`[collect truncated]`）、退格残余（`\x08`）、未知风扇/电源状态词、DPtech 声明端口数 `N != parsed`、95% 传感器漏解析（`count = 1/20`）、`basic` CPU 正则失配、`identity` 回退清单、解析器抛异常 vs SSH 超时。
+   - 断言：每一种场景都按双层正交状态机准确归类——**设备不支持、未采集、命令失败仅进入 `not_evaluated`，绝不被误判为 `parse_failed`；任何未知字段/截断/部分解析强制落入 `parse_partial` 绝不被标为 `ok`**；同时断言 `risk_engine.py` 输出的 P0–P3 风险列表与健康设备率 **100% 不变**。
 3. **全量历史离线回放验证（无生产写风险）**：
    - 在 `aiom` 仅使用只读副本或指定 `--out <temp>` 对现有最近 30 天已落盘的 `raw/` + `data/` 执行离线质量评估，产出首份按 `(vendor, model, software_version)` 分组的基线质量报告，验证 22 台真实设备的覆盖度、未知字段分布与死采集实情，由负责人审核后决定是否并入日批。
 
@@ -205,8 +216,17 @@ class SectionDiag:
 
 ## 10. 推荐实施方案
 
-**推荐采用方案 2（轻量 `SectionDiag` + 独立离线 `src/aion/quality/` 引擎 + `reports/<day>/quality.json` + SQLite 投影）**：
+**推荐采用方案 2（轻量 `SectionDiag` + 独立离线 `src/aion/quality/` 引擎 + `reports/<day>/quality.json` + 统一 SQLite `v3 → v4` 投影）**：
 
 - 坚持**「采集侧只增元数据、解析侧只增结构化诊断、评估侧完全离线数据驱动」**三原则。
-- 第一步即可在不改动任何生产采集命令的前提下，补齐 `basic` 解析盲区、消除 `count > 0` 掩盖、统一五态语义，并首次给出覆盖全部厂商/型号/软件版本的 7 维数据可信度画像。
-- 整个体系完全复用现有 `raw/`、`data/` 与 `profiles/capabilities.py`，零新增第三方依赖，零 AI 调用，与现有 `VendorPlugin` 架构无缝契合。
+- 第一步即可在不改动任何生产采集命令的前提下，补齐 `basic` 解析盲区、消除 `count > 0` 掩盖、统一命令层 × 分节/字段层双层正交状态语义，并首次给出覆盖全部厂商/型号/软件版本的 7 维数据可信度画像。
+- 整个体系完全复用现有 `raw/`、`data/` 与 `profiles/capabilities.py`，零新增第三方依赖，零 AI 调用，与现有 `VendorPlugin` 架构无缝契合，并与方向 C 共享单次 SQLite `v3 → v4` 迁移。
+
+---
+
+## 11. 修订记录（2026-12-27 定向审阅修订）
+
+依据独立审阅意见及对 `src/aion/cockpit/index.py` 的源码复核，对本文作出如下定向修正：
+
+1. **修正 SQLite Schema 基线与统一迁移规划（§4.3、§6、§7、§10）**：核实 `src/aion/cockpit/index.py` L29 当前 `SCHEMA_VERSION = "3"`；明确 P0 保持 v3 不变，P1（`T8-13`）与 P2（`T8-21`/`T8-22`）统筹执行单次 `v3 → v4` 迁移，一次性声明 5 张增量表，避免跨阶段反复改表。
+2. **强化双层正交状态语义边界（§3、§4.1、§4.2、§4.3、§8、§9、§10）**：将原五态模型细化为**命令层**（`not_collected`、`device_unsupported`[`confirmed_unsupported`/`unconfirmed_rejected`]、`command_failed`、`command_ok`）× **分节/字段评估层**（`not_evaluated`、`field_missing`、`parse_partial`、`parse_failed`、`ok`）双层正交状态机，并在 7 项指标公式与变异测试中强制确保「设备不支持、未采集、命令失败绝不被误判为解析失败，任何未知字段或部分解析绝不被标为 `ok`」。

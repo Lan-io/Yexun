@@ -25,18 +25,19 @@
 | 云端演示模板 | `deploy/cloud-demo/*` | 9 个文件 | systemd 单元、nginx 门禁配置、fail2ban 与证书续期健康检查 |
 | 厂商测试样本 | `tests/fixtures/*` | 17 个目录（含 10 个 standard、6 个 basic） | 覆盖 Huawei、H3C、DPtech（缺 H3C `basic` 样本） |
 
-### 1.2 近期关键合并 PR 对架构的影响（PR #290–#301）
+### 1.2 近期关键合并 PR 对架构的影响（基于 `git log main` 核实）
 
 近期已合入 `main` 的改动完成了两项重大结构演进：**全量端口采集**与**新版深色驾驶舱全面切换**。
 
 | PR / 提交 | Linear 票 | 核心改动与架构影响 |
 | --- | --- | --- |
-| PR #296 (`a32a1ec`) | `LAN-242` | 取消 `interfaces.json` 的 50 行截断限制，保留全部端口行（`interfaces_sample`）并新增 `physical_total` / `physical_up`；`src/aion/demo/sanitize.py` 同步新增 `_without_port_description()` 剥离端口描述列 |
-| PR #295 (`e6ef619`) | `LAN-251` | 新版深色驾驶舱正式切换至 `/deck` 主路由，旧路由重定向保留兼容性 |
-| PR #297 (`4cc437e`) | `LAN-266` | 彻底删除旧版驾驶舱 `/old` 与电视墙 `/wall` 代码、路由和样式，消除双前端维护成本 |
-| PR #265 (`c326e65`) | `LAN-254` | 生产 AI 旁路解读提示词与解析升级（`briefing-v2` / `logs-v3` / `fault-guide-v2`） |
-| PR #298 (`2c2a3a0`) / PR #299 (`ded7d67`) | `LAN-263` / `LAN-267` | 3D 架构页按需懒加载与软件渲染回退静态图；前端/后端细节修补 |
-| PR #300 (`eb62a14`) | `LAN-268` | 修复新版驾驶舱与 `frontend/dist` 一致性细节（注：合入晚于最近一次 `aiom` 部署记录 `ded7d67`） |
+| PR #261 (`6c6bf50`) | `LAN-242` | 取消 `interfaces.json` 的 50 行截断限制，保留全部端口行（`interfaces_sample`）并新增 `physical_total` / `physical_up`；`src/aion/demo/sanitize.py` 同步新增 `_without_port_description()` 剥离端口描述列 |
+| PR #293 (`6659e1d`) | `LAN-263` | 3D 架构页按需懒加载，无硬件显卡或软件渲染时自动回退静态架构图 |
+| PR #295 (`cc39e29`) | `LAN-251` | 新版深色驾驶舱正式切换至 `/deck` 主路由，旧路由重定向保留兼容性 |
+| PR #298 (`4cc437e`) | `LAN-266` | 彻底删除旧版驾驶舱 `/old` 与电视墙 `/wall` 代码、路由和样式，消除双前端维护成本 |
+| PR #265 (`48ff892`) | `LAN-254` | 生产 AI 简报提示词升级为 `briefing-v2`（只讲先处理谁与理由，不越界提及已挂起/无风险设备） |
+| PR #299 (`ded7d67`) | `LAN-267` | 修复 `log_triage` 截断与 `fault_guide` 护栏误判（`logs-v3` + `fault-guide-v2`） |
+| PR #300 (`eb62a14`) | `LAN-268` | 修复新版驾驶舱端口计数、巡检用时、解析提示与导航链接一致性（合入晚于最近一次 `aiom` 部署记录 `ded7d67`） |
 | PR #301 (`b0c9b1d`) | `LAN-269` | 公开仓库 README、架构 SVG、模板与隐私卫生清理（仅作用于 HEAD，未改写 Git 历史） |
 
 ---
@@ -55,7 +56,7 @@
 | `src/aion/analysis/` | 离线数据分析引擎（读盘、风险引擎 P0–P3、单日趋势、备份连续性、配置差异与基线检查） | `load_day.py`、`risk_engine.py`、`day_trends.py`、`backup_continuity.py`、`config_diff.py`、`config_baseline.py` |
 | `src/aion/report/` | 拂晓简报 HTML（正式交付）与 Markdown（调试副本）渲染 | `renderer.py` |
 | `src/aion/registration/` | 巡检登记表 `registration.xlsx` 生成 | `builder.py` |
-| `src/aion/cockpit/` | 只读索引 SQLite 构建/查询、驾驶舱 Read Model、多夜风险状态、挂起清单、备份视图与 HTTP API | `index.py`、`read_model.py`、`deck.py`、`risk_nights.py`、`pipeline.py`、`holds.py`、`backups.py`、`baseline.py`、`turns.py`、`api.py` |
+| `src/aion/cockpit/` | 只读索引 SQLite（当前 `SCHEMA_VERSION = "3"`，含 `schema_meta`/`day_index`/`device_index`）、驾驶舱 Read Model、多夜风险状态、挂起清单、备份视图与 HTTP API | `index.py`、`read_model.py`、`deck.py`、`risk_nights.py`、`pipeline.py`、`holds.py`、`backups.py`、`baseline.py`、`turns.py`、`api.py` |
 | `src/aion/auth/` | 驾驶舱个人账号系统（本地 + RADIUS、TOTP、会话、锁定、审计、挂起写入及管理员手动触发 `AI-OM-assist`） | `store.py`、`service.py`、`api.py`、`assist_run.py`、`radius.py`、`totp.py` |
 | `src/aion/assist/` | 本地模型旁路解读队列（`summary`/`log`/`config` 分级、化名、泄漏扫描、程序事实校验）与驾驶舱问答服务 | `settings.py`、`run.py`、`queue.py`、`check.py`、`qa/service.py`、`qa/router.py` |
 | `src/aion/demo/` | 云端脱敏数据集构建、虚构配置生成、泄漏扫描、门禁服务与一键发布 | `sanitize.py`、`publish.py`、`gate.py`、`configs.py`、`sample.py` |
@@ -152,42 +153,48 @@ flowchart LR
 
 ### 4.1 项目里程碑与未完成票据全景
 
-Linear 项目 `P-LAN-1` 当前包含 8 个里程碑：Phase 0–6 全部 100% 完成；**Phase 7「配置分析、故障指导与本地模型辅助」完成率 97%**。
+Linear 项目 `P-LAN-1` 当前整体完成率 **98.7%**（`progressRatio = 0.9874`），包含 8 个里程碑：Phase 0–6 全部 100% 完成；**Phase 7「配置分析、故障指导与本地模型辅助」完成率 96.9%（约 97%）**（注：2026-12-26 项目更新 `72a0aa76` 正文撰述进度为「85% → 96%」，反映更新发布时刻的统计口径）。
 
 经检索整个 `P-LAN-1` 项目及 `Lan-io` 团队全部非完成态票据，**目前仅存 3 张未关闭票据**：
 
 | 票号 | 状态 | 优先级 | 关系 | 标题与现状 |
 | --- | --- | --- | --- | --- |
-| `LAN-252` | In Progress | Medium | `LAN-240` 子票 | 新驾驶舱上线 aiom 与云端演示，观察一夜（**缺少 2026-12-26 夜间验收证据，不能关闭**） |
-| `LAN-240` | In Review | High | 父票（26 子票：24 Done / 1 Canceled `LAN-249` / 1 In Progress `LAN-252`） | 驾驶舱重做父票（等待 `LAN-252` 验收完成后收口） |
+| `LAN-252` | In Progress | Medium | `LAN-240` 子票 | 新驾驶舱上线 aiom 与云端演示，观察一夜（**2026-12-26 生产验收未取得实际证据，保持未验收状态，不得建议关闭**） |
+| `LAN-240` | In Review | High | 父票（26 子票：24 Done / 1 Canceled `LAN-249` / 1 In Progress `LAN-252`） | 驾驶舱重做父票（依赖 `LAN-252` 实证，保持未结项，不得提前建议关闭） |
 | `LAN-198` | Backlog | Low | 独立票 | Windows 算力机到位后接生产：配置级解读改用专用模型机（硬件门控） |
 
 ### 4.2 重点指定票据逐项核查
 
 #### 1. `LAN-252`（新驾驶舱上线及生产观察）——关键验收证据审计
 
-**结论：尚未满足结项条件，明确建议暂不关闭 `LAN-252`、`LAN-240`，也不应打 `v0.7.0` 标签。**
+**结论：2026-12-26 生产验收尚未取得任何实际证据，保持 `LAN-252`（`In Progress`）与 `LAN-240`（`In Review`）未验收状态，不得建议关闭，也不应打 `v0.7.0` 标签。**
 
-事实时间线（全部来自 Linear 票据评论与项目更新记录）：
+事实时间线（全部核自 Linear 票据实时状态、评论与项目更新记录，核查时间 2026-12-27 UTC）：
 
-1. **2026-12-25 15:07 UTC+8**（`LAN-252` 最新评论）：记录 `aiom` 升级至 `ded7d67`（含 PR #265 `LAN-254` 与 PR #299 `LAN-267`），明确注明保持 `In Progress`，等待 **2026-12-26 02:30 夜间日批**以及 **`LAN-242` 全量端口采集首次实跑**。
+1. **2026-12-25 15:07 UTC+8**（`LAN-252` 最新评论）：记录 `aiom` 升级至 `ded7d67`（含 PR #265 `LAN-254` 与 PR #299 `LAN-267`），明确注明保持 `In Progress`，等待 **2026-12-26 02:30 夜间日批**以及 **`LAN-242` 全量端口采集首次实跑**。此后 `LAN-252` 无任何新增评论。
 2. **2026-12-26 11:22 UTC+8**（项目更新 `72a0aa76`）：在 2026-12-26 夜间日批理论上已结束近 7 小时后，该更新仍将「确认 2026-12-26 02:30 夜间日批」列为下一步待办，**未附任何实际执行结果**。
 3. **后续合入未同步部署**：`ded7d67` 之后 `main` 又合入了 PR #300（`eb62a14`，`LAN-268` 前端/构建一致性修补）与 PR #301（`b0c9b1d`，`LAN-269` README 与隐私清理），Linear 中没有两笔提交部署至 `aiom` 或云端演示站的记录（云端演示站最后记录批次为 `20261225-132832`，源自 `4cc437e`）。
 
-**关闭 `LAN-252` 必须补齐的 6 项缺失证据**：
+为严格区分**零写操作的证据核查**与**变更生产环境的部署动作**，将 `LAN-252` 后续未完成项拆分为两个独立步骤：
 
-| 序号 | 缺失证据项 | 具体核验指标（需由负责人在 `aiom` 采集并记入 `LAN-252`） |
+- **步骤 A（只读生产证据核查，`T8-01a`，零写操作）**：仅检查 `aiom` 现网 `ded7d67` 已产生的日志、数据产物与只读页面状态，**不拉代码、不改配置、不重启服务、不触发采集**。缺失证据如下：
+
+| 序号 | 缺失只读证据项 | 具体核验指标（需由负责人在 `aiom` 只读采集并记入 `LAN-252`） |
 | --- | --- | --- |
-| 1 | 2026-12-26（或最新完整夜）夜间日批全绿日志 | `logs/nightly-<day>.log` 四阶段退出码为 `0`，`basic` / `standard` 计数 `22/22` 且驾驶舱「今晚流水线」为 `4/4` |
-| 2 | `LAN-242` 全量端口首次实机落地验证 | 多端口核心/汇聚设备（如 S12700E、S10506）的 `data/<day>/<id>/interfaces.json` 满足 `len(interfaces_sample) == total > 50` 且 `physical_total`/`physical_up` 非空，驾驶舱前面板完整渲染无截断提示 |
-| 3 | `AI-OM-assist`（13:00）新版提示词跑通证据 | 2026-12-25 在 v1 下曾有 5 条卡在重试队列；需确认 `briefing-v2`/`logs-v3`/`fault-guide-v2` 在 `assist/status.json` 中落盘 `done` 且无残留失败队列 |
-| 4 | `eb62a14`（`LAN-268`）与 `b0c9b1d`（`LAN-269`）同步记录 | 确认 `aiom` 与云端演示站已更新到最新 `main`（或明确说明为何暂不升级云端） |
-| 5 | 切换后全页面真实账号验收与回退就绪确认 | 管理员与只读账号在真实浏览器登录后逐页核查无 4xx/5xx，确认回退基线提交 `21080ee` 可用 |
-| 6 | 2026-12-24 评论遗留决策项收口 | nginx gzip 压缩开关（针对 578 KB `three.js`）、Safari/Windows 实机观感、日报与驾驶舱「恢复/未确认」口径对齐及 standard 超时口径是否转入 Phase 8 票 |
+| A1 | 2026-12-26（或最新完整夜）夜间日批全绿日志 | `logs/nightly-<day>.log` 四阶段退出码为 `0`，`basic` / `standard` 计数 `22/22` 且驾驶舱「今晚流水线」为 `4/4` |
+| A2 | `LAN-242` 全量端口首次实机落地验证 | 多端口核心/汇聚设备（如 S12700E、S10506）的 `data/<day>/<id>/interfaces.json` 满足 `len(interfaces_sample) == total > 50` 且 `physical_total`/`physical_up` 非空，驾驶舱前面板完整渲染无截断提示 |
+| A3 | `AI-OM-assist`（13:00）新版提示词跑通证据 | 2026-12-25 在 v1 下曾有 5 条卡在重试队列；需确认 `briefing-v2`/`logs-v3`/`fault-guide-v2` 在 `assist/status.json` 中落盘 `done` 且无残留失败队列 |
+| A4 | 现网全页面真实账号验收与回退基线核对 | 管理员与只读账号在真实浏览器登录后逐页核查无 4xx/5xx，确认回退基线提交 `21080ee` 可用 |
+| A5 | 2026-12-24 评论遗留决策项确认 | 明确 nginx gzip 开关、Safari/Windows 实机观感、B6 日报与驾驶舱「恢复/未确认」口径及 standard 超时口径的去向（留 Phase 8 对应子票或就地处理） |
+
+- **步骤 B（独立生产增量部署同步与文档对齐，`T8-01b`，须负责人另行批准）**：
+  - B1：仅在步骤 A 核查完现有 `ded7d67` 基线（或修复步骤 A 暴露的问题）并获负责人明确批准后，再独立执行 `aiom` 增量拉取 `eb62a14`（`LAN-268`）与 `b0c9b1d`（`LAN-269`）以及云端演示站同步/暂缓决策。
+  - B2：同步修正 `PROGRESS.md` 与 `docs/ops-cloud-demo.md` 的 3 处文档漂移。
+  - **门禁原则**：未取得步骤 A 全部实证前，**保持 `LAN-252` 未验收状态，绝不建议关闭**；若步骤 A 发现任何异常，先开修复票并在修复后重新观察一个完整夜间周期。
 
 #### 2. `LAN-240`（驾驶舱重做父票）
 
-26 张子票中 24 张已完成、1 张取消（`LAN-249`）、仅剩 `LAN-252` 进行中。代码侧已彻底删除 `/old` 与 `/wall`，新版 `/deck` 成为唯一入口。待 `LAN-252` 验收关闭后，即可同步结项 `LAN-240` 并完成 Phase 7 收尾。
+26 张子票中 24 张已完成、1 张取消（`LAN-249`）、仅剩 `LAN-252` 处于 `In Progress`。代码侧已彻底删除 `/old` 与 `/wall`，新版 `/deck` 成为唯一入口。**在 `LAN-252` 未取得完整只读生产实证前，`LAN-240` 保持 `In Review` 未结项状态，不得提前建议关闭**；仅当 `LAN-252` 实证全部通过并由负责人决策关闭后，方可同步结项 `LAN-240` 与 Phase 7。
 
 #### 3. `LAN-269`（公开仓库隐私清理）
 
@@ -206,7 +213,7 @@ Linear 项目 `P-LAN-1` 当前包含 8 个里程碑：Phase 0–6 全部 100% �
 
 #### 6. `LAN-242`（全量端口采集）
 
-状态 `Done`（PR #296，`a32a1ec`）。`src/aion/parsers/_ports.py` 与三厂商 `*_basic.py` 已输出全量 `interfaces_sample` 和 `physical_total`/`physical_up` 统计；`src/aion/demo/sanitize.py` 第 409–426 行已按列格式剥离端口描述防止客户/电路名称泄漏。缺口在于尚未有 2026-12-26 生产夜间实跑验证数据（挂在 `LAN-252`），且全量端口历史趋势/抖动分析尚未利用这份新数据（归入 Phase 8 方向 C）。
+状态 `Done`（PR #261，`6c6bf50`）。`src/aion/parsers/_ports.py` 与三厂商 `*_basic.py` 已输出全量 `interfaces_sample` 和 `physical_total`/`physical_up` 统计；`src/aion/demo/sanitize.py` 第 409–426 行已按列格式剥离端口描述防止客户/电路名称泄漏。缺口在于尚未有 2026-12-26 生产夜间实跑验证数据（挂在 `LAN-252` 步骤 A），且全量端口历史趋势/抖动分析尚未利用这份新数据（归入 Phase 8 方向 C）。
 
 ### 4.3 文档与代码不一致清单（已核实）
 
@@ -224,11 +231,11 @@ Linear 项目 `P-LAN-1` 当前包含 8 个里程碑：Phase 0–6 全部 100% �
 
 | 优先级 | 债务项 | 实证代码路径 | 核心影响 |
 | --- | --- | --- | --- |
-| P0 | `LAN-252` 缺少 2026-12-26 生产验收闭环 | Linear `LAN-252`、项目更新 `72a0aa76` | Phase 7 无法可靠结项，新版驾驶舱与 `LAN-242` 生产行为未闭环 |
-| P0 | SQLite 损坏恢复只重建当日导致历史丢失 | `src/aion/cockpit/index.py` L379–386、L694–716 | 若 `cockpit.sqlite` 损坏，04:15 日常 `rebuild_index(day=today)` 会静默丢失全部历史天索引 |
+| P0 | `LAN-252` 缺少 2026-12-26 生产只读验收实证（未验收、不可关单） | Linear `LAN-252`、项目更新 `72a0aa76` | Phase 7 无法可靠结项，新版驾驶舱与 `LAN-242` 生产行为未闭环 |
+| P0 | SQLite 损坏恢复只重建当日导致历史丢失（当前 `SCHEMA_VERSION = "3"`） | `src/aion/cockpit/index.py` L29、L379–386、L694–716 | 若 `cockpit.sqlite` 损坏，04:15 日常 `rebuild_index(day=today)` 会静默丢失全部历史天索引 |
 | P0 | WAL→DELETE 切换吞错导致 `aionweb` 只读降级 | `src/aion/cockpit/index.py` L723–736 | 04:15 重建遇并发读锁时静默留在 WAL 模式，无写权限的 `aionweb` 无法建 `-shm` 被迫回退慢速 JSON 读取 |
 | P0 | `setup_aion_web.ps1` 升级无 `nginx -t` 预检与回滚，且无 `gzip` | `deploy/aiom/setup_aion_web.ps1` L18、L65、L144；`deploy/aiom/nginx-aion-aiom-accounts.conf` | 升级配置失误会直接打断 443 服务；578 KB `three.js` 等资源明文未压缩传输 |
-| P0 | 平台自身关键状态无自动化备份与恢复方案 | `src/aion/cleanup.py`、`deploy/aiom/` | `auth.db`、`gate.json`、私有 CA、`config/`、`known_hosts`、历史 `data/`/`reports/` 缺乏脱机备份机制 |
+| P0 | 平台自身关键状态无加密脱机备份、密钥管理与恢复验证机制 | `src/aion/cleanup.py`、`deploy/aiom/` | `auth.db`、`gate.json`、私有 CA、`config/`、`known_hosts`、历史 `data/`/`reports/` 缺乏受加密保护且经恢复演练的备份机制 |
 | P1 | `basic` profile 解析可观测性近乎为零 | `src/aion/analysis/load_day.py` L990；`src/aion/parsers/*_basic.py`；`src/aion/collect.py` L539–542 | 命令成功但正则失效时静默产出 `None` / `0`，无 `parse_warnings`，`identity` 回退库存掩盖解析失败 |
 | P1 | `standard` 部分解析失败被 `count > 0` 掩盖 & 死采集 | `src/aion/analysis/load_day.py` L600、L970–984；`src/aion/profiles/standard.py` L15、L20、L73、L126、L159 | 传感器/日志部分漏解析零告警；`device` 与 Huawei `environment` 每晚采集却零解析 |
 | P1 | `collect.py` 落盘丢弃 `rejected` / `section` / `truncated` / 耗时元数据 | `src/aion/collect.py` L137、L649、L707、L904–917 | 事后无法区分命令拒绝 vs SSH 超时、采集失败 vs 解析异常 |
@@ -249,3 +256,14 @@ Linear 项目 `P-LAN-1` 当前包含 8 个里程碑：Phase 0–6 全部 100% �
 4. **个人账号与零依赖认证体系（`src/aion/auth/`）**：纯标准库实现的 PBKDF2/TOTP/RADIUS、防并行爆破计数、最小权限 ACL 与审计模型设计扎实，仅需小幅补强 SQLite 并发与导出审计精度。
 5. **AI 旁路数据分级与程序校验门禁（`src/aion/assist/{settings,run,check,pseudonym}.py`）**：默认拒绝、化名、泄漏扫描和事实校验链路严密，继续作为 Phase 8 唯一 AI 安全边界。
 6. **新版深色驾驶舱视觉体系与 3D 架构页（`DESIGN.md`、`frontend/src/next/`、`pages/arch/scene.ts`）**：视觉语言统一，3D 场景已做到懒加载、资源完整 `dispose()` 与软件渲染回退，Phase 8 仅做演进式体验与效率增强，严禁再次视觉重做。
+
+---
+
+## 6. 修订记录（2026-12-27 定向审阅修订）
+
+依据独立审阅意见及对 `main`（`b0c9b1d`）源码、`git log main` 与 Linear `P-LAN-1` 实时接口的复核，对本文作出如下定向修正：
+
+1. **修正 SQLite Schema 基线引用（§2.1、§5.1）**：复核 `src/aion/cockpit/index.py` L29 确认 `SCHEMA_VERSION` 当前为 `"3"`（含 `schema_meta`、`day_index`、`device_index`），并在五份文档中统一规划「P0 保持 v3 不变，P1/P2 统筹单次 `v3 → v4` 迁移」。
+2. **拆分 `LAN-252` 只读核查与生产部署并收紧未验收口径（§4.1、§4.2）**：复核 Linear 实时状态确认 `LAN-252` 仍为 `In Progress`（最后评论 2026-12-25 15:07 UTC+8）、`LAN-240` 仍为 `In Review`、无 2026-12-26 生产实证；显式将只读证据核查（`T8-01a`，零写操作）与经负责人批准的增量部署同步（`T8-01b`）拆为两步，明确无证据前保持未验收、不得建议关闭。
+3. **校准 Linear 完成率口径（§4.1）**：精确列明 `P-LAN-1` 整体 `98.7%`、Phase 7 里程碑 `96.9%`（约 `97%`），并注明 2026-12-26 更新文本「85% → 96%」的时间点口径差异。
+4. **修正近期合并 PR 编号与提交哈希笔误（§1.2、§4.2）**：依据 `git log main` 逐条核对并修正 `LAN-242`（PR #261 `6c6bf50`）、`LAN-263`（PR #293 `6659e1d`）、`LAN-251`（PR #295 `cc39e29`）、`LAN-266`（PR #298 `4cc437e`）、`LAN-254`（PR #265 `48ff892`）。
