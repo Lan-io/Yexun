@@ -415,25 +415,37 @@ FROM day_index WHERE day = ?
 
 
 def _db_fingerprint(source: Path) -> tuple[tuple[Any, ...], bool] | None:
-    try:
-        st = source.stat()
-        with source.open("rb") as fh:
-            header = fh.read(100)
-    except FileNotFoundError:
-        return None
     wal_path = Path(f"{source}-wal")
-    wal_fp: tuple[int, int, bytes] | None = None
-    try:
-        wal_st = wal_path.stat()
-        with wal_path.open("rb") as fh:
-            wal_head = fh.read(32)
-        wal_fp = (wal_st.st_mtime_ns, wal_st.st_size, wal_head)
-    except FileNotFoundError:
-        wal_fp = None
-    is_wal = (wal_fp is not None) or (
-        len(header) >= 20 and header[18:20] == b"\x02\x02"
-    )
-    return (st.st_mtime_ns, st.st_size, st.st_ino, header, wal_fp), is_wal
+    for attempt in range(3):
+        try:
+            st = source.stat()
+            with source.open("rb") as fh:
+                header = fh.read(100)
+        except FileNotFoundError:
+            return None
+        except PermissionError:
+            if attempt == 2:
+                raise
+            _time.sleep(0.02)
+            continue
+        wal_fp: tuple[int, int, bytes] | None = None
+        try:
+            wal_st = wal_path.stat()
+            with wal_path.open("rb") as fh:
+                wal_head = fh.read(32)
+            wal_fp = (wal_st.st_mtime_ns, wal_st.st_size, wal_head)
+        except FileNotFoundError:
+            wal_fp = None
+        except PermissionError:
+            if attempt == 2:
+                raise
+            _time.sleep(0.02)
+            continue
+        is_wal = (wal_fp is not None) or (
+            len(header) >= 20 and header[18:20] == b"\x02\x02"
+        )
+        return (st.st_mtime_ns, st.st_size, st.st_ino, header, wal_fp), is_wal
+    raise AssertionError("unreachable")
 
 
 def _is_transient_read_error(exc: BaseException) -> bool:

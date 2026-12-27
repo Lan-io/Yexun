@@ -578,8 +578,8 @@ def _atomic_replace_db(
     tmp_path: Path,
     target_path: Path,
     *,
-    max_retries: int = 20,
-    retry_delay_s: float = 0.05,
+    max_retries: int = 40,
+    retry_delay_s: float = 0.02,
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
     """Atomically replace target DB with a settled temp DB, retrying transient locks."""
@@ -592,7 +592,7 @@ def _atomic_replace_db(
         except PermissionError:
             if attempt == max_retries:
                 raise
-            sleep(min(retry_delay_s * (attempt + 1), 0.25))
+            sleep(min(retry_delay_s * (attempt + 1), 0.10))
     for suffix in ("-wal", "-shm", "-journal"):
         try:
             Path(f"{target_path}{suffix}").unlink(missing_ok=True)

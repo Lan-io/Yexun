@@ -445,6 +445,9 @@ class TestConcurrentReaderAndReplace(unittest.TestCase):
                         self.assertEqual(_db_mode_and_integrity(path), ("delete", "ok"))
             finally:
                 ro.close()
+            rebuild_index(root, day=date(2026, 9, 11))
+            self.assertEqual(_db_days(path), ["2026-09-10", "2026-09-11"])
+            self.assertEqual(_db_mode_and_integrity(path), ("delete", "ok"))
 
 
 class _FakeCursor:
@@ -908,6 +911,26 @@ class TestStateReadCacheNoFullCopy(unittest.TestCase):
             assert recovered is not None
             self.assertEqual(recovered["basic_failed"], 7)
 
+            # Transient PermissionError in _db_fingerprint retries and still reads cleanly.
+            orig_open = Path.open
+            perm_failures = [0]
+
+            def flaky_open(self_path: Path, *args: Any, **kwargs: Any) -> Any:
+                if self_path == path and perm_failures[0] < 2:
+                    perm_failures[0] += 1
+                    raise PermissionError("sharing violation")
+                return orig_open(self_path, *args, **kwargs)
+
+            with (
+                patch.object(Path, "open", new=flaky_open),
+                patch("aion.recovery.state._time.sleep"),
+            ):
+                retried = _read_day_index(root, day_str)
+            self.assertEqual(perm_failures[0], 2)
+            self.assertIsNotNone(retried)
+            assert retried is not None
+            self.assertEqual(retried["basic_failed"], 7)
+
             # Deleted DB returns None and evicts cache.
             path.unlink()
             self.assertIsNone(_read_day_index(root, day_str))
@@ -921,18 +944,21 @@ class TestStateReadCacheNoFullCopy(unittest.TestCase):
             rebuild_index(root, day=day)
             stop = threading.Event()
             errors: list[BaseException] = []
+            read_counts = [0, 0, 0, 0]
 
-            def reader() -> None:
+            def reader(idx: int) -> None:
                 while not stop.is_set():
                     try:
                         row = _read_day_index(root, day_str)
+                        read_counts[idx] += 1
                         if row is not None and "error" not in row:
                             self.assertEqual(row["basic_eligible"], 2)
                     except BaseException as exc:  # pragma: no cover
                         errors.append(exc)
                         return
+                    time.sleep(0.005)
 
-            threads = [threading.Thread(target=reader) for _ in range(4)]
+            threads = [threading.Thread(target=reader, args=(i,)) for i in range(4)]
             for t in threads:
                 t.start()
             try:
@@ -943,6 +969,10 @@ class TestStateReadCacheNoFullCopy(unittest.TestCase):
                 for t in threads:
                     t.join(timeout=5)
             self.assertEqual(errors, [])
+            self.assertGreater(sum(read_counts), 0)
+            path = cockpit_index_file(root)
+            self.assertEqual(_db_mode_and_integrity(path), ("delete", "ok"))
+            self.assertEqual(_tmp_files(path.parent), [])
 
 
 class TestAuthDbConcurrentSessions(unittest.TestCase):
