@@ -179,7 +179,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy\aiom\setup_aion_web.ps1
    ```
 
-   脚本先把新配置写到旁边的 `nginx.next.conf`，跑 `nginx -t`（步骤 `nginx-test`）。没通过就停，现场文件不动。通过后才替换，并先把要换的文件拷进带时间的 `conf\backup-...`。换完探测 `https://127.0.0.1/_gate/`（步骤 `health-probe`）。探测失败或后面的步骤出错，会把这些文件拷回去并再探测一次。输出写明哪一步失败，以及 `rollback succeeded` 或 `rollback failed`（退出码 2，不能当成已经恢复）。回滚不撤销已经建好的 `aionweb`、证书、防火墙规则，也不把任务密码改回去。
+   脚本出错即停。新配置先写到旁边的 `nginx.next.conf`，跑 `nginx -t`（步骤 `nginx-test`）。没通过就停，现场文件不动。通过后先把要换的文件拷进带时间的 `conf\backup-...`，再替换，然后重载服务（步骤 `restart`），再探测 `https://127.0.0.1/_gate/`（步骤 `health-probe`）。四个 `AION-web-*` 任务共用这一次设置的口令。注册、启动、重载或探测只要有一步失败，就先把文件拷回去，再用当前口令重新注册并启动全部四个任务，然后重新探测。只有文件已经恢复、四个任务都已启动、并且探测通过，才输出 `rollback succeeded`。否则逐条列出失败的任务和原因，输出 `rollback failed`（退出码 2，不能当成已经恢复）。回滚不会把 `aionweb` 的口令改回旧值，也不撤销已经建好的账号、证书和防火墙规则。
 
 4. 验证：`AION-web-*` 任务都在 Running，`AION-web-gate` 参数含 `--mode prod`；8766 / 8767 / 8770 只绑 `127.0.0.1`；`gate.json` sha256 不变；
    `https://127.0.0.1/_gate/` 200 且是用户名密码登录页（门禁码模式下只有一个「门禁码」输入框），响应头 `X-Aion-Gate` 与当前方式一致，未登录 `/api/days` 401；
