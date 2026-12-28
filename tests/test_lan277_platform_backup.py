@@ -356,21 +356,23 @@ class PlatformBackupTests(unittest.TestCase):
         self._plant()
         db = self.root / "auth" / "auth.db"
         conn = sqlite3.connect(db)
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        conn.execute("INSERT INTO accounts (username, display_name) VALUES ('wal-only', 'Hidden')")
-        conn.commit()
-        raw_main = db.read_bytes()
-        naive = self.base / "naive.db"
-        naive.write_bytes(raw_main)
-        naive_conn = sqlite3.connect(naive)
         try:
-            naive_names = [row[0] for row in naive_conn.execute("SELECT username FROM accounts")]
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            conn.execute("INSERT INTO accounts (username, display_name) VALUES ('wal-only', 'Hidden')")
+            conn.commit()
+            raw_main = db.read_bytes()
+            naive = self.base / "naive.db"
+            naive.write_bytes(raw_main)
+            naive_conn = sqlite3.connect(naive)
+            try:
+                naive_names = [row[0] for row in naive_conn.execute("SELECT username FROM accounts")]
+            finally:
+                naive_conn.close()
+            self.assertNotIn("wal-only", naive_names)
+            run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
         finally:
-            naive_conn.close()
-        self.assertNotIn("wal-only", naive_names)
-        run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
-        conn.close()
+            conn.close()
         dest = self.base / "restored"
         restore_archive(self.archive, dest, passphrase_file=self.passphrase)
         names = [row[0] for row in _rows(dest / "auth" / "auth.db", "accounts")]

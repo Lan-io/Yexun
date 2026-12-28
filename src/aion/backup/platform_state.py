@@ -229,27 +229,46 @@ def acl_allows_other_users(path: Path) -> bool:
     return not saw_ace
 
 
+# Fresh protected DACL. icacls /inheritance:r in the same call as /grant leaves
+# inherited Users/Authenticated Users ACEs on a GitHub-hosted Windows runner.
+_ACL_LOCK = (
+    "$ErrorActionPreference = 'Stop'; "
+    "$item = Get-Item -LiteralPath $env:AION_ACL_TARGET -Force; "
+    "if ($item.PSIsContainer) { "
+    "$acl = New-Object System.Security.AccessControl.DirectorySecurity; "
+    "$inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit' "
+    "} else { "
+    "$acl = New-Object System.Security.AccessControl.FileSecurity; "
+    "$inherit = [System.Security.AccessControl.InheritanceFlags]::None }; "
+    "$acl.SetAccessRuleProtection($true, $false); "
+    "$rights = [System.Security.AccessControl.FileSystemRights]::FullControl; "
+    "$prop = [System.Security.AccessControl.PropagationFlags]::None; "
+    "$allow = [System.Security.AccessControl.AccessControlType]::Allow; "
+    "foreach ($sid in @('S-1-5-18','S-1-5-32-544',$env:AION_ACL_USER)) { "
+    "$id = New-Object System.Security.Principal.SecurityIdentifier($sid); "
+    "$rule = New-Object System.Security.AccessControl.FileSystemAccessRule("
+    "$id, $rights, $inherit, $prop, $allow); "
+    "$acl.AddAccessRule($rule) }; "
+    "Set-Acl -LiteralPath $env:AION_ACL_TARGET -AclObject $acl"
+)
+
+
 def restrict_private(path: Path) -> None:
-    """Owner-only on POSIX. On Windows, drop inheritance and grant only SYSTEM, Administrators, and the current user."""
+    """Owner-only on POSIX. On Windows, a protected DACL for SYSTEM, Administrators, and the current user."""
     if os.name != "nt":
         os.chmod(path, 0o600 if path.is_file() else 0o700)
         return
     sid = _windows_user_sid()
+    env = os.environ.copy()
+    env["AION_ACL_TARGET"] = str(path)
+    env["AION_ACL_USER"] = sid
     completed = subprocess.run(
-        [
-            "icacls",
-            str(path),
-            "/inheritance:r",
-            "/grant:r",
-            "*S-1-5-18:(OI)(CI)F",
-            "*S-1-5-32-544:(OI)(CI)F",
-            f"*{sid}:(OI)(CI)F",
-            "/Q",
-        ],
+        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", _ACL_LOCK],
         capture_output=True,
         check=False,
+        env=env,
     )
-    if completed.returncode != 0:
+    if completed.returncode != 0 or acl_allows_other_users(path):
         raise BackupError("could not set a private ACL")
 
 
