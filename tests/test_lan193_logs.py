@@ -123,6 +123,10 @@ class InputTests(_Root):
     def test_registered_at_log_level(self) -> None:
         self.assertEqual(REGISTRY["log_triage"].use_case.level, DataLevel.LOG)
         self.assertEqual(logs_item_id(_DAY), item_id(_DAY, logs.NAME, logs.KEY))
+        self.assertEqual(logs.USE_CASE.cutoff_retry_temperatures, (0.5, 0.7))
+        self.assertEqual(logs.USE_CASE.max_tokens, 24000)
+        self.assertEqual(REGISTRY["briefing"].use_case.cutoff_retry_temperatures, ())
+        self.assertEqual(REGISTRY["fault_guide"].use_case.cutoff_retry_temperatures, ())
 
     def test_only_unrecognised_lines_one_per_pattern(self) -> None:
         data = logs.log_input(self.root, _DAY, self.inventory)

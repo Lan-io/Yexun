@@ -37,9 +37,11 @@ from aion.assist.queue import (  # noqa: E402
     Registered,
     load_items,
     queue_dir,
+    retry_temperature,
     run_once,
     status_path,
 )
+from aion.assist.run import UseCase  # noqa: E402
 from aion.assist.settings import AssistSettings, parse_assist  # noqa: E402
 from test_lan190_assist import _INVENTORY, FakeTransport, _input, _use_case  # noqa: E402
 
@@ -281,6 +283,106 @@ class TestProcessing(_Case):
                 {"processed": 2, "total": 2, "done": 2, "failed": 0, "retried": 0},
             ],
         )
+
+    def test_retry_temperature_helper_bounds(self) -> None:
+        plain = _use_case()
+        self.assertIsNone(retry_temperature(plain, attempts=1, last_error="transport: answer cut off at max_tokens"))
+        opted = UseCase(
+            name=plain.name,
+            level=plain.level,
+            prompt_version=plain.prompt_version,
+            system_prompt=plain.system_prompt,
+            answer_schema=plain.answer_schema,
+            temperature=0.2,
+            cutoff_retry_temperatures=(0.5, 0.7),
+        )
+        cutoff = "transport: answer cut off at max_tokens"
+        self.assertIsNone(retry_temperature(opted, attempts=0, last_error=cutoff))
+        self.assertIsNone(retry_temperature(opted, attempts=1, last_error="transport: answer is not JSON"))
+        self.assertEqual(retry_temperature(opted, attempts=1, last_error=cutoff), 0.5)
+        self.assertEqual(retry_temperature(opted, attempts=2, last_error=cutoff), 0.7)
+        self.assertEqual(retry_temperature(opted, attempts=5, last_error=cutoff), 0.7)
+        capped = UseCase(
+            name=plain.name,
+            level=plain.level,
+            prompt_version=plain.prompt_version,
+            system_prompt=plain.system_prompt,
+            answer_schema=plain.answer_schema,
+            temperature=0.2,
+            cutoff_retry_temperatures=(0.95,),
+        )
+        self.assertEqual(retry_temperature(capped, attempts=1, last_error=cutoff), 0.8)
+        higher_base = UseCase(
+            name=plain.name,
+            level=plain.level,
+            prompt_version=plain.prompt_version,
+            system_prompt=plain.system_prompt,
+            answer_schema=plain.answer_schema,
+            temperature=0.75,
+            cutoff_retry_temperatures=(0.5, 0.7),
+        )
+        self.assertIsNone(retry_temperature(higher_base, attempts=1, last_error=cutoff))
+
+    def test_cutoff_retries_raise_temperature_and_keep_base_for_other_errors(self) -> None:
+        base = _use_case()
+        uc = UseCase(
+            name=base.name,
+            level=base.level,
+            prompt_version=base.prompt_version,
+            system_prompt=base.system_prompt,
+            answer_schema=base.answer_schema,
+            temperature=0.2,
+            cutoff_retry_temperatures=(0.5, 0.7),
+        )
+        reg = {uc.name: Registered(uc, lambda _r, _d, _i: [("a", _input())])}
+        temps: list[float] = []
+
+        class CutoffThenOk(FakeTransport):
+            def __call__(self, method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: float) -> tuple[int, bytes]:
+                if method == "POST" and body is not None:
+                    temps.append(json.loads(body.decode("utf-8"))["temperature"])
+                    if len(temps) <= 2:
+                        return 200, b'{"choices": [{"finish_reason": "length", "message": {"content": ""}}]}'
+                return super().__call__(method, url, headers, body, timeout)
+
+        fake = CutoffThenOk()
+        self.run_once(reg, transport=fake)
+        self.assertEqual(load_items(self.root)[0]["last_error"], "transport: answer cut off at max_tokens")
+        self.run_once(reg, now=_NOW + timedelta(minutes=10), transport=fake)
+        self.run_once(reg, now=_NOW + timedelta(minutes=20), transport=fake)
+        self.assertEqual(temps, [0.2, 0.5, 0.7])
+        item = load_items(self.root)[0]
+        self.assertEqual(item["state"], DONE)
+        result = json.loads((self.root / item["result"]).read_text(encoding="utf-8"))
+        self.assertEqual(result["provenance"]["temperature"], 0.7)
+
+    def test_non_cutoff_retry_keeps_base_temperature(self) -> None:
+        base = _use_case()
+        uc = UseCase(
+            name=base.name,
+            level=base.level,
+            prompt_version=base.prompt_version,
+            system_prompt=base.system_prompt,
+            answer_schema=base.answer_schema,
+            temperature=0.2,
+            cutoff_retry_temperatures=(0.5, 0.7),
+        )
+        reg = {uc.name: Registered(uc, lambda _r, _d, _i: [("a", _input())])}
+        temps: list[float] = []
+
+        class BadJsonThenOk(FakeTransport):
+            def __call__(self, method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: float) -> tuple[int, bytes]:
+                if method == "POST" and body is not None:
+                    temps.append(json.loads(body.decode("utf-8"))["temperature"])
+                    if len(temps) == 1:
+                        return 200, b'{"choices": [{"finish_reason": "stop", "message": {"content": "not json"}}]}'
+                return super().__call__(method, url, headers, body, timeout)
+
+        fake = BadJsonThenOk()
+        self.run_once(reg, transport=fake)
+        self.run_once(reg, now=_NOW + timedelta(minutes=10), transport=fake)
+        self.assertEqual(temps, [0.2, 0.2])
+        self.assertEqual(load_items(self.root)[0]["state"], DONE)
 
 
 class TestAging(_Case):
