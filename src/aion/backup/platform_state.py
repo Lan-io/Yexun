@@ -1025,8 +1025,7 @@ def collect_platform(
                 if any(meta["path"] == rel for meta, _blob in files):
                     continue
                 if _is_reparse(candidate):
-                    excluded.append({"path": rel, "reason": "symlink"})
-                    continue
+                    raise BackupError(f"token:{rel}: refusing to follow a symlink")
                 if not candidate.is_file():
                     continue
                 _add_file(files, logical="token:" + rel, rel=rel, tier=1, path=candidate, scratch=scratch)
@@ -1060,7 +1059,21 @@ def collect_platform(
                 excluded.append({"path": rel, "reason": "symlink"})
                 continue
             found_file = False
-            for dirpath, dirnames, filenames in os.walk(directory, followlinks=False):
+
+            def _walk_failed(exc: OSError, *, root: Path = root) -> None:
+                raw = exc.filename
+                label = "directory"
+                if isinstance(raw, bytes):
+                    raw = os.fsdecode(raw)
+                if isinstance(raw, str) and raw:
+                    candidate = Path(raw)
+                    try:
+                        label = candidate.relative_to(root).as_posix()
+                    except ValueError:
+                        label = candidate.as_posix()
+                raise BackupError(f"unreadable directory {label}") from None
+
+            for dirpath, dirnames, filenames in os.walk(directory, followlinks=False, onerror=_walk_failed):
                 kept: list[str] = []
                 for name in dirnames:
                     child = Path(dirpath) / name

@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import stat
 import struct
@@ -600,6 +601,68 @@ class PlatformBackupTests(unittest.TestCase):
             if sys.platform != "win32":
                 os.chmod(token, stat.S_IRUSR | stat.S_IWUSR)
         self.assertFalse(self.archive.exists())
+
+    def test_unreadable_tier2_directory_fails_and_writes_no_archive(self) -> None:
+        self._plant()
+        for rel in ("reports", "config/holds", "backups", "data"):
+            with self.subTest(rel=rel):
+                private = self.root.joinpath(*rel.split("/")) / "private"
+                private.mkdir()
+                (private / "secret.txt").write_bytes(b"UNIQUE-UNREADABLE-DIR-SECRET\n")
+                if sys.platform == "win32":
+                    user = os.environ.get("USERNAME", "")
+                    denied = subprocess.run(
+                        ["icacls", str(private), "/deny", f"{user}:(R)"],
+                        check=False,
+                        capture_output=True,
+                    )
+                    if denied.returncode != 0:
+                        raise AssertionError("icacls deny failed")
+                else:
+                    os.chmod(private, 0)
+                try:
+                    with self.assertRaises(BackupError) as caught:
+                        run_backup(
+                            self.root,
+                            self.archive,
+                            passphrase_file=self.passphrase,
+                            key_id="k1",
+                            work_parent=self.work,
+                        )
+                    message = str(caught.exception).replace("\\", "/")
+                    self.assertIn(f"{rel}/private", message)
+                finally:
+                    if sys.platform == "win32":
+                        subprocess.run(
+                            ["icacls", str(private), "/remove:d", os.environ.get("USERNAME", "")],
+                            check=False,
+                            capture_output=True,
+                        )
+                    else:
+                        os.chmod(private, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+                    shutil.rmtree(private)
+                self.assertFalse(self.archive.exists())
+
+    def test_tier1_token_symlink_fails_without_following(self) -> None:
+        self._plant()
+        secret = self.base / "outside-token.txt"
+        secret.write_bytes(b"UNIQUE-TOKEN-SYMLINK-TARGET-NOT-IN-ARCHIVE\n")
+        link = self.root / "config" / "extra.token"
+        os.symlink(secret, link)
+        with self.assertRaises(BackupError) as caught:
+            run_backup(
+                self.root,
+                self.archive,
+                passphrase_file=self.passphrase,
+                key_id="k1",
+                work_parent=self.work,
+            )
+        self.assertIn("symlink", str(caught.exception))
+        self.assertIn("config/extra.token", str(caught.exception))
+        self.assertNotIn("UNIQUE-TOKEN-SYMLINK-TARGET-NOT-IN-ARCHIVE", str(caught.exception))
+        self.assertEqual(secret.read_bytes(), b"UNIQUE-TOKEN-SYMLINK-TARGET-NOT-IN-ARCHIVE\n")
+        self.assertFalse(self.archive.exists())
+        self.assertTrue(link.is_symlink())
 
     def test_cli_round_trip_and_rejects_a_missing_root(self) -> None:
         self._plant()
