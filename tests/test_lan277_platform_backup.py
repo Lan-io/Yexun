@@ -107,43 +107,36 @@ def _rows(path: Path, table: str) -> list[tuple[object, ...]]:
 
 
 def _other_users_can_read(path: Path) -> bool:
-    """Independent of the library helper: mode bits, or a fresh PowerShell ACL read on Windows."""
+    """Independent of the library helper: mode bits, or a fresh ``icacls`` listing on Windows."""
     if sys.platform != "win32":
         return bool(path.stat().st_mode & 0o077)
-    env = os.environ.copy()
-    env["AION_ACL_TARGET"] = str(path)
-    script = (
-        "$OutputEncoding = New-Object System.Text.UTF8Encoding $false; "
-        "[Console]::OutputEncoding = $OutputEncoding; "
-        "$acl = Get-Acl -LiteralPath $env:AION_ACL_TARGET; "
-        "if (-not $acl.AreAccessRulesProtected) { Write-Output 'OPEN' }; "
-        "foreach ($ace in $acl.Access) { "
-        "$id = $ace.IdentityReference; $sid = [string]$id.Value; "
-        "if ($sid -notlike 'S-1-*') { "
-        "try { $sid = $id.Translate([System.Security.Principal.SecurityIdentifier]).Value } "
-        "catch { $sid = 'UNKNOWN' } }; "
-        "if ($ace.AccessControlType -eq 'Allow' -and @('S-1-1-0','S-1-5-11','S-1-5-32-545','S-1-5-32-546') -contains $sid) { "
-        "Write-Output ('OTHER|' + $sid) } }"
-    )
-    completed = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
-        capture_output=True,
-        check=False,
-        env=env,
-    )
+    completed = subprocess.run(["icacls", str(path)], capture_output=True, check=False)
     if completed.returncode != 0:
         return True
     raw = completed.stdout
-    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in raw[:64]:
         text = raw.decode("utf-16", errors="replace")
-    elif b"\x00" in raw[:64]:
-        text = raw.decode("utf-16-le", errors="replace")
     else:
         text = raw.decode("utf-8", errors="replace")
-    if "OPEN" in text or "OTHER|" in text:
-        return True
-    # Unparsed output must not look like a private ACL.
-    return "S-1-" not in text
+    prefix = str(path).lower()
+    broad = ("everyone", "authenticated users", "\\users", "guests", "s-1-1-0", "s-1-5-11", "s-1-5-32-545", "s-1-5-32-546")
+    saw = False
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.lower().startswith("successfully processed"):
+            continue
+        if line.lower().startswith(prefix):
+            line = line[len(prefix) :].strip()
+        if ":(" not in line:
+            continue
+        principal, perms = line.rsplit(":(", 1)
+        saw = True
+        if "(i)" in (":(" + perms).lower():
+            return True
+        folded = principal.strip().lower()
+        if any(name in folded for name in broad):
+            return True
+    return not saw
 
 
 class PlatformBackupTests(unittest.TestCase):

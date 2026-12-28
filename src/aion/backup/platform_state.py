@@ -50,14 +50,6 @@ MAX_PASSPHRASE_BYTES = 1024
 AUTH_TABLES = ("accounts", "sessions", "attempts", "locks", "audit")
 _SQLITE_MAGIC = b"SQLite format 3\x00"
 _SQLITE_SUFFIXES = frozenset({".db", ".sqlite", ".sqlite3"})
-_OTHER_USER_SIDS = frozenset(
-    {
-        "S-1-1-0",  # Everyone
-        "S-1-5-11",  # Authenticated Users
-        "S-1-5-32-545",  # Users
-        "S-1-5-32-546",  # Guests
-    }
-)
 
 # Canonical paths inside the archive. Live files that sit elsewhere are
 # passed with --bind; nothing here is an implicit production location.
@@ -96,17 +88,15 @@ NAMED_EXCLUSIONS: tuple[tuple[str, str], ...] = (
 _BIND_LOGICALS = frozenset(logical for logical, _rel in (*TIER1_REQUIRED, *TIER1_OPTIONAL, *TIER2_FILES))
 _SKIP_DIR_NAMES = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache"})
 
-_ACL_QUERY = (
-    "$OutputEncoding = New-Object System.Text.UTF8Encoding $false; "
-    "[Console]::OutputEncoding = $OutputEncoding; "
-    "$acl = Get-Acl -LiteralPath $env:AION_ACL_TARGET; "
-    "if (-not $acl.AreAccessRulesProtected) { Write-Output 'INHERIT|open' }; "
-    "foreach ($ace in $acl.Access) { "
-    "$id = $ace.IdentityReference; $sid = [string]$id.Value; "
-    "if ($sid -notlike 'S-1-*') { "
-    "try { $sid = $id.Translate([System.Security.Principal.SecurityIdentifier]).Value } "
-    "catch { $sid = 'UNKNOWN' } }; "
-    "Write-Output ('{0}|{1}|{2}' -f $sid, $ace.AccessControlType, $ace.FileSystemRights) }"
+_BROAD_ACE = (
+    "everyone",
+    "authenticated users",
+    "\\users",
+    "guests",
+    "s-1-1-0",
+    "s-1-5-11",
+    "s-1-5-32-545",
+    "s-1-5-32-546",
 )
 
 
@@ -192,101 +182,96 @@ def _windows_user_sid() -> str:
     return match.group(0)
 
 
-def _windows_acl_text(path: Path) -> str:
-    env = os.environ.copy()
-    env["AION_ACL_TARGET"] = str(path)
-    completed = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", _ACL_QUERY],
-        capture_output=True,
-        check=False,
-        env=env,
-    )
+def _icacls_text(path: Path) -> str:
+    completed = subprocess.run(["icacls", str(path)], capture_output=True, check=False)
     if completed.returncode != 0:
         raise BackupError("could not read the file ACL")
     return _decode_process_output(completed.stdout)
 
 
-def _acl_is_open(text: str) -> bool:
-    if "INHERIT|open" in text:
-        return True
-    saw_ace = False
-    for line in text.splitlines():
-        parts = [part.strip() for part in line.strip().split("|", 2)]
-        if len(parts) != 3:
+def _icacls_ace_open(path: Path, text: str) -> bool:
+    """True when an inherited ACE remains or a broad principal still has an entry.
+
+    ``icacls`` prints the protected DACL. ``(I)`` marks an inherited entry.
+    ``AreAccessRulesProtected`` stays false on the CI runner even after a
+    successful protection call, so the listing is the check.
+    """
+    prefix = str(path).lower()
+    saw = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.lower().startswith("successfully processed"):
             continue
-        saw_ace = True
-        sid, access, _rights = parts
-        if access.lower() == "allow" and sid in _OTHER_USER_SIDS:
+        if line.lower().startswith(prefix):
+            line = line[len(prefix) :].strip()
+        if ":(" not in line:
+            continue
+        principal, perms = line.rsplit(":(", 1)
+        principal = principal.strip().lower()
+        folded = (":(" + perms).lower()
+        saw = True
+        if "(i)" in folded:
             return True
-    return not saw_ace
+        if any(name in principal for name in _BROAD_ACE):
+            return True
+    return not saw
 
 
 def acl_allows_other_users(path: Path) -> bool:
     """True when a non-owner principal can read ``path``.
 
-    On Windows this is Everyone, Users, Authenticated Users, or Guests, or a
-    DACL that still inherits. Administrators and SYSTEM are not "other users".
+    On Windows this is an inherited ACE, or an entry for Everyone, Users,
+    Authenticated Users, or Guests. Administrators and SYSTEM are not other users.
     """
     if os.name != "nt":
         return bool(path.stat().st_mode & 0o077)
-    return _acl_is_open(_windows_acl_text(path))
-
-
-# Edit the existing DACL in place. A brand-new FileSecurity passed to Set-Acl
-# asks for SeSecurityPrivilege and fails on the CI runner. icacls /inheritance:r
-# combined with /grant in one call also leaves inherited Users ACEs behind.
-_ACL_LOCK = """
-$ErrorActionPreference = 'Stop'
-$item = Get-Item -LiteralPath $env:AION_ACL_TARGET -Force
-$acl = $item.GetAccessControl()
-$acl.SetAccessRuleProtection($true, $false)
-foreach ($rule in @($acl.Access)) { [void]$acl.PurgeAccessRules($rule.IdentityReference) }
-$rights = [System.Security.AccessControl.FileSystemRights]::FullControl
-$allow = [System.Security.AccessControl.AccessControlType]::Allow
-if ($item.PSIsContainer) {
-  $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
-} else {
-  $inherit = [System.Security.AccessControl.InheritanceFlags]::None
-}
-$prop = [System.Security.AccessControl.PropagationFlags]::None
-foreach ($sid in @('S-1-5-18','S-1-5-32-544',$env:AION_ACL_USER)) {
-  if (-not $sid) { throw 'missing user sid' }
-  $id = New-Object System.Security.Principal.SecurityIdentifier $sid
-  $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($id, $rights, $inherit, $prop, $allow)
-  $acl.AddAccessRule($rule)
-}
-$item.SetAccessControl($acl)
-"""
+    return _icacls_ace_open(path, _icacls_text(path))
 
 
 def _clip_acl_detail(path: Path, text: str) -> str:
     cleaned = text.replace(str(path), "path").replace("\r", " ").strip()
-    flat = " ".join(cleaned.splitlines())
-    return flat[:180]
+    return " ".join(cleaned.splitlines())[:180]
+
+
+def _icacls(path: Path, *args: str, required: bool) -> None:
+    completed = subprocess.run(["icacls", str(path), *args], capture_output=True, check=False)
+    if required and completed.returncode != 0:
+        detail = _clip_acl_detail(path, _decode_process_output(completed.stderr or completed.stdout))
+        raise BackupError(f"could not set a private ACL: {detail or completed.returncode}")
 
 
 def restrict_private(path: Path) -> None:
-    """Owner-only on POSIX. On Windows, a protected DACL for SYSTEM, Administrators, and the current user."""
+    """Owner-only on POSIX. On Windows, drop inheritance, then grant only SYSTEM, Administrators, and the current user.
+
+    ``/inheritance:r`` has to be its own call. Combined with ``/grant`` it leaves
+    the inherited Users ACE in place on a GitHub-hosted runner.
+    """
     if os.name != "nt":
         os.chmod(path, 0o600 if path.is_file() else 0o700)
         return
     sid = _windows_user_sid()
-    env = os.environ.copy()
-    env["AION_ACL_TARGET"] = str(path)
-    env["AION_ACL_USER"] = sid
-    encoded = base64.b64encode(_ACL_LOCK.encode("utf-16-le")).decode("ascii")
-    completed = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
-        capture_output=True,
-        check=False,
-        env=env,
+    perm = "(OI)(CI)F" if stat.S_ISDIR(path.lstat().st_mode) else "F"
+    _icacls(path, "/inheritance:r", required=True)
+    _icacls(
+        path,
+        "/remove:g",
+        "*S-1-1-0",
+        "*S-1-5-11",
+        "*S-1-5-32-545",
+        "*S-1-5-32-546",
+        "*S-1-3-0",
+        required=False,
     )
-    if completed.returncode != 0:
-        detail = _clip_acl_detail(path, _decode_process_output(completed.stderr))
-        raise BackupError(f"could not set a private ACL: {detail or completed.returncode}")
-    text = _windows_acl_text(path)
-    if _acl_is_open(text):
-        raise BackupError(f"could not set a private ACL: {_clip_acl_detail(path, text)}")
+    _icacls(
+        path,
+        "/grant:r",
+        f"*S-1-5-18:{perm}",
+        f"*S-1-5-32-544:{perm}",
+        f"*{sid}:{perm}",
+        required=True,
+    )
+    if acl_allows_other_users(path):
+        raise BackupError(f"could not set a private ACL: {_clip_acl_detail(path, _icacls_text(path))}")
 
 
 def assert_owner_only(path: Path) -> None:
