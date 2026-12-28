@@ -206,20 +206,12 @@ def _windows_acl_text(path: Path) -> str:
     return _decode_process_output(completed.stdout)
 
 
-def acl_allows_other_users(path: Path) -> bool:
-    """True when a non-owner principal can read ``path``.
-
-    On Windows this is Everyone, Users, Authenticated Users, or Guests, or a
-    DACL that still inherits. Administrators and SYSTEM are not "other users".
-    """
-    if os.name != "nt":
-        return bool(path.stat().st_mode & 0o077)
-    text = _windows_acl_text(path)
+def _acl_is_open(text: str) -> bool:
     if "INHERIT|open" in text:
         return True
     saw_ace = False
     for line in text.splitlines():
-        parts = line.strip().split("|", 2)
+        parts = [part.strip() for part in line.strip().split("|", 2)]
         if len(parts) != 3:
             continue
         saw_ace = True
@@ -229,28 +221,48 @@ def acl_allows_other_users(path: Path) -> bool:
     return not saw_ace
 
 
-# Fresh protected DACL. icacls /inheritance:r in the same call as /grant leaves
-# inherited Users/Authenticated Users ACEs on a GitHub-hosted Windows runner.
-_ACL_LOCK = (
-    "$ErrorActionPreference = 'Stop'; "
-    "$item = Get-Item -LiteralPath $env:AION_ACL_TARGET -Force; "
-    "if ($item.PSIsContainer) { "
-    "$acl = New-Object System.Security.AccessControl.DirectorySecurity; "
-    "$inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit' "
-    "} else { "
-    "$acl = New-Object System.Security.AccessControl.FileSecurity; "
-    "$inherit = [System.Security.AccessControl.InheritanceFlags]::None }; "
-    "$acl.SetAccessRuleProtection($true, $false); "
-    "$rights = [System.Security.AccessControl.FileSystemRights]::FullControl; "
-    "$prop = [System.Security.AccessControl.PropagationFlags]::None; "
-    "$allow = [System.Security.AccessControl.AccessControlType]::Allow; "
-    "foreach ($sid in @('S-1-5-18','S-1-5-32-544',$env:AION_ACL_USER)) { "
-    "$id = New-Object System.Security.Principal.SecurityIdentifier($sid); "
-    "$rule = New-Object System.Security.AccessControl.FileSystemAccessRule("
-    "$id, $rights, $inherit, $prop, $allow); "
-    "$acl.AddAccessRule($rule) }; "
-    "Set-Acl -LiteralPath $env:AION_ACL_TARGET -AclObject $acl"
-)
+def acl_allows_other_users(path: Path) -> bool:
+    """True when a non-owner principal can read ``path``.
+
+    On Windows this is Everyone, Users, Authenticated Users, or Guests, or a
+    DACL that still inherits. Administrators and SYSTEM are not "other users".
+    """
+    if os.name != "nt":
+        return bool(path.stat().st_mode & 0o077)
+    return _acl_is_open(_windows_acl_text(path))
+
+
+# Edit the existing DACL in place. A brand-new FileSecurity passed to Set-Acl
+# asks for SeSecurityPrivilege and fails on the CI runner. icacls /inheritance:r
+# combined with /grant in one call also leaves inherited Users ACEs behind.
+_ACL_LOCK = """
+$ErrorActionPreference = 'Stop'
+$item = Get-Item -LiteralPath $env:AION_ACL_TARGET -Force
+$acl = $item.GetAccessControl()
+$acl.SetAccessRuleProtection($true, $false)
+foreach ($rule in @($acl.Access)) { [void]$acl.PurgeAccessRules($rule.IdentityReference) }
+$rights = [System.Security.AccessControl.FileSystemRights]::FullControl
+$allow = [System.Security.AccessControl.AccessControlType]::Allow
+if ($item.PSIsContainer) {
+  $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+} else {
+  $inherit = [System.Security.AccessControl.InheritanceFlags]::None
+}
+$prop = [System.Security.AccessControl.PropagationFlags]::None
+foreach ($sid in @('S-1-5-18','S-1-5-32-544',$env:AION_ACL_USER)) {
+  if (-not $sid) { throw 'missing user sid' }
+  $id = New-Object System.Security.Principal.SecurityIdentifier $sid
+  $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($id, $rights, $inherit, $prop, $allow)
+  $acl.AddAccessRule($rule)
+}
+$item.SetAccessControl($acl)
+"""
+
+
+def _clip_acl_detail(path: Path, text: str) -> str:
+    cleaned = text.replace(str(path), "path").replace("\r", " ").strip()
+    flat = " ".join(cleaned.splitlines())
+    return flat[:180]
 
 
 def restrict_private(path: Path) -> None:
@@ -262,14 +274,19 @@ def restrict_private(path: Path) -> None:
     env = os.environ.copy()
     env["AION_ACL_TARGET"] = str(path)
     env["AION_ACL_USER"] = sid
+    encoded = base64.b64encode(_ACL_LOCK.encode("utf-16-le")).decode("ascii")
     completed = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", _ACL_LOCK],
+        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
         capture_output=True,
         check=False,
         env=env,
     )
-    if completed.returncode != 0 or acl_allows_other_users(path):
-        raise BackupError("could not set a private ACL")
+    if completed.returncode != 0:
+        detail = _clip_acl_detail(path, _decode_process_output(completed.stderr))
+        raise BackupError(f"could not set a private ACL: {detail or completed.returncode}")
+    text = _windows_acl_text(path)
+    if _acl_is_open(text):
+        raise BackupError(f"could not set a private ACL: {_clip_acl_detail(path, text)}")
 
 
 def assert_owner_only(path: Path) -> None:
