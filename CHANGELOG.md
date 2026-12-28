@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-289: Raise briefing `max_tokens` to 24000 and add live AI queue progress (2026-12-28)
+
+- **Fixed** (`src/aion/assist/briefing.py`, `briefing-v3`): raised `max_tokens` from `6000` to `24000` (matching `logs-v3`, fits 32K context) and added a concise-thinking hint after production `2026-12-26..28` briefing runs all hit `answer cut off at max_tokens`.
+- **Added** (`src/aion/assist/runstate.py`, `src/aion/assist/queue.py`, `src/aion/assist/cli.py`): optional `progress` (`processed` / `total` / `done` / `failed` / `retried`) persisted atomically to `assist/run-state.json` on queue start and after each item; validated on read, cleared on finish/interrupt, and backward-compatible with older files lacking `progress`. `GET /api/auth/assist-run` exposes it automatically (admin only).
+- **Added** (`frontend/src/lib/assistRun.ts`, `frontend/src/next/lib/ai.ts`, `frontend/src/next/lib/collect.ts`, `frontend/src/next/pages/overview/AiBox.tsx`, `frontend/src/next/styles/overview.css`): monochrome theme-matched `3px` progress track with `tabular-nums` counts (`完成 / 重试 / 失败`, `x / y`) and `role="progressbar"`, honoring `prefers-reduced-motion`; collection stage also appends `已处理 x / y`.
+- **Docs & Tests**: updated `docs/assist.md`, `docs/cockpit-content.md`, `tests/test_lan254_briefing_order.py`, `tests/test_lan237_assist_run.py`, `tests/test_lan191_assist_queue.py`, `frontend/tests/assistRun.test.mjs`, `frontend/tests/nextAi.test.mjs`, `frontend/tests/nextRecords.test.mjs`.
+- **Boundary**: `fault_guide.py`, `logs.py`, `config/`, `deploy/`, risk rules, and collection untouched; no new endpoint, permission, or dependency.
+
 ### LAN-275: Harden SQLite v3 index reliability, WAL settle, recovery checks, cleanup sync, and auth concurrency (2026-12-27)
 
 - **Changed** (`src/aion/cockpit/index.py`, `src/aion/cockpit/cli.py`): `rebuild_index()` now inspects the live DB without deleting it, builds/backups into a unique temp DB, verifies `SCHEMA_VERSION == "3"`, settles via `_settle_journal_for_readers()` (`wal_checkpoint(TRUNCATE)` + `journal_mode=DELETE` + `integrity_check` with bounded retries, raising `IndexSettleError` instead of swallowing `OperationalError`), and atomically replaces the target with `PermissionError` retry. Confirmed corruption (including 0-byte or table-less files) triggers full-history recovery (`--all-days` equivalent) with `recovered_all_days=True` and a stderr warning. Failures leave the existing DB intact and clean up temp files.

@@ -258,6 +258,13 @@ def _work(
 
     # LAN-237: ask the host first. Offline = a normal skip; the queue is still filled below and kept.
     online = probe_host(assist, transport)
+
+    def _progress(snapshot: dict[str, int]) -> None:
+        try:
+            runstate.write_running(root, started=started, progress=snapshot)
+        except OSError as exc:  # never stop model work over a transient state-file write error
+            print(f"[warn] run-state progress not written: {type(exc).__name__}", file=sys.stderr)
+
     try:
         report: RunReport = run_once(
             root,
@@ -268,6 +275,7 @@ def _work(
             lock_busy=lock_busy,
             transport=transport,
             budget_s=max(0, args.budget_seconds),
+            on_progress=_progress,
         )
     except OSError as exc:
         _log(root, moment, f"outcome=error {type(exc).__name__}")

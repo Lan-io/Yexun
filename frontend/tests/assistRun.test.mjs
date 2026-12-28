@@ -10,6 +10,7 @@ import {
   buttonText,
   canPress,
   clockText,
+  progressView,
   refetchAfter,
   runView,
   shouldPoll,
@@ -125,4 +126,22 @@ test("the audit page names the kind and says what became of the press", () => {
   assert.equal(auditDetail(row("busy")), "已在运行，未启动");
   assert.equal(auditDetail(row("denied")), "无权限，被拒绝");
   assert.equal(auditDetail(row("new_word")), "结果未知");
+});
+
+test("progressView summarises only active runs with a positive queue total", () => {
+  assert.equal(progressView(null), null);
+  assert.equal(progressView(run({ state: "finished", progress: { processed: 1, total: 2, done: 1, failed: 0, retried: 0 } })), null);
+  assert.equal(progressView(run({ state: "running", progress: { processed: 0, total: 0, done: 0, failed: 0, retried: 0 } })), null);
+  assert.deepEqual(
+    progressView(run({ state: "running", progress: { processed: 0, total: 10, done: 0, failed: 0, retried: 0 } })),
+    { processed: 0, total: 10, percent: 0, ratio: "0 / 10", detail: "逐条处理中" },
+  );
+  assert.deepEqual(
+    progressView(run({ state: "running", progress: { processed: 23, total: 29, done: 18, failed: 1, retried: 4 } })),
+    { processed: 23, total: 29, percent: 79, ratio: "23 / 29", detail: "完成 18 · 重试 4 · 失败 1" },
+  );
+  assert.equal(
+    progressView(run({ state: "running", progress: { processed: 5, total: 4, done: 4, failed: 0, retried: 0 } })).ratio,
+    "4 / 4",
+  );
 });

@@ -39,7 +39,7 @@
 
 开发 Mac 上 LM Studio 的设置清单（LAN-192）：
 
-1. Developer 页加载基准模型（`ornith-1.5-35b-a3b-uncensored-mlx`，上下文长度至少 8192：简报摘要的思考加回答上限 6000 token），开启本地服务（默认端口 1234）；Server Settings 打开「Serve on Local Network」才让 aiom 连得到（只在需要时开）。
+1. Developer 页加载基准模型（`ornith-1.5-35b-a3b-uncensored-mlx`，上下文长度至少 32768：简报摘要和日志归类的思考加回答上限均为 24000 token），开启本地服务（默认端口 1234）；Server Settings 打开「Serve on Local Network」才让 aiom 连得到（只在需要时开）。
 2. Developer 页 Server Settings 打开「Require Authentication」，生成的令牌只保存到 aiom 上 `assist` 段 `token_file` 指向的文件，不入库、不贴进聊天或工单。
 3. 只让 aiom 连得到：新版 LM Studio 的服务选项在左侧「Model Server」页顶部端口按钮的弹出框里（不在「设置 → Developer」）；不用界面的「Serve on Local Network」（绑 `0.0.0.0`），改用 `lms server start --bind <Mac 的 ZeroTier 地址> --port 1234` 只绑 ZeroTier 网卡（重启服务会卸载模型，再 `lms load` 一次）。需要更严时再用 pf 只放行 aiom；不在办公网时关闭服务。
 4. 关闭请求日志：不开 verbose / 请求日志，不保存对话（Developer 日志只做排错时临时打开，用完清掉）。
@@ -92,7 +92,7 @@
 | `scripts/run_assist.ps1` | 任务计划程序用的包装，只找解释器、传退出码，不拿任何锁 |
 | `src/aion/assist/schedule.py` | 「当天日批已结束」的判定，只读日志，不拿锁（LAN-228） |
 | `deploy/aiom/register_aiom_tasks.ps1` | `AI-OM-assist`：每天 13:00 启动一次、不重复，单次时限 2 小时（等日批最多 30 分钟 + 队列 60 分钟 + 最后一条），错过 13:00 不补跑，新建为停用；只由 `-EnableAssist` / `-DisableAssist` 开关，部署须负责人同意（LAN-228 是每天 03:00、时限 5 小时；再之前是 08:00 起每 30 分钟一次）；注册完调用 `assist_run_acl.ps1` |
-| `src/aion/assist/runstate.py` | `assist/run.lock`（运行期间持有的独占文件锁，复用 `aion.recovery.lock`）与 `assist/run-state.json`（`state` / `started_at` / `finished_at` / `day` / `outcome` / `result` / `reason`，临时文件加替换写入）；只有这次运行写，网页进程只读 |
+| `src/aion/assist/runstate.py` | `assist/run.lock`（运行期间持有的独占文件锁，复用 `aion.recovery.lock`）与 `assist/run-state.json`（`state` / `started_at` / `finished_at` / `day` / `outcome` / `result` / `reason` / 运行中的可选 `progress`，临时文件加替换写入）；只有这次运行写，网页进程只读 |
 | `src/aion/auth/assist_run.py` | 登录服务上的「立即执行」：状态接口与启动接口，只对管理员开放（LAN-237），见「手动执行」 |
 | `deploy/aiom/assist_run_acl.ps1` | 只在 `\AI-OM-assist` 这一个任务的安全描述符上，给 `aionweb` 加一条「读取 + 执行」，别的任务、目录、文件、密码一概不碰；幂等，`-Remove` 撤销（LAN-237） |
 
@@ -113,7 +113,7 @@
 
   | 接口 | 作用 |
   | --- | --- |
-  | `GET /api/auth/assist-run` | `{state, started_at, finished_at, result, reason, day, enabled, can_start}` |
+  | `GET /api/auth/assist-run` | `{state, started_at, finished_at, result, reason, day, progress, enabled, can_start}`（`progress` 仅在运行中写入，含 `processed` / `total` / `done` / `failed` / `retried`，旧文件缺省为 `null`） |
   | `POST /api/auth/assist-run-start` | 正文只能是 `{}`。已在运行或 60 秒内刚触发 → 409 `busy`；探测不到模型机 → 409 `offline`，不启动；未启用 → 409 `disabled`；`schtasks` 没能启动 → 503；成功 → 200 |
 
 - 点击时网页进程先读 `assist/run.lock` 看是否在运行，再无令牌探测模型机：读 `config/settings.yaml`（只读）里的地址，`GET <地址>/models`，3 秒超时，任何 HTTP 应答算在线，连不上或超时算离线；不读模型令牌。离线就直接提示，不排队、不启动。
@@ -155,7 +155,7 @@
 
 ## 简报摘要（LAN-192）
 
-- `src/aion/assist/briefing.py`，级别「摘要」，提示词版本 `briefing-v2`（LAN-254；改提示词或 Schema 必须同时改版本号）。
+- `src/aion/assist/briefing.py`，级别「摘要」，提示词版本 `briefing-v3`（LAN-289；在 LAN-254 `briefing-v2` 基础上将 `max_tokens` 由 `6000` 提至 `24000` 并要求思考简明，避免多风险夜里截断；改提示词或 Schema 必须同时改版本号）。
 - 输入只取当天 `analysis.json` 已有的数：风险等级、巡检计数、健康设备率、两档采集完成情况、风险条目（按 P0→P3 取前 12 条：设备 id、主机名、厂商、角色、级别、问题、影响、趋势；「影响」是规则引擎自己的句子，LAN-254 起带上，作为理由的依据；已挂起的风险不发，只发条数 `on_hold`，规则与总览相同，挂起原因和备注不发；那一夜有挂起时，风险等级按没挂起的风险算，挂起的设备不进 CPU、内存前 3，把它也算进去的数（健康设备率、各类计数、新增 / 持续 / 消失）都不发；同一台设备没挂起的那条照发）、
   新增 / 持续 / 消失计数、CPU 与内存前 3、备份摘要。不含管理地址、告警原文、解析告警、配置。
 - 回答：一到两句处理顺序、最多 5 台设备（各一句为什么排在这里、先核实什么）、最多 5 条只读核实命令（Huawei / H3C `display`、DPtech `show`）。数字、设备、命令都过程序检查。

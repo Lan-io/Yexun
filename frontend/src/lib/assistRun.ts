@@ -9,6 +9,24 @@ export type RunResult = "success" | "skipped" | "failed";
 /** Status colour of the dot; the words say the same, colour is never the only signal. */
 export type RunTone = "healthy" | "medium" | "critical" | "info" | "notrun";
 
+export interface RunProgress {
+  processed: number;
+  total: number;
+  done: number;
+  failed: number;
+  retried: number;
+}
+
+export interface ProgressView {
+  processed: number;
+  total: number;
+  percent: number;
+  /** Compact ratio shown next to the bar, e.g. "23 / 29". */
+  ratio: string;
+  /** Secondary breakdown words, e.g. "完成 18 · 重试 4 · 失败 1". */
+  detail: string;
+}
+
 export interface AssistRun {
   state: RunState;
   started_at: string | null;
@@ -16,6 +34,8 @@ export interface AssistRun {
   result: RunResult | null;
   reason: string | null;
   day: string | null;
+  /** Queue progress reported while ``state === "running"`` (LAN-289). */
+  progress?: RunProgress | null;
   /** AI 解读 is switched on and has a model host; without it there is no button. */
   enabled: boolean;
   can_start: boolean;
@@ -66,6 +86,29 @@ export function runView(run: AssistRun | null): RunView {
   }
   if (run.result === "skipped") return { label: skipText(run.reason), tone: "medium", at };
   return { label: run.reason === "interrupted" ? "失败（运行中断）" : "失败", tone: "critical", at };
+}
+
+/** Queue progress view while a pass is running and has at least one queued item (LAN-289). */
+export function progressView(run: AssistRun | null): ProgressView | null {
+  if (!run || run.state !== "running" || !run.progress) return null;
+  const { processed, total, done, failed, retried } = run.progress;
+  if (!Number.isInteger(total) || total <= 0) return null;
+  if (![processed, done, failed, retried].every((n) => Number.isInteger(n) && n >= 0)) return null;
+  const clamped = Math.min(processed, total);
+  const parts: string[] = [];
+  if (clamped === 0) parts.push("逐条处理中");
+  else {
+    parts.push(`完成 ${done}`);
+    if (retried > 0) parts.push(`重试 ${retried}`);
+    if (failed > 0) parts.push(`失败 ${failed}`);
+  }
+  return {
+    processed: clamped,
+    total,
+    percent: Math.round((clamped / total) * 100),
+    ratio: `${clamped} / ${total}`,
+    detail: parts.join(" · "),
+  };
 }
 
 /** Only administrators with personal accounts see the bar; and not where AI 解读 is not switched on. */

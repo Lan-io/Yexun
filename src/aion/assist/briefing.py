@@ -31,7 +31,7 @@ from aion.config import PROJECT_ROOT
 
 NAME = "briefing"
 KEY = "day"
-PROMPT_VERSION = "briefing-v2"
+PROMPT_VERSION = "briefing-v3"
 MAX_RISKS = 12
 MAX_TOP = 3
 _RISK_KEYS = (
@@ -67,6 +67,7 @@ SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某�
 - 不复述输入里的 problem，不写故障名称、端口号、级别代号、持续天数和百分比。
 - summary 和 note 里不写数字，hostname 里的数字除外。
 - 不写「建议关注」「请及时处理」「总体平稳」这类对谁都成立的话。
+- 思考简明，确定排序与理由后立即输出 JSON，不要反复推演措辞。
 
 对照：
 - 不好：「风扇故障，已持续多天，建议尽快处理。」
@@ -119,7 +120,7 @@ USE_CASE = UseCase(
     prompt_version=PROMPT_VERSION,
     system_prompt=SYSTEM_PROMPT,
     answer_schema=ANSWER_SCHEMA,
-    max_tokens=6000,  # thinking models spend ~2k tokens before the answer (LAN-192 eval)
+    max_tokens=24000,  # thinking models exceeded 6000 on multi-risk production nights (LAN-289); matches logs-v3 under 32k context
     temperature=0.2,
 )
 

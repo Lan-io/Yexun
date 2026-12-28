@@ -778,6 +778,38 @@
   font-weight: 400;
   color: var(--ink-2);
 }
+.ai-progress {
+  margin-top: 10px;
+}
+.ai-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--off);
+  overflow: hidden;
+}
+.ai-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ink-2);
+  transition: width var(--quick) var(--ease);
+}
+.ai-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-track > span {
+    transition: none;
+  }
+}
 .ai-text ol {
   display: grid;
   gap: 7px;

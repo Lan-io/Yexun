@@ -96,7 +96,39 @@ class TestDescribe(unittest.TestCase):
 
     def test_never_run(self) -> None:
         view = runstate.describe(self.root, running=False, now=_NOW)
-        self.assertEqual((view["state"], view["result"], view["started_at"]), ("idle", None, None))
+        self.assertEqual((view["state"], view["result"], view["started_at"], view["progress"]), ("idle", None, None, None))
+
+    def test_running_progress_is_validated_and_cleared_when_finished(self) -> None:
+        runstate.write_running(
+            self.root,
+            started=_NOW,
+            progress={"processed": 3, "total": 5, "done": 2, "failed": 0, "retried": 1},
+        )
+        running = runstate.describe(self.root, running=True, now=_NOW)
+        self.assertEqual(running["progress"], {"processed": 3, "total": 5, "done": 2, "failed": 0, "retried": 1})
+        # Processed > total is clamped; malformed dicts become None.
+        runstate.write_running(
+            self.root,
+            started=_NOW,
+            progress={"processed": 9, "total": 5, "done": 5, "failed": 0, "retried": 0},
+        )
+        self.assertEqual(runstate.describe(self.root, running=True, now=_NOW)["progress"]["processed"], 5)
+        runstate.state_path(self.root).write_text(
+            json.dumps({"state": "running", "started_at": _NOW.isoformat(), "progress": {"processed": "x"}}),
+            encoding="utf-8",
+        )
+        self.assertIsNone(runstate.describe(self.root, running=True, now=_NOW)["progress"])
+        # Finished runs clear progress.
+        runstate.write_finished(self.root, started=_NOW, finished=_NOW, outcome="drained", result="success")
+        self.assertIsNone(runstate.describe(self.root, running=False, now=_NOW)["progress"])
+        # A stale running state flipped to failed clears progress too.
+        runstate.write_running(
+            self.root,
+            started=_NOW,
+            progress={"processed": 1, "total": 4, "done": 1, "failed": 0, "retried": 0},
+        )
+        interrupted = runstate.describe(self.root, running=False, now=_NOW + timedelta(minutes=5), lock_free=lambda: True)
+        self.assertEqual((interrupted["result"], interrupted["progress"]), ("failed", None))
 
     def test_finished_result_is_shown(self) -> None:
         runstate.write_finished(
@@ -681,8 +713,10 @@ class TestWebState(_Web):
         self.assertEqual(code, 200)
         self.assertEqual(body["state"], "idle")
         self.assertEqual(
-            set(body), {"state", "started_at", "finished_at", "result", "reason", "day", "enabled", "can_start"}
+            set(body),
+            {"state", "started_at", "finished_at", "result", "reason", "day", "progress", "enabled", "can_start"},
         )
+        self.assertIsNone(body["progress"])
         self.assertTrue(body["enabled"] and body["can_start"])
 
     def test_last_result_and_the_button_condition(self) -> None:

@@ -267,6 +267,21 @@ class TestProcessing(_Case):
         self.assertEqual(report.done, 1)
         self.assertEqual(report.errors, ["build:broken:ValueError"])
 
+    def test_on_progress_emits_initial_and_per_item_counts(self) -> None:
+        second = _input()
+        second["date"] = "2026-12-14b"
+        snapshots: list[dict[str, int]] = []
+        report = self.run_once(_registry([("a", _input()), ("b", second)]), on_progress=snapshots.append)
+        self.assertEqual((report.outcome, report.done), ("drained", 2))
+        self.assertEqual(
+            snapshots,
+            [
+                {"processed": 0, "total": 2, "done": 0, "failed": 0, "retried": 0},
+                {"processed": 1, "total": 2, "done": 1, "failed": 0, "retried": 0},
+                {"processed": 2, "total": 2, "done": 2, "failed": 0, "retried": 0},
+            ],
+        )
+
 
 class TestAging(_Case):
     def test_expired_after_seven_days_and_pruned_after_thirty(self) -> None:

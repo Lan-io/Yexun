@@ -166,7 +166,23 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
         raise
 
 
-def write_running(root: Path, *, started: datetime) -> None:
+def _clean_progress(raw: Any) -> dict[str, int] | None:
+    """Validate optional queue progress written while a pass is running (LAN-289)."""
+    if not isinstance(raw, dict):
+        return None
+    keys = ("processed", "total", "done", "failed", "retried")
+    out: dict[str, int] = {}
+    for key in keys:
+        val = raw.get(key)
+        if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+            return None
+        out[key] = val
+    if out["processed"] > out["total"]:
+        out["processed"] = out["total"]
+    return out
+
+
+def write_running(root: Path, *, started: datetime, progress: dict[str, int] | None = None) -> None:
     _write_json(
         state_path(root),
         {
@@ -177,6 +193,7 @@ def write_running(root: Path, *, started: datetime) -> None:
             "outcome": None,
             "result": None,
             "reason": None,
+            "progress": _clean_progress(progress),
         },
     )
 
@@ -194,6 +211,7 @@ def write_finished(
             "outcome": outcome,
             "result": result,
             "reason": reason,
+            "progress": None,
         },
     )
 
@@ -240,6 +258,7 @@ def describe(
     """
     saved = read_state(root) or {}
     state = saved.get("state") if saved.get("state") in (RUNNING, FINISHED) else IDLE
+    progress = _clean_progress(saved.get("progress")) if state == RUNNING else None
     view: dict[str, Any] = {
         "state": state,
         "started_at": saved.get("started_at"),
@@ -247,21 +266,30 @@ def describe(
         "result": saved.get("result"),
         "reason": saved.get("reason"),
         "day": saved.get("day"),
+        "progress": progress,
     }
     if running:
         if state != RUNNING:
             # The new run has not written its own state yet: the old result is not current.
-            view.update(state=RUNNING, started_at=None, finished_at=None, day=None, result=None, reason=None)
+            view.update(
+                state=RUNNING,
+                started_at=None,
+                finished_at=None,
+                day=None,
+                result=None,
+                reason=None,
+                progress=None,
+            )
         return view
     if state == RUNNING:
         if lock_free is not None and lock_free():
             again = read_state(root) or {}
             if again.get("state") == RUNNING and again.get("started_at") == saved.get("started_at"):
-                view.update(state=FINISHED, finished_at=None, result=FAILED, reason=REASON_INTERRUPTED)
+                view.update(state=FINISHED, finished_at=None, result=FAILED, reason=REASON_INTERRUPTED, progress=None)
                 return view
             if again != saved:  # the run finished, or a new one started, between the two reads
                 return describe(root, running=False, now=now)
         started = _parse(saved.get("started_at"))
         if started is None or now - started > STALE_AFTER:
-            view.update(state=FINISHED, finished_at=None, result=FAILED, reason=REASON_INTERRUPTED)
+            view.update(state=FINISHED, finished_at=None, result=FAILED, reason=REASON_INTERRUPTED, progress=None)
     return view
