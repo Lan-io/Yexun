@@ -28,6 +28,14 @@ test("each state without an answer is one sentence", () => {
   const note = (extra) => view({ assist: none, ...extra }).note;
   assert.equal(note({ run: run({ state: "never", started_at: null, finished_at: null, result: null }), minutes: 9 * 60 }), "今日 13:00 运行，尚无结果。");
   assert.equal(note({ run: run({ state: "running", finished_at: null, result: null }) }), "运行中，13:00 开始。");
+  assert.deepEqual(
+    view({ assist: none, run: run({ state: "running", finished_at: null, result: null, progress: { processed: 3, total: 6, done: 3, failed: 0, retried: 0 } }) }).progress,
+    { processed: 3, total: 6, percent: 50, ratio: "3 / 6", detail: "完成 3" },
+  );
+  assert.equal(
+    view({ admin: false, run: run({ state: "running", progress: { processed: 3, total: 6, done: 3, failed: 0, retried: 0 } }), assist: none }).progress,
+    null,
+  );
   assert.match(note({ run: run({ result: "skipped", reason: "host_offline" }) }), /^今日 13:04 跳过，.+。$/);
   assert.equal(note({ run: run({ result: "failed" }) }), "今日 13:04 失败，没有结果。");
   assert.equal(

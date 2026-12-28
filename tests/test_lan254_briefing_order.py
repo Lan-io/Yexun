@@ -68,7 +68,8 @@ REPEATING = {
 
 class PromptTests(unittest.TestCase):
     def test_new_prompt_version(self) -> None:
-        self.assertEqual(briefing.PROMPT_VERSION, "briefing-v2")
+        self.assertEqual(briefing.PROMPT_VERSION, "briefing-v3")
+        self.assertEqual(briefing.USE_CASE.max_tokens, 24000)
 
     def test_the_prompt_never_breaks_its_own_rules(self) -> None:
         # The wording it offers for a quiet night and the good example hold no figure and no fault name.

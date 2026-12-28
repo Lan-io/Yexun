@@ -3,7 +3,7 @@
  * worded by `lib/pipeline.ts`); of an older night only what its files hold is said.
  */
 import type { AssistPayload, DeviceCard, FleetPayload, MatrixCell, PipelinePayload, PipelineStage, RunSummary } from "../../api/types";
-import { skipReason, type AssistRun } from "../../lib/assistRun.ts";
+import { progressView, skipReason, type AssistRun } from "../../lib/assistRun.ts";
 import { stageDue, stageLabel, stageReason, waitMinutes } from "../../lib/pipeline.ts";
 import { monthDay } from "./dates.ts";
 import { clock, durationText, secondsBetween, stampSeconds } from "./units.ts";
@@ -163,7 +163,11 @@ export function aiStage({ date, lastNight, hasReport, assist, run, today, minute
   const off = assist !== null && !assist.configured && briefing?.state === "none" && !run?.enabled;
   if (off) return { name, state: "未启用", dot: "wait", lines: [] };
   if (lastNight && run?.enabled) {
-    if (run.state === "running") return { name, state: "运行中", dot: "go", lines: clock(run.started_at) ? [`${clock(run.started_at)} 开始`] : [] };
+    if (run.state === "running") {
+      const progress = progressView(run);
+      const lines = [clock(run.started_at) ? `${clock(run.started_at)} 开始` : "", progress ? `已处理 ${progress.ratio}` : ""].filter(Boolean);
+      return { name, state: "运行中", dot: "go", lines };
+    }
     const stamp = run.finished_at ?? run.started_at;
     if (run.state === "finished" && stamp?.startsWith(today)) {
       const times = span(run.started_at, run.finished_at);

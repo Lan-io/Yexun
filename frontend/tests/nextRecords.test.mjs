@@ -316,6 +316,10 @@ test("collection: AI 解读", () => {
   assert.deepEqual(say({ run: went(), assist: assist({ state: "failed" }) }).slice(0, 3), ["失败", "bad", "回答未通过检查"]);
   assert.deepEqual(say({ run: went(), assist: assist({ state: "none" }), hasReport: false }), ["没有内容可解读", "wait"]);
   assert.deepEqual(say({ run: went({ state: "running", finished_at: null }) }), ["运行中", "go", "13:00:02 开始"]);
+  assert.deepEqual(
+    say({ run: went({ state: "running", finished_at: null, progress: { processed: 4, total: 10, done: 4, failed: 0, retried: 0 } }) }),
+    ["运行中", "go", "13:00:02 开始", "已处理 4 / 10"],
+  );
   const before = went({ started_at: `${day(-1)}T13:00:02`, finished_at: `${day(-1)}T13:06:20` });
   assert.deepEqual(say({ run: before, minutes: 600 }), ["未到点", "wait", "13:00"]);
   assert.deepEqual(say({ run: before, minutes: 900 }).slice(0, 2), ["未运行", "bad"]);

@@ -283,6 +283,7 @@ def run_once(
     transport: Transport = urllib_transport,
     budget_s: float = DEFAULT_BUDGET_S,
     monotonic: Callable[[], float] = time.monotonic,
+    on_progress: Callable[[dict[str, int]], None] | None = None,
 ) -> RunReport:
     """One pass of the daily model task. Never raises for a host or model problem."""
     if not settings.enabled:
@@ -322,6 +323,31 @@ def run_once(
             _save(root, it)
             report.expired += 1
 
+    def _actionable(it: dict[str, Any]) -> bool:
+        if it.get("state") != QUEUED:
+            return False
+        reg = registry.get(str(it.get("use_case")))
+        if reg is not None and host is not None and not host.accepts(reg.use_case.level):
+            return False
+        return True
+
+    total = sum(1 for it in items if _actionable(it))
+    processed = 0
+
+    def _emit() -> None:
+        if on_progress is None:
+            return
+        on_progress(
+            {
+                "processed": processed,
+                "total": total,
+                "done": report.done,
+                "failed": report.failed,
+                "retried": report.retried,
+            }
+        )
+
+    _emit()
     channel = ModelChannel(root)
     started = monotonic()
     for it in items:
@@ -345,6 +371,8 @@ def run_once(
             it["last_error"] = "unknown_use_case" if reg is None else "no_input"
             _save(root, it)
             report.failed += 1
+            processed += 1
+            _emit()
             continue
 
         try:
@@ -372,6 +400,8 @@ def run_once(
                     it["state"] = FAILED
                     report.failed += 1
             _save(root, it)
+            processed += 1
+            _emit()
             continue
 
         it["attempts"] = int(it.get("attempts") or 0) + 1
@@ -384,6 +414,8 @@ def run_once(
             it["result"] = out.relative_to(Path(root)).as_posix()
             _save(root, it)
             report.done += 1
+            processed += 1
+            _emit()
             continue
 
         it["last_error"] = (result.errors[0] if result.errors else "failed")[:200]
@@ -399,6 +431,8 @@ def run_once(
         else:
             report.retried += 1
         _save(root, it)
+        processed += 1
+        _emit()
         if transport_failed:
             # The host stopped answering mid-run; try again next time.
             report.outcome = "offline"

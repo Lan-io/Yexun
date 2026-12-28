@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { api, useResource } from "../../../api/client";
 import type { AssistBriefing, AssistPayload } from "../../../api/types";
 import { splitLead } from "../../../lib/assist";
-import { buttonText } from "../../../lib/assistRun";
+import { buttonText, type ProgressView } from "../../../lib/assistRun";
 import { aiView } from "../../lib/ai";
 import { batchOpen } from "../../lib/batch";
 import { taipeiMinutes, taipeiToday } from "../../lib/dates";
@@ -45,6 +45,7 @@ export function AiBox({ hasReport, onDevice }: { hasReport: boolean; onDevice: (
     <section className="pane ai" aria-label="AI 解读">
       <h2>AI 解读 · 仅供参考</h2>
       {view.answer ? <Answer key={date} briefing={view.answer} onDevice={onDevice} /> : <p className="ai-none">{view.note}</p>}
+      {view.progress && <RunProgressBar progress={view.progress} />}
       <footer>
         <span>{view.stamp && `${view.stamp}，本地模型`}</span>
         {view.canRun && (
@@ -59,6 +60,28 @@ export function AiBox({ hasReport, onDevice }: { hasReport: boolean; onDevice: (
         )}
       </footer>
     </section>
+  );
+}
+
+function RunProgressBar({ progress }: { progress: ProgressView }) {
+  return (
+    <div className="ai-progress">
+      <div
+        className="ai-track"
+        role="progressbar"
+        aria-label="AI 解读队列进度"
+        aria-valuenow={progress.processed}
+        aria-valuemin={0}
+        aria-valuemax={progress.total}
+        aria-valuetext={`${progress.ratio}，${progress.detail}`}
+      >
+        <span style={{ width: `${progress.percent}%` }} />
+      </div>
+      <div className="ai-progress-meta">
+        <span>{progress.detail}</span>
+        <span>{progress.ratio}</span>
+      </div>
+    </div>
   );
 }
 

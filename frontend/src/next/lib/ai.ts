@@ -1,6 +1,6 @@
 /** LAN-244: what the 「AI 解读」 box of the overview says. Pure. The text of an answer is the model's, unchanged. */
 import type { AssistBriefing, AssistPayload } from "../../api/types";
-import { skipReason, type AssistRun } from "../../lib/assistRun.ts";
+import { progressView, skipReason, type AssistRun, type ProgressView } from "../../lib/assistRun.ts";
 import { monthDay } from "./dates.ts";
 
 /** Daily start of AI-OM-assist (docs/assist.md); the longest pass takes about an hour. */
@@ -15,6 +15,8 @@ export interface AiView {
   stamp: string;
   /** One sentence in place of an answer. */
   note: string;
+  /** Live queue progress while an administrator watches a running pass (LAN-289). */
+  progress: ProgressView | null;
   /** Administrators, on the newest night only. */
   canRun: boolean;
 }
@@ -60,12 +62,14 @@ export function aiView(input: AiInput): AiView {
   const briefing = assist?.briefing;
   const answer = briefing?.state === "done" && briefing.summary ? briefing : null;
   const usable = admin && run !== null && run.enabled;
+  const canRun = usable && input.lastNight && input.hasReport;
   const view: AiView = {
     show: Boolean(answer || assist?.configured || (briefing && briefing.state !== "none") || usable),
     answer,
     stamp: answer ? stampText(answer.finished_at, input.today) : "",
     note: "",
-    canRun: usable && input.lastNight && input.hasReport,
+    progress: canRun ? progressView(run) : null,
+    canRun,
   };
   if (answer) return view;
   if (!input.hasReport) view.note = input.open ? "日批进行中，没有解读。" : `${input.word}简报未生成，没有解读。`;
