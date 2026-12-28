@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-290: Raise `log_triage` retry `temperature` after `max_tokens` cutoffs (2026-12-28)
+
+- **Changed** (`src/aion/assist/run.py`, `src/aion/assist/queue.py`, `src/aion/assist/logs.py`): added optional `UseCase.cutoff_retry_temperatures` (default `()`) and `retry_temperature()` (capped at `0.8`, never lowering below base). `logs-v3` opts into `(0.5, 0.7)` so retries strictly after `transport: answer cut off at max_tokens` break deterministic thinking loops (`2026-12-28` looped twice at `temperature=0.2`). Non-cutoff retries keep `0.2`, `provenance.temperature` records overrides, and `ANSWER_TOKENS` stays `24000` (since `12-26`/`12-27` passed at ~10k–14.7k tokens).
+- **Docs & Tests**: updated `docs/assist.md`, `tests/test_lan191_assist_queue.py`, and `tests/test_lan193_logs.py`.
+- **Boundary**: `briefing-v3`, `fault-guide-v2`, `config/`, `deploy/`, guardrails, `PROMPT_VERSION`, and `input_hash` unchanged; no new dependency.
+
 ### LAN-289: Raise briefing `max_tokens` to 24000 and add live AI queue progress (2026-12-28)
 
 - **Fixed** (`src/aion/assist/briefing.py`, `briefing-v3`): raised `max_tokens` from `6000` to `24000` (matching `logs-v3`, fits 32K context) and added a concise-thinking hint after production `2026-12-26..28` briefing runs all hit `answer cut off at max_tokens`.

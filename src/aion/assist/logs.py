@@ -44,9 +44,13 @@ LINE_MAX = 240
 # ~2 chars per token for log JSON: ~3.75k tokens of input. Staying under 7.5k chars trims per-line
 # noise while keeping every device in the round-robin share, leaving room for ``ANSWER_TOKENS`` in 32k.
 INPUT_CHARS = 7500
-# Grouping is thinking-heavy: 16000 still ran out on 31-line multi-vendor days (LAN-267).
+# Grouping is thinking-heavy: 16000 still ran out on 31-line multi-vendor days (LAN-267),
+# and 2026-12-26/27 production passes took ~10k-14.7k tokens, so 24000 stays as the ceiling.
 # Keep input + schema + ANSWER_TOKENS strictly below 32768 tokens.
 ANSWER_TOKENS = 24000
+# LAN-290: raise temperature on retries after ``max_tokens`` cutoffs to break deterministic
+# thinking loops seen at temperature=0.2 (two identical ~6m52s cutoffs on 2026-12-28).
+CUTOFF_RETRY_TEMPERATURES: tuple[float, ...] = (0.5, 0.7)
 _GROUP_MAX = 8
 
 SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某一天各台网络设备近 24 小时的日志行里，现有告警规则都没识别出来的那部分（密文已遮挡，同一类消息只留一条样例，count 是这一类在当天出现的次数）。
@@ -216,6 +220,7 @@ USE_CASE = UseCase(
     answer_schema=ANSWER_SCHEMA,
     max_tokens=ANSWER_TOKENS,
     temperature=0.2,
+    cutoff_retry_temperatures=CUTOFF_RETRY_TEMPERATURES,
     extra_check=check_answer,
     annotate=annotate,
 )

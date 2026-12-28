@@ -73,6 +73,19 @@ _CONTENT_ERRORS = (
     "answer cut off at max_tokens",
 )
 
+_CUTOFF_ERROR = "transport: answer cut off at max_tokens"
+_MAX_RETRY_TEMPERATURE = 0.8
+
+
+def retry_temperature(use_case: UseCase, *, attempts: int, last_error: Any) -> float | None:
+    """Next temperature after a prior ``max_tokens`` cutoff, or ``None`` to keep the base value."""
+    schedule = use_case.cutoff_retry_temperatures
+    if not schedule or attempts <= 0 or last_error != _CUTOFF_ERROR:
+        return None
+    picked = min(float(schedule[min(attempts - 1, len(schedule) - 1)]), _MAX_RETRY_TEMPERATURE)
+    return round(picked, 2) if picked > use_case.temperature else None
+
+
 # A builder returns (key, model_input) pairs for one day; key is short and stable.
 Builder = Callable[[Path, str, list[dict[str, Any]]], list[tuple[str, Any]]]
 
@@ -375,11 +388,21 @@ def run_once(
             _emit()
             continue
 
+        override_temp = retry_temperature(
+            reg.use_case,
+            attempts=int(it.get("attempts") or 0),
+            last_error=it.get("last_error"),
+        )
         try:
             # LAN-208: one request at a time on the model host, cockpit questions first.
             with channel.turn(question=False, wait_s=CHANNEL_WAIT_S):
                 result = run_use_case(
-                    settings, reg.use_case, it["input"], inventory=inventory, transport=transport
+                    settings,
+                    reg.use_case,
+                    it["input"],
+                    inventory=inventory,
+                    transport=transport,
+                    temperature=override_temp,
                 )
         except ChannelBusy:
             report.outcome = "qa_busy"  # the item stays queued for the next run

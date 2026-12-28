@@ -48,6 +48,9 @@ class UseCase:
     answer_schema: dict[str, Any]
     max_tokens: int = 2048
     temperature: float = 0.2
+    # LAN-290: optional temperatures tried on retries after ``answer cut off at max_tokens``
+    # (index 0 for the first retry, index 1 for the second). Empty leaves retries unchanged.
+    cutoff_retry_temperatures: tuple[float, ...] = ()
     # LAN-193: use-case checks after the common ones (errors → failed), and a step that
     # adds program-side data (never model text) to a checked answer before it is kept.
     extra_check: Callable[[dict[str, Any], Any], list[str]] | None = None
@@ -117,6 +120,7 @@ def run_use_case(
     salt: bytes | None = None,
     clock: Callable[[], str] = _now,
     evaluation: bool = False,
+    temperature: float | None = None,
 ) -> AssistResult:
     """Run ``use_case`` on ``model_input`` (already masked and minimal, with real names).
 
@@ -143,6 +147,7 @@ def run_use_case(
     except ConfigError as exc:
         raise AssistRefused("no_token", str(exc)) from exc
 
+    used_temperature = use_case.temperature if temperature is None else temperature
     provenance: dict[str, Any] = {
         "host": host.name,
         "model": host.model,
@@ -152,6 +157,8 @@ def run_use_case(
         "input_sha256": input_hash(use_case, model_input),
         "started_at": clock(),
     }
+    if temperature is not None:
+        provenance["temperature"] = used_temperature
     client = ChatClient(host, token, transport)
     if not client.probe():
         raise AssistRefused("offline", host.name)
@@ -165,7 +172,7 @@ def run_use_case(
             messages,
             schema_name=use_case.name,
             schema=use_case.answer_schema,
-            temperature=use_case.temperature,
+            temperature=used_temperature,
             max_tokens=use_case.max_tokens,
         )
     except AssistTransportError as exc:
