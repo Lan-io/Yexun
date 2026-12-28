@@ -70,8 +70,9 @@ def _secret(path: Path, text: str) -> None:
 
 
 def _write(path: Path, text: str) -> None:
+    """Plant exact UTF-8 bytes. ``write_text`` would turn LF into CRLF on Windows."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_bytes(text.encode("utf-8"))
 
 
 def _auth_db(path: Path, extra: tuple[tuple[str, str], ...] = ()) -> None:
@@ -189,7 +190,7 @@ class PlatformBackupTests(unittest.TestCase):
         try:
             os.symlink(outside, link)
         except OSError:
-            link.write_text("not-a-link\n", encoding="utf-8")
+            link.write_bytes(b"not-a-link\n")
 
     def _backup(self, **kwargs: object) -> dict[str, object]:
         self._plant()
