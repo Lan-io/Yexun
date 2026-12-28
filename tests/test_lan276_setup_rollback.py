@@ -137,6 +137,8 @@ def _health_wipe(path: Path, log: Path, conf: Path) -> None:
 
 def _task(path: Path, root: Path, log: Path) -> None:
     # Hash the password file. Do not print it: "!" and "^" are batch metacharacters.
+    # certutil's first line is "SHA256 hash of <path>:". skip=1 keeps the hash.
+    # findstr cannot do this: a space splits patterns, and [0-9] is not a range.
     _cmd(
         path,
         [
@@ -152,11 +154,12 @@ def _task(path: Path, root: Path, log: Path) -> None:
             'set "FAIL=0"',
             'if exist "!ROOT!\\!PHASE!\\!ACTION!\\!NAME!" set "FAIL=1"',
             'set "HASH=-"',
-            'if not exist "!PASSFILE!" goto hashed',
-            'certutil -hashfile "!PASSFILE!" SHA256 2>nul | findstr /r "^[0-9A-Fa-f][0-9A-Fa-f] [0-9A-Fa-f][0-9A-Fa-f] " > "!LOG!.hash"',
-            'set /p HASH=<"!LOG!.hash"',
-            ":hashed",
-            'if not "!HASH!"=="-" set "HASH=!HASH: =!"',
+            'set "GOT="',
+            "if exist \"!PASSFILE!\" for /f \"skip=1 delims=\" %%H in ('certutil -hashfile \"!PASSFILE!\" SHA256 2^>nul') do if not defined GOT (",
+            '  set "HASH=%%H"',
+            '  set "GOT=1"',
+            ")",
+            'if defined GOT set "HASH=!HASH: =!"',
             'set "STATUS=OK"',
             'if "!FAIL!"=="1" set "STATUS=FAIL"',
             '>>"!LOG!" echo !ACTION! !NAME! !STATUS! !PHASE! !HASH!',
