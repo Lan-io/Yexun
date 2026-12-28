@@ -6,6 +6,7 @@ The end-to-end part needs an ``nginx`` program and ``openssl``; CI runs it on Li
 from __future__ import annotations
 
 import difflib
+import gzip
 import http.client
 import json
 import os
@@ -71,6 +72,30 @@ def test_the_two_templates_differ_only_where_sign_in_does() -> None:
     one, two = (LOCATION.sub("", _active(path)).splitlines() for path in TEMPLATES.values())
     lines = [line for line in difflib.ndiff(one, two) if line[0] in "+-" and line[2:].strip()]
     assert len(lines) == 4 and all("X-Aion-Gate" in line for line in lines)
+
+
+def test_gzip_policy_is_the_same_on_both_templates() -> None:
+    """LAN-276: one gzip policy, and /export/ still asks the sign-in service for the user."""
+
+    def gzip_lines(path: Path) -> list[str]:
+        return [line.strip() for line in _active(path).splitlines() if line.strip().startswith("gzip")]
+
+    gate, accounts = gzip_lines(TEMPLATES["gate"]), gzip_lines(TEMPLATES["accounts"])
+    assert gate == accounts and gate
+    text = " ".join(gate)
+    for token in (
+        "gzip on;", "gzip_vary on;", "gzip_proxied any;", "gzip_min_length 256;", "text/css",
+        "text/javascript", "application/javascript", "application/json", "image/svg+xml",
+    ):
+        assert token in text, token
+    for path in TEMPLATES.values():
+        body = _locations(_active(path))["^~ /export/"]
+        assert "auth_request /_gate/" in body
+        assert "auth_request_set $aion_user $upstream_http_x_aion_user;" in body
+    # The sign-in-only location diff is unchanged by the shared gzip lines (they sit outside locations).
+    old, new = (_locations(_active(TEMPLATES[mode])) for mode in ("gate", "accounts"))
+    changed = {name for name in old.keys() | new.keys() if old.get(name) != new.get(name)}
+    assert "^~ /export/" in changed and len(changed) == 12
 
 
 def test_every_address_is_behind_the_right_check() -> None:
@@ -428,6 +453,77 @@ def test_accounts_without_an_account_file_lets_nobody_in(stack: Callable[[str], 
         code, body, _ = ann.call("GET", path)
         assert code == want and body, path
     assert Cockpit.seen == []
+
+
+_GZIP_CACHE = "private, max-age=31536000, immutable"
+_GZIP_BODIES = {
+    "/assets/app.js": (b"/*js*/" + b"x" * 400, "text/javascript"),
+    "/assets/app.css": (b"/*css*/" + b"y" * 400, "text/css"),
+    "/assets/app.json": (b'{"k":"' + b"z" * 400 + b'"}', "application/json"),
+    "/assets/mark.svg": (b"<svg>" + b"<g/>" * 90 + b"</svg>", "image/svg+xml"),
+    "/assets/tiny.js": (b"tiny", "text/javascript"),
+}
+
+
+class _AssetBackend(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib signature
+        return
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib name
+        spec = _GZIP_BODIES.get(urlparse(self.path).path)
+        if spec is None:
+            self.send_error(404)
+            return
+        body, ctype = spec
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", _GZIP_CACHE)
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def _raw(port: int, path: str, cookie: str, encoding: str | None) -> tuple[int, bytes, http.client.HTTPMessage]:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+    conn = http.client.HTTPSConnection("127.0.0.1", port, timeout=10, context=context)
+    headers = {"Cookie": cookie}
+    if encoding is not None:
+        headers["Accept-Encoding"] = encoding
+    conn.request("GET", path, headers=headers)
+    res = conn.getresponse()
+    got = res.status, res.read(), res.headers
+    conn.close()
+    return got
+
+
+def test_gzip_encodes_js_css_json_and_svg(tmp_path: Path) -> None:
+    """LAN-276: a gzip client gets the original bytes back; a plain client does not, and Cache-Control stays."""
+    for path, (body, _ctype) in _GZIP_BODIES.items():
+        assert (len(body) > 256) is (path != "/assets/tiny.js"), path
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _AssetBackend)
+    with web_stack(tmp_path, server) as start:
+        for mode in ("gate", "accounts"):
+            port = start(mode)
+            visitor = Visitor(port)
+            if mode == "gate":
+                assert visitor.call("POST", "/_gate/login", {"code": CODE})[0] in (302, 303)
+            else:
+                visitor.login("ann")
+            cookie = "; ".join(f"{name}={value}" for name, value in visitor.cookies.items())
+            for path, (body, _ctype) in _GZIP_BODIES.items():
+                plain = _raw(port, path, cookie, None)
+                packed = _raw(port, path, cookie, "gzip")
+                assert plain[0] == packed[0] == 200, (mode, path, plain[0], packed[0])
+                assert plain[2].get("Cache-Control") == packed[2].get("Cache-Control") == _GZIP_CACHE
+                assert plain[1] == body, (mode, path)
+                assert "gzip" not in (plain[2].get("Content-Encoding") or ""), (mode, path)
+                if path == "/assets/tiny.js":
+                    assert packed[2].get("Content-Encoding") in (None, "")
+                    assert packed[1] == body
+                    continue
+                assert packed[2].get("Content-Encoding") == "gzip", (mode, path, dict(packed[2]))
+                assert gzip.decompress(packed[1]) == body, (mode, path)
 
 
 def test_gate_mode_is_as_before(stack: Callable[[str], int]) -> None:

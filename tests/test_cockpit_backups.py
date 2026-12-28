@@ -12,7 +12,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,7 @@ _SRC = _ROOT / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from aion.cockpit.api import ApiResponse, backup_access_line, dispatch, serve  # noqa: E402
+from aion.cockpit.api import ApiResponse, dispatch, download_audit_line, serve  # noqa: E402
 from aion.cockpit.index import rebuild_index  # noqa: E402
 
 TODAY = date(2026, 11, 20)
@@ -439,11 +439,23 @@ class BackupDownloadTests(unittest.TestCase):
         self._assert_404("/export/daily_inspection.html?date=2026-11-02", "export_missing")
 
     def test_access_line_has_no_body(self) -> None:
-        line = backup_access_line(("dev-a", "2026-11-02", 42), "10.1.2.3")
-        self.assertRegex(
-            line,
-            r"^backup-download time=\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} device=dev-a date=2026-11-02 ip=10.1.2.3 bytes=42$",
+        line = download_audit_line(
+            user="boss",
+            file="/export/backup/2026-11-02/dev-a.cfg",
+            day="2026-11-02",
+            http_status=200,
+            sent=42,
+            state="complete",
+            client_ip="10.1.2.3",
+            now=datetime(2026, 11, 2, 3, 4, 5),
         )
+        self.assertEqual(
+            line,
+            "download-audit time=2026-11-02 03:04:05 user=boss "
+            "file=/export/backup/2026-11-02/dev-a.cfg date=2026-11-02 http=200 bytes=42 "
+            "status=complete ip=10.1.2.3 transferred=已传输:响应体写入字节",
+        )
+        self.assertNotIn("PubComm42", line)
 
     def test_served_download_logs_one_line(self) -> None:
         httpd = serve(self.root, port=0)
@@ -469,10 +481,17 @@ class BackupDownloadTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
         self.assertEqual(body, _CFG_BODY)
-        lines = [ln for ln in err.getvalue().splitlines() if ln]
-        self.assertEqual(len(lines), 2, lines)
-        self.assertIn("device=dev-a date=2026-11-02 ip=172.16.9.9 bytes=", lines[0])
+        missing = dispatch(self.root, "GET", "/export/backup/2026-11-04/dev-a.cfg")
+        self.assertEqual(missing.status, 404)
+        lines = [ln for ln in err.getvalue().splitlines() if ln.startswith("download-audit")]
+        self.assertEqual(len(lines), 3, err.getvalue())
+        self.assertIn(
+            f"user=- file=/export/backup/2026-11-02/dev-a.cfg date=2026-11-02 http=200 bytes={len(body)} status=complete ip=172.16.9.9",
+            lines[0],
+        )
         self.assertIn("ip=127.0.0.1", lines[1])
+        self.assertIn(f"http=404 bytes={len(missing.body)} status=missing", lines[2])
+        self.assertNotIn("status=complete", lines[2])
         self.assertNotIn("PubComm42", err.getvalue())
 
 

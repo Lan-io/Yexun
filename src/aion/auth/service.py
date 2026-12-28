@@ -283,6 +283,8 @@ def make_handler(
             account, ok = session.account, allowed(session.account)
             uri = self.headers.get("X-Original-URI") or ""
             if name == "auth-export":
+                # Authorization only, written before any file is sent. It is not a completed
+                # transfer. The cockpit counts the bytes it actually writes onto the response.
                 what, note = download_of(uri, date.today())
                 kind = "export" if ok else "export_denied"
                 store.audit(kind, actor=account.username, target=what, ip=client_ip(self), **note)

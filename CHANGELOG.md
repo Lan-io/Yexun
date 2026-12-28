@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-276: Web upgrade pre-check, gzip, and download-audit reconciliation (2026-12-28)
+
+- **Changed** (`deploy/aiom/setup_aion_web.ps1`): native exit codes stop the upgrade. Files are copied to a timestamped backup before replacement. `nginx -t` (step `nginx-test`) runs on `nginx.next.conf` before the live file changes. A health probe (step `health-probe`) runs after. Failure restores those files and checks the restore. A failed restore exits 2 and says `rollback failed`.
+- **Changed** (`deploy/aiom/nginx-aion-aiom.conf`, `nginx-aion-aiom-accounts.conf`): the same built-in gzip policy for CSS, JavaScript, JSON, SVG, and XML. `/export/` copies `X-Aion-User` from the sign-in subrequest. A browser-supplied name is not used.
+- **Changed** (`src/aion/cockpit/api.py`): each `/export/` response writes one `download-audit` line. 「已传输」 is the number of bytes written onto the response body, not the file size and not a TCP acknowledgement. Status is `complete`, `missing`, `interrupted`, or `failed`.
+- **Boundary**: rollback does not undo `aionweb`, certificates, the firewall rule, or the task password. `export` and `export_denied` rows are unchanged. No production nginx edit and no new dependency. Stdlib response writes do not report TCP-acked bytes.
+
 ### LAN-290: Raise `log_triage` retry `temperature` after `max_tokens` cutoffs (2026-12-28)
 
 - **Changed** (`src/aion/assist/run.py`, `src/aion/assist/queue.py`, `src/aion/assist/logs.py`): added optional `UseCase.cutoff_retry_temperatures` (default `()`) and `retry_temperature()` (capped at `0.8`, never lowering below base). `logs-v3` opts into `(0.5, 0.7)` so retries strictly after `transport: answer cut off at max_tokens` break deterministic thinking loops (`2026-12-28` looped twice at `temperature=0.2`). Non-cutoff retries keep `0.2`, `provenance.temperature` records overrides, and `ANSWER_TOKENS` stays `24000` (since `12-26`/`12-27` passed at ~10k–14.7k tokens).

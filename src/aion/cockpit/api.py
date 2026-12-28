@@ -16,6 +16,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import mimetypes
+import posixpath
 import re
 import sys
 from dataclasses import dataclass
@@ -114,7 +115,8 @@ class ApiResponse:
     body: bytes
     content_type: str = "application/json; charset=utf-8"
     extra_headers: tuple[tuple[str, str], ...] = ()
-    # Set on a served config backup: (device_id, date, bytes) for the access log line.
+    # Served config backup: (device_id, date, file size). The download-audit line does not
+    # use this size; it counts bytes written onto the response body.
     audit: tuple[str, str, int] | None = None
 
 
@@ -238,16 +240,132 @@ def export_backup(
     )
 
 
-def backup_access_line(
-    audit: tuple[str, str, int], client_ip: str, *, now: datetime | None = None
+_USER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{1,31}\Z")
+_BACKUP_IN_PATH = re.compile(r"^/export/backup/(\d{4}-\d{2}-\d{2})(?:/|$)")
+
+
+def service_user(header: str | None) -> str:
+    """Account name copied from the sign-in subrequest. Anything else is not a user."""
+    text = (header or "").strip()
+    return text if _USER_RE.fullmatch(text) else "-"
+
+
+def export_audit_target(raw: str, today: date) -> tuple[str, str]:
+    """Same path ``download_of`` stores, plus the day of the file.
+
+    A backup's day is the date in the path. Any other export uses the date query, or
+    today when that query is empty. A value that is not a date has no day.
+    """
+    parts = urlparse("/" + raw.lstrip("/") if raw.startswith("/") else raw)
+    asked = posixpath.normpath(unquote(parts.path))
+    path = "".join(ch for ch in asked if ch.isprintable())[:200]
+    if path.startswith("/export/backup/"):
+        found = _BACKUP_IN_PATH.match(path)
+        return path, found.group(1) if found else "-"
+    if not path.startswith("/export/"):
+        return path, "-"
+    raw_day = parse_qs(parts.query, keep_blank_values=True).get("date", [""])[0]
+    if not raw_day:
+        day = today.isoformat()
+        return f"{path}?date={day}", day
+    try:
+        day = parse_iso_date(raw_day).isoformat()
+    except ValueError:
+        return path, "-"
+    return f"{path}?date={day}", day
+
+
+def transfer_state(*, http_status: int, body_len: int, sent: int, finished: bool) -> str:
+    """``complete`` only when a 200 body was fully accepted. A finished 404 is ``missing``."""
+    if not finished or sent != body_len:
+        return "interrupted"
+    if http_status == 200:
+        return "complete"
+    if http_status == 404:
+        return "missing"
+    return "failed"
+
+
+def _log_field(value: str) -> str:
+    return "".join(ch for ch in value if ch.isprintable() and ch not in " \r\n\t")
+
+
+def download_audit_line(
+    *,
+    user: str,
+    file: str,
+    day: str,
+    http_status: int,
+    sent: int,
+    state: str,
+    client_ip: str,
+    now: datetime | None = None,
 ) -> str:
-    """One access-log line per served backup. Never carries the file body."""
-    device_id, day, size = audit
+    """One download line. ``sent`` is bytes written onto the response body.
+
+    「已传输」 is that count: not the file's size, and not bytes the client acknowledged.
+    The line has no file body, cookie, or token.
+    """
     stamp = (now or datetime.now()).replace(microsecond=0).isoformat(sep=" ")
     return (
-        f"backup-download time={stamp} device={device_id} date={day} "
-        f"ip={client_ip} bytes={size}"
+        f"download-audit time={stamp} user={_log_field(user)} file={_log_field(file)} "
+        f"date={_log_field(day)} http={http_status} bytes={sent} status={state} "
+        f"ip={_log_field(client_ip)} transferred=已传输:响应体写入字节"
     )
+
+
+def _export_request(raw: str) -> bool:
+    path = posixpath.normpath(unquote(urlparse(raw).path or "/"))
+    return path == "/export" or path.startswith("/export/")
+
+
+def _send_counted(connection: Any, body: bytes) -> tuple[int, bool]:
+    """Write ``body`` with ``send``. Return bytes accepted, and whether every byte was accepted.
+
+    ``send`` reports how many bytes it took. A short count or ``OSError`` stops the total
+    there. That total is not a TCP acknowledgement and not ``len(body)``.
+    """
+    sent = 0
+    view = memoryview(body)
+    try:
+        while sent < len(view):
+            chunk = connection.send(view[sent:])
+            if not isinstance(chunk, int) or chunk <= 0 or chunk > len(view) - sent:
+                return sent, False
+            sent += chunk
+    except OSError:
+        return sent, False
+    return sent, sent == len(view)
+
+
+def _emit_download(
+    *,
+    user: str,
+    raw_path: str,
+    http_status: int,
+    sent: int,
+    finished: bool,
+    body_len: int,
+    client_ip: str,
+) -> None:
+    file, day = export_audit_target(raw_path, date.today())
+    state = transfer_state(http_status=http_status, body_len=body_len, sent=sent, finished=finished)
+    try:
+        print(
+            download_audit_line(
+                user=user,
+                file=file,
+                day=day,
+                http_status=http_status,
+                sent=sent,
+                state=state,
+                client_ip=client_ip,
+            ),
+            file=sys.stderr,
+            flush=True,
+        )
+    except (OSError, ValueError, AttributeError):
+        pass  # no usable stderr; the bytes already went out, or did not
 
 
 def _clean_ip(value: str | None) -> str | None:
@@ -576,19 +694,22 @@ def make_handler(
             for key, value in response.extra_headers:
                 self.send_header(key, value)
             self.end_headers()
-            self.wfile.write(response.body)
-            if response.audit is not None:
-                client_ip = _clean_ip(self.headers.get("X-Real-IP")) or str(
-                    self.client_address[0]
+            if _export_request(self.path):
+                # Headers already left through sendall. The body is counted from send's
+                # return value. 「已传输」 is that count, not the file size and not a TCP ack.
+                sent, finished = _send_counted(self.connection, response.body)
+                _emit_download(
+                    user=service_user(self.headers.get("X-Aion-User")),
+                    raw_path=self.path,
+                    http_status=response.status,
+                    sent=sent,
+                    finished=finished,
+                    body_len=len(response.body),
+                    client_ip=_clean_ip(self.headers.get("X-Real-IP"))
+                    or str(self.client_address[0]),
                 )
-                try:
-                    print(
-                        backup_access_line(response.audit, client_ip),
-                        file=sys.stderr,
-                        flush=True,
-                    )
-                except (OSError, ValueError, AttributeError):
-                    pass  # no usable stderr; the download itself already went out
+                return
+            self.wfile.write(response.body)
 
         def do_GET(self) -> None:  # noqa: N802 — stdlib handler name
             self._answer("GET")
