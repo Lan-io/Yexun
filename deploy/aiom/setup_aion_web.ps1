@@ -67,6 +67,27 @@ function Set-Rights($name) {
   if ($LASTEXITCODE -ne 0) { throw "step account: secedit configure exit $LASTEXITCODE" }
   Remove-Item -Recurse -Force $tmp
 }
+function Get-BytesHash([string]$Path) {
+  # Get-FileHash disappears when Windows PowerShell 5.1 inherits a PowerShell 7 module path.
+  $sha = $null
+  $stream = $null
+  try {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::Open(
+      $Path,
+      [System.IO.FileMode]::Open,
+      [System.IO.FileAccess]::Read,
+      [System.IO.FileShare]::ReadWrite
+    )
+    $bytes = $sha.ComputeHash($stream)
+  } catch {
+    throw "step backup: hash of $Path failed: $($_.Exception.Message)"
+  } finally {
+    if ($stream) { $stream.Dispose() }
+    if ($sha) { $sha.Dispose() }
+  }
+  return ([System.BitConverter]::ToString($bytes)).Replace('-', '')
+}
 function Save-Previous([string]$Live) {
   if (-not $script:BackupDir) { throw 'step backup: no backup directory' }
   if (-not (Test-Path -LiteralPath $Live)) {
@@ -76,9 +97,7 @@ function Save-Previous([string]$Live) {
   $name = '{0}-{1}' -f @($script:Replaced).Count, [IO.Path]::GetFileName($Live)
   $dest = Join-Path $script:BackupDir $name
   Copy-Item -LiteralPath $Live -Destination $dest -Force -ErrorAction Stop
-  $before = (Get-FileHash -LiteralPath $Live -Algorithm SHA256).Hash
-  $after = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-  if ($before -ne $after) { throw "step backup: copy of $Live does not match" }
+  if ((Get-BytesHash $Live) -ne (Get-BytesHash $dest)) { throw "step backup: copy of $Live does not match" }
   $script:Replaced += @{ Live = $Live; Backup = $dest }
 }
 function Restore-ReplacedFiles {
@@ -87,9 +106,7 @@ function Restore-ReplacedFiles {
     try {
       if (-not (Test-Path -LiteralPath $item.Backup)) { $ok = $false; continue }
       Copy-Item -LiteralPath $item.Backup -Destination $item.Live -Force -ErrorAction Stop
-      $want = (Get-FileHash -LiteralPath $item.Backup -Algorithm SHA256).Hash
-      $got = (Get-FileHash -LiteralPath $item.Live -Algorithm SHA256).Hash
-      if ($want -ne $got) { $ok = $false }
+      if ((Get-BytesHash $item.Backup) -ne (Get-BytesHash $item.Live)) { $ok = $false }
     } catch { $ok = $false }
   }
   foreach ($path in @($script:Created)) {
@@ -174,9 +191,7 @@ function Install-NginxConfig {
   if (Test-Path -LiteralPath $live) {
     $dest = Join-Path $script:BackupDir 'nginx.conf'
     Copy-Item -LiteralPath $live -Destination $dest -Force -ErrorAction Stop
-    $before = (Get-FileHash -LiteralPath $live -Algorithm SHA256).Hash
-    $after = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-    if ($before -ne $after) { throw 'step backup: copy of nginx.conf does not match' }
+    if ((Get-BytesHash $live) -ne (Get-BytesHash $dest)) { throw 'step backup: copy of nginx.conf does not match' }
     $script:Replaced += @{ Live = $live; Backup = $dest }
   } else {
     $script:Created += $live
@@ -188,8 +203,8 @@ function Install-NginxConfig {
     throw "step nginx-install: $($_.Exception.Message)"
   }
   $script:Swapped = $true
-  $want = (Get-FileHash -LiteralPath $next -Algorithm SHA256).Hash
-  $got = (Get-FileHash -LiteralPath $live -Algorithm SHA256).Hash
+  $want = Get-BytesHash $next
+  $got = Get-BytesHash $live
   Remove-Item -LiteralPath $next -Force -ErrorAction SilentlyContinue
   if ($want -ne $got) { throw 'step nginx-install: the installed file does not match the candidate' }
   "nginx template: $conf"

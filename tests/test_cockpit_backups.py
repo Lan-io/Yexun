@@ -9,6 +9,7 @@ import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -475,8 +476,16 @@ class BackupDownloadTests(unittest.TestCase):
                 bogus = urllib.request.Request(url, headers={"X-Real-IP": "not-an-ip forged=1"})
                 with urllib.request.urlopen(bogus) as resp:
                     resp.read()
-                with self.assertRaises(urllib.error.HTTPError):
+                with self.assertRaises(urllib.error.HTTPError) as caught:
                     urllib.request.urlopen(f"http://{host}:{port}/export/backup/2026-11-04/dev-a.cfg")
+                caught.exception.read()
+                # The 404 line is written after the body. urlopen can return before that print.
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    got = [ln for ln in err.getvalue().splitlines() if ln.startswith("download-audit")]
+                    if len(got) >= 3:
+                        break
+                    time.sleep(0.02)
         finally:
             httpd.shutdown()
             httpd.server_close()
