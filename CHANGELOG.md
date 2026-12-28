@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-276: Web upgrade pre-check, gzip, and download-audit reconciliation (2026-12-28)
+
+- **Changed** (`deploy/aiom/setup_aion_web.ps1`): `$ErrorActionPreference` is `Stop`. A native command is `Continue` only for that call, then `$LASTEXITCODE` is checked and `Stop` returns. `nginx -t` (step `nginx-test`) runs on `nginx.next.conf` before the live file changes. Replaced files go to a timestamped `conf\backup-...` first. The service is reloaded (step `restart`) and a health probe (step `health-probe`) runs after.
+- **Changed** (same script): the four `AION-web-*` tasks share one password and one register/start path. If registration, start, reload, or the probe fails, the previous files are restored and every task is registered and started again with that current password. `rollback succeeded` requires the file restore, all four tasks, and a passing probe. Otherwise each failed task and its reason is listed and the script exits 2 (`rollback failed`). The account password is not changed back.
+- **Changed** (`deploy/aiom/nginx-aion-aiom.conf`, `nginx-aion-aiom-accounts.conf`): the same built-in gzip policy for CSS, JavaScript, JSON, SVG, and XML. `/export/` copies `X-Aion-User` from the sign-in subrequest. A browser-supplied name is not used.
+- **Changed** (`src/aion/cockpit/api.py`): each `/export/` response writes one `download-audit` line. 「已传输」 is the number of bytes written onto the response body, not the file size and not a TCP acknowledgement. Status is `complete`, `missing`, `interrupted`, or `failed`.
+- **Boundary**: rollback does not undo `aionweb`, certificates, the firewall rule, or the task password. Tasks are not left registered with the previous password. `export` and `export_denied` rows are unchanged. No production nginx edit and no new dependency. Stdlib response writes do not report TCP-acked bytes.
+
 ### LAN-290: Raise `log_triage` retry `temperature` after `max_tokens` cutoffs (2026-12-28)
 
 - **Changed** (`src/aion/assist/run.py`, `src/aion/assist/queue.py`, `src/aion/assist/logs.py`): added optional `UseCase.cutoff_retry_temperatures` (default `()`) and `retry_temperature()` (capped at `0.8`, never lowering below base). `logs-v3` opts into `(0.5, 0.7)` so retries strictly after `transport: answer cut off at max_tokens` break deterministic thinking loops (`2026-12-28` looped twice at `temperature=0.2`). Non-cutoff retries keep `0.2`, `provenance.temperature` records overrides, and `ANSWER_TOKENS` stays `24000` (since `12-26`/`12-27` passed at ~10k–14.7k tokens).

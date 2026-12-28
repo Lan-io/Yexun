@@ -77,7 +77,7 @@ aiom 上驾驶舱作为常驻服务，地址 `https://<aiom 办公网地址>/`�
 - 四个开机任务 `AION-web-nginx` / `AION-web-auth` / `AION-web-gate` / `AION-web-cockpit`，崩溃后每分钟重启。不是日批，不进 `AI-OM-*`。
 - 三个 Python 服务只绑 `127.0.0.1`；对外只有 nginx，防火墙只放主机配置 `TrustedCidrs` 里的网段（ZeroTier 网段与办公网段）。
 - 门禁与云端演示是同一套代码（`src/aion/demo/gate.py`）：同一地址输错 2 次即锁定；`AION-web-gate` 显式传入 `--mode prod` 显示夜巡内网生产门禁页（云端默认 `demo`）。配置与状态在 `C:\ProgramData\aion-gate\`。
-- 配置备份下载（LAN-170，`/export/backup/<日>/<设备id>.cfg`）：`AION-web-cockpit` 是计划任务直接起 `python.exe`，它写到 stderr 的 `backup-download …` 行不落盘；aiom 上的下载记录以 nginx `C:\aion-web\nginx\logs\access.log` 为准（时间、来源地址、带日期与设备 id 的请求路径、状态码）；stderr 行里的 `ip` 来自 `X-Real-IP`，只作参考。已知边界：8766 不鉴权，本机账户可绕过 nginx 鉴权直连下载；aiom 上只有 Administrator、`aiomsvc`（本就能读 `backups/`）、`aionweb` 与 `aionqa`，服务账户拒绝交互 / RDP / 网络登录，不要再加可登录账户。
+- 配置备份下载（LAN-170，`/export/backup/<日>/<设备id>.cfg`）：`AION-web-cockpit` 是计划任务直接起 `python.exe`，它写到 stderr 的 `download-audit` 行不落盘（LAN-276：用户、文件、日期、HTTP 结果、已写入响应体的字节数、状态；不是文件原来的大小）；aiom 上的下载记录以 nginx `C:\aion-web\nginx\logs\access.log` 为准（时间、来源地址、带日期与设备 id 的请求路径、状态码）；stderr 行里的 `ip` 来自 `X-Real-IP`，只作参考。已知边界：8766 不鉴权，本机账户可绕过 nginx 鉴权直连下载；aiom 上只有 Administrator、`aiomsvc`（本就能读 `backups/`）、`aionweb` 与 `aionqa`，服务账户拒绝交互 / RDP / 网络登录，不要再加可登录账户。
 - 门禁码模式下未设门禁码时门禁服务起不来，页面返回 503「夜巡暂不可用」访客提示页，`/api/*` 返回 503 JSON，即默认拒绝；首次部署设置门禁码见下文命令。个人账号模式由 `serve_auth.py`（8770）鉴权，账号库不存在时同样一律 503，见下文「个人账号登录」。
 - 访问端导入 CA 时要选「登录」或「系统」钥匙串；选 iCloud 会报 `-25294`（找不到钥匙串）。
 - 证书：本机私有 CA（`C:\ProgramData\aiom-setup\ca\`，名称约束只允许主机配置里的两个 IP 与主机名）签发的服务器证书，825 天。到期前跑 `setup_aion_web.ps1 -RenewCert`。
@@ -178,6 +178,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ai-om-platform\deploy\aiom\setup_aion_web.ps1
    ```
+
+   脚本出错即停。新配置先写到旁边的 `nginx.next.conf`，跑 `nginx -t`（步骤 `nginx-test`）。没通过就停，现场文件不动。通过后先把要换的文件拷进带时间的 `conf\backup-...`，再替换，然后重载服务（步骤 `restart`），再探测 `https://127.0.0.1/_gate/`（步骤 `health-probe`）。四个 `AION-web-*` 任务共用这一次设置的口令。注册、启动、重载或探测只要有一步失败，就先把文件拷回去，再用当前口令重新注册并启动全部四个任务，然后重新探测。只有文件已经恢复、四个任务都已启动、并且探测通过，才输出 `rollback succeeded`。否则逐条列出失败的任务和原因，输出 `rollback failed`（退出码 2，不能当成已经恢复）。回滚不会把 `aionweb` 的口令改回旧值，也不撤销已经建好的账号、证书和防火墙规则。
 
 4. 验证：`AION-web-*` 任务都在 Running，`AION-web-gate` 参数含 `--mode prod`；8766 / 8767 / 8770 只绑 `127.0.0.1`；`gate.json` sha256 不变；
    `https://127.0.0.1/_gate/` 200 且是用户名密码登录页（门禁码模式下只有一个「门禁码」输入框），响应头 `X-Aion-Gate` 与当前方式一致，未登录 `/api/days` 401；
