@@ -128,8 +128,17 @@ def _is_reparse(path: Path) -> bool:
     return bool(attrs & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
 
 
+def _binary_flags(flags: int) -> int:
+    """Force binary mode. Windows ``os.open`` is text mode unless this is set.
+
+    Text mode rewrites LF as CRLF and treats byte 0x1A as end of file, which
+    truncates an AES-GCM archive. POSIX has no ``O_BINARY``.
+    """
+    return flags | getattr(os, "O_BINARY", 0)
+
+
 def _open_nofollow(path: Path, flags: int) -> int:
-    flags |= getattr(os, "O_NOFOLLOW", 0)
+    flags = _binary_flags(flags) | getattr(os, "O_NOFOLLOW", 0)
     try:
         return os.open(path, flags)
     except OSError as exc:
@@ -334,6 +343,16 @@ def _fsync_dir(path: Path) -> None:
         os.close(fd)
 
 
+def _write_all(fd: int, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        written = os.write(fd, view)
+        if written <= 0 or written > len(view):
+            raise BackupError("output was truncated")
+        view = view[written:]
+    os.fsync(fd)
+
+
 def atomic_write_private(dest: Path, data: bytes, *, overwrite: bool) -> None:
     if _is_reparse(dest):
         raise BackupError("refusing to follow a symlink")
@@ -347,29 +366,43 @@ def atomic_write_private(dest: Path, data: bytes, *, overwrite: bool) -> None:
     partial = parent / (dest.name + ".partial")
     if partial.exists() or _is_reparse(partial):
         raise BackupError("partial output already exists")
-    fd = os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    os.close(fd)
+    replaced = False
     try:
+        # Lock the empty file, then write. A later ACL edit must not be the
+        # only chance to keep the bytes intact.
+        fd = os.open(partial, _binary_flags(os.O_CREAT | os.O_EXCL | os.O_WRONLY), 0o600)
+        os.close(fd)
         restrict_private(partial)
-        flags = os.O_WRONLY
-        flags |= getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(partial, flags)
+        fd = _open_nofollow(partial, os.O_WRONLY)
         try:
-            view = memoryview(data)
-            while view:
-                written = os.write(fd, view)
-                view = view[written:]
-            os.fsync(fd)
+            _write_all(fd, data)
         finally:
             os.close(fd)
+        if partial.stat().st_size != len(data):
+            raise BackupError("output was truncated")
         os.replace(partial, dest)
-        restrict_private(dest)
+        partial = None
+        replaced = True
+        if dest.stat().st_size != len(data):
+            raise BackupError("output was truncated")
+        if acl_allows_other_users(dest):
+            restrict_private(dest)
+            if dest.stat().st_size != len(data):
+                raise BackupError("output was truncated")
+            if acl_allows_other_users(dest):
+                raise BackupError("could not set a private ACL")
         _fsync_dir(parent)
     except BaseException:
-        try:
-            partial.unlink()
-        except OSError:
-            pass
+        if partial is not None:
+            try:
+                partial.unlink()
+            except OSError:
+                pass
+        elif replaced:
+            try:
+                dest.unlink()
+            except OSError:
+                pass
         raise
 
 
@@ -645,25 +678,36 @@ def _write_private_file(root: Path, rel: str, data: bytes) -> None:
     # Stay inside root even if a parent was replaced.
     if not _is_inside(final.parent, root):
         raise BackupError("unsafe path")
-    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
-    flags |= getattr(os, "O_NOFOLLOW", 0)
+    flags = _binary_flags(os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0))
     try:
         fd = os.open(final, flags, 0o600)
     except OSError as exc:
         if exc.errno == errno.ELOOP:
             raise BackupError("refusing to follow a symlink") from None
         raise
+    os.close(fd)
     try:
-        view = memoryview(data)
-        while view:
-            written = os.write(fd, view)
-            view = view[written:]
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-    if not _is_inside(final, root) or _is_reparse(final):
-        raise BackupError("unsafe path")
-    restrict_private(final)
+        if not _is_inside(final, root) or _is_reparse(final):
+            raise BackupError("unsafe path")
+        restrict_private(final)
+        fd = _open_nofollow(final, os.O_WRONLY)
+        try:
+            _write_all(fd, data)
+        finally:
+            os.close(fd)
+        if (
+            final.stat().st_size != len(data)
+            or _is_reparse(final)
+            or not _is_inside(final, root)
+            or acl_allows_other_users(final)
+        ):
+            raise BackupError("output was truncated")
+    except BaseException:
+        try:
+            final.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def unpack_payload(plaintext: bytes, dest: Path) -> dict[str, Any]:
@@ -748,7 +792,7 @@ def snapshot_sqlite(
         raise BackupError("sqlite source is missing")
     if dest.exists() or _is_reparse(dest):
         raise BackupError("snapshot target already exists")
-    fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+    fd = os.open(dest, _binary_flags(os.O_CREAT | os.O_EXCL | os.O_RDWR), 0o600)
     os.close(fd)
     src_conn: sqlite3.Connection | None = None
     dest_conn: sqlite3.Connection | None = None
