@@ -187,7 +187,7 @@
     "device_time": "2026-08-16 20:52:44+08:00",
     "timezone": "UTC+08:00",
     "ntp_synchronized": true,
-    "ntp_detail": "synchronized; stratum=4; ref=172.16.2.245",
+    "ntp_detail": "synchronized; stratum=4; ref=198.51.100.245",
     "inputs": {
       "ntp": [
         "ntp"

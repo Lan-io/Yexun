@@ -1,6 +1,6 @@
 Interface     Physical   Protocol     IP Address Description
-bond0 up up 1.1.1.1/30 心跳接口 
-bond2 up up 172.16.255.1/30      下联FW 
+bond0 up up 203.0.113.241/30 心跳接口 
+bond2 up up 203.0.113.1/30      下联FW 
 vlan-if1      down       down -- vlan-if1 
 vlan-if10     up up 203.0.113.2/26     icmp-cmcc1 
 vlan-if20     up up 203.0.113.66/26     icmp-cmcc2 
@@ -15,7 +15,7 @@ vlan-if95     up up 198.51.100.82/29     China-Telecom3
 vlan-if100    up up 192.0.2.1/24       China-Unicom1 
 vlan-if101    up up 198.51.100.90/30      China-Unicom2 
 vlan-if102    up up 198.51.100.130/26     China-Unicom3 
-vlan-if110    up up 198.51.100.194/30     CERNET 
+vlan-if110    up up 198.51.100.194/30     ISP-4 
 tengige0_2    down       down -- tengige0_2 
 tengige0_3    down       down -- tengige0_3 
 tengige0_4    up up -- tengige0_4 
@@ -33,6 +33,6 @@ gige0_15      down       down -- gige0_15
 gige0_16      down       down -- gige0_16 
 gige0_17      down       down -- gige0_17 
 gige0_18      down       down -- gige0_18 
-gige0_19      up up 172.16.102.1/23      gige0_19 
-meth0_20      down       down 192.168.0.1/24       meth0_20 
+gige0_19      up up 192.0.2.3/23      gige0_19 
+meth0_20      down       down 192.0.2.200/24       meth0_20 
 ppp1 up up -- 3G 

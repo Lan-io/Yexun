@@ -1,0 +1,8 @@
+H3C Comware Platform Software
+Comware Software, Version 5.20, Release 2202P06
+Copyright (c) 2004-2013 Hangzhou H3C Tech. Co., Ltd. All rights reserved.
+H3C S5120-28C-EI uptime is 28 weeks, 6 days, 4 hours, 18 minutes
+
+H3C S5120-28C-EI with 1 Processor
+128M    bytes SDRAM
+16384K  bytes Flash Memory

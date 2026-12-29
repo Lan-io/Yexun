@@ -2,11 +2,11 @@
 
  Clock stratum: 4 
 
- System peer: 172.16.2.246 
+ System peer: 198.51.100.246 
 
  Local mode: client
 
- Reference clock ID: 172.16.2.246
+ Reference clock ID: 198.51.100.246
 
  Leap indicator: 00
 

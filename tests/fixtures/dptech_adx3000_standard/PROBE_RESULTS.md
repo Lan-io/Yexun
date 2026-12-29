@@ -1,9 +1,9 @@
 # DPtech ADX3000 standard 命令点名结果（dev-03）
 
-- 设备：`dev-03`（`docs/device-inventory.json`：SITE-A-9F-Access-ADX3000-1-M / ADX3000-TS-XI / DPtech /
+- 设备：`dev-03`（`docs/device-inventory.json`：SITE-A-Border-ADX3000-03 / ADX3000-TS-XI / DPtech /
   loadbalancer / master）
 - 探测时间：2026-08-16 23:35
-- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 nmclaw，私钥 `nmclaw_rsa`
+- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 readonly，私钥 `readonly_rsa`
 - 手册：`资料库/DPtech ADX3000系列应用交付平台运维手册v5.0（适用于C012软件版本）.pdf`（v5.0 / C012）
 - 探测：`python scripts/probe_dptech_adx_standard.py --device-id dev-03`
 - T8 **仅点名**；**未实现** ADX collect/parser；`collect.py --profile standard --device-id dev-03` 仍 exit 2
@@ -42,7 +42,7 @@
   - `hotbackup : enable` / `mode : silence` / `state : master`
   - local/neighbor priority 均为 255；最近切换 `2026-05-29 13:34:25`
 - `show hotbackup configuration` → **success**
-  - `hotb type : silence`；sync/heartbeat 口 `bond0`；peer `1.1.1.2`
+  - `hotb type : silence`；sync/heartbeat 口 `bond0`；peer `203.0.113.242`
   - 静默口：tengige0_0/0_1/0_4/0_5/0_6；listen `bond1`/`bond2` priority 10
   - `trackip sync port : hx`
 主备用 **hotbackup（静默双机）**，不是 VSM。后续实现应映射独立 HA 产物（或 `stack_type=hotbackup`），**禁止**复用 LSW 的 `show vsm`。

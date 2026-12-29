@@ -1,8 +1,8 @@
 # Huawei S5720 standard 命令点名结果（dev-08）
 
-- 设备：`dev-08`（`docs/device-inventory.json`：SITE-A-9F-Access-S5720-52X-2 / S5720 / Huawei）
+- 设备：`dev-08`（`docs/device-inventory.json`：SITE-A-Access-S5720-08 / S5720 / Huawei）
 - 探测时间：2026-08-14 16:17
-- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 nmclaw，私钥 `nmclaw_rsa`
+- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 readonly，私钥 `readonly_rsa`
 - 探测：`python scripts/probe_huawei_standard.py --device-id dev-08 --fixture-dir
   tests/fixtures/huawei_s5720_standard`
 - 命令表与 dev-02 **同一张** Huawei standard 表（不按 hostname/IP 分流）

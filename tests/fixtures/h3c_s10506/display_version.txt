@@ -1,0 +1,16 @@
+H3C Comware Software, Version 7.1.070, Release 7557P01
+Copyright (c) 2004-2024 New H3C Technologies Co., Ltd. All rights reserved.
+H3C S10506 uptime is 42 weeks, 3 days, 11 hours, 25 minutes
+Last reboot reason : Cold reboot
+
+Boot image: flash:/s10500-cmw710-boot-r7557p01.bin
+Boot image version: 7.1.070, Release 7557P01
+System image: flash:/s10500-cmw710-system-r7557p01.bin
+System image version: 7.1.070, Release 7557P01
+
+Slot 0: LSUM2GP24TSSE0
+Slot 1: LSUM1TGS24FD0
+Slot 6: LSUM1MPU06B0 (Master)
+Slot 7: LSUM1MPU06B0 (Standby)
+Slot 8: LSUM1FAB06C0
+Slot 9: LSUM1FAB06C0

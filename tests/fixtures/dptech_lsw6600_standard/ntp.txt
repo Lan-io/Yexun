@@ -1,4 +1,4 @@
-Clock is synchronized,stratum 4, reference clock is 172.16.2.245
+Clock is synchronized,stratum 4, reference clock is 198.51.100.245
 Precision is 2^-22 
 Current time is Sun Aug 16 20:52:44 2026 
 Clock offset is -0.0811 msec

@@ -1,8 +1,8 @@
 # H3C S10506 standard 命令点名结果（dev-01）
 
-- 设备：`dev-01`（`docs/device-inventory.json`：SITE-A-9F-BG-Agg-S10506 / S10506 / H3C）
+- 设备：`dev-01`（`docs/device-inventory.json`：SITE-A-Aggregation-S10506-01 / S10506 / H3C）
 - 探测时间：2026-08-14 16:38
-- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 nmclaw，私钥 `nmclaw_rsa`
+- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 readonly，私钥 `readonly_rsa`
 - 探测：`python scripts/probe_h3c_standard.py --device-id dev-01`
 - T4 仅点名；**T5 已实现**采集/解析（`collect.py --profile standard --device-id dev-01` exit 0）
 - T5 再点 `display trapbuffer` / `size 50`：unrecognized，未纳入命令表

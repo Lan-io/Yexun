@@ -1,9 +1,9 @@
 # DPtech LSW6600 standard 命令点名结果（dev-05）
 
-- 设备：`dev-05`（`docs/device-inventory.json`：SITE-A-9F-Access-LSW6600-stack / LSW6600-24XGS2CQ /
+- 设备：`dev-05`（`docs/device-inventory.json`：SITE-A-Border-LSW6600-05 / LSW6600-24XGS2CQ /
   DPtech / switch）
 - 探测时间：2026-08-16 20:52
-- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 nmclaw，私钥 `nmclaw_rsa`
+- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 readonly，私钥 `readonly_rsa`
 - 手册：`资料库/迪普LSW6600交换机/` 命令手册 v6.2.3
 - 探测：`python scripts/probe_dptech_standard.py --device-id dev-05`
 - T6 仅点名；**T7 已实现**采集/解析（`collect.py --profile standard --device-id dev-05` exit 0；仅 switch）
@@ -20,7 +20,7 @@
 | alarm | `show alarm` 等 | **reject** `% Unknown command.` | 1 / 20 | 否 | optional | 手册无 show alarm；补试 current-alarm / event / warning 均 unknown |
 | log | `show logging syslog recent 50` | success | 50 / 5588 | **是** | optional | 手册限量；缺省 25、可指定条数。**勿** `show logging`（仅缓存统计） |
 | clock | `show clock` | success | 1 / 35 | **是** | optional | `Sun Aug 16 20:52:44 2026 GMT +8:00` |
-| ntp | `show ntp status` | success | 10 / 337 | **是** | optional | synchronized，stratum 4，ref 172.16.2.245 |
+| ntp | `show ntp status` | success | 10 / 337 | **是** | optional | synchronized，stratum 4，ref 198.51.100.245 |
 
 全部保持 **optional**。未采全量 logfile / `logging syslog put`（TFTP 导出）。
 

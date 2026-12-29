@@ -3,8 +3,7 @@
 ``_clean_output`` no longer turns a run of 8+ spaces or tabs into one space.
 Vendor parsers already accept wide columns (``\\s+`` or ``str.split``). This
 module checks both sides: the cleaner keeps a wide row, and widening the
-column gaps in the shipped fixtures does not change a parse. H3C basic has
-no fixture directory; the H3C standard fixtures cover that vendor.
+column gaps in the shipped fixtures does not change a parse.
 
 A column gap is an isolated single space with a non-letter on at least one
 side (``GE1/0/1 up``, ``is: 0``). Letter-to-letter spaces stay, because those
@@ -26,10 +25,12 @@ if str(_SRC) not in sys.path:
 
 import aion.parsers._common as _common  # noqa: E402
 from aion.parsers.dptech_basic import parse_dptech_basic  # noqa: E402
+from aion.parsers.h3c_basic import parse_h3c_basic  # noqa: E402
 from aion.parsers.huawei_basic import parse_huawei_basic  # noqa: E402
 from aion.ssh.client import SSHClient  # noqa: E402
 from aion.vendors import get_plugin  # noqa: E402
 from test_dptech_basic_switch import _load_raw as load_dptech_basic  # noqa: E402
+from test_h3c_basic import _load_raw as load_h3c_basic  # noqa: E402
 from test_huawei_basic_firewall import _load_raw as load_huawei_basic  # noqa: E402
 from test_huawei_wlc import _load_raw as load_wlc_basic  # noqa: E402
 from test_lan154_regression import _CASES, _FrozenDateTime  # noqa: E402
@@ -145,6 +146,16 @@ class TestWidenedFixturesStillParse(unittest.TestCase):
                 "dptech_lsw6600",
                 parse_dptech_basic,
                 load_dptech_basic(_FIXTURES / "dptech_lsw6600"),
+            ),
+            (
+                "h3c_s10506",
+                parse_h3c_basic,
+                load_h3c_basic(_FIXTURES / "h3c_s10506"),
+            ),
+            (
+                "h3c_s5120ei",
+                parse_h3c_basic,
+                load_h3c_basic(_FIXTURES / "h3c_s5120ei"),
             ),
         )
         for name, parser, raw in cases:
