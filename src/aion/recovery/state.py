@@ -483,10 +483,9 @@ def _query_day_index_wal_copy(source: Path, day: str) -> dict[str, Any] | None:
     with tempfile.TemporaryDirectory(prefix="aion-index-") as tmp:
         dest = Path(tmp) / "cockpit.sqlite"
         shutil.copy2(source, dest)
-        for suffix in ("-wal", "-shm"):
-            side = Path(str(source) + suffix)
-            if side.is_file():
-                shutil.copy2(side, Path(str(dest) + suffix))
+        wal = Path(str(source) + "-wal")
+        if wal.is_file():
+            shutil.copy2(wal, Path(str(dest) + "-wal"))
         conn = sqlite3.connect(dest)
         try:
             conn.row_factory = sqlite3.Row
@@ -515,49 +514,57 @@ def _read_day_index(root: Path, day: str) -> dict[str, Any] | None:
         with _DAY_INDEX_CACHE_LOCK:
             _DAY_INDEX_CACHE.pop(cache_key, None)
         return None
-    try:
-        fp_info = _db_fingerprint(source)
-    except OSError:
+
+    for attempt in range(3):
+        try:
+            fp_info = _db_fingerprint(source)
+        except OSError:
+            with _DAY_INDEX_CACHE_LOCK:
+                _DAY_INDEX_CACHE.pop(cache_key, None)
+            return {"error": "index_unreadable"}
+        if fp_info is None:
+            with _DAY_INDEX_CACHE_LOCK:
+                _DAY_INDEX_CACHE.pop(cache_key, None)
+            return None
+        fp, is_wal = fp_info
+
         with _DAY_INDEX_CACHE_LOCK:
-            _DAY_INDEX_CACHE.pop(cache_key, None)
-        return {"error": "index_unreadable"}
-    if fp_info is None:
-        with _DAY_INDEX_CACHE_LOCK:
-            _DAY_INDEX_CACHE.pop(cache_key, None)
-        return None
-    fp, is_wal = fp_info
+            cached = _DAY_INDEX_CACHE.get(cache_key)
+            if cached is not None and cached[0] == fp:
+                cached_row = cached[1]
+                return dict(cached_row) if cached_row is not None else None
+
+        try:
+            result = (
+                _query_day_index_wal_copy(source, day)
+                if is_wal
+                else _query_day_index_direct(source, day)
+            )
+        except (OSError, sqlite3.Error):
+            with _DAY_INDEX_CACHE_LOCK:
+                _DAY_INDEX_CACHE.pop(cache_key, None)
+            return {"error": "index_unreadable"}
+
+        try:
+            fp_after = _db_fingerprint(source)
+        except OSError:
+            fp_after = None
+        if fp_after is not None and fp_after[0] == fp:
+            with _DAY_INDEX_CACHE_LOCK:
+                if len(_DAY_INDEX_CACHE) >= _DAY_INDEX_CACHE_MAX and cache_key not in _DAY_INDEX_CACHE:
+                    oldest = next(iter(_DAY_INDEX_CACHE))
+                    _DAY_INDEX_CACHE.pop(oldest, None)
+                _DAY_INDEX_CACHE[cache_key] = (
+                    fp,
+                    dict(result) if result is not None else None,
+                )
+            return dict(result) if result is not None else None
+        if attempt < 2:
+            _time.sleep(0.02)
 
     with _DAY_INDEX_CACHE_LOCK:
-        cached = _DAY_INDEX_CACHE.get(cache_key)
-        if cached is not None and cached[0] == fp:
-            cached_row = cached[1]
-            return dict(cached_row) if cached_row is not None else None
-
-    try:
-        result = (
-            _query_day_index_wal_copy(source, day)
-            if is_wal
-            else _query_day_index_direct(source, day)
-        )
-    except (OSError, sqlite3.Error):
-        with _DAY_INDEX_CACHE_LOCK:
-            _DAY_INDEX_CACHE.pop(cache_key, None)
-        return {"error": "index_unreadable"}
-
-    try:
-        fp_after = _db_fingerprint(source)
-    except OSError:
-        fp_after = None
-    if fp_after is not None and fp_after[0] == fp:
-        with _DAY_INDEX_CACHE_LOCK:
-            if len(_DAY_INDEX_CACHE) >= _DAY_INDEX_CACHE_MAX and cache_key not in _DAY_INDEX_CACHE:
-                oldest = next(iter(_DAY_INDEX_CACHE))
-                _DAY_INDEX_CACHE.pop(oldest, None)
-            _DAY_INDEX_CACHE[cache_key] = (
-                fp,
-                dict(result) if result is not None else None,
-            )
-    return dict(result) if result is not None else None
+        _DAY_INDEX_CACHE.pop(cache_key, None)
+    return {"error": "index_unreadable"}
 
 
 def _has_meta(root: Path, day: str, profile: str) -> bool:

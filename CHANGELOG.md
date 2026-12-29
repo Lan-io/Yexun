@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-291: Post-PR #306 EGM audit hardening (2026-12-29)
+
+- **Fixed** (`src/aion/backup/platform_state.py`, `scripts/backup_platform_state.py`, `scripts/run_platform_backup.ps1`): `--bind known_hosts=...` now overrides `ssh.known_hosts: ~/.ssh/known_hosts`; `data/cockpit.sqlite`, `*.lock`, and `.cockpit.sqlite.*.tmp` are excluded from archives with O(1) path dedup; Tier-2 dir containing a regular file reports `not-a-directory`; UTF-8 BOM decoded via `utf-8-sig`; non-mapping `paths` fails closed; Tier-2 JSON/YAML syntax warnings are recorded in `notes` without blocking Tier-1 backups, and `verify_unpacked()` validates `tier` is strictly `1` or `2`.
+- **Fixed** (same module): ciphertext length checked before `scrypt`, `max_bytes` enforced on archive read, POSIX `lstat`/`geteuid` and Windows owner SID verified in ACL checks, `_windows_user_sid` cached and `_mkdir_private` tracks secured dirs, `os.replace` retries on transient Windows locks while restoring removed empty `dest`, `_check_sqlite_member` opens read-only, `prompt_passphrase` strips one trailing newline, CLI validates `--key-id` before prompting/creating passphrase files, and `run_platform_backup.ps1` uses `Continue` + `-X utf8` around Python.
+- **Fixed** (`deploy/aiom/setup_aion_web.ps1`): `-Scope full` stores rollback backups under admin-only `$setup\backups\web-*`, runs TLS issuance/renewal before `Install-NginxConfig` (`nginx -t`) and sets `$script:Swapped = $true` after TLS/CA copies so later failures trigger rollback, and probes both `https://127.0.0.1/_gate/` and `http://127.0.0.1:8766/api/days` (keeps unindented `icacls $auth` line required by `test_lan218_web_stack.py`).
+- **Fixed** (`src/aion/cockpit/index.py`, `src/aion/recovery/state.py`): `_ensure_schema()` rejects newer schema versions instead of downgrading; `_query_day_index_wal_copy()` skips `-shm`; `_read_day_index()` retries unstable fingerprints and returns `index_unreadable` instead of torn rows.
+- **Docs**: synchronized `docs/ops-platform-backup.md`, `PROGRESS.md`, `AGENTS.md`, `docs/conventions.md`, `PROJECT.md`, `README.md`, `README.zh-CN.md`, `DESIGN.md`, `PRODUCT.md`, and `docs/designs/yexun-brand.md`.
+
 ### LAN-277: Encrypted platform-state backup and restore (2026-12-28)
 
 - **Added** (`src/aion/backup/platform_state.py`, `scripts/backup_platform_state.py`): AES-256-GCM archives via `cryptography` `AESGCM`. New archives are format v2 with `hashlib.scrypt` N=2^17, r=8, p=1 and a 256 MiB maxmem margin. v1 still decrypts at N=2^15, r=8, p=1. Unknown versions are rejected before scrypt. Header bytes are the AEAD associated data. `auth.db` is copied with `sqlite3.Connection.backup()`. The root is explicit; there is no default production path.

@@ -107,8 +107,25 @@ function Get-BytesHash([string]$Path) {
   }
   return ([System.BitConverter]::ToString($bytes)).Replace('-', '')
 }
+function Initialize-BackupDir([string]$ConfDir) {
+  if ($script:BackupDir) { return }
+  $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+  if ($Scope -eq 'full') {
+    $backupBase = Join-Path $setup 'backups'
+    $script:BackupDir = Join-Path $backupBase "web-$stamp"
+    New-Item -ItemType Directory -Force -Path $script:BackupDir | Out-Null
+    $ErrorActionPreference = 'Continue'
+    icacls $script:BackupDir /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' /Q | Out-Null
+    $rc = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($rc -ne 0) { throw "step backup: icacls backup dir exit $rc" }
+    return
+  }
+  $script:BackupDir = Join-Path $ConfDir "backup-$stamp"
+  New-Item -ItemType Directory -Force -Path $script:BackupDir | Out-Null
+}
 function Save-Previous([string]$Live) {
-  if (-not $script:BackupDir) { throw 'step backup: no backup directory' }
+  if (-not $script:BackupDir) { Initialize-BackupDir (Join-Path $ng 'conf') }
   if (-not (Test-Path -LiteralPath $Live)) {
     $script:Created += $Live
     return
@@ -150,7 +167,13 @@ function Invoke-WebProbe {
     $out = & curl.exe -s -k -o NUL --max-time 5 -w '%{http_code}' 'https://127.0.0.1/_gate/'
     $rc = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
-    if (($rc -eq 0) -and ("$out".Trim() -eq '200')) { return $true }
+    if (($rc -eq 0) -and ("$out".Trim() -eq '200')) {
+      $ErrorActionPreference = 'Continue'
+      $apiOut = & curl.exe -s -o NUL --max-time 5 -w '%{http_code}' 'http://127.0.0.1:8766/api/days'
+      $apiRc = $LASTEXITCODE
+      $ErrorActionPreference = 'Stop'
+      if (($apiRc -eq 0) -and ("$apiOut".Trim() -eq '200')) { return $true }
+    }
     Start-Sleep -Milliseconds 500
   }
   return $false
@@ -307,9 +330,7 @@ function Install-NginxConfig {
       throw $_
     }
   }
-  $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
-  $script:BackupDir = Join-Path $confDir "backup-$stamp"
-  New-Item -ItemType Directory -Force -Path $script:BackupDir | Out-Null
+  Initialize-BackupDir $confDir
   if (Test-Path -LiteralPath $live) {
     $dest = Join-Path $script:BackupDir 'nginx.conf'
     Copy-Item -LiteralPath $live -Destination $dest -Force -ErrorAction Stop
@@ -369,7 +390,6 @@ try {
     Expand-Archive "$setup\dl\$ver.zip" -DestinationPath $web -Force -ErrorAction Stop
     Move-Item "$web\$ver" $ng -ErrorAction Stop
   }
-  Install-NginxConfig
   # Users read-only under the web root (the C:\ default would let any user create files there).
   $ErrorActionPreference = 'Continue'
   icacls $web /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' 'Users:(OI)(CI)RX' /Q | Out-Null
@@ -414,7 +434,7 @@ try {
   # No password is touched and no folder gets write access for this.
   try { & (Join-Path $PSScriptRoot 'assist_run_acl.ps1') } catch { "assist run right failed: $($_.Exception.Message) (rerun deploy\aiom\assist_run_acl.ps1)" }
 
-  # 3. TLS
+  # 3. TLS (before Install-NginxConfig so nginx -t checks fresh/renewed certificates and logs/ exists).
   $ca = "$setup\ca"; $tls = "$ng\conf\tls"
   New-Item -ItemType Directory -Force $ca, $tls | Out-Null
   $ErrorActionPreference = 'Continue'
@@ -450,6 +470,7 @@ try {
     if ($rc -ne 0) { throw "step tls: signing failed rc=$rc" }
     foreach ($name in 'server.crt','server.key') { Save-Previous (Join-Path $tls $name) }
     Copy-Item "$ca\server.crt","$ca\server.key" $tls -Force -ErrorAction Stop
+    $script:Swapped = $true
     Remove-Item "$ca\server.key","$ca\server.csr"
     'issued server certificate'
   }
@@ -460,11 +481,13 @@ try {
   if ($rc -ne 0) { throw "step acl: icacls tls exit $rc" }
   Save-Previous (Join-Path $web 'aion-local-ca.crt')
   Copy-Item "$ca\ca.crt" "$web\aion-local-ca.crt" -Force -ErrorAction Stop
+  $script:Swapped = $true
   $ErrorActionPreference = 'Continue'
   & $openssl x509 -in "$tls\server.crt" -noout -subject -enddate -ext subjectAltName 2>$null
   $rc = $LASTEXITCODE
   $ErrorActionPreference = 'Stop'
   if ($rc -ne 0) { throw "step tls: certificate read failed rc=$rc" }
+  Install-NginxConfig
 
   # 4. gate state dir (code hash + session secret + lockout state)
   New-Item -ItemType Directory -Force $gate | Out-Null

@@ -65,7 +65,7 @@ The system has been in nightly production use since September 2026.
   configuration backups (30 nights at a glance, downloads for administrators only), Q&A,
   architecture (interactive 3D view with automatic 2D static fallback when no GPU / WebGL 2 is
   available), and for administrators holds (`config/holds/risk-holds.yaml` on the machine) and
-  accounts with the audit. Optional local AI commentary (`briefing-v2` prioritizing whom to handle
+  accounts with the audit. Optional local AI commentary (`briefing-v3` prioritizing whom to handle
   first while skipping held risks, log triage, config diff/baseline explanations, fault guidance
   cards, and an admin manual trigger) is shown separately as "for reference only". Access uses
   personal accounts with roles, optional TOTP second factor and RADIUS login (off by default);
@@ -98,7 +98,8 @@ lock ensures that only one job runs at a time.
   Yexun reports and recommends; operators decide.
 - **Files as the system of record.** The SQLite index is a derived cache. Deleting it loses no
   data.
-- **Minimal runtime dependencies.** `paramiko`, `PyYAML`, `Jinja2` and `openpyxl`. Netmiko,
+- **Minimal runtime dependencies.** `paramiko`, `PyYAML`, `Jinja2`, `openpyxl` and `cryptography`
+  (platform-state AES-256-GCM backups). Netmiko,
   ntc-templates and pandas are not used; ntc-templates has no DPtech templates and does not cover
   several of the commands used here. The production host needs neither Node.js nor internet
   access.
@@ -162,6 +163,7 @@ npm run dev      # development server on 127.0.0.1
 | `scripts/generate_registration.py` | Build the Excel asset register for a date |
 | `scripts/rebuild_cockpit_index.py` | Rebuild the cockpit SQLite index from the file store |
 | `scripts/serve_cockpit_api.py` | Serve the cockpit and its read-only API on `127.0.0.1` |
+| `scripts/backup_platform_state.py` | Encrypt, verify, restore and rotate keys for platform-state backups |
 | `scripts/build_demo_dataset.py` | Produce a sanitized dataset for the public demo |
 | `scripts/build_sample_dataset.py` | Build a sample data root from the test fixtures, without devices |
 
@@ -230,6 +232,7 @@ src/aion/
   auth/          personal cockpit accounts: passwords, TOTP, RADIUS, sessions, audit
   assist/        model side-commentary and Q&A (checks, queue, routing)
   recovery/      file locks, stage status
+  backup/        encrypted platform-state backup, verify, restore, key rotation
   demo/          demo sanitizer, leak scan, access gate
 frontend/        cockpit source (React + TypeScript + Vite) and built dist/
 scripts/         command-line tools and Task Scheduler wrappers

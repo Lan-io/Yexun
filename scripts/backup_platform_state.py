@@ -16,12 +16,14 @@ if str(_SRC) not in sys.path:
 
 from aion.backup.platform_state import (  # noqa: E402
     BackupError,
+    load_keyring,
     parse_binds,
     prompt_passphrase,
     restore_archive,
     rotate_key,
     run_backup,
     summary_lines,
+    validate_key_id,
     verify_archive,
     write_passphrase_file,
 )
@@ -73,6 +75,10 @@ def main(argv: list[str] | None = None) -> int:
     command = str(args.command)
     try:
         if command == "backup":
+            if args.passphrase_file is None and args.keyring is None:
+                if not args.key_id:
+                    raise BackupError("passphrase file and key id are required")
+                validate_key_id(args.key_id)
             manifest = run_backup(
                 args.root,
                 args.output,
@@ -106,6 +112,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"restore: ok {args.dest}")
             print("\n".join(summary_lines(manifest)))
             return 0
+        validate_key_id(args.key_id)
+        if args.keyring.exists():
+            existing = load_keyring(args.keyring)
+            if args.key_id in existing["keys"]:
+                raise BackupError("key id already exists")
         passphrase_file = args.passphrase_file
         if not passphrase_file.exists():
             write_passphrase_file(passphrase_file, prompt_passphrase(confirm=True))

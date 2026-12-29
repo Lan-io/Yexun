@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import ctypes
 import errno
+import functools
 import getpass
 import hashlib
 import json
@@ -27,6 +28,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from ctypes import wintypes
@@ -231,6 +233,7 @@ def _decode_process_output(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
+@functools.lru_cache(maxsize=1)
 def _windows_user_sid() -> str:
     completed = subprocess.run(
         ["whoami", "/user", "/fo", "csv", "/nh"],
@@ -317,15 +320,22 @@ def _windows_acl_allows_other(path: Path) -> bool:
     status = get_info(
         str(path),
         1,  # SE_FILE_OBJECT
-        0x4,  # DACL_SECURITY_INFORMATION
+        0x1 | 0x4,  # OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION
         ctypes.byref(owner),
         ctypes.byref(group),
         ctypes.byref(dacl),
         ctypes.byref(sacl),
         ctypes.byref(descriptor),
     )
+    owner_sid: str | None = None
     try:
-        if status != 0 or not dacl.value:
+        if status != 0 or not dacl.value or not owner.value:
+            return True
+        owner_count = ctypes.c_ubyte.from_address(owner.value + 1).value
+        if owner_count > 15:
+            return True
+        owner_sid = _sid_text(ctypes.string_at(owner.value, 8 + 4 * owner_count))
+        if owner_sid is None:
             return True
         revision = ctypes.c_ubyte.from_address(dacl.value)
         # AclSize is a WORD at offset 2.
@@ -338,6 +348,8 @@ def _windows_acl_allows_other(path: Path) -> bool:
             kernel.LocalFree(descriptor)
     allowed = set(_ALLOWED_ACE_SIDS)
     allowed.add(_windows_user_sid())
+    if owner_sid.upper() not in {item.upper() for item in allowed}:
+        return True
     return dacl_grants_other_users(blob, frozenset(allowed))
 
 
@@ -348,7 +360,13 @@ def acl_allows_other_users(path: Path) -> bool:
     """
     if os.name != "nt":
         try:
-            return bool(path.stat().st_mode & 0o077)
+            info = path.lstat()
+            if info.st_mode & 0o077:
+                return True
+            geteuid = getattr(os, "geteuid", None)
+            if callable(geteuid) and info.st_uid != geteuid():
+                return True
+            return False
         except OSError:
             return True
     return _windows_acl_allows_other(path)
@@ -397,10 +415,8 @@ def restrict_private(path: Path) -> None:
         required=True,
     )
     if acl_allows_other_users(path):
-        detail = ""
-        if os.name == "nt":
-            completed = subprocess.run(["icacls", str(path)], capture_output=True, check=False)
-            detail = _clip_acl_detail(path, _decode_process_output(completed.stdout or completed.stderr))
+        completed = subprocess.run(["icacls", str(path)], capture_output=True, check=False)
+        detail = _clip_acl_detail(path, _decode_process_output(completed.stdout or completed.stderr))
         raise BackupError(f"could not set a private ACL: {detail}".rstrip())
 
 
@@ -712,6 +728,8 @@ def _check_plaintext_limit(size: int) -> None:
 def seal_plaintext(plaintext: bytes, *, passphrase: str, key_id: str, version: int = FORMAT_VERSION) -> bytes:
     _check_plaintext_limit(len(plaintext))
     kdf, n, r, p = _kdf_row(version)
+    if kdf != "scrypt":
+        raise BackupError("unrecognized archive version")
     salt = os.urandom(SALT_LEN)
     nonce = os.urandom(NONCE_LEN)
     header = _header_bytes(key_id, salt, nonce, version=version)
@@ -720,8 +738,6 @@ def seal_plaintext(plaintext: bytes, *, passphrase: str, key_id: str, version: i
         ciphertext = AESGCM(key).encrypt(nonce, plaintext, header)
     finally:
         del key
-    if kdf != "scrypt":
-        raise BackupError("unrecognized archive version")
     return MAGIC + struct.pack(">I", len(header)) + header + ciphertext
 
 
@@ -771,9 +787,11 @@ def open_sealed(blob: bytes, passphrase: str) -> tuple[dict[str, Any], bytes]:
     if type(version) is not int:
         raise BackupError("unrecognized archive version")
     kdf, n, r, p = _kdf_row(version)
-    key = derive_key(passphrase, salt, n=n, r=r, p=p)
-    # The tag is 16 bytes. Refuse a ciphertext that cannot fit before decrypting it.
+    # The tag is 16 bytes. Refuse a ciphertext that cannot fit before running scrypt.
+    if len(ciphertext) < 16:
+        raise BackupError("archive is truncated")
     _check_plaintext_limit(len(ciphertext) - 16)
+    key = derive_key(passphrase, salt, n=n, r=r, p=p)
     try:
         try:
             plaintext = AESGCM(key).decrypt(nonce, ciphertext, header)
@@ -911,26 +929,40 @@ def safe_parts(rel: str) -> tuple[str, ...]:
     return parts
 
 
-def _mkdir_private(path: Path) -> None:
+def _mkdir_private(path: Path, secured_dirs: set[Path] | None = None) -> None:
+    if secured_dirs is not None and path in secured_dirs:
+        if _is_reparse(path) or not stat.S_ISDIR(path.lstat().st_mode):
+            raise BackupError("refusing to follow a symlink")
+        return
     if _is_reparse(path):
         raise BackupError("refusing to follow a symlink")
     if path.exists():
         if _is_reparse(path) or not stat.S_ISDIR(path.lstat().st_mode):
             raise BackupError("refusing to follow a symlink")
         restrict_private(path)
+        if secured_dirs is not None:
+            secured_dirs.add(path)
         return
     os.mkdir(path, 0o700)
     if _is_reparse(path) or not stat.S_ISDIR(path.lstat().st_mode):
         raise BackupError("refusing to follow a symlink")
     restrict_private(path)
+    if secured_dirs is not None:
+        secured_dirs.add(path)
 
 
-def _write_private_file(root: Path, rel: str, data: bytes | memoryview) -> None:
+def _write_private_file(
+    root: Path,
+    rel: str,
+    data: bytes | memoryview,
+    *,
+    secured_dirs: set[Path] | None = None,
+) -> None:
     parts = safe_parts(rel)
     current = root
     for part in parts[:-1]:
         current = current / part
-        _mkdir_private(current)
+        _mkdir_private(current, secured_dirs)
     final = current / parts[-1]
     if _is_reparse(final) or final.exists():
         raise BackupError("refusing to follow a symlink")
@@ -1001,8 +1033,9 @@ def unpack_payload(plaintext: bytes, dest: Path) -> dict[str, Any]:
         expect += size
     if expect != len(view):
         raise BackupError("archive payload is not valid")
+    secured_dirs: set[Path] = set()
     for path, offset, size in spans:
-        _write_private_file(dest, path, view[offset : offset + size])
+        _write_private_file(dest, path, view[offset : offset + size], secured_dirs=secured_dirs)
     return manifest
 
 
@@ -1850,13 +1883,13 @@ def _syntax_check(rel: str, data: bytes) -> None:
     suffix = Path(rel).suffix.lower()
     if suffix == ".json":
         try:
-            json.loads(data.decode("utf-8"))
+            json.loads(data.decode("utf-8-sig"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise BackupError(f"syntax error in {rel}") from None
         return
     if suffix in (".yaml", ".yml"):
         try:
-            yaml.safe_load(data.decode("utf-8"))
+            yaml.safe_load(data.decode("utf-8-sig"))
         except (UnicodeDecodeError, yaml.YAMLError):
             raise BackupError(f"syntax error in {rel}") from None
 
@@ -1865,7 +1898,15 @@ def _check_sqlite_member(path: Path, entry: Mapping[str, Any]) -> None:
     claimed = entry.get("sqlite")
     if not isinstance(claimed, dict):
         return
-    conn = sqlite3.connect(str(path), timeout=10)
+    # Unpacked members are single-file Connection.backup() snapshots with no -wal sidecar.
+    # immutable=1 keeps the check strictly read-only without creating -shm in the unpack tree.
+    has_sidecar = any(Path(str(path) + suffix).exists() for suffix in _SQLITE_SIDECAR_SUFFIXES)
+    if has_sidecar:
+        conn = _connect_sqlite_ro(path)
+    else:
+        uri = _sqlite_ro_uri(path) + "&immutable=1"
+        conn = sqlite3.connect(uri, uri=True, timeout=10)
+        conn.execute("PRAGMA query_only = ON")
     try:
         info = _integrity(conn, require_auth_tables="tables" in claimed)
     finally:
@@ -1893,7 +1934,11 @@ def verify_unpacked(root: Path, manifest: Mapping[str, Any]) -> None:
         data = read_regular_file(file_path)
         if len(data) != entry.get("size") or hashlib.sha256(data).hexdigest() != entry.get("sha256"):
             raise BackupError(f"hash mismatch for {rel}")
-        _syntax_check(rel, data)
+        tier = entry.get("tier", 1)
+        if type(tier) is not int or tier not in (1, 2):
+            raise BackupError("archive payload is not valid")
+        if tier == 1:
+            _syntax_check(rel, data)
         _check_sqlite_member(file_path, entry)
     on_disk: set[str] = set()
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
@@ -2008,6 +2053,8 @@ def _add_file(
     path: Path,
     scratch: Path,
     budget: _SizeBudget,
+    notes: list[dict[str, str]] | None = None,
+    seen_paths: set[str] | None = None,
 ) -> None:
     try:
         data, info = _read_member(
@@ -2019,11 +2066,20 @@ def _add_file(
     except BackupError as exc:
         raise BackupError(f"{logical}: {exc}") from None
     budget.add(len(data))
-    _syntax_check(rel, data)
+    if tier == 1:
+        _syntax_check(rel, data)
+    else:
+        try:
+            _syntax_check(rel, data)
+        except BackupError:
+            if notes is not None:
+                notes.append({"path": rel, "reason": "tier2-syntax-warning"})
     meta: dict[str, Any] = {"logical": logical, "path": rel, "tier": tier}
     if info is not None:
         meta["sqlite"] = info
     files.append((meta, data))
+    if seen_paths is not None:
+        seen_paths.add(rel)
 
 
 def _expand_configured_path(root: Path, value: str) -> Path:
@@ -2049,8 +2105,10 @@ def resolve_platform_data_root(
     raw_env = envmap.get(_DATA_ROOT_ENV, "")
     if isinstance(raw_env, str) and raw_env.strip():
         return _expand_configured_path(root, raw_env.strip()), True
-    if isinstance(loaded, dict):
+    if isinstance(loaded, dict) and "paths" in loaded:
         paths = loaded.get("paths")
+        if paths is not None and not isinstance(paths, dict):
+            raise BackupError("paths must be a mapping")
         if isinstance(paths, dict) and "data_root" in paths:
             value = paths.get("data_root")
             if value is None or (isinstance(value, str) and not value.strip()):
@@ -2076,7 +2134,7 @@ def _require_data_root(path: Path) -> None:
 
 def _parse_settings_bytes(data: bytes) -> dict[str, Any]:
     try:
-        loaded = yaml.safe_load(data.decode("utf-8"))
+        loaded = yaml.safe_load(data.decode("utf-8-sig"))
     except (UnicodeDecodeError, yaml.YAMLError):
         raise BackupError("syntax error in config/settings.yaml") from None
     if loaded is None:
@@ -2143,7 +2201,7 @@ def _known_hosts_rel(root: Path, loaded: object) -> str:
 
 def _publickey_ssh_rels(root: Path, blob: bytes) -> list[str]:
     try:
-        loaded = json.loads(blob.decode("utf-8"))
+        loaded = json.loads(blob.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise BackupError("syntax error in config/device-inventory.json") from None
     if isinstance(loaded, dict) and isinstance(loaded.get("devices"), list):
@@ -2211,7 +2269,9 @@ def _walk_archive_dir(
     scratch: Path,
     absent_is_missing: bool,
     budget: _SizeBudget,
+    seen_paths: set[str] | None = None,
 ) -> None:
+    seen = seen_paths if seen_paths is not None else {str(meta["path"]) for meta, _blob in files}
     directory = base.joinpath(*safe_parts(rel))
     if _is_reparse(directory):
         if absent_is_missing:
@@ -2225,7 +2285,7 @@ def _walk_archive_dir(
         raise BackupError(f"missing tier-2 asset {rel}")
     if not directory.is_dir():
         if absent_is_missing:
-            excluded.append({"path": rel, "reason": "symlink"})
+            excluded.append({"path": rel, "reason": "not-a-directory"})
             return
         raise BackupError(f"{rel}: not a directory")
     found_file = False
@@ -2262,7 +2322,7 @@ def _walk_archive_dir(
                 file_rel = file_path.relative_to(base).as_posix()
             except ValueError:
                 raise BackupError(f"unreadable directory {rel}") from None
-            if any(meta["path"] == file_rel for meta, _blob in files):
+            if file_rel in seen:
                 continue
             if _is_reparse(file_path):
                 excluded.append({"path": file_rel, "reason": "symlink"})
@@ -2270,6 +2330,16 @@ def _walk_archive_dir(
             if name.endswith(("-wal", "-shm", "-journal")):
                 excluded.append({"path": file_rel, "reason": "sqlite-sidecar"})
                 continue
+            if rel == "data":
+                if file_rel == "data/cockpit.sqlite":
+                    excluded.append({"path": file_rel, "reason": "derived-index"})
+                    continue
+                if name == ".cockpit.sqlite.lock" or name.endswith(".lock"):
+                    excluded.append({"path": file_rel, "reason": "lock-file"})
+                    continue
+                if name.startswith(".cockpit.sqlite.") and name.endswith(".tmp"):
+                    excluded.append({"path": file_rel, "reason": "temp-file"})
+                    continue
             if not stat.S_ISREG(file_path.lstat().st_mode):
                 excluded.append({"path": file_rel, "reason": "not-a-regular-file"})
                 continue
@@ -2282,6 +2352,8 @@ def _walk_archive_dir(
                 path=file_path,
                 scratch=scratch,
                 budget=budget,
+                notes=notes,
+                seen_paths=seen,
             )
     if not found_file:
         notes.append({"path": rel, "reason": "empty"})
@@ -2299,6 +2371,7 @@ def collect_platform(
     chosen = dict(binds or {})
     scratch = create_private_dir(work_parent)
     files: list[tuple[dict[str, Any], bytes]] = []
+    seen_paths: set[str] = set()
     missing: list[dict[str, Any]] = []
     excluded: list[dict[str, str]] = []
     notes: list[dict[str, str]] = []
@@ -2307,7 +2380,16 @@ def collect_platform(
         for logical, rel in TIER1_REQUIRED:
             path = _source_for(root, logical, rel, chosen)
             _require_tier1(logical, rel, path)
-            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch, budget=budget)
+            _add_file(
+                files,
+                logical=logical,
+                rel=rel,
+                tier=1,
+                path=path,
+                scratch=scratch,
+                budget=budget,
+                seen_paths=seen_paths,
+            )
         settings_blob = next(blob for meta, blob in files if meta["logical"] == "settings")
         inventory_blob = next(blob for meta, blob in files if meta["logical"] == "inventory")
         loaded = _parse_settings_bytes(settings_blob)
@@ -2319,15 +2401,37 @@ def collect_platform(
         independent = explicit and data_root.resolve() != root.resolve()
         if independent:
             notes.append({"path": "data-root", "reason": "separate"})
-        hosts_rel = _known_hosts_rel(root, loaded)
-        hosts_path = chosen.get("known_hosts", root.joinpath(*safe_parts(hosts_rel)))
+        if "known_hosts" in chosen:
+            hosts_rel = "ssh/known_hosts"
+            hosts_path = chosen["known_hosts"]
+        else:
+            hosts_rel = _known_hosts_rel(root, loaded)
+            hosts_path = root.joinpath(*safe_parts(hosts_rel))
         _require_tier1("known_hosts", hosts_rel, hosts_path)
-        _add_file(files, logical="known_hosts", rel=hosts_rel, tier=1, path=hosts_path, scratch=scratch, budget=budget)
+        _add_file(
+            files,
+            logical="known_hosts",
+            rel=hosts_rel,
+            tier=1,
+            path=hosts_path,
+            scratch=scratch,
+            budget=budget,
+            seen_paths=seen_paths,
+        )
         for logical, rel, path in _ssh_members(root, _publickey_ssh_rels(root, inventory_blob), chosen):
             _require_tier1(logical, rel, path)
-            if any(meta["path"] == rel for meta, _blob in files):
+            if rel in seen_paths:
                 continue
-            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch, budget=budget)
+            _add_file(
+                files,
+                logical=logical,
+                rel=rel,
+                tier=1,
+                path=path,
+                scratch=scratch,
+                budget=budget,
+                seen_paths=seen_paths,
+            )
         token_rels: list[str] = []
         _walk_tokens(loaded, token_rels)
         for raw in token_rels:
@@ -2336,20 +2440,38 @@ def collect_platform(
             path = chosen.get(logical, root.joinpath(*safe_parts(rel)))
             if not path.is_file() or _is_reparse(path):
                 raise BackupError(f"missing tier-1 asset {logical} ({rel})")
-            if any(meta["path"] == rel for meta, _blob in files):
+            if rel in seen_paths:
                 continue
-            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch, budget=budget)
+            _add_file(
+                files,
+                logical=logical,
+                rel=rel,
+                tier=1,
+                path=path,
+                scratch=scratch,
+                budget=budget,
+                seen_paths=seen_paths,
+            )
         token_dir = root / "config"
         if token_dir.is_dir() and not _is_reparse(token_dir):
             for candidate in sorted(token_dir.glob("*.token")):
                 rel = candidate.relative_to(root).as_posix()
-                if any(meta["path"] == rel for meta, _blob in files):
+                if rel in seen_paths:
                     continue
                 if _is_reparse(candidate):
                     raise BackupError(f"token:{rel}: refusing to follow a symlink")
                 if not candidate.is_file():
                     continue
-                _add_file(files, logical="token:" + rel, rel=rel, tier=1, path=candidate, scratch=scratch, budget=budget)
+                _add_file(
+                    files,
+                    logical="token:" + rel,
+                    rel=rel,
+                    tier=1,
+                    path=candidate,
+                    scratch=scratch,
+                    budget=budget,
+                    seen_paths=seen_paths,
+                )
         for logical, rel in TIER1_OPTIONAL:
             path = _source_for(root, logical, rel, chosen)
             if _is_reparse(path):
@@ -2359,7 +2481,16 @@ def collect_platform(
                 continue
             if not path.is_file():
                 raise BackupError(f"{logical}: not a regular file")
-            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch, budget=budget)
+            _add_file(
+                files,
+                logical=logical,
+                rel=rel,
+                tier=1,
+                path=path,
+                scratch=scratch,
+                budget=budget,
+                seen_paths=seen_paths,
+            )
         for logical, rel in TIER2_FILES:
             path = _source_for(root, logical, rel, chosen)
             if not path.exists() and logical not in chosen:
@@ -2370,7 +2501,17 @@ def collect_platform(
                 continue
             if not path.is_file():
                 raise BackupError(f"{logical}: not a regular file")
-            _add_file(files, logical=logical, rel=rel, tier=2, path=path, scratch=scratch, budget=budget)
+            _add_file(
+                files,
+                logical=logical,
+                rel=rel,
+                tier=2,
+                path=path,
+                scratch=scratch,
+                budget=budget,
+                notes=notes,
+                seen_paths=seen_paths,
+            )
         for _logical, rel in TIER2_PLATFORM_DIRS:
             _walk_archive_dir(
                 base=root,
@@ -2382,6 +2523,7 @@ def collect_platform(
                 scratch=scratch,
                 absent_is_missing=True,
                 budget=budget,
+                seen_paths=seen_paths,
             )
         data_base = data_root if explicit else root
         for _logical, rel in TIER2_DATA_DIRS:
@@ -2395,6 +2537,7 @@ def collect_platform(
                 scratch=scratch,
                 absent_is_missing=True,
                 budget=budget,
+                seen_paths=seen_paths,
             )
         for rel, reason in NAMED_EXCLUSIONS:
             if (root / rel).exists():
@@ -2441,7 +2584,7 @@ def load_keyring(path: Path) -> dict[str, Any]:
         raise BackupError("not a regular file")
     assert_owner_only(path)
     try:
-        data = json.loads(read_regular_file(path).decode("utf-8"))
+        data = json.loads(read_regular_file(path).decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise BackupError("keyring is not valid") from None
     if not isinstance(data, dict) or data.get("version") != 1:
@@ -2508,6 +2651,15 @@ def console_prompt(label: str) -> str:
             raise BackupError("passphrase echo could not be disabled") from None
 
 
+def _strip_one_newline(text: str) -> str:
+    """Remove at most one trailing CRLF or LF (PowerShell 5.1 right-click paste)."""
+    if text.endswith("\r\n"):
+        return text[:-2]
+    if text.endswith("\n"):
+        return text[:-1]
+    return text
+
+
 def prompt_passphrase(*, confirm: bool, prompt: Callable[[str], str] | None = None) -> str:
     """Read a passphrase. ``confirm`` requires a second matching entry.
 
@@ -2515,8 +2667,8 @@ def prompt_passphrase(*, confirm: bool, prompt: Callable[[str], str] | None = No
     """
     ask = prompt if prompt is not None else console_prompt
     try:
-        first = ask("Passphrase: ")
-        second = ask("Confirm passphrase: ") if confirm else None
+        first = _strip_one_newline(ask("Passphrase: "))
+        second = _strip_one_newline(ask("Confirm passphrase: ")) if confirm else None
     except getpass.GetPassWarning:
         raise BackupError("passphrase echo could not be disabled") from None
     if confirm and first != second:
@@ -2612,6 +2764,18 @@ def _reject_oversized_archive_file(path: Path) -> None:
         _check_plaintext_limit(MAX_PLAINTEXT + 1)
 
 
+def _replace_with_retry(src: Path, dst: Path) -> None:
+    """Replace ``dst`` with ``src`` with bounded retries on transient Windows locks."""
+    for attempt in range(5):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if os.name != "nt" or attempt == 4:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+
+
 def verify_archive(
     archive: Path,
     *,
@@ -2628,7 +2792,8 @@ def verify_archive(
         keyring=keyring,
         passphrase=passphrase,
     )
-    _header, plaintext = open_sealed(read_regular_file(archive), passphrase)
+    max_archive = len(MAGIC) + 4 + MAX_HEADER + 16 + MAX_PLAINTEXT
+    _header, plaintext = open_sealed(read_regular_file(archive, max_bytes=max_archive), passphrase)
     work = create_private_dir(work_parent)
     try:
         manifest = unpack_payload(plaintext, work)
@@ -2659,7 +2824,8 @@ def restore_archive(
         dest=dest,
         passphrase=passphrase,
     )
-    _header, plaintext = open_sealed(read_regular_file(archive), passphrase)
+    max_archive = len(MAGIC) + 4 + MAX_HEADER + 16 + MAX_PLAINTEXT
+    _header, plaintext = open_sealed(read_regular_file(archive, max_bytes=max_archive), passphrase)
     parent = dest.parent
     if not parent.is_dir() or _is_reparse(parent):
         raise BackupError("restore directory does not exist")
@@ -2670,9 +2836,19 @@ def restore_archive(
         verify_unpacked(partial, manifest)
         if observer is not None:
             observer(partial)
+        removed_empty = False
         if dest.exists():
             dest.rmdir()
-        os.replace(partial, dest)
+            removed_empty = True
+        try:
+            _replace_with_retry(partial, dest)
+        except BaseException:
+            if removed_empty and not dest.exists():
+                try:
+                    dest.mkdir(mode=0o700)
+                except OSError:
+                    pass
+            raise
         partial = None
         try:
             restrict_private(dest)

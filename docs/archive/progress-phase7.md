@@ -7,6 +7,12 @@ Earlier phases: [`progress-phase6.md`](progress-phase6.md).
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-235 | `8c613b5` | #290 | A viewer's open page stays signed in, an administrator's ends after two idle hours; on aiom (2026-12-25) |
+| LAN-234, LAN-236 | `5ed636b` | #288 | The audit keeps the day of a download; the architecture page names the sign-in service with its limits; on aiom & cloud (2026-12-25) |
+| LAN-258 | `be7a666` | #287 | Collection and backups say what they could not read; manual re-collection does not change the night; on aiom & cloud (2026-12-25) |
+| LAN-248 | `7f950e0` | #269 | Questions, accounts and audit on the board; on aiom & cloud (2026-12-25) |
+| LAN-250 | `6bc3d38` | #270 | Sign-in, gate and outage pages and the report header in the new look; on aiom & cloud (2026-12-25) |
+| LAN-258 | `086e33c` | #286 | Backups on the board; on aiom & cloud (2026-12-25) |
 | LAN-258 | `375cb58` | #284 | A night's collection of `/next` as a staircase of sessions; on aiom & cloud (2026-12-25) |
 | LAN-258 | `0683c34` | #283 | History of `/next` on the board; on aiom & cloud (2026-12-25) |
 | LAN-183 | `59fa298` | #285 | `pr-lint` runs no longer cancel each other |

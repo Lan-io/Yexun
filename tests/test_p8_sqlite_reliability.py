@@ -1090,6 +1090,61 @@ class TestSchemaVersionStaysThree(unittest.TestCase):
             self.assertEqual(prune_index_days(root, date_ref=date(2026, 12, 20)), [])
             self._assert_v3(path)
 
+    def test_ensure_schema_rejects_newer_version_without_downgrade(self) -> None:
+        from aion.cockpit.index import _ensure_schema
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "cockpit.sqlite"
+            conn = sqlite3.connect(str(db))
+            try:
+                _ensure_schema(conn)
+                conn.execute("UPDATE schema_meta SET value = '4' WHERE key = 'version'")
+                conn.commit()
+                with self.assertRaises(sqlite3.DatabaseError):
+                    _ensure_schema(conn)
+                ver = conn.execute("SELECT value FROM schema_meta WHERE key = 'version'").fetchone()[0]
+                self.assertEqual(ver, "4")
+            finally:
+                conn.close()
+
+    def test_wal_copy_skips_shm_and_retries_unstable_fingerprint(self) -> None:
+        from unittest.mock import patch
+
+        from aion.recovery import state as rec_state
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_day(root, "2026-12-19")
+            path = cockpit_index_file(root)
+            rebuild_index(root, day=date(2026, 12, 19))
+            shm = Path(str(path) + "-shm")
+            shm.write_bytes(b"active-shm")
+            copied: list[str] = []
+            real_copy2 = rec_state.shutil.copy2
+
+            def _track_copy(src: object, dst: object, *args: object, **kwargs: object) -> object:
+                copied.append(Path(str(src)).name)
+                return real_copy2(src, dst, *args, **kwargs)  # type: ignore[arg-type]
+
+            with patch.object(rec_state.shutil, "copy2", _track_copy):
+                rec_state._query_day_index_wal_copy(path, "2026-12-19")
+            self.assertNotIn("cockpit.sqlite-shm", copied)
+
+            fp_seq = iter([
+                ((1, 10, 1, b"h", None), False),
+                ((2, 10, 1, b"h", None), False),
+                ((3, 10, 1, b"h", None), False),
+                ((4, 10, 1, b"h", None), False),
+                ((5, 10, 1, b"h", None), False),
+                ((6, 10, 1, b"h", None), False),
+            ])
+            with (
+                patch.object(rec_state, "_db_fingerprint", lambda _p: next(fp_seq)),
+                patch.object(rec_state, "_query_day_index_direct", lambda _p, _d: {"day": "2026-12-19"}),
+            ):
+                got = rec_state._read_day_index(root, "2026-12-19")
+            self.assertEqual(got, {"error": "index_unreadable"})
+
 
 if __name__ == "__main__":
     unittest.main()

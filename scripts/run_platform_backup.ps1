@@ -1,7 +1,8 @@
 # Platform-state backup wrapper (LAN-277).
 # Calls scripts\backup_platform_state.py. Does not register a scheduled task.
 # Does not embed a passphrase, key, token, or platform root. DPAPI is not used.
-# Pass -Root, -Output, -PassphraseFile, and -Keyring as files that already exist.
+# -Root must be an existing directory; -Output must not exist yet.
+# For rotate-key, -Keyring and -PassphraseFile are created when absent.
 
 [CmdletBinding()]
 param(
@@ -54,6 +55,9 @@ foreach ($item in $Bind) {
     $script:argList += @("--bind", $item)
 }
 
-& $Python @argList
-if ($null -eq $LASTEXITCODE) { exit 1 }
-exit $LASTEXITCODE
+$ErrorActionPreference = 'Continue'
+& $Python -X utf8 @argList
+$rc = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($null -eq $rc) { exit 1 }
+exit $rc

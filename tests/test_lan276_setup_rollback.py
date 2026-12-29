@@ -547,3 +547,21 @@ def _assert_restored(
     assert "rollback failed" not in output
     assert "[ok] step health-probe" not in output
     assert not (live.parents[2] / "task-password.txt").exists()
+
+
+def test_full_scope_orders_tls_before_nginx_test_and_isolates_backup_dir() -> None:
+    text = SCRIPT.read_text(encoding="ascii")
+    full_body = text.split("# 1. account", 1)[1]
+    tls_pos = full_body.index("$RenewCert -or -not (Test-Path \"$tls\\server.crt\")")
+    cert_copy_pos = full_body.index('Copy-Item "$ca\\server.crt","$ca\\server.key" $tls')
+    swapped_pos = full_body.index("$script:Swapped = $true", cert_copy_pos)
+    ca_copy_pos = full_body.index('Copy-Item "$ca\\ca.crt" "$web\\aion-local-ca.crt"')
+    ca_swapped_pos = full_body.index("$script:Swapped = $true", ca_copy_pos)
+    install_pos = full_body.index("\n  Install-NginxConfig\n")
+    assert tls_pos < cert_copy_pos < swapped_pos < ca_copy_pos < ca_swapped_pos < install_pos, (
+        "full scope must issue/renew TLS certs and mark $script:Swapped before nginx -t"
+    )
+    assert "Join-Path $setup 'backups'" in text
+    assert "icacls $script:BackupDir /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' /Q" in text
+    assert "http://127.0.0.1:8766/api/days" in text
+    assert "https://127.0.0.1/_gate/" in text

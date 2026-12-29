@@ -1,11 +1,11 @@
 # Progress — Yexun（夜巡）
 
 **Last Updated**: 2026-12-29
-**Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
+**Current Phase**: Phase 8 — Data observability, operational intelligence & production hardening (M8.0 in progress; Phase 7 core complete, LAN-198 parked in Backlog). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6](docs/archive/progress-phase6.md) ·
-[Phase 7 (first batch)](docs/archive/progress-phase7.md) ·
+[Phase 7](docs/archive/progress-phase7.md) ·
 per-ticket detail is in `CHANGELOG.md` and the PR description.
 
 This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同步与写入预算.
@@ -14,43 +14,33 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **Platform-state backup** (LAN-277, in progress, PR #306): AES-256-GCM format v2, scrypt N=2^17, r=8, p=1. Inventory SSH keys, separate data root, interactive passphrase, Copy A and Copy B. No DPAPI and no scheduled task.
-  No production backup or restore. Plaintext cap 512 MiB. Runbook: `docs/ops-platform-backup.md`.
-- **Web upgrade pre-check** (LAN-276, in progress): `setup_aion_web.ps1` stops on errors, checks `nginx -t`, reloads, and probes. On failure it restores the files and re-registers all four `AION-web-*` tasks with the current password. Rollback counts only when that recovery and the probe both pass. Both aiom nginx templates gzip JS, CSS, JSON, and SVG. Download audit separates authorization from the bytes written onto the response. Not deployed.
-- **Cockpit redesign** (LAN-240): live on `aiom` (`4cc437e`, rollback `21080ee`) and `cloud` demo (`20261225-132832`) since 2026-12-25; full-port data (LAN-242) starts from the 2026-12-26 nightly. Legacy `/old` and `/wall` removed in LAN-266 (`4cc437e`). AI briefing prompt v2 (LAN-254, PR #265) verified on the dev Mac (8/8 passed, 0 out-of-scope devices) and merged. Remaining: observe one nightly batch on `aiom` (LAN-252).
-- **AI-OM-assist daily 13:00 + run button** (LAN-237, on aiom since 2026-12-21, `1a1a532`, rollback `98da247`; grant check fixed 2026-12-23, `98906ab`): runs once daily at 13:00 (`2026-12-25` run drained: briefing done, 5 items queued by guardrails/`max_tokens`), admin can trigger manually from overview (`立即执行`). Review follow-ups LAN-233–LAN-236 are all merged and deployed on `aiom` (`4e06e6c`).
-- **Hold from the cockpit** (LAN-230, on aiom since 2026-12-21 with `1a1a532`): an administrator suspends a P0–P2 risk on the overview and manages it on 挂起清单. Writes go to `config/holds/risk-holds.yaml` (`aionweb` may write that directory only). Display only; nightly and scores do not read it.
-- **Personal cockpit accounts** (LAN-213): closed 2026-12-25 (`Done`); live on aiom since 2026-12-18 (LAN-219), all six child issues (LAN-214–LAN-219) Done. Removing the gate code and Q&A passcode, and switching RADIUS on, each need the owner's OK. Rules: `docs/accounts.md`.
-- **Cockpit Q&A** (LAN-205–LAN-210): live on aiom since 2026-12-18; LAN-233 operation-verb fix deployed 2026-12-25. Scope and limits: `docs/assist.md`「问答」.
-- Next: LAN-198 Windows model host for config-level use cases (production config stays off the Mac). `AI-OM-assist` live on aiom since 2026-12-18 against the dev Mac (summary + log levels only); rollback in §3.
+- **M8.0 remaining**: `LAN-274` (code & nginx `gzip` already on `aiom` at `70fdd3d`; remaining: cloud-demo sync decision & doc alignment), `LAN-278` (fixtures privacy audit & H3C basic samples; blocks `LAN-281`), `LAN-279` (B6 unconfirmed/resolved semantics, pending owner decision).
+- **Phase 7 live production items**: `aiom` runs `70fdd3d` (with `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User` active since 2026-12-28, `briefing-v3`, `logs-v3` retry temperature, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, and `LAN-213` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
 - LAN-75 / 76 / 77 / 78 cancelled. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-290 | `this PR` | — | Raise `log_triage` retry `temperature` (`0.2 → 0.5 → 0.7`, cap `0.8`) after `max_tokens` cutoffs to break thinking loops without touching guardrails, `briefing-v3`, or `fault-guide-v2` |
-| LAN-289 | `9978d3c` | #303 | Raise `briefing-v3` `max_tokens` from 6000 to 24000 (fixing multi-risk thinking cutoffs) and show live queue progress in `run-state.json`, overview AI box, and collection stage |
-| LAN-275 | `b318eda` | #302 | Harden SQLite v3 index reliability: cross-process/thread write mutex (`index_write_lock`) across rebuild/prune/cleanup, temp-DB atomic rebuild with full-history corruption recovery, WAL checkpoint/DELETE settle retries, `meta_*.json` fallback, registration state guards, cleanup index/assist/orphan-tmp sync, fingerprint-cached direct state reads, and WAL `auth.db` concurrency (schema stays v3) |
-| LAN-269 | `this PR` | — | Public repo audit: update README/SVGs, scrub privacy residuals (fixture username, co-hosted service, local paths), fix issue template label, align GitHub ruleset and Linear project `Yexun` |
-| LAN-268 | `eb62a14` | #300 | Fix cockpit review consistency issues (D1–D7, O1, §7 nav risk count): management port counts, interface filter scope, unparsed count wording, parse link, truncated sample notices, unified duration clock/precision, 90-night nav persistence, guide motion line |
+| LAN-291 | `this PR` | — | Post-PR #306 EGM audit hardening: backup `known_hosts` bind, derived-index/lock/tmp exclusions, pre-scrypt & ACL owner checks, PS5.1 wrapper, `setup_aion_web.ps1` admin backup dir & TLS rollback order, SQLite downgrade guard & WAL retry, doc sync |
+| LAN-277 | `70fdd3d` | #306 | Encrypted platform-state backup, verify, restore, and key rotation (AES-256-GCM format v2, scrypt N=2^17, SQLite hot backup) |
+| LAN-276 | `3a81d5b` | #305 | `setup_aion_web.ps1` pre-check/rollback, gzip templates, and `/export/` download-audit byte tracking (live on `aiom` since 2026-12-28) |
+| LAN-290 | `c2793e5` | #304 | Raise `log_triage` retry `temperature` (`0.2 → 0.5 → 0.7`, cap `0.8`) after `max_tokens` cutoffs to break thinking loops |
+| LAN-289 | `9978d3c` | #303 | Raise `briefing-v3` `max_tokens` from 6000 to 24000 and show live AI queue progress in `run-state.json`, overview AI box, and collection stage |
+| LAN-275 | `b318eda` | #302 | Harden SQLite v3 index reliability: cross-process/thread write mutex, temp-DB atomic rebuild, corruption recovery, cleanup sync, and WAL `auth.db` |
+| LAN-269 | `b0c9b1d` | #301 | Public repo audit: update README/SVGs, scrub privacy residuals, fix issue template label, align GitHub ruleset and Linear project `Yexun` |
+| LAN-268 | `eb62a14` | #300 | Fix cockpit review consistency issues (D1–D7, O1, §7 nav risk count): port counts, interface filter scope, warnings, durations, 90-night nav |
 | LAN-267 | `ded7d67` | #299 | Fix `log_triage` `max_tokens` cutoffs (`logs-v3`: 7500/240/24000) and `fault_guide` false positives (`fault-guide-v2`, embedded identifier numbers) |
-| LAN-254 | `48ff892` | #265 | Briefing prompt `briefing-v2` orders whom to handle first and why, skips held risks; real-model eval 8/8 passed (0 out-of-scope devices) |
-| LAN-266 | `4cc437e` | #298 | Remove legacy cockpit `/old`, presentation mode `/wall`, `NotoSerifSC` fonts, and dead legacy libs/tests; tighten `page_of` allowlist; on aiom & cloud (2026-12-25) |
-| LAN-265 | `4e06e6c` | #297 | Overview device-state card fills the side column when AI box is absent; on aiom & cloud (2026-12-25) |
-| LAN-251 | `cc39e29` | #295 | New cockpit opens at `/deck`, old bookmarks redirect; on aiom & cloud (2026-12-25); `/old` & `/wall` removed in LAN-266 |
-| LAN-233 | `0dd31a9` | #294 | Q&A answers queries starting like an order; default-deny operation verbs cover review cases; on aiom (2026-12-25) |
-| LAN-264 | `35b41bc` | #296 | Motion switch removed; motion always on unless OS requests reduced motion; on aiom & cloud (2026-12-25) |
-| LAN-263 | `6659e1d` | #293 | No 3D loaded where no graphics card can draw it; still picture clickable; backup missed count fixed; on aiom & cloud (2026-12-25) |
-| LAN-262 | `0686a54` | #292 | Read-only API turn queue & single shared/font chunks; nginx 100/160 limits; on aiom & cloud (2026-12-25) |
-| LAN-261 | `f9a8ef8` | #291 | Six wrong figures and missing words of the first full test; refused refreshes are said; on aiom & cloud (2026-12-25) |
+| LAN-254 | `48ff892` | #265 | Briefing prompt `briefing-v2` orders whom to handle first and why, skips held risks |
+| LAN-266 | `4cc437e` | #298 | Remove legacy cockpit `/old`, presentation mode `/wall`, `NotoSerifSC` fonts, and dead legacy libs/tests; tighten `page_of` allowlist |
+| LAN-265 | `4e06e6c` | #297 | Overview device-state card fills the side column when AI box is absent |
+| LAN-251 | `cc39e29` | #295 | New cockpit opens at `/deck`, old bookmarks redirect; `/old` & `/wall` removed in LAN-266 |
+| LAN-233 | `0dd31a9` | #294 | Q&A answers queries starting like an order; default-deny operation verbs cover review cases |
+| LAN-264 | `35b41bc` | #296 | Motion switch removed; motion always on unless OS requests reduced motion |
+| LAN-263 | `6659e1d` | #293 | No 3D loaded where no graphics card can draw it; still picture clickable; backup missed count fixed |
+| LAN-262 | `0686a54` | #292 | Read-only API turn queue & single shared/font chunks; nginx 100/160 limits |
+| LAN-261 | `f9a8ef8` | #291 | Six wrong figures and missing words of the first full test; refused refreshes are said |
 | LAN-260 | `053a109` | #289 | Every page of the new cockpit in Chromium, Firefox, WebKit and Edge with each change; not a required check yet |
-| LAN-235 | `8c613b5` | #290 | A viewer's open page stays signed in, an administrator's ends after two idle hours; on aiom (2026-12-25) |
-| LAN-234, LAN-236 | `5ed636b` | #288 | The audit keeps the day of a download; the architecture page names the sign-in service with its limits; on aiom & cloud (2026-12-25) |
-| LAN-258 | `be7a666` | #287 | Collection and backups say what they could not read; manual re-collection does not change the night; on aiom & cloud (2026-12-25) |
-| LAN-248 | `7f950e0` | #269 | Questions, accounts and audit on the board; on aiom & cloud (2026-12-25) |
-| LAN-250 | `6bc3d38` | #270 | Sign-in, gate and outage pages and the report header in the new look; on aiom & cloud (2026-12-25) |
-| LAN-258 | `086e33c` | #286 | Backups on the board; on aiom & cloud (2026-12-25) |
 
 Keep at most ~20 rows. Move older rows to the archive.
 

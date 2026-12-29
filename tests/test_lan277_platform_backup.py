@@ -631,7 +631,13 @@ class PlatformBackupTests(unittest.TestCase):
                     work_parent=self.work,
                 )
         finally:
-            if sys.platform != "win32":
+            if sys.platform == "win32":
+                subprocess.run(
+                    ["icacls", str(token), "/remove:d", os.environ.get("USERNAME", "")],
+                    check=False,
+                    capture_output=True,
+                )
+            else:
                 os.chmod(token, stat.S_IRUSR | stat.S_IWUSR)
         self.assertFalse(self.archive.exists())
 
@@ -710,6 +716,7 @@ class PlatformBackupTests(unittest.TestCase):
                 env=env,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
                 check=False,
             )
 
@@ -2512,6 +2519,155 @@ class PlatformBackupTests(unittest.TestCase):
         self.assertFalse(list(self.archive_dir.glob("*.partial")))
         self.assertFalse(any(self.base.rglob("snap-*")))
         self.assertFalse(any(self.work.rglob("*")))
+
+    def test_bind_known_hosts_overrides_tilde_setting(self) -> None:
+        self._plant()
+        settings_path = self.root / "config" / "settings.yaml"
+        settings_path.write_text(
+            "ssh:\n  known_hosts: ~/.ssh/known_hosts\nassist:\n  enabled: false\n  hosts:\n    local:\n      token_file: config/model.token\n",
+            encoding="utf-8",
+        )
+        external_hosts = self.base / "external_known_hosts"
+        external_hosts.write_text("192.0.2.10 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFake\n", encoding="utf-8")
+        with self.assertRaises(BackupError):
+            run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        manifest = run_backup(
+            self.root,
+            self.archive,
+            passphrase_file=self.passphrase,
+            key_id="k1",
+            binds={"known_hosts": external_hosts},
+            work_parent=self.work,
+        )
+        self.assertIn("ssh/known_hosts", {item["path"] for item in manifest["entries"]})
+
+    def test_data_derived_index_lock_and_tmp_are_excluded(self) -> None:
+        self._plant()
+        data_dir = self.root / "data"
+        data_dir.mkdir(exist_ok=True)
+        (data_dir / "cockpit.sqlite").write_bytes(b"SQLite format 3\x00" + b"\x00" * 100)
+        (data_dir / ".cockpit.sqlite.lock").write_bytes(b"")
+        (data_dir / ".cockpit.sqlite.1234.abcd.tmp").write_bytes(b"partial-db")
+        (data_dir / "keep.json").write_text('{"ok": true}\n', encoding="utf-8")
+        manifest = run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        paths = {item["path"] for item in manifest["entries"]}
+        self.assertIn("data/keep.json", paths)
+        self.assertNotIn("data/cockpit.sqlite", paths)
+        self.assertNotIn("data/.cockpit.sqlite.lock", paths)
+        self.assertNotIn("data/.cockpit.sqlite.1234.abcd.tmp", paths)
+        reasons = {item["path"]: item["reason"] for item in manifest["excluded"]}
+        self.assertEqual(reasons.get("data/cockpit.sqlite"), "derived-index")
+        self.assertEqual(reasons.get("data/.cockpit.sqlite.lock"), "lock-file")
+        self.assertEqual(reasons.get("data/.cockpit.sqlite.1234.abcd.tmp"), "temp-file")
+
+    def test_real_auth_store_round_trip(self) -> None:
+        from aion.auth.store import Store
+
+        self._plant()
+        auth_db = self.root / "auth" / "auth.db"
+        auth_db.unlink()
+        store = Store(auth_db, create=True)
+        store.audit("login_ok", user="ops-user", ip="192.0.2.99", detail="ok")
+        manifest = run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        dest = self.base / "restored-real-store"
+        verify_archive(self.archive, passphrase_file=self.passphrase, work_parent=self.work)
+        restore_archive(self.archive, dest, passphrase_file=self.passphrase)
+        restored_entry = next(item for item in manifest["entries"] if item["path"] == "auth/auth.db")
+        self.assertEqual(restored_entry["sqlite"]["integrity"], "ok")
+        self.assertEqual(restored_entry["sqlite"]["tables"]["audit"], 1)
+
+    def test_prompt_passphrase_strips_one_trailing_newline(self) -> None:
+        answers = iter([_PASSPHRASE + "\r\n", _PASSPHRASE + "\n"])
+        self.assertEqual(prompt_passphrase(confirm=True, prompt=lambda _label: next(answers)), _PASSPHRASE)
+
+    def test_cli_rotate_key_invalid_or_duplicate_leaves_no_orphan_file(self) -> None:
+        self._plant()
+        script = _ROOT / "scripts" / "backup_platform_state.py"
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(_SRC)
+        ring = self.secrets / "keyring.json"
+        rotate_key(ring, key_id="k1", passphrase_file=self.passphrase)
+        orphan = self.secrets / "orphan.txt"
+        for bad_id in ("bad id!", "k1"):
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "rotate-key",
+                    "--keyring",
+                    str(ring),
+                    "--key-id",
+                    bad_id,
+                    "--passphrase-file",
+                    str(orphan),
+                ],
+                cwd=self.base,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse(orphan.exists())
+
+    def test_cli_interactive_backup_missing_key_id_fails_before_prompt(self) -> None:
+        import importlib.util
+
+        self._plant()
+        spec = importlib.util.spec_from_file_location("backup_cli_mod", _ROOT / "scripts" / "backup_platform_state.py")
+        assert spec is not None and spec.loader is not None
+        cli_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli_mod)
+        called = {"prompt": False}
+
+        def _should_not_prompt(*, confirm: bool) -> str:
+            called["prompt"] = True
+            return _PASSPHRASE
+
+        with patch.object(cli_mod, "prompt_passphrase", _should_not_prompt):
+            rc = cli_mod.main(["backup", "--root", str(self.root), "--output", str(self.archive)])
+        self.assertEqual(rc, 2)
+        self.assertFalse(called["prompt"])
+
+    def test_tier2_regular_file_and_bad_json_resilience(self) -> None:
+        self._plant()
+        reports = self.root / "reports"
+        if reports.is_dir():
+            shutil.rmtree(reports)
+        reports.write_text("not a dir\n", encoding="utf-8")
+        bad_json = self.root / "data" / "2026-12-29" / "broken.json"
+        bad_json.parent.mkdir(parents=True, exist_ok=True)
+        bad_json.write_bytes(b"{truncated")
+        manifest = run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        excluded = {item["path"]: item["reason"] for item in manifest["excluded"]}
+        self.assertEqual(excluded.get("reports"), "not-a-directory")
+        notes = {item["path"]: item["reason"] for item in manifest["notes"]}
+        self.assertEqual(notes.get("data/2026-12-29/broken.json"), "tier2-syntax-warning")
+        verify_archive(self.archive, passphrase_file=self.passphrase, work_parent=self.work)
+
+    def test_utf8_bom_and_non_mapping_paths_handling(self) -> None:
+        self._plant()
+        (self.root / "config" / "settings.yaml").write_bytes(
+            b"\xef\xbb\xbfassist:\n  enabled: false\n  hosts:\n    local:\n      token_file: config/model.token\n"
+        )
+        inv = self.root / "config" / "device-inventory.json"
+        inv.write_bytes(b"\xef\xbb\xbf" + inv.read_bytes())
+        run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        with self.assertRaises(BackupError):
+            platform_state.resolve_platform_data_root(self.root, {"paths": 123})
+
+    def test_open_sealed_rejects_oversized_ciphertext_before_derive_key(self) -> None:
+        header = platform_state._header_bytes("k1", b"\x01" * platform_state.SALT_LEN, b"\x02" * platform_state.NONCE_LEN, version=2)
+        blob = (
+            platform_state.MAGIC
+            + platform_state.struct.pack(">I", len(header))
+            + header
+            + b"\x00" * (platform_state.MAX_PLAINTEXT + 17)
+        )
+        with patch.object(platform_state, "derive_key", side_effect=AssertionError("derive_key must not run")):
+            with self.assertRaises(BackupError):
+                platform_state.open_sealed(blob, _PASSPHRASE)
 
 
 if __name__ == "__main__":
