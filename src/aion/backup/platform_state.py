@@ -160,26 +160,53 @@ def _open_nofollow(path: Path, flags: int) -> int:
         raise
 
 
+def _lstat_regular(path: Path) -> os.stat_result:
+    """``lstat`` a regular file. FIFO, device, and other non-regular types fail closed.
+
+    This does not open ``path``. Opening a POSIX FIFO would block until another
+    process opens the other end.
+    """
+    if _is_reparse(path):
+        raise BackupError("refusing to follow a symlink")
+    try:
+        info = path.lstat()
+    except OSError:
+        raise BackupError("unreadable file") from None
+    if not stat.S_ISREG(info.st_mode):
+        raise BackupError("not a regular file")
+    return info
+
+
+def _open_regular(path: Path) -> int:
+    """Open a regular file without blocking on a FIFO.
+
+    ``lstat`` rejects non-regular files first. ``O_NONBLOCK`` covers the race
+    where the path is replaced by a FIFO before ``open``. ``fstat`` checks the
+    descriptor that was actually opened. The caller closes the descriptor.
+    """
+    _lstat_regular(path)
+    fd = _open_nofollow(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise BackupError("not a regular file")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def read_regular_file(path: Path, *, max_bytes: int | None = None) -> bytes:
     """Read a regular file. ``max_bytes`` refuses before the body is read.
 
     The size comes from ``lstat`` / ``fstat``. A file that grows past the cap
-    stops at the next block instead of being read to the end.
+    stops at the next block instead of being read to the end. A FIFO or other
+    non-regular file is rejected before ``open``.
     """
-    if _is_reparse(path):
-        raise BackupError("refusing to follow a symlink")
-    if max_bytes is not None:
-        try:
-            claimed = path.lstat().st_size
-        except OSError:
-            raise BackupError("unreadable file") from None
-        if claimed > max_bytes:
-            _check_plaintext_limit(MAX_PLAINTEXT + 1)
-    fd = _open_nofollow(path, os.O_RDONLY)
+    info = _lstat_regular(path)
+    if max_bytes is not None and info.st_size > max_bytes:
+        _check_plaintext_limit(MAX_PLAINTEXT + 1)
+    fd = _open_regular(path)
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode):
-            raise BackupError("not a regular file")
         chunks: list[bytes] = []
         total = 0
         while True:
@@ -557,8 +584,14 @@ def check_passphrase(text: str) -> None:
 
 
 def read_passphrase_file(path: Path) -> str:
-    if _is_reparse(path) or not path.is_file():
+    if _is_reparse(path):
         raise BackupError("passphrase file is missing")
+    try:
+        info = path.lstat()
+    except OSError:
+        raise BackupError("passphrase file is missing") from None
+    if not stat.S_ISREG(info.st_mode):
+        raise BackupError("not a regular file")
     assert_owner_only(path)
     size = path.stat().st_size
     if size > MAX_PASSPHRASE_BYTES + 16:
@@ -778,10 +811,12 @@ def claimed_key_id(header: bytes) -> str:
 
 
 def read_archive_header(path: Path) -> bytes:
-    """Read the authenticated header only. At most 64 KiB plus the 12-byte prefix."""
-    if _is_reparse(path):
-        raise BackupError("refusing to follow a symlink")
-    fd = _open_nofollow(path, os.O_RDONLY)
+    """Read the authenticated header only. At most 64 KiB plus the 12-byte prefix.
+
+    The file must be a regular file. A FIFO is rejected before ``open`` so this
+    does not wait for a writer.
+    """
+    fd = _open_regular(path)
     try:
         prefix = _read_exact(fd, len(MAGIC) + 4)
         if prefix[: len(MAGIC)] != MAGIC:
@@ -1023,6 +1058,56 @@ def _connect_sqlite_ro(src: Path) -> sqlite3.Connection:
     return conn
 
 
+# Rollback-journal header magic. A zeroed header is SQLite's commit record.
+_JOURNAL_MAGIC = bytes.fromhex("d9d505f920a163d7")
+_JOURNAL_HEADER = 512
+
+
+def _rollback_journal_kind(src: Path) -> str:
+    """Classify ``src``'s ``-journal`` without writing it.
+
+    ``none`` means there is no journal, or the file is empty. ``hot`` means the
+    header magic is present and SQLite must roll the private copy back. ``settled``
+    means the first eight bytes are zero, which is a finished commit.
+
+    A short journal, or a header that is neither the magic nor zeros, cannot be
+    applied safely. That fails closed. A symlink was already rejected.
+    """
+    candidate = Path(str(src) + "-journal")
+    try:
+        info = candidate.lstat()
+    except FileNotFoundError:
+        return "none"
+    except OSError:
+        raise BackupError("sqlite sidecar is unreadable") from None
+    if _is_reparse(candidate):
+        raise BackupError("refusing to follow a symlink")
+    if not stat.S_ISREG(info.st_mode):
+        raise BackupError("not a regular file")
+    if info.st_size == 0:
+        return "none"
+    if info.st_size < _JOURNAL_HEADER:
+        raise BackupError("sqlite journal cannot be recovered")
+    fd = _open_regular(candidate)
+    try:
+        opened_size = os.fstat(fd).st_size
+        blob = os.read(fd, 28)
+    finally:
+        os.close(fd)
+    if len(blob) != 28 or opened_size < _JOURNAL_HEADER:
+        raise BackupError("sqlite journal cannot be recovered")
+    magic = blob[:8]
+    # A zeroed header is the commit record. The sector field is zero as well.
+    if magic == b"\x00" * 8:
+        return "settled"
+    if magic != _JOURNAL_MAGIC:
+        raise BackupError("sqlite journal cannot be recovered")
+    sector = int.from_bytes(blob[20:24], "big")
+    if sector < 512 or sector > 65536 or sector & (sector - 1) or opened_size < sector:
+        raise BackupError("sqlite journal cannot be recovered")
+    return "hot"
+
+
 def _reject_sqlite_sidecars(src: Path) -> None:
     """Refuse symlink and Windows reparse sidecars before SQLite opens them.
 
@@ -1061,12 +1146,17 @@ def _sqlite_sidecar_bytes(src: Path) -> int:
 
 
 def _stage_sqlite_copy(src: Path) -> tuple[Path, Path]:
-    """Copy a database and its sidecars into a private directory. Does not write ``src``."""
+    """Copy a database and its regular sidecars into a private directory.
+
+    ``-wal``, ``-shm``, and ``-journal`` are copied when they are regular files.
+    ``src`` is not opened with SQLite and is not written. A hot rollback journal
+    is applied later, on this private copy only.
+    """
     _reject_sqlite_sidecars(src)
     parent = create_private_dir()
     try:
         staged = parent / src.name
-        for suffix in ("", "-wal", "-shm"):
+        for suffix in ("", *_SQLITE_SIDECAR_SUFFIXES):
             candidate = Path(str(src) + suffix) if suffix else src
             try:
                 info = candidate.lstat()
@@ -1081,6 +1171,8 @@ def _stage_sqlite_copy(src: Path) -> tuple[Path, Path]:
             data = read_regular_file(candidate)
             out = Path(str(staged) + suffix) if suffix else staged
             _write_new_private(out, data)
+        # Refuse a copied journal SQLite cannot apply before the copy is opened.
+        _rollback_journal_kind(staged)
         return parent, staged
     except BaseException:
         wipe_tree(parent)
@@ -1113,11 +1205,21 @@ def _copy_via_backup(
 
 
 def _open_staged_sqlite(staged: Path) -> sqlite3.Connection:
+    """Open a private copy and let SQLite roll back a hot journal on that copy.
+
+    ``query_only`` is set only after ``integrity_check``. A ``-journal`` that is
+    still hot, or that cannot be classified, means recovery did not finish.
+    """
     conn = sqlite3.connect(str(staged), timeout=10)
     try:
-        conn.execute("PRAGMA query_only = ON")
         conn.execute("PRAGMA busy_timeout=10000")
-    except sqlite3.Error:
+        rows = [row[0] for row in conn.execute("PRAGMA integrity_check")]
+        if rows != ["ok"]:
+            raise BackupError("integrity_check failed")
+        if _rollback_journal_kind(staged) == "hot":
+            raise BackupError("sqlite journal was not recovered")
+        conn.execute("PRAGMA query_only = ON")
+    except BaseException:
         conn.close()
         raise
     return conn
@@ -1135,15 +1237,17 @@ def snapshot_sqlite(
 
     The source is opened ``mode=ro`` with ``PRAGMA query_only = ON``. Existing
     ``-wal``, ``-shm``, and ``-journal`` symlinks or Windows reparse points are
-    refused before that open, and again before the staged copy. Opening can
-    succeed and ``backup()`` can still fail when SQLite needs to create ``-shm``
-    in a read-only directory. That path copies the database and its sidecars into
-    a private temp directory and runs ``backup()`` from the copy, so the source
-    directory is never written.
+    refused before that open, and again before the staged copy. A regular
+    ``-journal`` that is not a hot header or a zeroed commit header fails closed.
+    A hot journal cannot be rolled back through the read-only connection. That
+    path, and a cold WAL whose ``backup()`` cannot create ``-shm``, copies the
+    database and its regular sidecars into a private directory. SQLite applies
+    the hot journal only to that copy. The source files are not written.
     """
     if _is_reparse(src) or not src.is_file():
         raise BackupError("sqlite source is missing")
     _reject_sqlite_sidecars(src)
+    journal_kind = _rollback_journal_kind(src)
     if dest.exists() or _is_reparse(dest):
         raise BackupError("snapshot target already exists")
     fd = os.open(dest, _binary_flags(os.O_CREAT | os.O_EXCL | os.O_RDWR), 0o600)
@@ -1156,8 +1260,12 @@ def snapshot_sqlite(
         try:
             src_conn = _connect_sqlite_ro(src)
             dest_conn = _copy_via_backup(src_conn, dest, pages=pages, sleep=sleep)
+            # A read-only backup of a hot journal would keep the uncommitted pages.
+            if journal_kind == "hot":
+                raise sqlite3.OperationalError("hot rollback journal")
         except sqlite3.OperationalError:
             # mode=ro can open a cold WAL, then backup() fails while creating -shm.
+            # A hot rollback journal fails the read-only open and is recovered below.
             if src_conn is not None:
                 src_conn.close()
                 src_conn = None
@@ -1829,8 +1937,14 @@ def _keyring_secret(keyring: Path, stored: str) -> Path:
 
 
 def load_keyring(path: Path) -> dict[str, Any]:
-    if _is_reparse(path) or not path.is_file():
+    if _is_reparse(path):
         raise BackupError("keyring is missing")
+    try:
+        info = path.lstat()
+    except OSError:
+        raise BackupError("keyring is missing") from None
+    if not stat.S_ISREG(info.st_mode):
+        raise BackupError("not a regular file")
     assert_owner_only(path)
     try:
         data = json.loads(read_regular_file(path).decode("utf-8"))
@@ -1992,19 +2106,15 @@ def resolve_open_secret(
 
 
 def _reject_oversized_archive_file(path: Path) -> None:
-    """Refuse an archive whose size cannot fit inside the plaintext cap.
+    """Refuse a non-regular archive, or one that cannot fit inside the plaintext cap.
 
+    The type comes from ``lstat`` before ``open``, so a FIFO is not waited on.
     The header is at most ``MAX_HEADER`` bytes and the tag is 16 bytes. A
-    larger file is rejected from ``lstat`` before its body is read.
+    larger regular file is rejected from that size before its body is read.
     """
-    if _is_reparse(path):
-        raise BackupError("refusing to follow a symlink")
-    try:
-        size = path.lstat().st_size
-    except OSError:
-        raise BackupError("unreadable file") from None
+    info = _lstat_regular(path)
     overhead = len(MAGIC) + 4 + MAX_HEADER + 16
-    if size > overhead + MAX_PLAINTEXT:
+    if info.st_size > overhead + MAX_PLAINTEXT:
         _check_plaintext_limit(MAX_PLAINTEXT + 1)
 
 

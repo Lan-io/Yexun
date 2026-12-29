@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -1654,6 +1655,187 @@ class PlatformBackupTests(unittest.TestCase):
             )
         self.assertIn("inside the data root", str(ring_err.exception))
         self.assertFalse(self.archive.exists())
+
+    def test_hot_rollback_journal_recovers_the_last_commit(self) -> None:
+        db = self.base / "hot.db"
+        committed = "COMMITTED-KEEP-" + ("A" * 400)
+        conn = sqlite3.connect(db)
+        conn.execute("PRAGMA journal_mode=DELETE")
+        conn.execute("CREATE TABLE marker (id INTEGER PRIMARY KEY, label TEXT)")
+        for row_id in range(1, 300):
+            conn.execute("INSERT INTO marker VALUES (?, ?)", (row_id, committed))
+        conn.commit()
+        conn.close()
+        script = self.base / "crash-hot-journal.py"
+        script.write_bytes(
+            "\n".join(
+                [
+                    "import os, signal, sqlite3, sys",
+                    "db = sys.argv[1]",
+                    "con = sqlite3.connect(db)",
+                    'con.execute("PRAGMA journal_mode=DELETE")',
+                    'con.execute("PRAGMA synchronous=FULL")',
+                    'con.execute("PRAGMA cache_size=8")',
+                    'con.execute("PRAGMA cache_spill=1")',
+                    'con.execute("BEGIN EXCLUSIVE")',
+                    'dirty = "UNCOMMITTED-DIRTY-" + ("Z" * 400)',
+                    'con.execute("UPDATE marker SET label=?", (dirty,))',
+                    'os.kill(os.getpid(), getattr(signal, "SIGKILL", signal.SIGTERM))',
+                    "",
+                ]
+            ).encode("ascii")
+        )
+        crashed = subprocess.run([sys.executable, str(script), str(db)], check=False)
+        journal = Path(str(db) + "-journal")
+        self.assertNotEqual(crashed.returncode, 0)
+        self.assertTrue(journal.is_file())
+        self.assertEqual(journal.read_bytes()[:8], bytes.fromhex("d9d505f920a163d7"))
+        # The main file itself holds the interrupted write. Dropping the journal
+        # would back that up and still pass integrity_check.
+        bare = self.base / "bare-no-journal.db"
+        bare.write_bytes(db.read_bytes())
+        bare_conn = sqlite3.connect(bare)
+        try:
+            dirty, kept = bare_conn.execute(
+                "SELECT SUM(label LIKE 'UNCOMMITTED-DIRTY%'), SUM(label LIKE 'COMMITTED-KEEP%') FROM marker"
+            ).fetchone()
+        finally:
+            bare_conn.close()
+        self.assertGreater(int(dirty), 0)
+        self.assertGreater(int(kept), 0)
+        source_db = db.read_bytes()
+        source_journal = journal.read_bytes()
+        dest = self.base / "hot-snap.db"
+        info = snapshot_sqlite(db, dest, require_auth_tables=False)
+        self.assertEqual(info["integrity"], "ok")
+        self.assertEqual(db.read_bytes(), source_db)
+        self.assertEqual(journal.read_bytes(), source_journal)
+        self.assertIn(b"UNCOMMITTED-DIRTY", db.read_bytes())
+        self.assertNotIn(b"UNCOMMITTED-DIRTY", dest.read_bytes())
+        snap = sqlite3.connect(dest)
+        try:
+            self.assertEqual([row[0] for row in snap.execute("PRAGMA integrity_check")], ["ok"])
+            total, kept_rows, dirty_rows = snap.execute(
+                "SELECT COUNT(*), SUM(label LIKE 'COMMITTED-KEEP%'), SUM(label LIKE 'UNCOMMITTED-DIRTY%') FROM marker"
+            ).fetchone()
+            label = snap.execute("SELECT label FROM marker WHERE id=1").fetchone()
+        finally:
+            snap.close()
+        self.assertEqual(total, 299)
+        self.assertEqual(kept_rows, 299)
+        self.assertEqual(dirty_rows, 0)
+        self.assertEqual(label, (committed,))
+
+    def test_zeroed_rollback_journal_keeps_the_committed_rows(self) -> None:
+        db = self.base / "settled.db"
+        conn = sqlite3.connect(db)
+        conn.execute("PRAGMA journal_mode=DELETE")
+        conn.execute("CREATE TABLE marker (id INTEGER PRIMARY KEY, label TEXT)")
+        conn.execute("INSERT INTO marker VALUES (1, 'committed-keep')")
+        conn.commit()
+        conn.close()
+        journal = Path(str(db) + "-journal")
+        journal.write_bytes(b"\x00" * 512)
+        source_db = db.read_bytes()
+        source_journal = journal.read_bytes()
+        dest = self.base / "settled-snap.db"
+        info = snapshot_sqlite(db, dest, require_auth_tables=False)
+        self.assertEqual(info["integrity"], "ok")
+        self.assertEqual(db.read_bytes(), source_db)
+        self.assertEqual(journal.read_bytes(), source_journal)
+        self.assertEqual(_rows(dest, "marker"), [(1, "committed-keep")])
+        snap = sqlite3.connect(dest)
+        try:
+            self.assertEqual([row[0] for row in snap.execute("PRAGMA integrity_check")], ["ok"])
+        finally:
+            snap.close()
+
+    def test_unrecoverable_rollback_journal_fails_closed(self) -> None:
+        db = self.base / "torn.db"
+        conn = sqlite3.connect(db)
+        conn.execute("PRAGMA journal_mode=DELETE")
+        conn.execute("CREATE TABLE marker (id INTEGER PRIMARY KEY, label TEXT)")
+        conn.execute("INSERT INTO marker VALUES (1, 'committed-keep')")
+        conn.commit()
+        conn.close()
+        journal = Path(str(db) + "-journal")
+        source_db = db.read_bytes()
+        cases = {
+            "short": bytes.fromhex("d9d505f920a163d7") + b"\x00" * 12,
+            "garbage": b"\x11" * 512,
+        }
+        for name, payload in cases.items():
+            with self.subTest(name=name):
+                journal.write_bytes(payload)
+                dest = self.base / f"torn-{name}.db"
+                with self.assertRaises(BackupError) as caught:
+                    snapshot_sqlite(db, dest, require_auth_tables=False)
+                self.assertIn("journal", str(caught.exception))
+                self.assertFalse(dest.exists())
+                self.assertEqual(db.read_bytes(), source_db)
+                self.assertEqual(journal.read_bytes(), payload)
+
+    def _assert_fifo_rejected(self, action: object) -> float:
+        outcome: dict[str, object] = {}
+
+        def _run() -> None:
+            started = time.perf_counter()
+            try:
+                if not callable(action):
+                    raise AssertionError("fifo action is not callable")
+                action()
+            except BaseException as exc:
+                outcome["exc"] = exc
+            else:
+                outcome["exc"] = None
+            outcome["elapsed"] = time.perf_counter() - started
+
+        worker = threading.Thread(target=_run, daemon=True)
+        worker.start()
+        worker.join(2.0)
+        self.assertFalse(worker.is_alive(), "FIFO read blocked waiting for a writer")
+        exc = outcome.get("exc")
+        self.assertIsInstance(exc, BackupError)
+        message = str(exc)
+        self.assertIn("regular", message)
+        self.assertNotIn(_PASSPHRASE, message)
+        elapsed = outcome.get("elapsed")
+        self.assertIsInstance(elapsed, float)
+        assert isinstance(elapsed, float)
+        self.assertLess(elapsed, 1.0)
+        return elapsed
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "POSIX FIFO")
+    def test_fifo_inputs_fail_without_blocking(self) -> None:
+        make_fifo = getattr(os, "mkfifo", None)
+        if not callable(make_fifo):
+            self.skipTest("POSIX FIFO")
+        fifo = self.base / "input.fifo"
+        make_fifo(fifo, 0o600)
+        key_fifo = self.base / "keyring.fifo"
+        make_fifo(key_fifo, 0o600)
+        payload, _manifest = build_payload(
+            [({"logical": "note", "path": "note.txt", "tier": 2}, b"synthetic\n")]
+        )
+        archive = self.base / "mini.aionbak"
+        archive.write_bytes(seal_plaintext(payload, passphrase=_PASSPHRASE, key_id="k1"))
+        ring = self.secrets / "ring.json"
+        rotate_key(ring, key_id="k1", passphrase_file=self.passphrase)
+        cases = {
+            "read": lambda: platform_state.read_regular_file(fifo),
+            "header": lambda: read_archive_header(fifo),
+            "oversized": lambda: platform_state._reject_oversized_archive_file(fifo),
+            "verify-passphrase": lambda: verify_archive(fifo, passphrase=_PASSPHRASE),
+            "verify-keyring-archive": lambda: verify_archive(fifo, keyring=ring),
+            "verify-keyring-file": lambda: verify_archive(archive, keyring=key_fifo),
+            "load-keyring": lambda: load_keyring(key_fifo),
+        }
+        timings: dict[str, float] = {}
+        for name, action in cases.items():
+            with self.subTest(name=name):
+                timings[name] = self._assert_fifo_rejected(action)
+        self.assertTrue(timings)
+        self.assertLess(max(timings.values()), 1.0)
 
 
 if __name__ == "__main__":
