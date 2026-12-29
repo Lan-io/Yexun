@@ -11,6 +11,7 @@ Covers the full producer-to-consumer chain on isolated temp directories:
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -25,8 +26,13 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 from aion.analysis import analyze_day, load_day  # noqa: E402
+from aion.assist import briefing  # noqa: E402
 from aion.assist.briefing import build as build_briefing  # noqa: E402
 from aion.assist.qa.device_source import lookup as qa_lookup  # noqa: E402
+from aion.assist.queue import run_once  # noqa: E402
+from aion.assist.settings import parse_assist  # noqa: E402
+from aion.assist.usecases import REGISTRY  # noqa: E402
+from aion.cockpit.assist_view import assemble_assist  # noqa: E402
 from aion.cockpit.deck import (  # noqa: E402
     assemble_device_dossier,
     assemble_fleet,
@@ -799,3 +805,267 @@ def test_ai_briefing_and_qa_recognize_unconfirmed_without_reporting_recovery(tmp
     assert "未确认" in dev_text
     assert "不得当作已恢复" in dev_text
     assert "电源模块故障" in dev_text
+
+
+def test_legacy_report_missing_basic_status_never_resolves(tmp_path: Path) -> None:
+    """PR #310 review #1: legacy inspected row with standard_status='ok' but missing/None basic_status is not_collected."""
+    _write_inventory(tmp_path, "dev-01", "dev-02", "dev-03", "dev-04")
+    legacy_analysis = {
+        "date": DAY.isoformat(),
+        "generated_at": f"{DAY.isoformat()} 04:00:00",
+        "inventory_total": 4,
+        "inspected_count": 4,
+        "profiles": {"basic": {"present": True}, "standard": {"present": True}},
+        "healthy_devices": 4,
+        "healthy_rate": 100,
+        "risk_level": "LOW",
+        "counts": {"inspected": 4, "ok_devices": 4, "parse_warning_devices": 0, "risk_devices": 0},
+        "inspected": [
+            # Both profiles explicitly ok -> may resolve
+            {"device_id": "dev-01", "hostname": "SITE-A-DEV-01", "basic_status": "ok", "standard_status": "ok", "outcome": "ok"},
+            # Missing basic_status key altogether -> must stay unconfirmed(not_collected)
+            {"device_id": "dev-02", "hostname": "SITE-A-DEV-02", "standard_status": "ok", "outcome": "ok"},
+            # Explicit basic_status=None -> must stay unconfirmed(not_collected)
+            {"device_id": "dev-03", "hostname": "SITE-A-DEV-03", "basic_status": None, "standard_status": "ok", "outcome": "ok"},
+            # Missing standard_status key -> must stay unconfirmed(not_collected)
+            {"device_id": "dev-04", "hostname": "SITE-A-DEV-04", "basic_status": "ok", "outcome": "ok"},
+        ],
+        "risks": [],
+        "parse_warnings": [],
+        "trend": {
+            "available": True,
+            "previous_date": YESTERDAY.isoformat(),
+            "new": [],
+            "continuing": [],
+            "resolved": [
+                {
+                    "device_id": dev_id,
+                    "hostname": f"SITE-A-{dev_id.upper()}",
+                    "severity": "P1",
+                    "code": "env_fan_fault",
+                    "problem": "风扇故障（环境表）：FAN1",
+                    "status": "resolved",
+                    "status_label": "今日消失",
+                }
+                for dev_id in ("dev-01", "dev-02", "dev-03", "dev-04")
+            ],
+            "counts": {"new": 0, "continuing": 0, "resolved": 4},
+            "resources": [],
+        },
+    }
+    report_path = tmp_path / "reports" / DAY.isoformat() / "analysis.json"
+    _write_json(report_path, legacy_analysis)
+    raw_before = report_path.read_text(encoding="utf-8")
+
+    reports = RiskReports(tmp_path)
+    assert reports.night(DAY, "dev-01", "env_fan_fault") == ("absent", None)
+    for dev_id in ("dev-02", "dev-03", "dev-04"):
+        assert reports.night(DAY, dev_id, "env_fan_fault") == ("not_collected", None)
+
+    fleet = assemble_fleet(tmp_path, DAY)
+    trend = fleet["analysis"]["trend"]
+    assert _keys(trend["resolved"]) == [("dev-01", "env_fan_fault", None)]
+    assert {(r["device_id"], r["reason"]) for r in trend["unconfirmed"]} == {
+        ("dev-02", "not_collected"),
+        ("dev-03", "not_collected"),
+        ("dev-04", "not_collected"),
+    }
+    assert trend["counts"]["resolved"] == 1
+    assert trend["counts"]["unconfirmed"] == 3
+
+    dossier2 = assemble_device_dossier(tmp_path, DAY, "dev-02")
+    assert dossier2 is not None
+    assert dossier2["analysis"]["trend"]["resolved"] == []
+    assert _keys(dossier2["analysis"]["trend"]["unconfirmed"]) == [("dev-02", "env_fan_fault", None)]
+    assert dossier2["analysis"]["trend"]["unconfirmed"][0]["reason"] == "not_collected"
+
+    timeline = assemble_timeline(tmp_path, DAY, 1)
+    assert timeline["series"][-1]["trend_counts"]["resolved"] == 1
+    assert timeline["series"][-1]["trend_counts"]["unconfirmed"] == 3
+
+    [(_key, briefing_payload)] = build_briefing(tmp_path, DAY.isoformat(), [])
+    assert briefing_payload["trend"]["resolved"] == 1
+    assert briefing_payload["trend"]["unconfirmed"] == 3
+    assert report_path.read_text(encoding="utf-8") == raw_before
+
+
+def test_ai_briefing_output_contract_presents_unconfirmed_and_isolates_holds(tmp_path: Path) -> None:
+    """PR #310 review #2: final user-visible AI briefing presents unconfirmed count & non-recovery without leaking holds."""
+    # Prompt & schema contract
+    assert briefing.PROMPT_VERSION == "briefing-v4"
+    assert set(briefing.ANSWER_SCHEMA["properties"]) == {"summary", "focus", "commands"}
+    assert "未确认" in briefing.SYSTEM_PROMPT
+    assert "不代表已恢复" in briefing.SYSTEM_PROMPT
+    assert "不要将未确认的历史风险当成当前活跃风险" in briefing.SYSTEM_PROMPT
+
+    inventory = _write_inventory(tmp_path, "dev-01", "dev-02", "dev-03", "dev-04")
+    names = {row["id"]: row["hostname"] for row in inventory}
+    token = tmp_path / "host.token"
+    token.write_text("sk-test\n", encoding="utf-8")
+    settings = parse_assist(
+        {
+            "enabled": True,
+            "current": "local",
+            "hosts": {
+                "local": {
+                    "base_url": "http://192.0.2.200:1234/v1",
+                    "model": "local-test",
+                    "token_file": str(token),
+                    "levels": ["summary"],
+                    "real_names": True,
+                    "personal": True,
+                }
+            },
+        },
+        program_root=tmp_path,
+    )
+
+    # Yesterday: dev-01 fan fault (active today too), dev-02 power fault (standard fails today -> unconfirmed),
+    # dev-03 temp abnormal (standard fails today -> unconfirmed), dev-04 fan fault (will be held in phase 2).
+    _plant_day(
+        tmp_path,
+        YESTERDAY,
+        {
+            "dev-01": {"fan_fault": True},
+            "dev-02": {"power_fault": True},
+            "dev-03": {"temp_abnormal": True},
+            "dev-04": {"fan_fault": True},
+        },
+    )
+    _generate(tmp_path, YESTERDAY)
+    _plant_day(
+        tmp_path,
+        DAY,
+        {
+            "dev-01": {"fan_fault": True},
+            "dev-02": {"basic_status": "ok", "standard_status": "fail"},
+            "dev-03": {"basic_status": "ok", "standard_status": "fail"},
+            "dev-04": {"fan_fault": True},
+        },
+    )
+    _generate(tmp_path, DAY)
+
+    def _make_transport(summary_text: str):
+        sent: list[dict[str, Any]] = []
+
+        def transport(
+            method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: float
+        ) -> tuple[int, bytes]:
+            if url.endswith("/models"):
+                return 200, b'{"data": []}'
+            assert body is not None
+            payload = json.loads(body.decode("utf-8"))
+            sent.append(json.loads(payload["messages"][1]["content"]))
+            answer = {
+                "summary": summary_text,
+                "focus": [{"device_id": "dev-01", "note": "散热冗余下降，先安排备件核查。"}],
+                "commands": [{"device_id": "dev-01", "command": "display fan"}],
+            }
+            env = {
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)},
+                    }
+                ]
+            }
+            return 200, json.dumps(env, ensure_ascii=False).encode("utf-8")
+
+        return transport, sent
+
+    only_briefing = {"briefing": REGISTRY["briefing"]}
+
+    # Case 1: Model omits the unconfirmed sentence -> final kept briefing still guarantees unconfirmed count & non-recovery.
+    transport_omit, sent_omit = _make_transport("先处理接入交换机散热问题。")
+    report = run_once(
+        tmp_path,
+        settings,
+        inventory,
+        only_briefing,
+        now=datetime(2026, 12, 20, 13, 0),
+        lock_busy=lambda: False,
+        transport=transport_omit,
+    )
+    assert report.done == 1, report.line()
+    assert sent_omit[0]["trend"]["unconfirmed"] == 2
+    assert sent_omit[0]["trend"]["resolved"] == 0
+    view = assemble_assist(tmp_path, DAY.isoformat(), names)["briefing"]
+    assert view["state"] == "done"
+    assert view["prompt_version"] == "briefing-v4"
+    assert "另有 2 项昨日风险未确认，不代表已恢复。" in view["summary"]
+    assert [row["device_id"] for row in view["focus"]] == ["dev-01"]
+
+    # Case 2: Model explicitly includes unconfirmed count & non-recovery -> kept as-is without duplication.
+    shutil.rmtree(tmp_path / "assist", ignore_errors=True)
+    shutil.rmtree(tmp_path / "reports" / DAY.isoformat() / "assist", ignore_errors=True)
+    explicit_summary = "先处理接入交换机散热问题。另有 2 项昨日风险未确认，不代表已恢复。"
+    transport_explicit, _ = _make_transport(explicit_summary)
+    report2 = run_once(
+        tmp_path,
+        settings,
+        inventory,
+        only_briefing,
+        now=datetime(2026, 12, 20, 13, 5),
+        lock_busy=lambda: False,
+        transport=transport_explicit,
+    )
+    assert report2.done == 1, report2.line()
+    view2 = assemble_assist(tmp_path, DAY.isoformat(), names)["briefing"]
+    assert view2["summary"] == explicit_summary
+
+    # Case 3: Active hold on dev-04 (and also an active hold on dev-03/temperature_abnormal which is unconfirmed today):
+    # held items remain completely isolated (no trend, no dev-04, and held dev-03 excluded from unconfirmed count -> only 1 visible).
+    hold_path = tmp_path / HOLDS_REL
+    hold_path.parent.mkdir(parents=True, exist_ok=True)
+    hold_path.write_text(
+        yaml.safe_dump(
+            {
+                "holds": [
+                    {
+                        "device_id": "dev-04",
+                        "code": "env_fan_fault",
+                        "reason": "等备件",
+                        "note": "机柜#9保密备注",
+                        "since": YESTERDAY.isoformat(),
+                        "until": "2027-01-15",
+                        "by": "admin",
+                    },
+                    {
+                        "device_id": "dev-03",
+                        "code": "temperature_abnormal",
+                        "reason": "等备件",
+                        "note": "空调待修",
+                        "since": YESTERDAY.isoformat(),
+                        "until": "2027-01-15",
+                        "by": "admin",
+                    },
+                ]
+            },
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+    shutil.rmtree(tmp_path / "assist", ignore_errors=True)
+    shutil.rmtree(tmp_path / "reports" / DAY.isoformat() / "assist", ignore_errors=True)
+    transport_held, sent_held = _make_transport("先处理接入交换机散热问题。")
+    report3 = run_once(
+        tmp_path,
+        settings,
+        inventory,
+        only_briefing,
+        now=datetime(2026, 12, 20, 13, 10),
+        lock_busy=lambda: False,
+        transport=transport_held,
+    )
+    assert report3.done == 1, report3.line()
+    sent_blob = json.dumps(sent_held[0], ensure_ascii=False)
+    assert "dev-04" not in sent_blob
+    assert "机柜#9保密备注" not in sent_blob
+    assert "空调待修" not in sent_blob
+    assert "trend" not in sent_held[0]
+    assert sent_held[0]["on_hold"] == 1
+    assert sent_held[0]["unconfirmed_risks"] == 1  # only dev-02/env_power_fault; held dev-03 excluded
+    view3 = assemble_assist(tmp_path, DAY.isoformat(), names)["briefing"]
+    assert "另有 1 项昨日风险未确认，不代表已恢复。" in view3["summary"]
+    assert "dev-04" not in view3["summary"]
+

@@ -97,15 +97,14 @@ def warning_unread_sections(warning: dict[str, Any]) -> set[str]:
 
 
 def is_device_collected(inspected_row: dict[str, Any]) -> bool:
-    """Whole-device conservative completeness: both basic and standard must be ``ok``.
+    """Whole-device conservative completeness: both basic and standard must be explicitly ``ok``.
 
-    In every report written by ``risk_engine``, both keys are always present (``ok``, ``fail``,
-    ``skipped``, ``data``, or ``—``). Only an older/minimal fixture that omits the ``basic_status``
-    key altogether falls back to ``"ok"``; an explicit ``None`` or non-``"ok"`` value is False.
+    Missing keys, ``None``, or any non-``"ok"`` status (``fail``, ``skipped``, ``data``, ``—``)
+    cannot prove a complete collection and must stay unconfirmed (``not_collected``).
     """
     return (
-        inspected_row.get("standard_status") == "ok"
-        and inspected_row.get("basic_status", "ok") == "ok"
+        inspected_row.get("basic_status") == "ok"
+        and inspected_row.get("standard_status") == "ok"
     )
 
 

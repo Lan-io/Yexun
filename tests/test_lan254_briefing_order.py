@@ -68,7 +68,7 @@ REPEATING = {
 
 class PromptTests(unittest.TestCase):
     def test_new_prompt_version(self) -> None:
-        self.assertEqual(briefing.PROMPT_VERSION, "briefing-v3")
+        self.assertEqual(briefing.PROMPT_VERSION, "briefing-v4")
         self.assertEqual(briefing.USE_CASE.max_tokens, 24000)
 
     def test_the_prompt_never_breaks_its_own_rules(self) -> None:
@@ -170,7 +170,13 @@ class HoldTests(unittest.TestCase):
             root = Path(tmp)
             report = root / "reports" / _DAY / "analysis.json"
             report.parent.mkdir(parents=True)
-            body = {**CASES["several-faults"], "inspected": [{"device_id": r["id"], "standard_status": "ok"} for r in CASE_INVENTORY]}
+            body = {
+                **CASES["several-faults"],
+                "inspected": [
+                    {"device_id": r["id"], "basic_status": "ok", "standard_status": "ok"}
+                    for r in CASE_INVENTORY
+                ],
+            }
             report.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
             holds = root / "config" / "holds" / "risk-holds.yaml"
             holds.parent.mkdir(parents=True)
