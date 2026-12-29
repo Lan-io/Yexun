@@ -2413,6 +2413,106 @@ class PlatformBackupTests(unittest.TestCase):
         self.assertTrue(timings)
         self.assertLess(max(timings.values()), 1.0)
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "POSIX FIFO")
+    def test_sqlite_header_fifo_replacement_does_not_block(self) -> None:
+        make_fifo = getattr(os, "mkfifo", None)
+        if not callable(make_fifo):
+            self.skipTest("POSIX FIFO")
+        self._plant()
+        kept = self.root / "data" / "extra.sqlite"
+        plain = self.root / "data" / "day.json"
+        self.assertTrue(platform_state._sqlite_header(kept))
+        self.assertFalse(platform_state._sqlite_header(plain))
+        self.assertEqual(kept.read_bytes()[:16], b"SQLite format 3\x00")
+
+        probe = self.root / "data" / "probe.sqlite"
+        probe.write_bytes(kept.read_bytes())
+        hidden = self.base / "probe.fifo"
+        make_fifo(hidden, 0o600)
+        sentinel = b"FIFO-SECRET-NOT-READ"
+        reads: list[bytes] = []
+        snapped: list[str] = []
+        swapped = {"done": False}
+        planted = {"ok": False}
+        real_open = os.open
+        real_read = os.read
+        real_snapshot = platform_state.snapshot_sqlite
+        archive_before = sorted(path.name for path in self.archive_dir.iterdir())
+
+        def _open(
+            path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+            flags: int,
+            mode: int = 0o777,
+            *,
+            dir_fd: int | None = None,
+        ) -> int:
+            # Both lstat checks have already passed. Swap on the open itself.
+            if not swapped["done"] and os.fspath(path) == os.fspath(probe):
+                swapped["done"] = True
+                os.replace(hidden, probe)
+                fd = real_open(path, flags, mode, dir_fd=dir_fd)
+                try:
+                    writer = real_open(probe, os.O_WRONLY | getattr(os, "O_NONBLOCK", 0))
+                except OSError:
+                    return fd
+                try:
+                    planted["ok"] = os.write(writer, sentinel) == len(sentinel)
+                except OSError:
+                    planted["ok"] = False
+                finally:
+                    os.close(writer)
+                return fd
+            return real_open(path, flags, mode, dir_fd=dir_fd)
+
+        def _read(fd: int, size: int) -> bytes:
+            block = real_read(fd, size)
+            if block:
+                reads.append(block)
+            return block
+
+        def _snapshot(
+            src: Path,
+            dest: Path,
+            *,
+            require_auth_tables: bool,
+            pages: int = 5,
+            sleep: float = 0.0,
+        ) -> dict[str, object]:
+            snapped.append(dest.name)
+            return real_snapshot(
+                src,
+                dest,
+                require_auth_tables=require_auth_tables,
+                pages=pages,
+                sleep=sleep,
+            )
+
+        def _backup() -> None:
+            run_backup(
+                self.root,
+                self.archive,
+                passphrase_file=self.passphrase,
+                key_id="k1",
+                work_parent=self.work,
+            )
+
+        with (
+            patch("os.open", _open),
+            patch("os.read", _read),
+            patch.object(platform_state, "snapshot_sqlite", _snapshot),
+        ):
+            self._assert_fifo_rejected(_backup)
+        self.assertTrue(swapped["done"])
+        self.assertTrue(planted["ok"])
+        self.assertFalse(stat.S_ISREG(probe.lstat().st_mode))
+        self.assertNotIn(sentinel, b"".join(reads))
+        self.assertFalse(any("probe" in name for name in snapped))
+        self.assertEqual(sorted(path.name for path in self.archive_dir.iterdir()), archive_before)
+        self.assertFalse(self.archive.exists())
+        self.assertFalse(list(self.archive_dir.glob("*.partial")))
+        self.assertFalse(any(self.base.rglob("snap-*")))
+        self.assertFalse(any(self.work.rglob("*")))
+
 
 if __name__ == "__main__":
     unittest.main()

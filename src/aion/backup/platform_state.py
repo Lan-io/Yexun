@@ -1781,7 +1781,14 @@ def snapshot_sqlite(
 
 
 def _sqlite_header(path: Path) -> bool:
-    fd = _open_nofollow(path, os.O_RDONLY)
+    """Read 16 bytes of magic. A FIFO that replaces ``path`` cannot block this open.
+
+    ``_read_member`` has already checked ``lstat``. ``_open_regular`` checks
+    again, opens with ``O_NONBLOCK``, and ``fstat``s the descriptor. A symlink
+    or other reparse point is still rejected. The caller closes nothing; this
+    function closes the descriptor on both paths.
+    """
+    fd = _open_regular(path)
     try:
         return os.read(fd, 16) == _SQLITE_MAGIC
     finally:
