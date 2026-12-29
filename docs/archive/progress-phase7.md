@@ -7,6 +7,8 @@ Earlier phases: [`progress-phase6.md`](progress-phase6.md).
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-261 | `f9a8ef8` | #291 | Six wrong figures and missing words of the first full test; refused refreshes are said |
+| LAN-260 | `053a109` | #289 | Every page of the new cockpit in Chromium, Firefox, WebKit and Edge with each change; not a required check yet |
 | LAN-235 | `8c613b5` | #290 | A viewer's open page stays signed in, an administrator's ends after two idle hours; on aiom (2026-12-25) |
 | LAN-234, LAN-236 | `5ed636b` | #288 | The audit keeps the day of a download; the architecture page names the sign-in service with its limits; on aiom & cloud (2026-12-25) |
 | LAN-258 | `be7a666` | #287 | Collection and backups say what they could not read; manual re-collection does not change the night; on aiom & cloud (2026-12-25) |

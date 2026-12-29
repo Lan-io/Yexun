@@ -377,43 +377,67 @@ def _clip_acl_detail(path: Path, text: str) -> str:
     return " ".join(cleaned.splitlines())[:180]
 
 
-def _icacls(path: Path, *args: str, required: bool) -> None:
-    completed = subprocess.run(["icacls", str(path), *args], capture_output=True, check=False)
-    if required and completed.returncode != 0:
-        detail = _clip_acl_detail(path, _decode_process_output(completed.stderr or completed.stdout))
-        raise BackupError(f"could not set a private ACL: {detail or completed.returncode}")
+def _windows_set_private_dacl(path: Path, *, sid: str, is_dir: bool) -> None:
+    """Apply a protected DACL granting full access only to SYSTEM, Administrators, and ``sid``."""
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    conv = advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    conv.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(wintypes.ULONG),
+    ]
+    conv.restype = wintypes.BOOL
+    get_dacl = advapi.GetSecurityDescriptorDacl
+    get_dacl.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.BOOL),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(wintypes.BOOL),
+    ]
+    get_dacl.restype = wintypes.BOOL
+    set_info = advapi.SetNamedSecurityInfoW
+    set_info.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+    ]
+    set_info.restype = wintypes.DWORD
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel.LocalFree.restype = ctypes.c_void_p
+
+    ace_flags = "OICI" if is_dir else ""
+    sddl = f"D:P(A;{ace_flags};FA;;;SY)(A;{ace_flags};FA;;;BA)(A;{ace_flags};FA;;;{sid})"
+    sd = ctypes.c_void_p()
+    if not conv(sddl, 1, ctypes.byref(sd), None):
+        raise BackupError(f"could not set a private ACL: sddl error {ctypes.get_last_error()}")
+    try:
+        present = wintypes.BOOL()
+        dacl = ctypes.c_void_p()
+        defaulted = wintypes.BOOL()
+        if not get_dacl(sd, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(defaulted)) or not present.value:
+            raise BackupError("could not set a private ACL: missing dacl")
+        # SE_FILE_OBJECT=1, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION
+        status = set_info(str(path), 1, 0x4 | 0x80000000, None, None, dacl, None)
+        if status != 0:
+            raise BackupError(f"could not set a private ACL: error {status}")
+    finally:
+        if sd.value:
+            kernel.LocalFree(sd)
 
 
 def restrict_private(path: Path) -> None:
-    """Owner-only on POSIX. On Windows, drop inheritance, then grant only SYSTEM, Administrators, and the current user.
-
-    ``/inheritance:r`` has to be its own call. Combined with ``/grant`` it leaves
-    the inherited Users ACE in place on a GitHub-hosted runner.
-    """
+    """Owner-only on POSIX. On Windows, apply a protected DACL for SYSTEM, Administrators, and the current user."""
     if os.name != "nt":
         os.chmod(path, 0o600 if path.is_file() else 0o700)
         return
     sid = _windows_user_sid()
-    perm = "(OI)(CI)F" if stat.S_ISDIR(path.lstat().st_mode) else "F"
-    _icacls(path, "/inheritance:r", required=True)
-    _icacls(
-        path,
-        "/remove:g",
-        "*S-1-1-0",
-        "*S-1-5-11",
-        "*S-1-5-32-545",
-        "*S-1-5-32-546",
-        "*S-1-3-0",
-        required=False,
-    )
-    _icacls(
-        path,
-        "/grant:r",
-        f"*S-1-5-18:{perm}",
-        f"*S-1-5-32-544:{perm}",
-        f"*{sid}:{perm}",
-        required=True,
-    )
+    _windows_set_private_dacl(path, sid=sid, is_dir=stat.S_ISDIR(path.lstat().st_mode))
     if acl_allows_other_users(path):
         completed = subprocess.run(["icacls", str(path)], capture_output=True, check=False)
         detail = _clip_acl_detail(path, _decode_process_output(completed.stdout or completed.stderr))

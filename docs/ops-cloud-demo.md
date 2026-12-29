@@ -216,6 +216,7 @@ systemctl list-timers aion-healthcheck.timer
 - 2026-12-04（LAN-170 #153 + LAN-171，PR #154 / #155）：`:443` 换为 `1e486ee` + 批次 `20261204-222445`；新门禁页（方向 A 巡轨、按时钟时相、零脚本，16KB）自检通过，`gate.json` sha256 不变。aiom 同步到 `1e486ee` 并重跑 `setup_aion_web.ps1`（新 503 页先在 aiom 上 `nginx -t` 通过）。当晚 ZeroTier 到 aiom 不通，经 gw 跳到 aiom 办公网地址（主机密钥按 aiom 的 ZeroTier 地址严格校验），发布用 `--aiom-host` 指向这个别名。
 - 2026-12-05（LAN-174，PR #166）：`:443` 换为 `8d3e208` + 批次 `20261205-204151`（30 天，截至 2026-12-05）；前端 `react-router` 7.18.7，`index.html` 与包内一致，`gate.json` sha256 不变，`aion-demo` 站点未变。aiom 由 `e37b969` 同步到 `8d3e208`（含 LAN-173 采集改动，负责人选 A：以 12-06 日批为检查）并重跑 `setup_aion_web.ps1`，`index.html` 与仓库同一 blob，`/_gate/` 200、未登录 `/api/days` 401。ZeroTier 仍不通，同样经 gw 跳到 aiom 办公网地址（临时别名用完即删）。
 - 2026-12-12（LAN-110，PR #195）：`:443` 换为 `71cb075` + 批次 `20261212-180924`（截至 2026-12-12）；泄漏复查与自检通过，`gate.json` sha256、venv、nginx 不变，旧批次 `20261205-204151` 已删；演示站 `/api/pipeline` 为 `unavailable`（演示数据根，显示无数据）。LAN-186（`d30e999`）只部署了 aiom，演示站未重发。
+- 2026-12-29（LAN-274）：`publish_demo.py --with-app` 将 `:443` 换为 `f6f633a` + 批次 `20261229-163224`（30 天 `2026-11-30 → 2026-12-29`，22 台，8,072 个文件，30 份日报重渲）；`aiom` 泄漏扫描与本地清单二次复检均通过，`venv` 已更新、`nginx` 与 `gate.json` sha256 不变、`index.html` 与包一致，旧批次 `20261225-132832` 已删。
 
 ## 怎样才算成功
 

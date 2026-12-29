@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-292: Win32 `SetNamedSecurityInfoW` private DACL & cloud-demo sync log (2026-12-29)
+
+- **Changed** (`src/aion/backup/platform_state.py`): replaced the 3× `icacls.exe` subprocess calls in Windows `restrict_private()` with `_windows_set_private_dacl()` (`ConvertStringSecurityDescriptorToSecurityDescriptorW` + `GetSecurityDescriptorDacl` + `SetNamedSecurityInfoW` with `DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION`). Grants full access only to `SYSTEM`, `Administrators`, and the current user SID, keeps the `acl_allows_other_users()` post-check, removes unused `_icacls()`, and cuts real `aiom` unpack time (~33k files) from ~39 min to ~50 s.
+- **Docs**: recorded `LAN-274` `cloud-demo` sync (`20261229-163224`, `f6f633a`) in `docs/ops-cloud-demo.md` and `PROGRESS.md`; filled `LAN-291` commit/PR (`f6f633a`, `#307`).
+- **Boundary**: zero change to archive format, KDF, collection scope, or ACL strength.
+
 ### LAN-291: Post-PR #306 EGM audit hardening (2026-12-29)
 
 - **Fixed** (`src/aion/backup/platform_state.py`, `scripts/backup_platform_state.py`, `scripts/run_platform_backup.ps1`): `--bind known_hosts=...` now overrides `ssh.known_hosts: ~/.ssh/known_hosts`; `data/cockpit.sqlite`, `*.lock`, and `.cockpit.sqlite.*.tmp` are excluded from archives with O(1) path dedup; Tier-2 dir containing a regular file reports `not-a-directory`; UTF-8 BOM decoded via `utf-8-sig`; non-mapping `paths` fails closed; Tier-2 JSON/YAML syntax warnings are recorded in `notes` without blocking Tier-1 backups, and `verify_unpacked()` validates `tier` is strictly `1` or `2`.
