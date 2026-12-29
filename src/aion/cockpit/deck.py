@@ -558,15 +558,10 @@ def assemble_fleet(
         files = _device_files(root, day, device.device_id)
         cards.append(_card(device.device_id, files, inv_by_id.get(device.device_id), item))
     view = _analysis_view(analysis)
-    trend = _obj(view.get("trend")) if view else {}
-    if isinstance(trend.get("resolved"), list):
-        # LAN-246: the report says 恢复 for all that is gone from it. ``night`` tells whether anybody looked.
-        reports = RiskReports(root)
-        trend["resolved"] = [
-            {**row, "night": reports.night(day, str(row.get("device_id")), str(row.get("code")))[0]}
-            for row in trend["resolved"]
-            if isinstance(row, dict)
-        ]
+    if view is not None and isinstance(view.get("trend"), dict):
+        # LAN-279: pass through analysis.json's unified resolved/unconfirmed, or normalize
+        # historical reports lacking ``unconfirmed`` at the read boundary via RiskReports.
+        view["trend"] = RiskReports(root).normalize_trend(day, view["trend"])
     return {
         "date": day.isoformat(),
         "day": summary.to_dict(include_devices=False),
@@ -583,7 +578,13 @@ def assemble_fleet(
     }
 
 
-def _device_analysis(analysis: dict[str, Any] | None, device_id: str) -> dict[str, Any]:
+def _device_analysis(
+    analysis: dict[str, Any] | None,
+    device_id: str,
+    *,
+    root: Path | None = None,
+    day: date | None = None,
+) -> dict[str, Any]:
     if analysis is None:
         return {"present": False}
 
@@ -594,6 +595,8 @@ def _device_analysis(analysis: dict[str, Any] | None, device_id: str) -> dict[st
 
     inspected = next(iter(_rows(analysis.get("inspected"))), None)
     trend = _obj(analysis.get("trend"))
+    if trend and root is not None and day is not None:
+        trend = RiskReports(root).normalize_trend(day, trend)
     hostname = (inspected or {}).get("hostname")
     # Recommendations read "<hostname>（<ip>）：…". Match the full name, so
     # "SW-1" does not pick up the rows of "SW-10".
@@ -625,6 +628,7 @@ def _device_analysis(analysis: dict[str, Any] | None, device_id: str) -> dict[st
             "new": _rows(trend.get("new")),
             "continuing": _rows(trend.get("continuing")),
             "resolved": _rows(trend.get("resolved")),
+            "unconfirmed": _rows(trend.get("unconfirmed")),
             "resources": resources,
         },
         "recommendations": recs,
@@ -703,7 +707,7 @@ def assemble_device_dossier(
             "basic": _meta_detail(files.get("meta_basic")),
             "standard": _meta_detail(files.get("meta_standard")),
         },
-        "analysis": _device_analysis(load_analysis(root, day), device_id),
+        "analysis": _device_analysis(load_analysis(root, day), device_id, root=root, day=day),
     }
 
 
@@ -776,6 +780,7 @@ def assemble_timeline(
 ) -> dict[str, Any]:
     """Fleet per-day series from analysis.json + v1 status matrix."""
     series: list[dict[str, Any]] = []
+    reports = RiskReports(root)
     for day in _span(end, days):
         analysis = load_analysis(root, day)
         point: dict[str, Any] = {
@@ -791,6 +796,13 @@ def assemble_timeline(
                 for r in _list(charts.get("severity"))
             }
             trend = _obj(analysis.get("trend"))
+            if (
+                trend.get("available") is True
+                and "unconfirmed" not in trend
+                and isinstance(trend.get("resolved"), list)
+                and trend["resolved"]
+            ):
+                trend = reports.normalize_trend(day, trend)
             profiles = _obj(analysis.get("profiles"))
             point.update(
                 {

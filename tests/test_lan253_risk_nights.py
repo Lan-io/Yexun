@@ -38,7 +38,14 @@ def _report(root: Path, day: date, *risks: Risk, ok: tuple[str, ...] = ("dev-01"
     path.parent.mkdir(parents=True, exist_ok=True)
     body = {
         "date": day.isoformat(),
-        "inspected": [{"device_id": d, "standard_status": "ok" if d in ok else "fail"} for d in ("dev-01", "dev-02")],
+        "inspected": [
+            {
+                "device_id": d,
+                "basic_status": "ok" if d in ok else "fail",
+                "standard_status": "ok" if d in ok else "fail",
+            }
+            for d in ("dev-01", "dev-02")
+        ],
         "risks": [{"device_id": d, "code": c, "severity": s} for d, c, s in risks],
     }
     path.write_text(json.dumps(body), encoding="utf-8")

@@ -31,15 +31,14 @@ export interface DayChanges {
   comparable: boolean;
   items: ChangeItem[];
   groups: Record<ChangeKind, ChangeItem[]>;
-  /** Gone since the previous report, on a device that was collected today. */
+  /** Gone since the previous report, confirmed collected and evaluated today (LAN-279). */
   resolved: RiskRow[];
-  /** Gone from the report, but the device was not collected today: not a recovery. */
+  /** Gone from the report, but collection or evaluation was incomplete: not a recovery. */
   unconfirmed: RiskRow[];
   devices: number;
 }
 
 const SEV = ["P0", "P1", "P2"];
-const NOT_COLLECTED = new Set(["collect_failed", "not_run", "no_data"]);
 
 const sevRank = (row: RiskRow) => SEV.indexOf((row.severity ?? "").toUpperCase());
 const riskKey = (row: RiskRow) => `${row.device_id}::${row.code ?? ""}`;
@@ -53,7 +52,7 @@ export function ageStep(days: number): 1 | 2 | 3 | 4 {
 
 export function dayChanges(
   analysis: Pick<AnalysisView, "risks" | "trend"> | null | undefined,
-  devices: Pick<DeviceCard, "device_id" | "status">[] = [],
+  _devices: Pick<DeviceCard, "device_id" | "status">[] = [],
   holds: RiskHold[] = [],
 ): DayChanges {
   const trend = analysis?.trend;
@@ -97,15 +96,20 @@ export function dayChanges(
   }
 
   // One entry per device + problem. Still on today's report (other ports, or any severity)
-  // means the problem is not over.
-  const status = new Map(devices.map((d) => [d.device_id, d.status]));
+  // means the problem is not over. Resolved vs unconfirmed comes directly from analysis.trend
+  // (normalized on the server for legacy reports, LAN-279); the frontend never re-judges it.
   const seen = new Set(allRows.map(riskKey));
   const resolved: RiskRow[] = [];
   const unconfirmed: RiskRow[] = [];
   for (const row of comparable ? (trend?.resolved ?? []) : []) {
     if (sevRank(row) < 0 || seen.has(riskKey(row))) continue;
     seen.add(riskKey(row));
-    (NOT_COLLECTED.has(status.get(row.device_id) ?? "") ? unconfirmed : resolved).push(row);
+    resolved.push(row);
+  }
+  for (const row of comparable ? (trend?.unconfirmed ?? []) : []) {
+    if (sevRank(row) < 0 || seen.has(riskKey(row))) continue;
+    seen.add(riskKey(row));
+    unconfirmed.push(row);
   }
 
   return {

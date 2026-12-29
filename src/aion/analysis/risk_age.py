@@ -212,7 +212,7 @@ def apply_risk_age(
                 continue
             _age_labels(row)
             _annotate_row(row, unreliable_ids=unreliable)
-    for bucket in ("new", "continuing", "resolved"):
+    for bucket in ("new", "continuing", "resolved", "unconfirmed"):
         trend = analysis.get("trend")
         if not isinstance(trend, dict):
             break

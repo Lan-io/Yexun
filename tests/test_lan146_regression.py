@@ -67,6 +67,8 @@ def _plant_device(
     for port, count in counts:
         lines.extend(_down_lines(hostname, port, count))
     day_dir = root / "data" / day / device_id
+    _write_json(day_dir / "meta_basic.json", {"profile": "basic", "success": True})
+    _write_json(day_dir / "meta_standard.json", {"profile": "standard", "success": True})
     _write_json(day_dir / "identity.json", {"hostname": hostname})
     _write_json(day_dir / "config_backup.json", {"collected": True})
     _write_json(
@@ -228,6 +230,7 @@ class TestLan146PortDownWording(unittest.TestCase):
             _write_json(root / "reports" / "2026-10-19" / "analysis.json", yesterday)
             _plant_device(root, "2026-10-20", "sw-a", "SW-A", continuing)
             _plant_device(root, "2026-10-20", "sw-b", "SW-B", fresh)
+            _plant_device(root, "2026-10-20", "sw-gone", "SW-GONE", [])
             _plant_device(root, "2026-10-20", "sw-one", "SW-ONE", alone)
             analysis = analyze_day(load_day(date(2026, 10, 20), root=root))
 
@@ -315,9 +318,14 @@ class TestLan146PortDownWording(unittest.TestCase):
             )
             analysis = analyze_day(load_day(date(2026, 10, 20), root=root))
 
-        resolved = analysis["trend"]["resolved"]
-        self.assertEqual(sorted(str(row.get("port")) for row in resolved), sorted(ports))
-        for row in resolved:
+        # sw-old was not collected on 2026-10-20 (LAN-279), so its ports land in unconfirmed
+        # rather than resolved, while still preserving per-port wording without the group sentence.
+        self.assertEqual(analysis["trend"]["resolved"], [])
+        unconfirmed = analysis["trend"]["unconfirmed"]
+        self.assertEqual(sorted(str(row.get("port")) for row in unconfirmed), sorted(ports))
+        for row in unconfirmed:
+            self.assertEqual(row["status"], "unconfirmed")
+            self.assertEqual(row["reason"], "not_collected")
             problem = str(row["problem"])
             port = str(row["port"])
             self.assertEqual(problem, f"端口近期 Down，{port}，次数见明细")

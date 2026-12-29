@@ -96,14 +96,18 @@
     <section>
       <h2>跨日趋势</h2>
       {% if analysis.trend and analysis.trend.available %}
+      {% set unconfirmed_rows = analysis.trend.unconfirmed or [] %}
+      {% set has_unconfirmed_count = analysis.trend.counts is mapping and ('unconfirmed' in analysis.trend.counts) %}
       <p class="lead">
         对比昨日 <code>{{ analysis.trend.previous_date }}</code> 的 analysis.json。
         新增 {{ analysis.trend.counts.new }} ·
         历史未恢复 {{ analysis.trend.counts.continuing }} ·
-        今日消失 {{ analysis.trend.counts.resolved }}。
+        今日消失 {{ analysis.trend.counts.resolved }}{% if has_unconfirmed_count or unconfirmed_rows %} ·
+        未确认 {{ analysis.trend.counts.unconfirmed if has_unconfirmed_count else (unconfirmed_rows | length) }}{% endif %}。
+        {% if unconfirmed_rows %}缺采或对应分节未评估的条目归入未确认，不得当作消失或恢复。{% endif %}
         年龄按日报日期链，不采信设备时钟。不改当日扣分。
       </p>
-      {% set trend_rows = (analysis.trend.new or []) + (analysis.trend.continuing or []) + (analysis.trend.resolved or []) %}
+      {% set trend_rows = (analysis.trend.new or []) + (analysis.trend.continuing or []) + (analysis.trend.resolved or []) + unconfirmed_rows %}
       {% if trend_rows %}
       <table>
         <thead>
@@ -119,7 +123,15 @@
         <tbody>
           {% for row in trend_rows %}
           <tr>
-            <td><span class="badge badge-trend-{{ row.status }}">{{ row.status_label }}</span></td>
+            <td>
+              <span class="badge badge-trend-{{ row.status }}">
+                {%- if row.status == "unconfirmed" and row.reason_label -%}
+                {{ row.status_label }} · {{ row.reason_label }}
+                {%- else -%}
+                {{ row.status_label }}
+                {%- endif -%}
+              </span>
+            </td>
             <td>
               {% if row.age_label %}{{ row.age_label }}
               {% elif row.consecutive_days %}连续 {{ row.consecutive_days }} 天

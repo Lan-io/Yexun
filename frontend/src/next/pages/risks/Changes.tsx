@@ -69,7 +69,13 @@ function Change({ item, kind }: { item: RiskItem; kind: string }) {
             ))}
           </span>
         )}
-        {kind === "unsure" ? <span className="risk-days">{item.row.night === "not_evaluated" ? "未评估" : "未采集"}</span> : kind === "open" && <Age item={item} word={word} />}
+        {kind === "unsure" ? (
+          <span className="risk-days">
+            {item.row.reason_label || (item.row.reason === "not_evaluated" || item.row.night === "not_evaluated" ? "未评估" : "未采集")}
+          </span>
+        ) : (
+          kind === "open" && <Age item={item} word={word} />
+        )}
       </Link>
     </li>
   );

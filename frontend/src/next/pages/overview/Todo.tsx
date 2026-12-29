@@ -39,6 +39,7 @@ export function Todo({ view, head, chosen, onDevice }: { view: Overview; head: H
               <>
                 {view.fresh === null ? "没有前一夜的简报，新增和恢复未比较" : view.fresh ? <b>{`${word}新增 ${view.fresh} 项`}</b> : `${word}无新增`}
                 {view.recovered ? <>，<Link to={link(`${HOME}/risks/change`)}>恢复 {view.recovered} 项</Link></> : ""}
+                {view.unconfirmed ? <>，<Link to={link(`${HOME}/risks/change`)}>未确认 {view.unconfirmed} 项</Link></> : ""}
                 {held.length ? `，挂起 ${held.length} 台` : ""}
                 {view.due ? `，挂起到期 ${view.due} 台` : ""}
               </>

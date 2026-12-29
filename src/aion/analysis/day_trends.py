@@ -14,17 +14,24 @@ from pathlib import Path
 from typing import Any
 
 from aion.analysis.alarm_text import normalize_ifname, port_down_port_problem
+from aion.analysis.evaluation import (
+    REASON_LABELS,
+    disappearance_reason,
+    extract_day_evaluation,
+)
 from aion.analysis.load_day import as_float
 from aion.paths import daily_analysis_file
 
 STATUS_NEW = "new"
 STATUS_CONTINUING = "continuing"
 STATUS_RESOLVED = "resolved"
+STATUS_UNCONFIRMED = "unconfirmed"
 
 STATUS_LABELS = {
     STATUS_NEW: "新增",
     STATUS_CONTINUING: "历史未恢复",
     STATUS_RESOLVED: "今日消失",
+    STATUS_UNCONFIRMED: "未确认",
 }
 
 _PORT_CODES = frozenset(
@@ -68,7 +75,8 @@ def empty_trend(previous_iso: str, *, available: bool) -> dict[str, Any]:
         "new": [],
         "continuing": [],
         "resolved": [],
-        "counts": {"new": 0, "continuing": 0, "resolved": 0},
+        "unconfirmed": [],
+        "counts": {"new": 0, "continuing": 0, "resolved": 0, "unconfirmed": 0},
         "resources": [],
     }
 
@@ -196,6 +204,7 @@ def _entry(
     status: str,
     key: RiskKey,
     consecutive_days: int | None,
+    reason: str | None = None,
 ) -> dict[str, Any]:
     device_id, code, port_key = key
     display_port = ""
@@ -230,6 +239,9 @@ def _entry(
     }
     if consecutive_days is not None:
         item["consecutive_days"] = consecutive_days
+    if reason:
+        item["reason"] = reason
+        item["reason_label"] = REASON_LABELS.get(reason, reason)
     return item
 
 
@@ -385,13 +397,34 @@ def apply_day_trends(
             row["trend_label"] = STATUS_LABELS[STATUS_NEW]
             row["consecutive_days"] = 1
 
+    today_eval = extract_day_evaluation(analysis)
+    yesterday_eval = extract_day_evaluation(loaded)
     resolved_rows: list[dict[str, Any]] = []
+    unconfirmed_rows: list[dict[str, Any]] = []
     for key, prior_row in yesterday_index.items():
         if key in today_keys:
             continue
-        resolved_rows.append(
-            _entry(prior_row, status=STATUS_RESOLVED, key=key, consecutive_days=None)
+        device_id, code, _port_key = key
+        reason = disappearance_reason(
+            today_eval,
+            device_id,
+            code,
+            prior_unread=yesterday_eval.unread.get(device_id),
         )
+        if reason is None:
+            resolved_rows.append(
+                _entry(prior_row, status=STATUS_RESOLVED, key=key, consecutive_days=None)
+            )
+        else:
+            unconfirmed_rows.append(
+                _entry(
+                    prior_row,
+                    status=STATUS_UNCONFIRMED,
+                    key=key,
+                    consecutive_days=None,
+                    reason=reason,
+                )
+            )
 
     resources = _resource_rows(
         list(analysis.get("inspected") or []),
@@ -403,10 +436,12 @@ def apply_day_trends(
         "new": _sort_trend_rows(new_rows),
         "continuing": _sort_trend_rows(continuing_rows),
         "resolved": _sort_trend_rows(resolved_rows),
+        "unconfirmed": _sort_trend_rows(unconfirmed_rows),
         "counts": {
             "new": len(new_rows),
             "continuing": len(continuing_rows),
             "resolved": len(resolved_rows),
+            "unconfirmed": len(unconfirmed_rows),
         },
         "resources": resources,
     }

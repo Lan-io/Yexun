@@ -48,8 +48,11 @@ export interface RiskRow {
   role?: string;
   severity?: string;
   code?: string;
-  /** LAN-246, on a resolved row of /api/fleet: whether the problem was looked at that night. */
+  /** Legacy LAN-246 field, retained for backward compatibility with older payloads. */
   night?: RiskNight["state"];
+  /** LAN-279, on an unconfirmed trend row: why disappearance could not be confirmed. */
+  reason?: "not_collected" | "not_evaluated" | string;
+  reason_label?: string;
   problem?: string;
   impact?: string;
   recommendation?: string;
@@ -144,6 +147,7 @@ export interface AnalysisView {
     new?: RiskRow[];
     continuing?: RiskRow[];
     resolved?: RiskRow[];
+    unconfirmed?: RiskRow[];
     counts?: Record<string, number>;
     resources?: ResourceTrend[];
   };
@@ -406,6 +410,7 @@ export interface DevicePayload {
       new: RiskRow[];
       continuing: RiskRow[];
       resolved: RiskRow[];
+      unconfirmed?: RiskRow[];
       resources?: ResourceTrend | null;
     };
     recommendations?: string[];

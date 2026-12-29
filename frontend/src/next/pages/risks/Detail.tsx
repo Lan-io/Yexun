@@ -148,7 +148,7 @@ export function Absent({ at, fleet, lost }: { at: string; fleet: FleetPayload; /
   const [deviceId, code = ""] = at.split("/");
   const card = fleet.devices.find((item) => item.device_id === deviceId);
   const nights = useRiskNights(deviceId, code.replace(/~\d+$/, ""));
-  const last = nights.known?.[nights.known.length - 1]?.state;
+  const last = nights.known?.[nights.known.length - 1]?.state ?? lost?.row.reason;
   const when = end === "昨夜" ? word : end;
   return (
     <Frame

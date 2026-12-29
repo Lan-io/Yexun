@@ -178,8 +178,13 @@ def test_a_night_without_the_output_is_not_a_recovery(root: Path, code: str, bad
     _night(root, DAY, unread)
     assert _state(root, code) == "not_evaluated"
     assert _hold(root, code) == "active"
-    [row] = [r for r in assemble_fleet(root, DAY)["analysis"]["trend"]["resolved"] if (r["device_id"], r["code"]) == (DEVICE, code)]
-    assert row["night"] == "not_evaluated"
+    fleet = assemble_fleet(root, DAY)
+    trend = fleet["analysis"]["trend"]
+    assert not [r for r in trend["resolved"] if (r["device_id"], r["code"]) == (DEVICE, code)]
+    [row] = [r for r in trend["unconfirmed"] if (r["device_id"], r["code"]) == (DEVICE, code)]
+    assert row["status"] == "unconfirmed"
+    assert row["reason"] == "not_evaluated"
+    assert row["reason_label"] == "未评估"
 
 
 @pytest.mark.parametrize(("code", "bad", "good", "unread"), CASES)

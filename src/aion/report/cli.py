@@ -108,7 +108,7 @@ def generate_daily_report(
     analysis = analyze_day(
         snapshot, generated_at=generated_at, thresholds=thresholds
     )
-    analysis["parse_warnings"] = collect_parse_warnings(snapshot)
+    analysis.setdefault("parse_warnings", collect_parse_warnings(snapshot))
     # Footer owner notice: settings.report (gitignored config); neutral default without it.
     if cfg is None:
         cfg = load_settings()

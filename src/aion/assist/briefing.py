@@ -27,11 +27,12 @@ from aion.assist.queue import Registered
 from aion.assist.run import UseCase
 from aion.assist.settings import DataLevel
 from aion.cockpit.holds import STATE_ACTIVE, assemble_holds
+from aion.cockpit.risk_nights import RiskReports
 from aion.config import PROJECT_ROOT
 
 NAME = "briefing"
 KEY = "day"
-PROMPT_VERSION = "briefing-v3"
+PROMPT_VERSION = "briefing-v4"
 MAX_RISKS = 12
 MAX_TOP = 3
 _RISK_KEYS = (
@@ -54,18 +55,18 @@ _PLAIN_COUNTS = ("inspected", "backup_changed")
 SYSTEM_PROMPT = """你是网络运维值班助手。输入是一份 JSON：某一天全网设备只读巡检后，由规则引擎算好的结果（风险等级、计数、健康设备率、风险条目及其趋势、资源占用最高的设备、配置备份摘要）。
 
 值班人员在同一页的设备表里已经看得到每台设备的故障名称、持续天数和数值。你只回答两件事：先处理谁，为什么。用简体中文，按 JSON Schema 输出：
-- summary：一到两句，不超过 60 个字。第一句写处理顺序，用设备的角色或 hostname 指明是哪台，例如「先确认失联的核心设备，再处理出口防火墙」。只有一台时只写这一台。没有 P0、P1、P2 风险时写「没有需要优先处理的设备。」，有 P3 时可以加一句「其余提示项可在例行维护时处理。」。
-- focus：需要处理的设备，按处理顺序排，最多 5 台，每台只出现一次。device_id 必须照抄输入里的 device_id。note 不超过 40 个字，写它为什么排在这个位置：影响范围（看 role）、后果（看 impact）、状态是否不明、是否新出现（看 trend_label），再写第一步核实什么。单独读这一句也要看得懂。没有 P0、P1、P2 风险时给空数组。
+- summary：一到两句，不超过 60 个字（若需附未确认提示可多一句）。第一句写处理顺序，用设备的角色或 hostname 指明是哪台，例如「先确认失联的核心设备，再处理出口防火墙」。只有一台时只写这一台。没有 P0、P1、P2 风险时写「没有需要优先处理的设备。」，有 P3 时可以加一句「其余提示项可在例行维护时处理。」。当输入的 trend.unconfirmed 或 unconfirmed_risks 大于 0 时，必须在 summary 末尾明确写明未确认数量，并注明不代表风险已恢复（例如「另有 N 项昨日风险未确认，不代表已恢复。」）；不得将未确认项混入已恢复数量。
+- focus：需要处理的设备，按处理顺序排，最多 5 台，每台只出现一次。device_id 必须照抄输入里的 device_id。note 不超过 40 个字，写它为什么排在这个位置：影响范围（看 role）、后果（看 impact）、状态是否不明、是否新出现（看 trend_label），再写第一步核实什么。单独读这一句也要看得懂。没有 P0、P1、P2 风险时给空数组。不要将未确认的历史风险当成当前活跃风险放进 focus。
 - commands：最多 5 条帮助核实问题的只读查看命令。Huawei、H3C 设备只用 display 开头的命令，DPtech 设备只用 show 开头的命令，单行，不带管道、分号或重定向。device_id 必须照抄输入。没有把握就给空数组。
 
 怎么排：
-- 只写 risks 里的设备。值班人员已挂起的风险不在 risks 里，on_hold 只是它们的条数，不要提，也不要猜是哪台。risks 为空就按没有风险写，资源占用再高也不要点名。
+- 只写 risks 里的设备。值班人员已挂起的风险不在 risks 里，on_hold 只是它们的条数，不要提，也不要猜是哪台。risks 为空就按没有风险写，资源占用再高也不要点名。未确认项只作状态提示，不参与当前处理优先级排序。
 - 级别高的在前。同级里，影响范围大的在前，采集失败的在前（当前状态不明）。
 - 采集失败的设备先确认是否在线，再谈其它问题，不要推测它坏在哪里。
 
 写法：
 - 不复述输入里的 problem，不写故障名称、端口号、级别代号、持续天数和百分比。
-- summary 和 note 里不写数字，hostname 里的数字除外。
+- summary 和 note 里不写数字，hostname 里的数字和未确认项数（trend.unconfirmed / unconfirmed_risks）除外。
 - 不写「建议关注」「请及时处理」「总体平稳」这类对谁都成立的话。
 - 思考简明，确定排序与理由后立即输出 JSON，不要反复推演措辞。
 
@@ -114,6 +115,53 @@ ANSWER_SCHEMA: dict[str, Any] = {
     },
 }
 
+def _positive_int(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def _unconfirmed_from_input(model_input: Any) -> int:
+    if not isinstance(model_input, dict):
+        return 0
+    trend = model_input.get("trend")
+    if isinstance(trend, dict):
+        n = _positive_int(trend.get("unconfirmed"))
+        if n:
+            return n
+    return _positive_int(model_input.get("unconfirmed_risks"))
+
+
+def _summary_states_unconfirmed(summary: str, count: int) -> bool:
+    """True when ``summary`` already names ``count`` unconfirmed items and says not recovered."""
+    if "未确认" not in summary:
+        return False
+    if not re.search(rf"(?<![\d.]){count}(?![\d.])", summary):
+        return False
+    return bool(re.search(r"(?:不代表|不能当作|不等于|并非|不算)[^。！？\n]*恢复", summary))
+
+
+def _annotate_unconfirmed(answer: dict[str, Any], model_input: Any) -> dict[str, Any]:
+    """Ensure final user-visible summary reports unconfirmed count and non-recovery semantics (LAN-279)."""
+    count = _unconfirmed_from_input(model_input)
+    if count <= 0:
+        return answer
+    summary = str(answer.get("summary") or "").strip()
+    if _summary_states_unconfirmed(summary, count):
+        return answer
+    note = f"另有 {count} 项昨日风险未确认，不代表已恢复。"
+    limit = int(ANSWER_SCHEMA["properties"]["summary"]["maxLength"])
+    if not summary:
+        updated = note[:limit]
+    else:
+        sep = "" if summary.endswith(("。", "！", "？", ".", "!", "?")) else "。"
+        combined = f"{summary}{sep}{note}"
+        if len(combined) <= limit:
+            updated = combined
+        else:
+            keep = max(0, limit - len(note) - 1)
+            updated = f"{summary[:keep]}…{note}" if keep else note[:limit]
+    return {**answer, "summary": updated}
+
+
 USE_CASE = UseCase(
     name=NAME,
     level=DataLevel.SUMMARY,
@@ -122,6 +170,7 @@ USE_CASE = UseCase(
     answer_schema=ANSWER_SCHEMA,
     max_tokens=24000,  # thinking models exceeded 6000 on multi-risk production nights (LAN-289); matches logs-v3 under 32k context
     temperature=0.2,
+    annotate=_annotate_unconfirmed,
 )
 
 
@@ -152,6 +201,28 @@ def _split_held(
     return [r for r in risks if not on_hold(r)], [r for r in risks if on_hold(r)]
 
 
+def _visible_unconfirmed_count(
+    trend: dict[str, Any], active_holds: set[tuple[Any, Any]]
+) -> int:
+    """Count unconfirmed items excluding any device+code currently on active hold."""
+    if not trend.get("available"):
+        return 0
+    rows = trend.get("unconfirmed")
+    if isinstance(rows, list):
+        if active_holds:
+            return sum(
+                1
+                for r in rows
+                if isinstance(r, dict) and (r.get("device_id"), r.get("code")) not in active_holds
+            )
+        return sum(1 for r in rows if isinstance(r, dict))
+    # Without per-row detail, never expose a raw count when active holds exist (prevents leaking held items).
+    if active_holds:
+        return 0
+    counts = _dict(trend.get("counts"))
+    return _positive_int(counts.get("unconfirmed"))
+
+
 def briefing_input(analysis: dict[str, Any], holds: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The minimal summary-level view of one ``analysis.json``.
 
@@ -166,6 +237,7 @@ def briefing_input(analysis: dict[str, Any], holds: list[dict[str, Any]] | None 
 
     risks_raw = [r for r in analysis.get("risks") or [] if isinstance(r, dict)]
     risks_raw.sort(key=lambda r: (_SEVERITY_ORDER.get(str(r.get("severity")), 9), str(r.get("device_id"))))
+    active_holds = {(h.get("device_id"), h.get("code")) for h in (holds or []) if h.get("state") == STATE_ACTIVE}
     open_risks, held = _split_held(risks_raw, trend, holds or [])
     held_devices = {r.get("device_id") for r in held}
     held_codes = {r.get("code") for r in held}
@@ -184,6 +256,18 @@ def briefing_input(analysis: dict[str, Any], holds: list[dict[str, Any]] | None 
         for name, p in profiles.items()
         if isinstance(p, dict) and p.get("present")
     }
+    visible_unconfirmed = _visible_unconfirmed_count(trend, active_holds)
+    trend_counts: dict[str, Any] | None = None
+    if trend.get("available") and not held:
+        raw_counts = trend.get("counts")
+        if isinstance(raw_counts, dict):
+            trend_counts = dict(raw_counts)
+            if active_holds and "unconfirmed" in trend_counts:
+                trend_counts["unconfirmed"] = visible_unconfirmed
+            elif isinstance(trend.get("unconfirmed"), list) and "unconfirmed" not in trend_counts:
+                trend_counts["unconfirmed"] = visible_unconfirmed
+        elif visible_unconfirmed > 0:
+            trend_counts = {"unconfirmed": visible_unconfirmed}
     out: dict[str, Any] = {
         "date": analysis.get("date"),
         "risk_level": _LEVEL_WORD.get(str(open_risks[0].get("severity")) if open_risks else "", "LOW")
@@ -198,7 +282,8 @@ def briefing_input(analysis: dict[str, Any], holds: list[dict[str, Any]] | None 
         "risk_total": len(open_risks),
         "risks": risks,
         "on_hold": len(held),
-        "trend": trend.get("counts") if trend.get("available") and not held else None,
+        "trend": trend_counts,
+        "unconfirmed_risks": visible_unconfirmed if held and visible_unconfirmed > 0 else None,
         "top_cpu_percent": top(analysis.get("top_cpu")),
         "top_memory_percent": top(analysis.get("top_memory")),
         "backup_summary": None if "backup_missing" in held_codes else analysis.get("backup_summary") or "",
@@ -214,8 +299,11 @@ def build(root: Path, day: str, _inventory: list[dict[str, Any]]) -> list[tuple[
     analysis = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(analysis, dict) or analysis.get("date") != day:
         return []
+    day_obj = date.fromisoformat(day)
+    if isinstance(analysis.get("trend"), dict):
+        analysis["trend"] = RiskReports(Path(root)).normalize_trend(day_obj, analysis["trend"])
     # Reads the hold list, never writes it. A list that cannot be read holds nothing back.
-    holds = assemble_holds(Path(root), date.fromisoformat(day), program_root=PROJECT_ROOT)["items"]
+    holds = assemble_holds(Path(root), day_obj, program_root=PROJECT_ROOT)["items"]
     return [(KEY, briefing_input(analysis, holds))]
 
 

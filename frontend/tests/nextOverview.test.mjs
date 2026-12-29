@@ -118,8 +118,44 @@ test("the numbers are the current overview's numbers for the same night", () => 
     assert.equal(ids(view, "hot").length + ids(view, "held").length, old.devices, "devices with P0–P2");
     assert.equal(view.fresh, old.groups.new.length);
     assert.equal(view.recovered, old.resolved.length);
+    assert.equal(view.unconfirmed, old.unconfirmed.length);
     assert.equal(view.changed, fleet.devices.filter((d) => d.backup?.status === "changed").length);
   }
+});
+
+test("overview headline shows unconfirmed count and never announces unconfirmed ports as recovered", () => {
+  const unconfirmed = [
+    risk("dev-06", "env_fan_fault", "P1", undefined, 5, "风扇故障（环境表）：0/FAN0", {
+      status: "unconfirmed",
+      reason: "not_evaluated",
+      reason_label: "未评估",
+    }),
+    risk("dev-08", "alarm_port_down", "P2", undefined, 2, "端口近期 Down，GE1/0/2", {
+      port: "GE1/0/2",
+      status: "unconfirmed",
+      reason: "not_evaluated",
+      reason_label: "未评估",
+    }),
+  ];
+  const analysis = {
+    ...fleetOf().analysis,
+    risks: [
+      ...RISKS,
+      risk("dev-08", "alarm_port_down", "P2", "new", 1, "端口近期 Down，GE1/0/9", {
+        port: "GE1/0/9",
+        ports: ["GE1/0/9"],
+      }),
+    ],
+    trend: { available: true, new: [], continuing: [], resolved: RESOLVED, unconfirmed },
+  };
+  const view = buildOverview(fleetOf({ analysis }), "昨夜");
+  assert.equal(view.recovered, 1);
+  assert.equal(view.unconfirmed, 1); // dev-08 still has alarm_port_down active; only dev-06 is an unconfirmed P0-P2 disappearance
+  assert.equal(headline(view, "昨夜", false).text, "昨夜新增 3 项，恢复 1 项，未确认 1 项，挂起 1 台。");
+  // Unconfirmed port GE1/0/2 must not appear in gone / replacedText.
+  const dev08 = view.rows.find((row) => row.id === "dev-08");
+  assert.deepEqual(dev08.lines[0].gone, []);
+  assert.equal(replacedText(dev08.lines[0]), "");
 });
 
 test("a new port in place of an old one says which it was before", () => {

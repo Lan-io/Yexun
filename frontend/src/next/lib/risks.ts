@@ -6,7 +6,7 @@ import type { FleetPayload, RiskHold, RiskNight, RiskRow } from "../../api/types
 import type { HoldRow } from "../../lib/holds.ts";
 import { codeLabel } from "../../lib/status.ts";
 import { addDays, monthDay } from "./dates.ts";
-import { holdText, keyOf, linesOf, lookedAt, NO_DATA, rank, replacedText, type RiskLine } from "./overview.ts";
+import { holdText, keyOf, linesOf, rank, replacedText, type RiskLine } from "./overview.ts";
 import { HOME } from "./sections.ts";
 import { faultText, placesOf } from "./wording.ts";
 
@@ -76,15 +76,29 @@ export function riskBook(fleet: FleetPayload): RiskBook {
   };
   const items = [...lines.values()].flat().map((line) => itemOf(line.row, line.held ? "held" : line.fresh ? "new" : "open", line));
 
-  // P0–P2 as the overview counts them, and P3 by the same rule.
+  // P0–P2 come from dayChanges; P3 follows the exact same unified trend.resolved / trend.unconfirmed buckets.
   const now = new Set((fleet.analysis?.risks ?? []).map(keyOf));
-  const hints = new Map<string, RiskRow>();
-  for (const row of changes.comparable ? (fleet.analysis?.trend?.resolved ?? []) : []) {
-    if (rank(row.severity) >= 3 && !now.has(keyOf(row)) && !hints.has(keyOf(row))) hints.set(keyOf(row), row);
+  const resolvedHints = new Map<string, RiskRow>();
+  const unconfirmedHints = new Map<string, RiskRow>();
+  if (changes.comparable) {
+    for (const row of fleet.analysis?.trend?.resolved ?? []) {
+      if (rank(row.severity) >= 3 && !now.has(keyOf(row)) && !resolvedHints.has(keyOf(row))) {
+        resolvedHints.set(keyOf(row), row);
+      }
+    }
+    for (const row of fleet.analysis?.trend?.unconfirmed ?? []) {
+      if (
+        rank(row.severity) >= 3 &&
+        !now.has(keyOf(row)) &&
+        !resolvedHints.has(keyOf(row)) &&
+        !unconfirmedHints.has(keyOf(row))
+      ) {
+        unconfirmedHints.set(keyOf(row), row);
+      }
+    }
   }
-  const lost = (row: RiskRow) => NO_DATA.has(cards.get(row.device_id)?.status ?? "") || cards.get(row.device_id)?.status === "collect_failed" || !lookedAt(row);
-  const gone = [...changes.resolved, ...[...hints.values()].filter((row) => !lost(row))];
-  const unsure = [...changes.unconfirmed, ...[...hints.values()].filter(lost)];
+  const gone = [...changes.resolved, ...resolvedHints.values()];
+  const unsure = [...changes.unconfirmed, ...unconfirmedHints.values()];
   return {
     hasReport: fleet.analysis !== null,
     comparable: changes.comparable,

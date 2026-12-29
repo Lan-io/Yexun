@@ -51,7 +51,12 @@ from aion.analysis.backup_continuity import (
 )
 from aion.analysis.day_trends import apply_day_trends
 from aion.analysis.risk_age import apply_risk_age
-from aion.analysis.load_day import DaySnapshot, DeviceRecord, PROFILES
+from aion.analysis.load_day import (
+    DaySnapshot,
+    DeviceRecord,
+    PROFILES,
+    collect_parse_warnings,
+)
 from aion.health import device_score, fleet_health
 from aion.thresholds import Thresholds, get_thresholds
 
@@ -686,6 +691,7 @@ def analyze_day(
         "risks": risks,
         "alarm_lines": alarm_lines,
         "inspected": inspected,
+        "parse_warnings": collect_parse_warnings(snapshot),
         "charts": _charts(inspected, risks),
         "backup_summary": backup_summary,
         "recommendations": _recommendations(risks),
