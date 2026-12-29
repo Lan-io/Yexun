@@ -1,0 +1,4 @@
+System Total Memory(bytes): 134217728
+Total Used Memory(bytes): 59055800
+Total Free Memory(bytes): 75161928
+Used Rate: 44%

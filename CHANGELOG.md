@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-278: `tests/fixtures/` privacy governance, H3C basic fixtures, and permanent scan gate (2026-12-29)
+
+- **Audited** (`tests/fixtures/`, 131 existing files): RFC 1918 & non-RFC 5737 IPv4, IPv6, delimited & bare 12-hex MACs, ESNs/serials, usernames/SSH keys, hostnames/org hints, local paths, emails, and phone numbers.
+- **Sanitized** (26 files incl. 4 regenerated `standard_parse_baseline.json`; 403 raw replacements, zero original values logged): 112 IPv4 addresses (RFC 1918 + CGNAT/internal/HA-pair → RFC 5737), 16 MACs (delimited Huawei + bare 12-hex DPtech → locally administered unicast `02...`), 2 hardware ESNs → zero-padded placeholders, 20 account & 5 SSH key references → `operator`/`readonly*`, 245 physical-floor hostname occurrences → `SITE-A-<role>-<model>-<id>`, and 3 education-ISP tags → `ISP-4`. Kept VLAN-description collision formatting intact for `test_lan242_all_ports.py`.
+- **Added** (`tests/fixtures/h3c_s10506/`, `tests/fixtures/h3c_s5120ei/`, `tests/test_h3c_basic.py`): 11 synthetic H3C Basic fixture files (5 CMW7 + 6 CMW5) covering Comware 7 multi-slot chassis (`display interface brief`, route-mode `RAGG1`) and Comware 5 single-box switch (`display brief interface` fallback), wired into `test_h3c_basic.py` and `test_lan173_regression.py`.
+- **Added** (`tests/test_lan184_host_config.py`): permanent `TestFixturePrivacy` gate covering every file under `tests/fixtures/` (no broad exclusions) with a 33-entry per-(file, category, value) allowlist for NTP local-clock driver `127.127.1.0` (2 files) and approved synthetic placeholders (`operator`, `readonly*`, `admin`, `oldops`, `ops`, `tmp`, `nms-user`), verified active via leave-one-out self-check.
+- **Boundary**: zero edits under `src/`, no parser logic/output-semantic changes, no SQLite/`SCHEMA_VERSION` change, no Git history rewrite, no device/production access.
+
 ### LAN-292: Win32 `SetNamedSecurityInfoW` private DACL & cloud-demo sync log (2026-12-29)
 
 - **Changed** (`src/aion/backup/platform_state.py`): replaced the 3× `icacls.exe` subprocess calls in Windows `restrict_private()` with `_windows_set_private_dacl()` (`ConvertStringSecurityDescriptorToSecurityDescriptorW` + `GetSecurityDescriptorDacl` + `SetNamedSecurityInfoW` with `DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION`). Grants full access only to `SYSTEM`, `Administrators`, and the current user SID, keeps the `acl_allows_other_users()` post-check, removes unused `_icacls()`, and cuts real `aiom` unpack time (~33k files) from ~39 min to ~50 s.

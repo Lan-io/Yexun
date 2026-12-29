@@ -1,6 +1,6 @@
  clock status: synchronized 
  clock stratum: 4 
- reference clock ID: 172.16.2.246
+ reference clock ID: 198.51.100.246
  nominal frequency: 100.0000 Hz 
  actual frequency: 100.0000 Hz 
  clock precision: 2^18

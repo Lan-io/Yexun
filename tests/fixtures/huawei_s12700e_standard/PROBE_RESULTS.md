@@ -1,8 +1,8 @@
 # Huawei S12700E standard 命令点名结果（dev-02）
 
-- 设备：`dev-02`（`docs/device-inventory.json`：SITE-A-9F-Core-S12700E-stack / S12700E-8 / Huawei）
+- 设备：`dev-02`（`docs/device-inventory.json`：SITE-A-Core-S12700E-02 / S12700E-8 / Huawei）
 - 探测时间：2026-08-14 14:45（补试环境/告警语法约 14:50）
-- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 nmclaw，私钥 `nmclaw_ecdsa`
+- 会话层：现有 `src/aion/ssh/`（Paramiko），只读账号 readonly，私钥 `readonly_ecdsa`
 - 探测脚本：`scripts/probe_huawei_standard.py`（不改 basic，不实现 `profiles/standard.py`）
 - basic 冒烟：`python scripts/collect.py --profile basic --device-id dev-02` → **exit 0**（本轮未改生产采集代码）
 
@@ -96,7 +96,7 @@
 ### ntp
 
 - `display ntp status` → **success**（12 lines, 385 bytes, 0.3s）
-- `clock status: synchronized`；stratum 4；reference `172.16.2.245`
+- `clock status: synchronized`；stratum 4；reference `198.51.100.245`
 - 未再试 `display ntp-service status`
 
 ## 日志体量观感

@@ -1,7 +1,7 @@
 hotbackup : enable
 hotb type : silence
 sync port : bond0
-sync neigh ip : 1.1.1.2
+sync neigh ip : 203.0.113.242
 track vrrp : 
 init priority : 255
 heartbeat ifname       : bond0

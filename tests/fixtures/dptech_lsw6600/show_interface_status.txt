@@ -24,7 +24,7 @@ tengige0_0_16 10000M     1.05%    2.07%   full     disable  up     10,20,30,40,5
 tengige0_0_18 10000M 0%       0%   unknown  unknown  down   1 tengige0_0_18
 tengige0_0_19 10000M 0%       0%   unknown  unknown  down   1 tengige0_0_19
 tengige0_0_20 10000M 0%       0%   unknown  unknown  down   1 tengige0_0_20
-tengige0_0_21 10000M     0.10%    0.03%   full     disable  up     110      CERNET-500M
+tengige0_0_21 10000M     0.10%    0.03%   full     disable  up     110      ISP-4-500M
 tengige0_0_22 10000M     1.12%    0.54%   full     disable  up tengige0_0_22
 tengige0_0_23 10000M     0.76%    0.63%   full     disable  up tengige0_0_23
 hundredgige0_0_24 100000M       0%       0%   unknown  unknown  down   1 hundredgige0_0_24
@@ -50,7 +50,7 @@ tengige1_0_17 10000M 0%       0%   full     disable  up     10,20,30,40,50,60,70
 tengige1_0_18 10000M 0%       0%   unknown  unknown  down   1 tengige1_0_18
 tengige1_0_19 10000M 0%       0%   unknown  unknown  down   1 tengige1_0_19
 tengige1_0_20 10000M 0%       0%   unknown  unknown  down   1 tengige1_0_20
-tengige1_0_21 10000M 0%       0%   unknown  unknown  down   110      CERNET
+tengige1_0_21 10000M 0%       0%   unknown  unknown  down   110      ISP-4
 tengige1_0_22 10000M     0.71%    1.16%   full     disable  up tengige1_0_22
 tengige1_0_23 10000M     0.73%    0.86%   full     disable  up tengige1_0_23
 hundredgige1_0_24 100000M       0%       0%   unknown  unknown  down   1 hundredgige1_0_24
