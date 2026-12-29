@@ -19,6 +19,9 @@
   - `src/aion/registration/`：设备登记表
   - `src/aion/cockpit/`：驾驶舱只读索引、Read Model 与查询
   - `src/aion/auth/`：驾驶舱个人账号（账号、密码、会话、审计，只用标准库；LAN-213 起，2026-12-18 在 aiom 启用；切换与退回门禁码用 `deploy/aiom/switch_login.ps1`，切换须负责人同意）。挂起清单的读写也在这里（`/api/auth/hold-*`），文件在 `config/holds/risk-holds.yaml`，`aionweb` 只对该目录可写。管理员「立即执行 AI 解读」的接口（`/api/auth/assist-run*`，LAN-237）也在这里：只读状态文件，只能启动计划任务 `AI-OM-assist` 这一个，权限在该任务自己的安全描述符上（`deploy/aiom/assist_run_acl.ps1`）
+  - `src/aion/assist/`：本地模型旁路解读（简报、日志归类、配置与基线解释、故障指导）与驾驶舱问答服务
+  - `src/aion/recovery/`：日批文件锁与阶段运行状态读取
+  - `src/aion/backup/`：平台状态 AES-256-GCM 加密备份、校验、恢复与密钥轮换（LAN-277；无默认生产路径，不启用 DPAPI）
   - `src/aion/demo/`：云端演示用的脱敏数据集生成（只读源数据，输出新数据根）与演示门禁服务
   - `deploy/cloud-demo/`：云端演示的 nginx / systemd / fail2ban 模板（不含任何密钥或门禁码）
   - `deploy/aiom/`：采集 VM（aiom）的日批注册与驾驶舱 443（nginx + 门禁）模板（不含任何密钥或门禁码）
@@ -56,6 +59,7 @@
 | 驾驶舱本机启动 / 云端脱敏演示 | `docs/ops-windows-cockpit.md` / `docs/ops-cloud-demo.md` |
 | 模型旁路解读与驾驶舱问答（模型机、数据分级、队列、范围、结果文件） | `docs/assist.md` |
 | 驾驶舱个人账号、角色、锁定、会话与审计 | `docs/accounts.md` |
+| 平台状态加密备份、恢复与密钥轮换 | `docs/ops-platform-backup.md` |
 | 当前活跃任务 | `PROGRESS.md` §1；票据状态以 Linear 为准 |
 | Linear 票据写法、标签、优先级、PR 关联 | `docs/conventions.md`「Linear 票据与 PR」 |
 | 分支、PR 标题与正文、开 PR 前自查（CI `pr-lint` 检查） | `docs/conventions.md`「开发流程」 |

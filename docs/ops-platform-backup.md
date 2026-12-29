@@ -66,9 +66,13 @@ AES-256-GCM 来自 `cryptography` 的 `AESGCM`。不自写算法，也不使用 
 
 换机器时不要依赖原机的 DPAPI：本工具不启用 DPAPI。恢复不依赖原 aiom 主机，也不依赖原来的 Windows 用户账号。把 Copy A 或 Copy B 经另一条路径带到新机器，恢复时用 `--passphrase-file` 指向仍完好的那一份。密钥环里的路径只在原环境有效；新机器以显式的口令文件为准。
 
-没有给出 `--passphrase-file` 也没有给出 `--keyring` 时，`backup`、`verify`、`restore`、`rotate-key` 在控制台隐藏输入口令。`backup` 以及 `rotate-key` 新建口令要输入两次，两次不一致就停止。`verify` 和 `restore` 输入一次。不是交互控制台，或无法关闭回显时，命令失败，不会改成明文显示。
+- **归档格式**：载荷在 `PAYLOAD_MAGIC`（`AIONPLD1`）后带 4 字节大端清单长度前缀。`open_sealed()` 在运行 scrypt **之前**先按长度校验密文不超过明文上限。
+- **排除规则**：`raw/` 不纳入备份。`data/` 下的派生索引 `data/cockpit.sqlite`（`derived-index`）、锁文件（如 `.cockpit.sqlite.lock`，`lock-file`）和 `.cockpit.sqlite.*.tmp`（`temp-file`）自动排除，恢复后由 `rebuild_cockpit_index.py --all-days` 重建。
+- **Windows 介质说明**：Copy A / Copy B 若存放在 Windows 下，须使用支持 NTFS DACL 的卷（FAT32 / exFAT 无法满足权限检查）；或先复制到本机 NTFS 私有目录再使用。
 
-PowerShell 5.1 的右键粘贴会带上末尾换行，工具只去掉这一处末尾换行。如果窗口把口令回显出来，或者当前不是控制台，立刻停止。不要把口令粘进日志、脚本或命令行。
+没有给出 `--passphrase-file` 也没有给出 `--keyring` 时，`backup`（须同时指定 `--key-id`）、`verify`、`restore` 在控制台隐藏输入口令。`rotate-key` 的 `--keyring` 与 `--passphrase-file` 必填，仅在该口令文件尚不存在时隐藏输入两次并创建它。`backup` 以及 `rotate-key` 新建口令要输入两次，两次不一致就停止；`verify` 和 `restore` 输入一次。不是交互控制台，或无法关闭回显时，命令失败，不会改成明文显示。
+
+PowerShell 5.1 的右键粘贴会带上末尾换行，工具在文件读取和控制台提示中均只去掉这一处末尾换行。如果窗口把口令回显出来，或者当前不是控制台，立刻停止。不要把口令粘进日志、脚本或命令行。
 
 ## 命令
 
@@ -82,7 +86,9 @@ PowerShell 5.1 的右键粘贴会带上末尾换行，工具只去掉这一处�
   --passphrase-file <密钥目录>/k1.txt
 ```
 
-账号库不在平台根内时加上显式绑定，例如 `--bind auth.db=<账号库文件>`。门禁、CA 私钥、SSH 私钥和 `known_hosts` 同样可以用 `--bind`。
+账号库不在平台根内时加上显式绑定，例如 `--bind auth.db=<账号库文件>`。若 `config/settings.yaml` 的 `ssh.known_hosts` 写成 `~/.ssh/known_hosts`，传入 `--bind known_hosts=<文件>` 会直接覆盖该校验并归档为 `ssh/known_hosts`；未传 `--bind` 时仍按根内相对路径严格拒绝。
+
+常用 `--bind` 逻辑名：`auth.db`、`gate.json`、`ca.key`、`inventory`、`settings`、`ca.crt`、`server.key`、`server.crt`、`license.json`、`radius.secret`、`radius.json`、`baseline-rules`、`gate-state`、`known_hosts`、`ssh-key`（多把时 `ssh-key:<相对路径>`），以及 `token:<相对路径>`。
 
 ```text
 .venv/bin/python scripts/backup_platform_state.py verify \
@@ -108,7 +114,7 @@ PowerShell 5.1 的右键粘贴会带上末尾换行，工具只去掉这一处�
 
 Windows 包装脚本是 `scripts/run_platform_backup.ps1`。它只转交上面这些显式参数，不注册计划任务，脚本里没有口令。不要在测试里执行任何 `run_*.ps1`。
 
-`--verify` 会解密、校验认证标签、在私有临时目录里解包、逐文件核对 SHA-256、对 `auth.db` 做 `PRAGMA integrity_check` 并核对 `accounts`、`sessions`、`attempts`、`locks`、`audit` 的行数，再检查 YAML 和 JSON 能否解析。结束时删除临时明文，异常退出也删除。解包拒绝绝对路径、`..` 和符号链接。删除临时文件前会分块覆写磁盘上的文件字节。这只覆盖磁盘上的临时副本，不能说明进程内存里的口令已经消失。
+`verify` 子命令会解密、校验认证标签、在私有临时目录里解包、逐文件核对 SHA-256、对所有 SQLite 成员以只读方式做 `PRAGMA integrity_check`（其中 `auth.db` 额外核对 `accounts`、`sessions`、`attempts`、`locks`、`audit` 的行数），再检查一级 YAML 和 JSON 能否解析（二级历史 JSON/YAML 语法异常记入清单 `notes`，不阻断备份与校验）。结束时删除临时明文，异常退出也删除。解包拒绝绝对路径、`..` 和符号链接。删除临时文件前会分块覆写磁盘上的文件字节。这只覆盖磁盘上的临时副本，不能说明进程内存里的口令已经消失。
 
 ## 另一台机器上的恢复
 

@@ -321,6 +321,17 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         return
 
     if current_version != SCHEMA_VERSION:
+        try:
+            cur_int = int(current_version)
+            target_int = int(SCHEMA_VERSION)
+        except ValueError:
+            raise sqlite3.DatabaseError(
+                f"cockpit index schema version {current_version!r} is not supported (expected v{SCHEMA_VERSION})"
+            ) from None
+        if cur_int > target_int:
+            raise sqlite3.DatabaseError(
+                f"cockpit index schema version {current_version!r} is newer than supported v{SCHEMA_VERSION}"
+            )
         day_cols = {
             str(col[1])
             for col in conn.execute("PRAGMA table_info(day_index)").fetchall()

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Delete expired raw/data/backups/logs/reports by retention days.
+Delete expired raw/data/backups/logs/reports/assist/orphan-tmp files by retention days,
+and prune expired ghost rows from cockpit.sqlite (LAN-275).
 
 Examples:
   python scripts/cleanup_old_data.py --dry-run
@@ -9,6 +10,7 @@ Examples:
 
 Exit codes:
   0 — success (including dry-run)
+  1 — partial deletion failure, index prune failure, or index lock timeout
   2 — invalid arguments or settings
 """
 

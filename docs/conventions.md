@@ -66,7 +66,7 @@ id」不变。
 exit 2。
 
 不自动搬迁、不靠符号链接当主路径。要拆时人拷数据根整棵，再填 `paths.data_root` 或设 `AION_DATA_ROOT`。inventory 仍在程序根
-`docs/`；settings 仍在程序根 `config/`；私钥仍 `~/.ssh/`。
+`config/device-inventory.json`；settings 仍在程序根 `config/`；私钥仍 `~/.ssh/`。
 
 包装脚本工作目录仍是程序根（`$PSScriptRoot` 的上一级）；日志写在数据根 `logs/`。未配置时就是程序根 `logs/`。
 
@@ -133,8 +133,11 @@ python scripts/rebuild_cockpit_index.py --date YYYY-MM-DD
 python scripts/rebuild_cockpit_index.py --all-days
 python scripts/serve_cockpit_api.py
 python scripts/serve_cockpit_api.py --port 8766
+python scripts/backup_platform_state.py backup --root <root> --output <archive> --key-id <id>
 # 离线启动（采集机）：见 docs/ops-windows-cockpit.md
 # powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cockpit_api.ps1
+# 平台状态加密备份 Windows 包装（不注册计划任务）：见 docs/ops-platform-backup.md
+# powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_platform_backup.ps1 -Command backup ...
 ```
 
 - `--profile`：`basic` 或 `standard`；其它值退出码 2
