@@ -1142,41 +1142,67 @@ class PlatformBackupTests(unittest.TestCase):
             self.assertFalse(list(self.secrets.glob("*.rollback")))
             self.assertNotIn(_ROTATED, keyring.read_text(encoding="utf-8"))
 
+        # Pre-replace checks also call these. Arm only once the new file is the keyring,
+        # or the failure happens before os.replace and never exercises the rollback.
+        real_replace = os.replace
         real_acl = acl_allows_other_users
+        real_stat = os.stat
+        real_fsync = platform_state._fsync_dir
+
+        def _track(src: str | Path, dst: str | Path, flag: dict[str, bool]) -> None:
+            real_replace(src, dst)
+            if Path(dst) == keyring and Path(src).name.endswith(".partial"):
+                flag["partial"] = True
+
+        replaced = {"partial": False}
+
+        def _replace_acl(src: str | Path, dst: str | Path) -> None:
+            _track(src, dst, replaced)
 
         def _acl(path: Path) -> bool:
-            if path == keyring:
+            if replaced["partial"] and Path(path) == keyring:
                 return True
             return real_acl(path)
 
-        with patch("aion.backup.platform_state.acl_allows_other_users", _acl):
-            with self.assertRaises(BackupError):
+        with patch("os.replace", _replace_acl), patch("aion.backup.platform_state.acl_allows_other_users", _acl):
+            with self.assertRaises(BackupError) as acl_err:
                 rotate_key(keyring, key_id="k2", passphrase_file=new_secret)
+        self.assertTrue(replaced["partial"])
+        self.assertIn("could not set a private ACL", str(acl_err.exception))
         _assert_old()
 
-        armed = {"on": False, "fired": False}
-        real_replace = os.replace
-        real_stat = os.stat
+        stat_flag = {"partial": False, "fired": False}
 
-        def _replace(src: str | Path, dst: str | Path, *args: object, **kwargs: object) -> None:
-            real_replace(src, dst, *args, **kwargs)  # type: ignore[arg-type]
-            if Path(dst) == keyring and Path(src).name.endswith(".partial"):
-                armed["on"] = True
+        def _replace_stat(src: str | Path, dst: str | Path) -> None:
+            _track(src, dst, stat_flag)
 
         def _stat(path: str | Path, *args: object, **kwargs: object) -> os.stat_result:
-            if armed["on"] and not armed["fired"] and Path(path) == keyring:
-                armed["fired"] = True
+            if stat_flag["partial"] and not stat_flag["fired"] and Path(path) == keyring:
+                stat_flag["fired"] = True
                 raise OSError("stat failed")
             return real_stat(path, *args, **kwargs)  # type: ignore[arg-type]
 
-        with patch("os.replace", _replace), patch("os.stat", _stat):
+        with patch("os.replace", _replace_stat), patch("os.stat", _stat):
             with self.assertRaises(OSError):
                 rotate_key(keyring, key_id="k2", passphrase_file=new_secret)
+        self.assertTrue(stat_flag["partial"])
+        self.assertTrue(stat_flag["fired"])
         _assert_old()
 
-        with patch("aion.backup.platform_state._fsync_dir", side_effect=OSError("fsync dir failed")):
+        fsync_flag = {"partial": False}
+
+        def _replace_fsync(src: str | Path, dst: str | Path) -> None:
+            _track(src, dst, fsync_flag)
+
+        def _fsync(path: Path) -> None:
+            if fsync_flag["partial"]:
+                raise OSError("fsync dir failed")
+            real_fsync(path)
+
+        with patch("os.replace", _replace_fsync), patch("aion.backup.platform_state._fsync_dir", _fsync):
             with self.assertRaises(OSError):
                 rotate_key(keyring, key_id="k2", passphrase_file=new_secret)
+        self.assertTrue(fsync_flag["partial"])
         _assert_old()
 
     def test_dacl_allow_list_rejects_extra_and_inherited_aces(self) -> None:
