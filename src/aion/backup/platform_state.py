@@ -12,18 +12,24 @@ passphrase on any machine.
 from __future__ import annotations
 
 import base64
+import ctypes
 import errno
+import getpass
 import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import stat
 import struct
 import subprocess
+import sys
 import tempfile
+import warnings
 from collections.abc import Callable, Mapping, Sequence
+from ctypes import wintypes
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -34,18 +40,34 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 MAGIC = b"AIONBAK1"
 PAYLOAD_MAGIC = b"AIONPLD1"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 KEY_LEN = 32
 SALT_LEN = 16
 NONCE_LEN = 12
-SCRYPT_N = 2**15
-SCRYPT_R = 8
-SCRYPT_P = 1
-SCRYPT_MAXMEM = 64 * 1024 * 1024
+# New archives use the v2 row. v1 stays decrypt-only at its original cost.
+# (kdf, N, r, p). Header n/r/p are never the cost.
+_KDF_ROWS: dict[int, tuple[str, int, int, int]] = {
+    1: ("scrypt", 2**15, 8, 1),
+    2: ("scrypt", 2**17, 8, 1),
+}
+SCRYPT_N = _KDF_ROWS[FORMAT_VERSION][1]
+SCRYPT_R = _KDF_ROWS[FORMAT_VERSION][2]
+SCRYPT_P = _KDF_ROWS[FORMAT_VERSION][3]
+# OpenSSL 3 rejects maxmem == 128 * N * r. 256 MiB is above that floor for N=2^17, r=8.
+SCRYPT_MAXMEM = 256 * 1024 * 1024
 MAX_HEADER = 65_536
+# One AES-GCM message. Far below the 2^31-1 byte AESGCM limit. Larger trees need a later streaming format.
+MAX_PLAINTEXT = 512 * 1024 * 1024
 MIN_PASSPHRASE = 12
 MIN_PASSPHRASE_DISTINCT = 5
 MAX_PASSPHRASE_BYTES = 1024
+_WIPE_CHUNK = 1024 * 1024
+_DATA_ROOT_ENV = "AION_DATA_ROOT"
+_KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_ALLOWED_ACE_SIDS = frozenset({"S-1-5-18", "S-1-5-32-544"})
+_ACE_ACCESS_ALLOWED = 0
+_ACE_ACCESS_DENIED = 1
+_INHERITED_ACE = 0x10
 
 AUTH_TABLES = ("accounts", "sessions", "attempts", "locks", "audit")
 _SQLITE_MAGIC = b"SQLite format 3\x00"
@@ -57,8 +79,6 @@ TIER1_REQUIRED: tuple[tuple[str, str], ...] = (
     ("auth.db", "auth/auth.db"),
     ("gate.json", "gate/gate.json"),
     ("ca.key", "tls/ca.key"),
-    ("ssh-key", "ssh/id_ed25519"),
-    ("known_hosts", "ssh/known_hosts"),
     ("inventory", "config/device-inventory.json"),
     ("settings", "config/settings.yaml"),
 )
@@ -71,8 +91,8 @@ TIER1_OPTIONAL: tuple[tuple[str, str], ...] = (
     ("radius.json", "auth/radius.json"),
 )
 TIER2_FILES: tuple[tuple[str, str], ...] = (("baseline-rules", "config/baseline-rules.yaml"), ("gate-state", "gate/state.json"))
-TIER2_DIRS: tuple[tuple[str, str], ...] = (
-    ("holds", "config/holds"),
+TIER2_PLATFORM_DIRS: tuple[tuple[str, str], ...] = (("holds", "config/holds"),)
+TIER2_DATA_DIRS: tuple[tuple[str, str], ...] = (
     ("reports", "reports"),
     ("backups", "backups"),
     ("data", "data"),
@@ -85,19 +105,10 @@ NAMED_EXCLUSIONS: tuple[tuple[str, str], ...] = (
     ("frontend", "outside-restore-set"),
     ("src", "outside-restore-set"),
 )
-_BIND_LOGICALS = frozenset(logical for logical, _rel in (*TIER1_REQUIRED, *TIER1_OPTIONAL, *TIER2_FILES))
+_BIND_LOGICALS = frozenset(
+    logical for logical, _rel in (*TIER1_REQUIRED, *TIER1_OPTIONAL, *TIER2_FILES)
+) | {"ssh-key", "known_hosts"}
 _SKIP_DIR_NAMES = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache"})
-
-_BROAD_ACE = (
-    "everyone",
-    "authenticated users",
-    "\\users",
-    "guests",
-    "s-1-1-0",
-    "s-1-5-11",
-    "s-1-5-32-545",
-    "s-1-5-32-546",
-)
 
 
 class BackupError(Exception):
@@ -105,10 +116,8 @@ class BackupError(Exception):
 
 
 def validate_key_id(key_id: str) -> str:
-    if not isinstance(key_id, str) or not key_id or len(key_id) > 64:
-        raise BackupError("key id is not valid")
-    allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
-    if any(ch not in allowed for ch in key_id) or key_id[0] in "._-":
+    """Accept ``^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`` and nothing else."""
+    if not isinstance(key_id, str) or _KEY_ID_RE.fullmatch(key_id) is None:
         raise BackupError("key id is not valid")
     return key_id
 
@@ -191,50 +200,113 @@ def _windows_user_sid() -> str:
     return match.group(0)
 
 
-def _icacls_text(path: Path) -> str:
-    completed = subprocess.run(["icacls", str(path)], capture_output=True, check=False)
-    if completed.returncode != 0:
-        raise BackupError("could not read the file ACL")
-    return _decode_process_output(completed.stdout)
+def _sid_text(raw: bytes) -> str | None:
+    """Binary SID to ``S-1-...``. Returns None when the bytes are not a SID."""
+    if len(raw) < 8:
+        return None
+    revision = raw[0]
+    count = raw[1]
+    if revision != 1 or count > 15:
+        return None
+    need = 8 + 4 * count
+    if len(raw) < need:
+        return None
+    authority = int.from_bytes(raw[2:8], "big")
+    subs = [str(struct.unpack_from("<I", raw, 8 + 4 * i)[0]) for i in range(count)]
+    body = "-" + "-".join(subs) if subs else ""
+    return f"S-1-{authority}{body}"
 
 
-def _icacls_ace_open(path: Path, text: str) -> bool:
-    """True when an inherited ACE remains or a broad principal still has an entry.
+def dacl_grants_other_users(blob: bytes, allowed: frozenset[str]) -> bool:
+    """True unless every allow ACE is explicit and its SID is in ``allowed``.
 
-    ``icacls`` prints the protected DACL. ``(I)`` marks an inherited entry.
-    ``AreAccessRulesProtected`` stays false on the CI runner even after a
-    successful protection call, so the listing is the check.
+    An inherited ACE, an unknown ACE type, a truncated ACL, or an allow SID
+    outside ``allowed`` is treated as open. Deny ACEs do not grant access.
     """
-    prefix = str(path).lower()
-    saw = False
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.lower().startswith("successfully processed"):
-            continue
-        if line.lower().startswith(prefix):
-            line = line[len(prefix) :].strip()
-        if ":(" not in line:
-            continue
-        principal, perms = line.rsplit(":(", 1)
-        principal = principal.strip().lower()
-        folded = (":(" + perms).lower()
-        saw = True
-        if "(i)" in folded:
+    if len(blob) < 8:
+        return True
+    ace_count = struct.unpack_from("<H", blob, 4)[0]
+    offset = 8
+    allowed_folded = {item.upper() for item in allowed}
+    for _ in range(ace_count):
+        if offset + 4 > len(blob):
             return True
-        if any(name in principal for name in _BROAD_ACE):
+        ace_type, ace_flags, ace_size = struct.unpack_from("<BBH", blob, offset)
+        if ace_size < 8 or offset + ace_size > len(blob):
             return True
-    return not saw
+        if ace_flags & _INHERITED_ACE:
+            return True
+        if ace_type == _ACE_ACCESS_ALLOWED:
+            sid = _sid_text(blob[offset + 8 : offset + ace_size])
+            if sid is None or sid.upper() not in allowed_folded:
+                return True
+        elif ace_type != _ACE_ACCESS_DENIED:
+            return True
+        offset += ace_size
+    return False
+
+
+def _windows_acl_allows_other(path: Path) -> bool:
+    """Walk the DACL with ``GetNamedSecurityInfoW``. Language-independent."""
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    get_info = advapi.GetNamedSecurityInfoW
+    get_info.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    get_info.restype = wintypes.DWORD
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel.LocalFree.restype = ctypes.c_void_p
+    owner = ctypes.c_void_p()
+    group = ctypes.c_void_p()
+    dacl = ctypes.c_void_p()
+    sacl = ctypes.c_void_p()
+    descriptor = ctypes.c_void_p()
+    status = get_info(
+        str(path),
+        1,  # SE_FILE_OBJECT
+        0x4,  # DACL_SECURITY_INFORMATION
+        ctypes.byref(owner),
+        ctypes.byref(group),
+        ctypes.byref(dacl),
+        ctypes.byref(sacl),
+        ctypes.byref(descriptor),
+    )
+    try:
+        if status != 0 or not dacl.value:
+            return True
+        revision = ctypes.c_ubyte.from_address(dacl.value)
+        # AclSize is a WORD at offset 2.
+        acl_size = ctypes.c_ushort.from_address(dacl.value + 2).value
+        if revision.value == 0 or acl_size < 8:
+            return True
+        blob = ctypes.string_at(dacl.value, acl_size)
+    finally:
+        if descriptor.value:
+            kernel.LocalFree(descriptor)
+    allowed = set(_ALLOWED_ACE_SIDS)
+    allowed.add(_windows_user_sid())
+    return dacl_grants_other_users(blob, frozenset(allowed))
 
 
 def acl_allows_other_users(path: Path) -> bool:
-    """True when a non-owner principal can read ``path``.
+    """True when someone outside SYSTEM, Administrators, and the current user can read ``path``.
 
-    On Windows this is an inherited ACE, or an entry for Everyone, Users,
-    Authenticated Users, or Guests. Administrators and SYSTEM are not other users.
+    POSIX uses the mode bits. Windows walks the binary DACL. Inherited ACEs are rejected.
     """
     if os.name != "nt":
-        return bool(path.stat().st_mode & 0o077)
-    return _icacls_ace_open(path, _icacls_text(path))
+        try:
+            return bool(path.stat().st_mode & 0o077)
+        except OSError:
+            return True
+    return _windows_acl_allows_other(path)
 
 
 def _clip_acl_detail(path: Path, text: str) -> str:
@@ -280,7 +352,11 @@ def restrict_private(path: Path) -> None:
         required=True,
     )
     if acl_allows_other_users(path):
-        raise BackupError(f"could not set a private ACL: {_clip_acl_detail(path, _icacls_text(path))}")
+        detail = ""
+        if os.name == "nt":
+            completed = subprocess.run(["icacls", str(path)], capture_output=True, check=False)
+            detail = _clip_acl_detail(path, _decode_process_output(completed.stdout or completed.stderr))
+        raise BackupError(f"could not set a private ACL: {detail}".rstrip())
 
 
 def assert_owner_only(path: Path) -> None:
@@ -303,8 +379,29 @@ def _chmod_quiet(path: Path) -> None:
         return
 
 
+def _wipe_file(path: Path) -> None:
+    """Overwrite a regular file in 1 MiB chunks. There is no size skip."""
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return
+    try:
+        with open(path, "r+b") as handle:
+            remaining = size
+            while remaining:
+                chunk = b"\x00" * min(_WIPE_CHUNK, remaining)
+                handle.write(chunk)
+                remaining -= len(chunk)
+            handle.flush()
+    except OSError:
+        return
+
+
 def wipe_tree(path: Path | None) -> None:
-    """Best-effort overwrite of small files, then delete the directory."""
+    """Best-effort overwrite, then delete the directory.
+
+    This does not promise that a key previously held in a Python object is gone from RAM.
+    """
     if path is None or not path.exists():
         return
     for dirpath, dirnames, filenames in os.walk(path, followlinks=False):
@@ -313,24 +410,17 @@ def wipe_tree(path: Path | None) -> None:
             file_path = Path(dirpath) / name
             if _is_reparse(file_path):
                 continue
-            try:
-                size = file_path.stat().st_size
-            except OSError:
-                continue
-            if size > 8 * 1024 * 1024:
-                continue
-            try:
-                with open(file_path, "r+b") as handle:
-                    handle.write(b"\x00" * size)
-                    handle.flush()
-            except OSError:
-                continue
+            _wipe_file(file_path)
 
-    def _onerror(func: Callable[..., Any], target: str, _exc: Any) -> None:
+    def _on_rm_error(func: Callable[..., Any], target: str, _exc: Any) -> None:
         _chmod_quiet(Path(target))
         func(target)
 
-    shutil.rmtree(path, onerror=_onerror)
+    if sys.version_info >= (3, 12):
+        remove = getattr(shutil, "rmtree")
+        remove(path, onexc=_on_rm_error)
+    else:
+        shutil.rmtree(path, onerror=_on_rm_error)
 
 
 def _fsync_dir(path: Path) -> None:
@@ -343,7 +433,7 @@ def _fsync_dir(path: Path) -> None:
         os.close(fd)
 
 
-def _write_all(fd: int, data: bytes) -> None:
+def _write_all(fd: int, data: bytes | memoryview) -> None:
     view = memoryview(data)
     while view:
         written = os.write(fd, view)
@@ -353,33 +443,69 @@ def _write_all(fd: int, data: bytes) -> None:
     os.fsync(fd)
 
 
-def atomic_write_private(dest: Path, data: bytes, *, overwrite: bool) -> None:
+def _unlink_quiet(path: Path | None) -> None:
+    if path is None:
+        return
+    try:
+        path.unlink()
+    except OSError:
+        return
+
+
+def _write_new_private(path: Path, data: bytes) -> None:
+    """Create ``path`` and fsync it. The caller has already rejected a symlink."""
+    fd = os.open(path, _binary_flags(os.O_CREAT | os.O_EXCL | os.O_WRONLY), 0o600)
+    os.close(fd)
+    restrict_private(path)
+    fd = _open_nofollow(path, os.O_WRONLY)
+    try:
+        _write_all(fd, data)
+    finally:
+        os.close(fd)
+    if path.stat().st_size != len(data):
+        raise BackupError("output was truncated")
+    restrict_private(path)
+    if acl_allows_other_users(path):
+        raise BackupError("could not set a private ACL")
+
+
+def atomic_write_private(
+    dest: Path,
+    data: bytes,
+    *,
+    overwrite: bool,
+    pre_replace: Callable[[Path], None] | None = None,
+) -> None:
+    """Write ``dest`` privately.
+
+    Size, ACL, and ``pre_replace`` run on the partial file before ``os.replace``.
+    When ``overwrite`` replaces an existing file, a same-directory private copy is
+    fsynced first. A failure after the replace restores that copy and does not
+    delete ``dest``. A failed create (``overwrite`` is false) still removes the
+    new file.
+    """
     if _is_reparse(dest):
         raise BackupError("refusing to follow a symlink")
-    if dest.exists() and not overwrite:
+    existed = dest.exists()
+    if existed and not overwrite:
         raise BackupError("output already exists")
-    if dest.exists() and dest.is_dir():
+    if existed and dest.is_dir():
         raise BackupError("output is a directory")
     parent = dest.parent
     if not parent.is_dir() or _is_reparse(parent):
         raise BackupError("output directory does not exist")
     partial = parent / (dest.name + ".partial")
-    if partial.exists() or _is_reparse(partial):
+    rollback = parent / (dest.name + ".rollback")
+    if partial.exists() or _is_reparse(partial) or rollback.exists() or _is_reparse(rollback):
         raise BackupError("partial output already exists")
     replaced = False
     try:
-        # Lock the empty file, then write. A later ACL edit must not be the
-        # only chance to keep the bytes intact.
-        fd = os.open(partial, _binary_flags(os.O_CREAT | os.O_EXCL | os.O_WRONLY), 0o600)
-        os.close(fd)
-        restrict_private(partial)
-        fd = _open_nofollow(partial, os.O_WRONLY)
-        try:
-            _write_all(fd, data)
-        finally:
-            os.close(fd)
-        if partial.stat().st_size != len(data):
-            raise BackupError("output was truncated")
+        _write_new_private(partial, data)
+        if pre_replace is not None:
+            pre_replace(partial)
+        if existed:
+            _write_new_private(rollback, read_regular_file(dest))
+            _fsync_dir(parent)
         os.replace(partial, dest)
         partial = None
         replaced = True
@@ -393,17 +519,17 @@ def atomic_write_private(dest: Path, data: bytes, *, overwrite: bool) -> None:
                 raise BackupError("could not set a private ACL")
         _fsync_dir(parent)
     except BaseException:
-        if partial is not None:
-            try:
-                partial.unlink()
-            except OSError:
-                pass
-        elif replaced:
-            try:
-                dest.unlink()
-            except OSError:
-                pass
+        if not replaced:
+            _unlink_quiet(partial)
+            _unlink_quiet(rollback)
+        elif existed:
+            if rollback.exists():
+                os.replace(rollback, dest)
+        else:
+            _unlink_quiet(dest)
         raise
+    else:
+        _unlink_quiet(rollback)
 
 
 def check_passphrase(text: str) -> None:
@@ -451,62 +577,100 @@ def assert_separated(
     *secrets: Path | None,
     root: Path | None = None,
     dest: Path | None = None,
+    data_root: Path | None = None,
     output_must_leave_root: bool = False,
 ) -> None:
-    archive_dir = archive.resolve().parent
+    """Keep recovery secrets and the archive out of each other's directory trees.
+
+    ``data_root``, when set, is an independent data directory. Secrets and the
+    archive must not sit inside it. A secret must not sit in the archive's
+    directory or any subdirectory, and the archive must not sit in the secret's
+    directory or any subdirectory.
+    """
+    archive_resolved = archive.resolve()
+    archive_dir = archive_resolved.parent
     for secret in secrets:
         if secret is None:
             continue
         resolved = secret.resolve()
-        if resolved == archive.resolve() or resolved.parent == archive_dir:
+        secret_dir = resolved.parent
+        if resolved == archive_resolved or _is_inside(resolved, archive_dir) or _is_inside(archive_resolved, secret_dir):
             raise BackupError("recovery secret must not sit in the same directory as the archive")
         if root is not None and _is_inside(resolved, root):
             raise BackupError("recovery secret must not sit inside the platform root")
+        if data_root is not None and _is_inside(resolved, data_root):
+            raise BackupError("recovery secret must not sit inside the data root")
         if dest is not None and _is_inside(resolved, dest):
             raise BackupError("recovery secret must not sit inside the restore directory")
+    if data_root is not None and _is_inside(archive_resolved, data_root):
+        raise BackupError("archive must be written outside the data root")
     if output_must_leave_root and root is not None and _is_inside(archive, root):
         raise BackupError("archive must be written outside the platform root")
 
 
-def derive_key(passphrase: str, salt: bytes) -> bytes:
-    """Stretch a passphrase with scrypt. Parameters are fixed; the header cannot change them."""
+def _kdf_row(version: int) -> tuple[str, int, int, int]:
+    row = _KDF_ROWS.get(version)
+    if row is None:
+        raise BackupError("unrecognized archive version")
+    return row
+
+
+def derive_key(
+    passphrase: str,
+    salt: bytes,
+    *,
+    n: int = SCRYPT_N,
+    r: int = SCRYPT_R,
+    p: int = SCRYPT_P,
+) -> bytes:
+    """Stretch a passphrase with scrypt. The caller passes a whitelisted row."""
     if len(salt) != SALT_LEN:
         raise BackupError("authentication failed")
     check_passphrase(passphrase)
     return hashlib.scrypt(
         passphrase.encode("utf-8"),
         salt=salt,
-        n=SCRYPT_N,
-        r=SCRYPT_R,
-        p=SCRYPT_P,
+        n=n,
+        r=r,
+        p=p,
         dklen=KEY_LEN,
         maxmem=SCRYPT_MAXMEM,
     )
 
 
-def _header_bytes(key_id: str, salt: bytes, nonce: bytes) -> bytes:
+def _header_bytes(key_id: str, salt: bytes, nonce: bytes, *, version: int) -> bytes:
+    kdf, n, r, p = _kdf_row(version)
     header = {
-        "kdf": "scrypt",
+        "kdf": kdf,
         "key_id": validate_key_id(key_id),
-        "n": SCRYPT_N,
+        "n": n,
         "nonce": base64.b64encode(nonce).decode("ascii"),
-        "p": SCRYPT_P,
-        "r": SCRYPT_R,
+        "p": p,
+        "r": r,
         "salt": base64.b64encode(salt).decode("ascii"),
-        "v": FORMAT_VERSION,
+        "v": version,
     }
     return json.dumps(header, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
-def seal_plaintext(plaintext: bytes, *, passphrase: str, key_id: str) -> bytes:
+def _check_plaintext_limit(size: int) -> None:
+    if size > MAX_PLAINTEXT:
+        raise BackupError(f"archive plaintext exceeds {MAX_PLAINTEXT} bytes")
+
+
+def seal_plaintext(plaintext: bytes, *, passphrase: str, key_id: str, version: int = FORMAT_VERSION) -> bytes:
+    _check_plaintext_limit(len(plaintext))
+    kdf, n, r, p = _kdf_row(version)
     salt = os.urandom(SALT_LEN)
     nonce = os.urandom(NONCE_LEN)
-    header = _header_bytes(key_id, salt, nonce)
-    key = derive_key(passphrase, salt)
+    header = _header_bytes(key_id, salt, nonce, version=version)
+    key = derive_key(passphrase, salt, n=n, r=r, p=p)
     try:
         ciphertext = AESGCM(key).encrypt(nonce, plaintext, header)
     finally:
         del key
+    if kdf != "scrypt":
+        raise BackupError("unrecognized archive version")
     return MAGIC + struct.pack(">I", len(header)) + header + ciphertext
 
 
@@ -546,12 +710,17 @@ def _decode_header_material(header: bytes) -> tuple[dict[str, Any], bytes, bytes
 def open_sealed(blob: bytes, passphrase: str) -> tuple[dict[str, Any], bytes]:
     """Decrypt. The raw header bytes are the AEAD associated data.
 
-    Scrypt cost is the fixed v1 parameters. A tampered ``n`` or ``key_id``
-    changes the associated data and fails the tag; it is not used as the KDF cost.
+    The KDF cost comes from the version whitelist, looked up before scrypt.
+    Header ``n``, ``r``, and ``p`` are not the cost. After the tag check they
+    must match that row exactly. v=1 stays at N=2^15, r=8, p=1.
     """
     header, ciphertext = _split_archive(blob)
-    _parsed, salt, nonce = _decode_header_material(header)
-    key = derive_key(passphrase, salt)
+    parsed, salt, nonce = _decode_header_material(header)
+    version = parsed.get("v")
+    if type(version) is not int:
+        raise BackupError("unrecognized archive version")
+    kdf, n, r, p = _kdf_row(version)
+    key = derive_key(passphrase, salt, n=n, r=r, p=p)
     try:
         try:
             plaintext = AESGCM(key).decrypt(nonce, ciphertext, header)
@@ -559,30 +728,61 @@ def open_sealed(blob: bytes, passphrase: str) -> tuple[dict[str, Any], bytes]:
             raise BackupError("authentication failed") from None
     finally:
         del key
-    parsed, _salt, _nonce = _decode_header_material(header)
+    checked, _salt, _nonce = _decode_header_material(header)
     if (
-        parsed.get("v") != FORMAT_VERSION
-        or parsed.get("kdf") != "scrypt"
-        or parsed.get("n") != SCRYPT_N
-        or parsed.get("r") != SCRYPT_R
-        or parsed.get("p") != SCRYPT_P
+        checked.get("v") != version
+        or checked.get("kdf") != kdf
+        or checked.get("n") != n
+        or checked.get("r") != r
+        or checked.get("p") != p
     ):
         raise BackupError("authentication failed")
-    key_id = parsed.get("key_id")
+    key_id = checked.get("key_id")
     if not isinstance(key_id, str):
         raise BackupError("authentication failed")
     validate_key_id(key_id)
-    return parsed, plaintext
+    return checked, plaintext
 
 
-def claimed_key_id(blob: bytes) -> str:
-    """Key id from an unauthenticated header, used only to choose a passphrase file."""
-    header, _ciphertext = _split_archive(blob)
+def claimed_key_id(header: bytes) -> str:
+    """Key id from an unauthenticated header, used only to choose a passphrase file.
+
+    ``header`` is the JSON header, not the whole archive.
+    """
     parsed, _salt, _nonce = _decode_header_material(header)
     key_id = parsed.get("key_id")
     if not isinstance(key_id, str):
         raise BackupError("archive header is not valid")
     return validate_key_id(key_id)
+
+
+def read_archive_header(path: Path) -> bytes:
+    """Read the authenticated header only. At most 64 KiB plus the 12-byte prefix."""
+    if _is_reparse(path):
+        raise BackupError("refusing to follow a symlink")
+    fd = _open_nofollow(path, os.O_RDONLY)
+    try:
+        prefix = _read_exact(fd, len(MAGIC) + 4)
+        if prefix[: len(MAGIC)] != MAGIC:
+            raise BackupError("unrecognized archive")
+        (header_len,) = struct.unpack(">I", prefix[len(MAGIC) :])
+        if header_len == 0 or header_len > MAX_HEADER:
+            raise BackupError("archive header is not valid")
+        return _read_exact(fd, header_len)
+    finally:
+        os.close(fd)
+
+
+def _read_exact(fd: int, size: int) -> bytes:
+    chunks: list[bytes] = []
+    left = size
+    while left:
+        block = os.read(fd, left)
+        if not block:
+            raise BackupError("archive is truncated")
+        chunks.append(block)
+        left -= len(block)
+    return b"".join(chunks)
 
 
 def build_payload(
@@ -592,7 +792,7 @@ def build_payload(
     missing: Sequence[Mapping[str, Any]] | None = None,
     notes: Sequence[Mapping[str, str]] | None = None,
     created: str | None = None,
-) -> bytes:
+) -> tuple[bytes, dict[str, Any]]:
     entries: list[dict[str, Any]] = []
     blobs: list[bytes] = []
     offset = 0
@@ -613,6 +813,7 @@ def build_payload(
         entries.append(entry)
         blobs.append(blob)
         offset += len(blob)
+        _check_plaintext_limit(offset)
     manifest = {
         "created": created or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "entries": entries,
@@ -622,7 +823,9 @@ def build_payload(
         "v": FORMAT_VERSION,
     }
     encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return PAYLOAD_MAGIC + struct.pack(">I", len(encoded)) + encoded + b"".join(blobs)
+    payload = PAYLOAD_MAGIC + struct.pack(">I", len(encoded)) + encoded + b"".join(blobs)
+    _check_plaintext_limit(len(payload))
+    return payload, manifest
 
 
 def _split_payload(plaintext: bytes) -> tuple[dict[str, Any], bytes]:
@@ -666,7 +869,7 @@ def _mkdir_private(path: Path) -> None:
     restrict_private(path)
 
 
-def _write_private_file(root: Path, rel: str, data: bytes) -> None:
+def _write_private_file(root: Path, rel: str, data: bytes | memoryview) -> None:
     parts = safe_parts(rel)
     current = root
     for part in parts[:-1]:
@@ -711,12 +914,17 @@ def _write_private_file(root: Path, rel: str, data: bytes) -> None:
 
 
 def unpack_payload(plaintext: bytes, dest: Path) -> dict[str, Any]:
-    """Write archive members under ``dest``. Reject absolute paths, ``..``, and symlinks."""
+    """Write archive members under ``dest``. Reject absolute paths, ``..``, and symlinks.
+
+    Hashes are checked through a memoryview. Members are written one at a time
+    and are not copied into a second list of slices.
+    """
     if _is_reparse(dest) or not dest.is_dir():
         raise BackupError("unpack directory is not a private directory")
     manifest, body = _split_payload(plaintext)
+    view = memoryview(body)
     expect = 0
-    staged: list[tuple[str, bytes]] = []
+    spans: list[tuple[str, int, int]] = []
     for entry in manifest["entries"]:
         if not isinstance(entry, dict):
             raise BackupError("archive payload is not valid")
@@ -728,18 +936,17 @@ def unpack_payload(plaintext: bytes, dest: Path) -> dict[str, Any]:
             raise BackupError("archive payload is not valid")
         if type(size) is not int or type(offset) is not int or size < 0 or offset < 0:
             raise BackupError("archive payload is not valid")
-        if offset != expect or offset + size > len(body):
+        if offset != expect or offset + size > len(view):
             raise BackupError("archive payload is not valid")
         safe_parts(path)
-        chunk = body[offset : offset + size]
-        if hashlib.sha256(chunk).hexdigest() != digest:
+        if hashlib.sha256(view[offset : offset + size]).hexdigest() != digest:
             raise BackupError(f"hash mismatch for {path}")
-        staged.append((path, chunk))
+        spans.append((path, offset, size))
         expect += size
-    if expect != len(body):
+    if expect != len(view):
         raise BackupError("archive payload is not valid")
-    for path, chunk in staged:
-        _write_private_file(dest, path, chunk)
+    for path, offset, size in spans:
+        _write_private_file(dest, path, view[offset : offset + size])
     return manifest
 
 
@@ -779,6 +986,78 @@ def _integrity(conn: sqlite3.Connection, *, require_auth_tables: bool) -> dict[s
     return info
 
 
+def _sqlite_ro_uri(src: Path) -> str:
+    """Absolute ``file:`` URI with ``mode=ro``. ``Path.as_uri`` percent-encodes the path."""
+    return src.resolve().as_uri() + "?mode=ro"
+
+
+def _connect_sqlite_ro(src: Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(_sqlite_ro_uri(src), uri=True, timeout=10)
+    try:
+        conn.execute("PRAGMA query_only = ON")
+        conn.execute("PRAGMA busy_timeout=10000")
+    except sqlite3.Error:
+        conn.close()
+        raise
+    return conn
+
+
+def _stage_sqlite_copy(src: Path) -> tuple[Path, Path]:
+    """Copy a database and its sidecars into a private directory. Does not write ``src``."""
+    parent = create_private_dir()
+    try:
+        staged = parent / src.name
+        for suffix in ("", "-wal", "-shm"):
+            candidate = Path(str(src) + suffix) if suffix else src
+            if suffix and not candidate.exists():
+                continue
+            if _is_reparse(candidate):
+                raise BackupError("refusing to follow a symlink")
+            data = read_regular_file(candidate)
+            out = Path(str(staged) + suffix) if suffix else staged
+            _write_new_private(out, data)
+        return parent, staged
+    except BaseException:
+        wipe_tree(parent)
+        raise
+
+
+def _recreate_private_db(dest: Path) -> None:
+    """Replace ``dest`` with a new empty private file. Caller has closed every handle."""
+    _delete_sqlite_files(dest)
+    fd = os.open(dest, _binary_flags(os.O_CREAT | os.O_EXCL | os.O_RDWR), 0o600)
+    os.close(fd)
+    restrict_private(dest)
+
+
+def _copy_via_backup(
+    src_conn: sqlite3.Connection,
+    dest: Path,
+    *,
+    pages: int,
+    sleep: float,
+) -> sqlite3.Connection:
+    dest_conn = sqlite3.connect(str(dest), timeout=10)
+    try:
+        dest_conn.execute("PRAGMA busy_timeout=10000")
+        src_conn.backup(dest_conn, pages=pages, sleep=sleep)
+    except sqlite3.Error:
+        dest_conn.close()
+        raise
+    return dest_conn
+
+
+def _open_staged_sqlite(staged: Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(str(staged), timeout=10)
+    try:
+        conn.execute("PRAGMA query_only = ON")
+        conn.execute("PRAGMA busy_timeout=10000")
+    except sqlite3.Error:
+        conn.close()
+        raise
+    return conn
+
+
 def snapshot_sqlite(
     src: Path,
     dest: Path,
@@ -787,7 +1066,14 @@ def snapshot_sqlite(
     pages: int = 5,
     sleep: float = 0.0,
 ) -> dict[str, Any]:
-    """Consistent copy via ``Connection.backup()``. Deletes ``dest`` if the copy fails."""
+    """Consistent copy via ``Connection.backup()``. Deletes ``dest`` if the copy fails.
+
+    The source is opened ``mode=ro`` with ``PRAGMA query_only = ON``. Opening can
+    succeed and ``backup()`` can still fail when SQLite needs to create ``-shm``
+    in a read-only directory. That path copies the database and its sidecars into
+    a private temp directory and runs ``backup()`` from the copy, so the source
+    directory is never written.
+    """
     if _is_reparse(src) or not src.is_file():
         raise BackupError("sqlite source is missing")
     if dest.exists() or _is_reparse(dest):
@@ -796,15 +1082,27 @@ def snapshot_sqlite(
     os.close(fd)
     src_conn: sqlite3.Connection | None = None
     dest_conn: sqlite3.Connection | None = None
+    staging: Path | None = None
     try:
         restrict_private(dest)
-        src_conn = sqlite3.connect(str(src), timeout=10)
-        src_conn.execute("PRAGMA busy_timeout=10000")
-        dest_conn = sqlite3.connect(str(dest), timeout=10)
-        dest_conn.execute("PRAGMA busy_timeout=10000")
-        src_conn.backup(dest_conn, pages=pages, sleep=sleep)
-        info = _integrity(dest_conn, require_auth_tables=require_auth_tables)
-        return info
+        try:
+            src_conn = _connect_sqlite_ro(src)
+            dest_conn = _copy_via_backup(src_conn, dest, pages=pages, sleep=sleep)
+        except sqlite3.OperationalError:
+            # mode=ro can open a cold WAL, then backup() fails while creating -shm.
+            if src_conn is not None:
+                src_conn.close()
+                src_conn = None
+            if dest_conn is not None:
+                dest_conn.close()
+                dest_conn = None
+            _recreate_private_db(dest)
+            staging, staged = _stage_sqlite_copy(src)
+            src_conn = _open_staged_sqlite(staged)
+            dest_conn = _copy_via_backup(src_conn, dest, pages=pages, sleep=sleep)
+        if dest_conn is None:
+            raise BackupError("sqlite backup failed")
+        return _integrity(dest_conn, require_auth_tables=require_auth_tables)
     except BackupError:
         _delete_sqlite_files(dest)
         raise
@@ -816,6 +1114,7 @@ def snapshot_sqlite(
             dest_conn.close()
         if src_conn is not None:
             src_conn.close()
+        wipe_tree(staging)
 
 
 def _sqlite_header(path: Path) -> bool:
@@ -838,7 +1137,7 @@ def _read_member(path: Path, logical: str, scratch: Path) -> tuple[bytes, dict[s
     except OSError:
         raise BackupError("unreadable file") from None
     if auth or magic:
-        dest = scratch / f"snap-{logical.replace('/', '_')}-{os.getpid()}"
+        dest = scratch / f"snap-{logical.replace('/', '_')}-{secrets.token_hex(8)}"
         info = snapshot_sqlite(path, dest, require_auth_tables=auth)
         try:
             return read_regular_file(dest), info
@@ -927,14 +1226,41 @@ def _walk_tokens(node: object, found: list[str]) -> None:
             _walk_tokens(item, found)
 
 
-def _token_relative(root: Path, raw: str) -> str:
-    if raw.startswith(("/", "\\")) or "\\" in raw or (len(raw) >= 2 and raw[1] == ":"):
-        raise BackupError("token_file must be a relative path inside the platform root")
-    parts = safe_parts(raw)
-    path = root.joinpath(*parts)
-    if not _is_inside(path, root):
-        raise BackupError("token_file must be a relative path inside the platform root")
+def root_relative(root: Path, raw: str, *, kind: str) -> str:
+    """Root-relative posix path shared by ``ssh_key``, ``known_hosts``, and ``token_file``.
+
+    Any colon is rejected, which covers a Windows drive and an NTFS alternate
+    data stream. ``~`` is rejected so a setting cannot point at ``~/.ssh``.
+    """
+    message = f"{kind} must be a relative path inside the platform root"
+    if not isinstance(raw, str):
+        raise BackupError(message)
+    text = raw.strip()
+    if text == "" or text.startswith("~") or ":" in text or "\\" in text or text.startswith("/") or "\x00" in text:
+        raise BackupError(message)
+    try:
+        parts = safe_parts(text)
+    except BackupError:
+        raise BackupError(message) from None
+    # Lexical check only. resolve() would follow a symlink and hide it from the later reparse check.
+    try:
+        root.joinpath(*parts).absolute().relative_to(root.absolute())
+    except ValueError:
+        raise BackupError(message) from None
     return "/".join(parts)
+
+
+def _token_relative(root: Path, raw: str) -> str:
+    return root_relative(root, raw, kind="token_file")
+
+
+def _ssh_key_rel(root: Path, raw: object) -> str:
+    if not isinstance(raw, str) or not raw.strip():
+        raise BackupError("ssh_key must be a relative path inside the platform root")
+    name = raw.strip()
+    if "/" not in name and "\\" not in name and ":" not in name and not name.startswith("~"):
+        name = "ssh/" + name
+    return root_relative(root, name, kind="ssh_key")
 
 
 def parse_binds(items: Sequence[str]) -> dict[str, Path]:
@@ -943,10 +1269,13 @@ def parse_binds(items: Sequence[str]) -> dict[str, Path]:
         logical, sep, raw = item.partition("=")
         if sep != "=" or not logical or not raw:
             raise BackupError("bind must be logical=path")
-        if logical not in _BIND_LOGICALS and not logical.startswith("token:"):
+        prefixed = logical.startswith("token:") or logical.startswith("ssh-key:")
+        if logical not in _BIND_LOGICALS and not prefixed:
             raise BackupError(f"unknown bind {logical}")
         if logical.startswith("token:"):
             safe_parts(logical.removeprefix("token:"))
+        if logical.startswith("ssh-key:"):
+            safe_parts(logical.removeprefix("ssh-key:"))
         path = Path(raw)
         if _is_reparse(path) or not path.is_file():
             raise BackupError(f"bind {logical} is not a regular file")
@@ -980,6 +1309,234 @@ def _add_file(
     files.append((meta, data))
 
 
+def _expand_configured_path(root: Path, value: str) -> Path:
+    if "\x00" in value:
+        raise BackupError("data root is not a directory")
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = root / path
+    return path
+
+
+def resolve_platform_data_root(
+    root: Path,
+    loaded: object,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> tuple[Path, bool]:
+    """``AION_DATA_ROOT``, then ``paths.data_root``, then ``root``.
+
+    The bool is true when a non-empty setting or environment value was present.
+    """
+    envmap: Mapping[str, str] = os.environ if environ is None else environ
+    raw_env = envmap.get(_DATA_ROOT_ENV, "")
+    if isinstance(raw_env, str) and raw_env.strip():
+        return _expand_configured_path(root, raw_env.strip()), True
+    if isinstance(loaded, dict):
+        paths = loaded.get("paths")
+        if isinstance(paths, dict) and "data_root" in paths:
+            value = paths.get("data_root")
+            if value is None or (isinstance(value, str) and not value.strip()):
+                return root, False
+            if not isinstance(value, str):
+                raise BackupError("paths.data_root must be a string")
+            return _expand_configured_path(root, value.strip()), True
+    return root, False
+
+
+def _require_data_root(path: Path) -> None:
+    if _is_reparse(path):
+        raise BackupError("data root is not a directory")
+    if not path.exists():
+        raise BackupError("data root does not exist")
+    if not path.is_dir():
+        raise BackupError("data root is not a directory")
+    try:
+        os.listdir(path)
+    except OSError:
+        raise BackupError("data root is unreadable") from None
+
+
+def _peek_settings(root: Path) -> object:
+    path = root / "config" / "settings.yaml"
+    if not path.exists():
+        return {}
+    if _is_reparse(path) or not path.is_file():
+        raise BackupError("syntax error in config/settings.yaml")
+    try:
+        loaded = yaml.safe_load(read_regular_file(path).decode("utf-8"))
+    except BackupError:
+        raise
+    except (UnicodeDecodeError, yaml.YAMLError, OSError):
+        raise BackupError("syntax error in config/settings.yaml") from None
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def independent_data_root(root: Path) -> Path | None:
+    """The data root when it is a different directory from ``root``. Otherwise None."""
+    data_root, explicit = resolve_platform_data_root(root, _peek_settings(root))
+    if not explicit:
+        return None
+    _require_data_root(data_root)
+    if data_root.resolve() == root.resolve():
+        return None
+    return data_root
+
+
+def _known_hosts_rel(root: Path, loaded: object) -> str:
+    raw = ""
+    if isinstance(loaded, dict):
+        ssh = loaded.get("ssh")
+        if isinstance(ssh, dict) and "known_hosts" in ssh:
+            value = ssh.get("known_hosts")
+            if value is None:
+                raw = ""
+            elif not isinstance(value, str):
+                raise BackupError("known_hosts must be a relative path inside the platform root")
+            else:
+                raw = value.strip()
+    if not raw:
+        raw = "ssh/known_hosts"
+    return root_relative(root, raw, kind="known_hosts")
+
+
+def _publickey_ssh_rels(root: Path, blob: bytes) -> list[str]:
+    try:
+        loaded = json.loads(blob.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise BackupError("syntax error in config/device-inventory.json") from None
+    if isinstance(loaded, dict) and isinstance(loaded.get("devices"), list):
+        devices = loaded["devices"]
+    elif isinstance(loaded, list):
+        devices = loaded
+    else:
+        raise BackupError("device inventory is not valid")
+    rels: list[str] = []
+    seen: set[str] = set()
+    for item in devices:
+        if not isinstance(item, dict):
+            raise BackupError("device inventory is not valid")
+        method = item.get("auth_method")
+        if not isinstance(method, str) or method.strip().lower() != "publickey":
+            continue
+        rel = _ssh_key_rel(root, item.get("ssh_key"))
+        if rel not in seen:
+            seen.add(rel)
+            rels.append(rel)
+    return rels
+
+
+def _ssh_members(root: Path, rels: Sequence[str], binds: Mapping[str, Path]) -> list[tuple[str, str, Path]]:
+    """One archive member per private key. A single key keeps the ``ssh-key`` bind name."""
+    by_rel: dict[str, None] = {rel: None for rel in rels}
+    for logical in binds:
+        if not logical.startswith("ssh-key:"):
+            continue
+        rel = root_relative(root, logical.removeprefix("ssh-key:"), kind="ssh_key")
+        by_rel.setdefault(rel, None)
+    if "ssh-key" in binds and not by_rel:
+        by_rel["ssh/id_ed25519"] = None
+    single = len(by_rel) == 1
+    members: list[tuple[str, str, Path]] = []
+    for rel in by_rel:
+        if single or rel == "ssh/id_ed25519":
+            logical = "ssh-key"
+        else:
+            logical = "ssh-key:" + rel
+        path = binds.get(logical)
+        if path is None and single:
+            path = binds.get("ssh-key")
+        if path is None:
+            path = binds.get("ssh-key:" + rel, root.joinpath(*safe_parts(rel)))
+        members.append((logical, rel, path))
+    return members
+
+
+def _require_tier1(logical: str, rel: str, path: Path) -> None:
+    if _is_reparse(path):
+        raise BackupError(f"{logical}: refusing to follow a symlink")
+    if not path.is_file():
+        raise BackupError(f"missing tier-1 asset {logical} ({rel})")
+
+
+def _walk_archive_dir(
+    *,
+    base: Path,
+    rel: str,
+    files: list[tuple[dict[str, Any], bytes]],
+    missing: list[dict[str, Any]],
+    excluded: list[dict[str, str]],
+    notes: list[dict[str, str]],
+    scratch: Path,
+    absent_is_missing: bool,
+) -> None:
+    directory = base.joinpath(*safe_parts(rel))
+    if _is_reparse(directory):
+        if absent_is_missing:
+            excluded.append({"path": rel, "reason": "symlink"})
+            return
+        raise BackupError(f"{rel}: refusing to follow a symlink")
+    if not directory.exists():
+        if absent_is_missing:
+            missing.append({"path": rel, "reason": "absent", "required": False})
+            return
+        raise BackupError(f"missing tier-2 asset {rel}")
+    if not directory.is_dir():
+        if absent_is_missing:
+            excluded.append({"path": rel, "reason": "symlink"})
+            return
+        raise BackupError(f"{rel}: not a directory")
+    found_file = False
+
+    def _walk_failed(exc: OSError, *, base: Path = base, rel: str = rel) -> None:
+        label = rel
+        raw = exc.filename
+        if isinstance(raw, bytes):
+            raw = os.fsdecode(raw)
+        if isinstance(raw, str) and raw:
+            try:
+                label = Path(raw).relative_to(base).as_posix()
+            except ValueError:
+                label = rel
+        raise BackupError(f"unreadable directory {label}") from None
+
+    for dirpath, dirnames, filenames in os.walk(directory, followlinks=False, onerror=_walk_failed):
+        kept: list[str] = []
+        for name in dirnames:
+            child = Path(dirpath) / name
+            try:
+                child_rel = child.relative_to(base).as_posix()
+            except ValueError:
+                child_rel = rel
+            if name in _SKIP_DIR_NAMES or _is_reparse(child):
+                reason = "symlink" if _is_reparse(child) else "outside-restore-set"
+                excluded.append({"path": child_rel, "reason": reason})
+                continue
+            kept.append(name)
+        dirnames[:] = kept
+        for name in filenames:
+            file_path = Path(dirpath) / name
+            try:
+                file_rel = file_path.relative_to(base).as_posix()
+            except ValueError:
+                raise BackupError(f"unreadable directory {rel}") from None
+            if any(meta["path"] == file_rel for meta, _blob in files):
+                continue
+            if _is_reparse(file_path):
+                excluded.append({"path": file_rel, "reason": "symlink"})
+                continue
+            if name.endswith(("-wal", "-shm", "-journal")):
+                excluded.append({"path": file_rel, "reason": "sqlite-sidecar"})
+                continue
+            if not stat.S_ISREG(file_path.lstat().st_mode):
+                excluded.append({"path": file_rel, "reason": "not-a-regular-file"})
+                continue
+            found_file = True
+            _add_file(files, logical=file_rel, rel=file_rel, tier=2, path=file_path, scratch=scratch)
+    if not found_file:
+        notes.append({"path": rel, "reason": "empty"})
+
+
 def collect_platform(
     root: Path,
     *,
@@ -997,16 +1554,33 @@ def collect_platform(
     try:
         for logical, rel in TIER1_REQUIRED:
             path = _source_for(root, logical, rel, chosen)
-            if _is_reparse(path):
-                raise BackupError(f"{logical}: refusing to follow a symlink")
-            if not path.is_file():
-                raise BackupError(f"missing tier-1 asset {logical} ({rel})")
+            _require_tier1(logical, rel, path)
             _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch)
         settings_blob = next(blob for meta, blob in files if meta["logical"] == "settings")
+        inventory_blob = next(blob for meta, blob in files if meta["logical"] == "inventory")
         try:
             loaded = yaml.safe_load(settings_blob.decode("utf-8"))
         except (UnicodeDecodeError, yaml.YAMLError):
             raise BackupError("syntax error in config/settings.yaml") from None
+        if loaded is None:
+            loaded = {}
+        if not isinstance(loaded, dict):
+            raise BackupError("syntax error in config/settings.yaml")
+        data_root, explicit = resolve_platform_data_root(root, loaded)
+        if explicit:
+            _require_data_root(data_root)
+        independent = explicit and data_root.resolve() != root.resolve()
+        if independent:
+            notes.append({"path": "data-root", "reason": "separate"})
+        hosts_rel = _known_hosts_rel(root, loaded)
+        hosts_path = chosen.get("known_hosts", root.joinpath(*safe_parts(hosts_rel)))
+        _require_tier1("known_hosts", hosts_rel, hosts_path)
+        _add_file(files, logical="known_hosts", rel=hosts_rel, tier=1, path=hosts_path, scratch=scratch)
+        for logical, rel, path in _ssh_members(root, _publickey_ssh_rels(root, inventory_blob), chosen):
+            _require_tier1(logical, rel, path)
+            if any(meta["path"] == rel for meta, _blob in files):
+                continue
+            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch)
         token_rels: list[str] = []
         _walk_tokens(loaded, token_rels)
         for raw in token_rels:
@@ -1050,64 +1624,34 @@ def collect_platform(
             if not path.is_file():
                 raise BackupError(f"{logical}: not a regular file")
             _add_file(files, logical=logical, rel=rel, tier=2, path=path, scratch=scratch)
-        for logical, rel in TIER2_DIRS:
-            directory = root.joinpath(*safe_parts(rel))
-            if not directory.exists():
-                missing.append({"path": rel, "reason": "absent", "required": False})
-                continue
-            if _is_reparse(directory) or not directory.is_dir():
-                excluded.append({"path": rel, "reason": "symlink"})
-                continue
-            found_file = False
-
-            def _walk_failed(exc: OSError, *, root: Path = root) -> None:
-                raw = exc.filename
-                label = "directory"
-                if isinstance(raw, bytes):
-                    raw = os.fsdecode(raw)
-                if isinstance(raw, str) and raw:
-                    candidate = Path(raw)
-                    try:
-                        label = candidate.relative_to(root).as_posix()
-                    except ValueError:
-                        label = candidate.as_posix()
-                raise BackupError(f"unreadable directory {label}") from None
-
-            for dirpath, dirnames, filenames in os.walk(directory, followlinks=False, onerror=_walk_failed):
-                kept: list[str] = []
-                for name in dirnames:
-                    child = Path(dirpath) / name
-                    child_rel = child.relative_to(root).as_posix()
-                    if name in _SKIP_DIR_NAMES or _is_reparse(child):
-                        excluded.append({"path": child_rel, "reason": "symlink" if _is_reparse(child) else "outside-restore-set"})
-                        continue
-                    kept.append(name)
-                dirnames[:] = kept
-                for name in filenames:
-                    file_path = Path(dirpath) / name
-                    file_rel = file_path.relative_to(root).as_posix()
-                    if any(meta["path"] == file_rel for meta, _blob in files):
-                        continue
-                    if _is_reparse(file_path):
-                        excluded.append({"path": file_rel, "reason": "symlink"})
-                        continue
-                    if name.endswith(("-wal", "-shm", "-journal")):
-                        excluded.append({"path": file_rel, "reason": "sqlite-sidecar"})
-                        continue
-                    if not stat.S_ISREG(file_path.lstat().st_mode):
-                        excluded.append({"path": file_rel, "reason": "not-a-regular-file"})
-                        continue
-                    found_file = True
-                    _add_file(files, logical=file_rel, rel=file_rel, tier=2, path=file_path, scratch=scratch)
-            if not found_file:
-                notes.append({"path": rel, "reason": "empty"})
+        for _logical, rel in TIER2_PLATFORM_DIRS:
+            _walk_archive_dir(
+                base=root,
+                rel=rel,
+                files=files,
+                missing=missing,
+                excluded=excluded,
+                notes=notes,
+                scratch=scratch,
+                absent_is_missing=True,
+            )
+        data_base = data_root if explicit else root
+        for _logical, rel in TIER2_DATA_DIRS:
+            _walk_archive_dir(
+                base=data_base,
+                rel=rel,
+                files=files,
+                missing=missing,
+                excluded=excluded,
+                notes=notes,
+                scratch=scratch,
+                absent_is_missing=True,
+            )
         for rel, reason in NAMED_EXCLUSIONS:
             if (root / rel).exists():
                 excluded.append({"path": rel, "reason": reason})
         files.sort(key=lambda item: str(item[0]["path"]))
-        payload = build_payload(files, excluded=excluded, missing=missing, notes=notes)
-        manifest, _body = _split_payload(payload)
-        return payload, manifest
+        return build_payload(files, excluded=excluded, missing=missing, notes=notes)
     finally:
         wipe_tree(scratch)
 
@@ -1188,8 +1732,49 @@ def rotate_key(keyring: Path, *, key_id: str, passphrase_file: Path) -> dict[str
     data["keys"][key_id] = {"passphrase_file": _store_secret_path(keyring, passphrase_file)}
     data["current"] = key_id
     encoded = json.dumps(data, sort_keys=True, indent=2).encode("utf-8") + b"\n"
-    atomic_write_private(keyring, encoded, overwrite=keyring.exists())
+
+    def _loadable(path: Path) -> None:
+        load_keyring(path)
+
+    atomic_write_private(keyring, encoded, overwrite=keyring.exists(), pre_replace=_loadable)
     return data
+
+
+def console_prompt(label: str) -> str:
+    """Read one hidden line. A non-TTY or a console that cannot hide input fails closed."""
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise BackupError("passphrase prompt is not a terminal")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            return getpass.getpass(label, stream=sys.stderr)
+        except getpass.GetPassWarning:
+            raise BackupError("passphrase echo could not be disabled") from None
+
+
+def prompt_passphrase(*, confirm: bool, prompt: Callable[[str], str] | None = None) -> str:
+    """Read a passphrase. ``confirm`` requires a second matching entry.
+
+    ``prompt`` is injected by tests. The CLI passes None and uses ``console_prompt``.
+    """
+    ask = prompt if prompt is not None else console_prompt
+    try:
+        first = ask("Passphrase: ")
+        second = ask("Confirm passphrase: ") if confirm else None
+    except getpass.GetPassWarning:
+        raise BackupError("passphrase echo could not be disabled") from None
+    if confirm and first != second:
+        raise BackupError("passphrase entries do not match")
+    check_passphrase(first)
+    return first
+
+
+def write_passphrase_file(path: Path, text: str) -> None:
+    """Store a new passphrase. The file is created, never overwritten, and holds no keyring copy."""
+    check_passphrase(text)
+    if "\n" in text or "\r" in text or "\x00" in text:
+        raise BackupError("passphrase file must be one line")
+    atomic_write_private(path, (text + "\n").encode("utf-8"), overwrite=False)
 
 
 def resolve_backup_secret(
@@ -1199,7 +1784,16 @@ def resolve_backup_secret(
     passphrase_file: Path | None,
     keyring: Path | None,
     key_id: str | None,
+    passphrase: str | None = None,
 ) -> tuple[str, str]:
+    data_root = independent_data_root(root)
+    if passphrase_file is None and keyring is None:
+        if passphrase is None or key_id is None:
+            raise BackupError("passphrase file and key id are required")
+        check_passphrase(passphrase)
+        validate_key_id(key_id)
+        assert_separated(output, root=root, data_root=data_root, output_must_leave_root=True)
+        return passphrase, key_id
     if keyring is not None:
         ring = load_keyring(keyring)
         key_id = key_id or str(ring["current"])
@@ -1211,7 +1805,14 @@ def resolve_backup_secret(
     if passphrase_file is None or key_id is None:
         raise BackupError("passphrase file and key id are required")
     validate_key_id(key_id)
-    assert_separated(output, passphrase_file, keyring, root=root, output_must_leave_root=True)
+    assert_separated(
+        output,
+        passphrase_file,
+        keyring,
+        root=root,
+        data_root=data_root,
+        output_must_leave_root=True,
+    )
     return read_passphrase_file(passphrase_file), key_id
 
 
@@ -1221,12 +1822,16 @@ def resolve_open_secret(
     passphrase_file: Path | None,
     keyring: Path | None,
     dest: Path | None = None,
+    passphrase: str | None = None,
 ) -> str:
-    blob = read_regular_file(archive)
+    if passphrase is not None and passphrase_file is None and keyring is None:
+        check_passphrase(passphrase)
+        assert_separated(archive, dest=dest)
+        return passphrase
     if passphrase_file is None:
         if keyring is None:
             raise BackupError("passphrase file or keyring is required")
-        claimed = claimed_key_id(blob)
+        claimed = claimed_key_id(read_archive_header(archive))
         ring = load_keyring(keyring)
         record = ring["keys"].get(claimed)
         if not isinstance(record, dict):
@@ -1241,10 +1846,16 @@ def verify_archive(
     *,
     passphrase_file: Path | None = None,
     keyring: Path | None = None,
+    passphrase: str | None = None,
     work_parent: Path | None = None,
     observer: Callable[[Path], None] | None = None,
 ) -> dict[str, Any]:
-    passphrase = resolve_open_secret(archive, passphrase_file=passphrase_file, keyring=keyring)
+    passphrase = resolve_open_secret(
+        archive,
+        passphrase_file=passphrase_file,
+        keyring=keyring,
+        passphrase=passphrase,
+    )
     _header, plaintext = open_sealed(read_regular_file(archive), passphrase)
     work = create_private_dir(work_parent)
     try:
@@ -1263,12 +1874,17 @@ def restore_archive(
     *,
     passphrase_file: Path | None = None,
     keyring: Path | None = None,
+    passphrase: str | None = None,
     observer: Callable[[Path], None] | None = None,
 ) -> dict[str, Any]:
     if dest.exists() and (not dest.is_dir() or _is_reparse(dest) or any(dest.iterdir())):
         raise BackupError("restore destination is not an empty directory")
     passphrase = resolve_open_secret(
-        archive, passphrase_file=passphrase_file, keyring=keyring, dest=dest
+        archive,
+        passphrase_file=passphrase_file,
+        keyring=keyring,
+        dest=dest,
+        passphrase=passphrase,
     )
     _header, plaintext = open_sealed(read_regular_file(archive), passphrase)
     parent = dest.parent
@@ -1302,6 +1918,7 @@ def run_backup(
     passphrase_file: Path | None = None,
     keyring: Path | None = None,
     key_id: str | None = None,
+    passphrase: str | None = None,
     binds: Mapping[str, Path] | None = None,
     work_parent: Path | None = None,
 ) -> dict[str, Any]:
@@ -1311,6 +1928,7 @@ def run_backup(
         passphrase_file=passphrase_file,
         keyring=keyring,
         key_id=key_id,
+        passphrase=passphrase,
     )
     manifest = backup_platform(
         root,

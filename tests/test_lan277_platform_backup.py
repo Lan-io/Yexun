@@ -5,6 +5,7 @@ Synthetic trees only. Does not read a production root and does not execute any r
 
 from __future__ import annotations
 
+import getpass
 import hashlib
 import json
 import os
@@ -19,25 +20,43 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 _ROOT = Path(__file__).resolve().parents[1]
 _SRC = _ROOT / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
+from aion.backup import platform_state  # noqa: E402
 from aion.backup.platform_state import (  # noqa: E402
     AUTH_TABLES,
     MAGIC,
+    MAX_PLAINTEXT,
+    SCRYPT_MAXMEM,
     BackupError,
     acl_allows_other_users,
     build_payload,
+    claimed_key_id,
+    console_prompt,
+    dacl_grants_other_users,
+    derive_key,
+    load_keyring,
+    open_sealed,
+    parse_binds,
+    prompt_passphrase,
+    read_archive_header,
+    resolve_open_secret,
     restore_archive,
     restrict_private,
+    root_relative,
     rotate_key,
     run_backup,
     seal_plaintext,
+    snapshot_sqlite,
     unpack_payload,
+    validate_key_id,
     verify_archive,
+    write_passphrase_file,
 )
 
 _PASSPHRASE = "correct-horse-battery-277"
@@ -166,7 +185,7 @@ class PlatformBackupTests(unittest.TestCase):
         _write(self.root / "ssh" / "known_hosts", "192.0.2.10 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFake\n")
         _write(
             self.root / "config" / "device-inventory.json",
-            '[{"id":"dev-1","host":"192.0.2.10","name":"SITE-1"}]\n',
+            '[{"id":"dev-1","host":"192.0.2.10","name":"SITE-1","auth_method":"publickey","ssh_key":"id_ed25519"}]\n',
         )
         _write(
             self.root / "config" / "settings.yaml",
@@ -331,7 +350,8 @@ class PlatformBackupTests(unittest.TestCase):
         (header_len,) = struct.unpack(">I", original[len(MAGIC) : start])
         header = bytes(original[start : start + header_len])
         self.assertIn(b'"key_id":"k1"', header)
-        self.assertIn(b'"v":1', header)
+        self.assertIn(b'"v":2', header)
+        self.assertIn(b'"n":131072', header)
         tampered_id = bytearray(original)
         tampered_id[start : start + header_len] = header.replace(b'"key_id":"k1"', b'"key_id":"k9"', 1)
         self.archive.write_bytes(tampered_id)
@@ -341,7 +361,7 @@ class PlatformBackupTests(unittest.TestCase):
         self.assertEqual(list(self.work.glob("aionbak-*")), [])
 
         tampered_version = bytearray(original)
-        tampered_version[start : start + header_len] = header.replace(b'"v":1', b'"v":2', 1)
+        tampered_version[start : start + header_len] = header.replace(b'"v":2', b'"v":9', 1)
         self.archive.write_bytes(tampered_version)
         with self.assertRaises(BackupError):
             verify_archive(self.archive, passphrase_file=self.passphrase, work_parent=self.work)
@@ -504,7 +524,7 @@ class PlatformBackupTests(unittest.TestCase):
         cases = ("../escaped.txt", "foo/../../escaped.txt", "/tmp/aion-lan277-should-not-exist", "C:/aion-lan277-should-not-exist", "ssh\\known_hosts")
         for rel in cases:
             with self.subTest(rel=rel):
-                payload = build_payload([({"path": rel, "tier": 1, "logical": "x"}, b"pwned")])
+                payload, _manifest = build_payload([({"path": rel, "tier": 1, "logical": "x"}, b"pwned")])
                 blob = seal_plaintext(payload, passphrase=_PASSPHRASE, key_id="k1")
                 target = self.archive_dir / "bad.aionbak"
                 target.write_bytes(blob)
@@ -520,7 +540,7 @@ class PlatformBackupTests(unittest.TestCase):
         linked = self.base / "linked-outside"
         linked.mkdir()
         os.symlink(linked, sandbox / "ssh", target_is_directory=True)
-        payload = build_payload([({"path": "ssh/known_hosts", "tier": 1, "logical": "known_hosts"}, b"pwned")])
+        payload, _manifest = build_payload([({"path": "ssh/known_hosts", "tier": 1, "logical": "known_hosts"}, b"pwned")])
         with self.assertRaises(BackupError):
             unpack_payload(payload, sandbox)
         self.assertFalse((linked / "known_hosts").exists())
@@ -740,8 +760,598 @@ class PlatformBackupTests(unittest.TestCase):
             "不启用 DPAPI",
             "不注册计划任务",
             "没有读取、备份或恢复生产机上的平台目录",
+            "Copy A",
+            "Copy B",
+            "PowerShell 5.1",
         ):
             self.assertIn(phrase, runbook)
+        self.assertNotIn("del 会擦除", runbook)
+        self.assertNotIn("del 已物理擦除", runbook)
+
+    def test_key_id_and_relative_path_boundaries(self) -> None:
+        validate_key_id("k1")
+        validate_key_id("A")
+        validate_key_id("a" * 64)
+        validate_key_id("k.1_2-3")
+        for bad in (".", "..", "-k1", ".hidden", "._", "", "a" * 65, "k1/k2", "key id"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(BackupError):
+                    validate_key_id(bad)
+        self._plant()
+        for raw in ("C:secret", "C:/secret", "config/a.token:stream", "../x", "~/.ssh/known_hosts", "/etc/passwd"):
+            with self.subTest(raw=raw):
+                for kind in ("token_file", "ssh_key", "known_hosts"):
+                    with self.assertRaises(BackupError) as caught:
+                        root_relative(self.root, raw, kind=kind)
+                    self.assertIn(kind, str(caught.exception))
+                    self.assertNotIn("synthetic", str(caught.exception))
+
+    def test_two_ssh_keys_round_trip_and_skip_password_devices(self) -> None:
+        self._plant()
+        _write(self.root / "ssh" / "readonly_rsa", "synthetic-readonly-rsa\n")
+        _write(self.root / "ssh" / "readonly_ecdsa", "synthetic-readonly-ecdsa\n")
+        outside = self.base / "password-key"
+        outside.write_bytes(b"UNIQUE-PASSWORD-DEVICE-KEY-NOT-IN-ARCHIVE\n")
+        _write(
+            self.root / "config" / "device-inventory.json",
+            json.dumps(
+                [
+                    {"id": "a", "auth_method": "publickey", "ssh_key": "readonly_rsa"},
+                    {"id": "b", "auth_method": "publickey", "ssh_key": "readonly_ecdsa"},
+                    {"id": "c", "auth_method": "password", "ssh_key": "not-required"},
+                    {"id": "d", "auth_method": "password", "ssh_key": "../password-key"},
+                ]
+            )
+            + "\n",
+        )
+        manifest = run_backup(
+            self.root,
+            self.archive,
+            passphrase_file=self.passphrase,
+            key_id="k1",
+            work_parent=self.work,
+        )
+        paths = [entry["path"] for entry in manifest["entries"]]  # type: ignore[index]
+        self.assertIn("ssh/readonly_rsa", paths)
+        self.assertIn("ssh/readonly_ecdsa", paths)
+        self.assertIn("ssh/known_hosts", paths)
+        self.assertNotIn("ssh/id_ed25519", paths)
+        self.assertNotIn("ssh/not-required", paths)
+        self.assertNotIn("password-key", " ".join(paths))
+        blob = self.archive.read_bytes()
+        self.assertNotIn(b"UNIQUE-PASSWORD-DEVICE-KEY-NOT-IN-ARCHIVE", blob)
+        verified = verify_archive(self.archive, passphrase_file=self.passphrase, work_parent=self.work)
+        self.assertEqual(
+            [entry["path"] for entry in verified["entries"]],  # type: ignore[index]
+            paths,
+        )
+        dest = self.base / "restored-ssh"
+        restore_archive(self.archive, dest, passphrase_file=self.passphrase)
+        self.assertEqual((dest / "ssh" / "readonly_rsa").read_bytes(), b"synthetic-readonly-rsa\n")
+        self.assertEqual((dest / "ssh" / "readonly_ecdsa").read_bytes(), b"synthetic-readonly-ecdsa\n")
+        self.assertFalse((dest / "ssh" / "not-required").exists())
+        self.assertFalse((dest / "ssh" / "id_ed25519").exists())
+
+    def test_missing_or_linked_ssh_key_and_known_hosts_write_no_archive(self) -> None:
+        self._plant()
+        _write(
+            self.root / "config" / "device-inventory.json",
+            '[{"id":"a","auth_method":"publickey","ssh_key":"readonly_rsa"}]\n',
+        )
+        with self.assertRaises(BackupError) as missing:
+            run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        self.assertIn("readonly_rsa", str(missing.exception))
+        self.assertFalse(self.archive.exists())
+
+        _write(self.root / "ssh" / "readonly_rsa", "synthetic-readonly-rsa\n")
+        target = self.base / "linked-key"
+        target.write_bytes(b"UNIQUE-SSH-LINK-TARGET-NOT-IN-ARCHIVE\n")
+        key = self.root / "ssh" / "readonly_rsa"
+        key.unlink()
+        os.symlink(target, key)
+        with self.assertRaises(BackupError) as linked:
+            run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        self.assertIn("symlink", str(linked.exception))
+        self.assertNotIn("UNIQUE-SSH-LINK-TARGET-NOT-IN-ARCHIVE", str(linked.exception))
+        self.assertFalse(self.archive.exists())
+        self.assertTrue(key.is_symlink())
+
+        key.unlink()
+        _write(key, "synthetic-readonly-rsa\n")
+        _write(
+            self.root / "config" / "settings.yaml",
+            "ssh:\n  known_hosts: ~/.ssh/known_hosts\nassist:\n  enabled: false\n  hosts:\n    local:\n      token_file: config/model.token\n",
+        )
+        with self.assertRaises(BackupError) as hosts:
+            run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        self.assertIn("known_hosts", str(hosts.exception))
+        self.assertFalse(self.archive.exists())
+
+    def test_ssh_key_binds_single_and_multiple(self) -> None:
+        self._plant()
+        rsa = self.base / "outside-rsa"
+        ecdsa = self.base / "outside-ecdsa"
+        _write(rsa, "bound-rsa\n")
+        _write(ecdsa, "bound-ecdsa\n")
+        single = parse_binds([f"ssh-key={rsa}"])
+        self.assertEqual(set(single), {"ssh-key"})
+        _write(
+            self.root / "config" / "device-inventory.json",
+            '[{"id":"a","auth_method":"publickey","ssh_key":"readonly_rsa"}]\n',
+        )
+        manifest = run_backup(
+            self.root,
+            self.archive,
+            passphrase_file=self.passphrase,
+            key_id="k1",
+            binds=single,
+            work_parent=self.work,
+        )
+        paths = [entry["path"] for entry in manifest["entries"]]  # type: ignore[index]
+        self.assertIn("ssh/readonly_rsa", paths)
+        dest = self.base / "bound-one"
+        restore_archive(self.archive, dest, passphrase_file=self.passphrase)
+        self.assertEqual((dest / "ssh" / "readonly_rsa").read_bytes(), b"bound-rsa\n")
+
+        self.archive.unlink()
+        _write(
+            self.root / "config" / "device-inventory.json",
+            '[{"id":"a","auth_method":"publickey","ssh_key":"readonly_rsa"},{"id":"b","auth_method":"publickey","ssh_key":"readonly_ecdsa"}]\n',
+        )
+        multi = parse_binds(
+            [f"ssh-key:ssh/readonly_rsa={rsa}", f"ssh-key:ssh/readonly_ecdsa={ecdsa}"]
+        )
+        manifest = run_backup(
+            self.root,
+            self.archive,
+            passphrase_file=self.passphrase,
+            key_id="k1",
+            binds=multi,
+            work_parent=self.work,
+        )
+        dest2 = self.base / "bound-two"
+        restore_archive(self.archive, dest2, passphrase_file=self.passphrase)
+        self.assertEqual((dest2 / "ssh" / "readonly_rsa").read_bytes(), b"bound-rsa\n")
+        self.assertEqual((dest2 / "ssh" / "readonly_ecdsa").read_bytes(), b"bound-ecdsa\n")
+
+    def test_independent_data_root_round_trip_and_fail_closed(self) -> None:
+        self._plant()
+        data_root = self.base / "ext-data"
+        _write(data_root / "data" / "day.json", '{"devices":9}\n')
+        _write(data_root / "reports" / "2026-01-01" / "analysis.json", '{"from":"data-root"}\n')
+        _write(data_root / "backups" / "dev-1.cfg", "hostname FROM-DATA-ROOT\n")
+        _write(data_root / "config" / "holds" / "decoy.yaml", "decoy: true\n")
+        _write(self.root / "reports" / "decoy.txt", "DECOY-PLATFORM-REPORT-NOT-IN-ARCHIVE\n")
+        _write(self.root / "data" / "decoy.txt", "DECOY-PLATFORM-DATA-NOT-IN-ARCHIVE\n")
+        _write(
+            self.root / "config" / "settings.yaml",
+            "assist:\n  enabled: false\n  hosts:\n    local:\n      token_file: config/model.token\npaths:\n  data_root: ../ext-data\n",
+        )
+        manifest = run_backup(
+            self.root,
+            self.archive,
+            passphrase_file=self.passphrase,
+            key_id="k1",
+            work_parent=self.work,
+        )
+        paths = [entry["path"] for entry in manifest["entries"]]  # type: ignore[index]
+        self.assertIn("data/day.json", paths)
+        self.assertIn("reports/2026-01-01/analysis.json", paths)
+        self.assertIn("backups/dev-1.cfg", paths)
+        self.assertIn("config/holds/risk-holds.yaml", paths)
+        self.assertNotIn("reports/decoy.txt", paths)
+        self.assertNotIn("data/decoy.txt", paths)
+        self.assertNotIn("config/holds/decoy.yaml", paths)
+        encoded = json.dumps(manifest)
+        self.assertNotIn(str(data_root), encoded)
+        self.assertNotIn("ext-data", encoded)
+        notes = {item["path"]: item["reason"] for item in manifest["notes"]}  # type: ignore[index]
+        self.assertEqual(notes.get("data-root"), "separate")
+        dest = self.base / "restored-data"
+        restore_archive(self.archive, dest, passphrase_file=self.passphrase)
+        self.assertEqual((dest / "data" / "day.json").read_bytes(), b'{"devices":9}\n')
+        self.assertEqual((dest / "reports" / "2026-01-01" / "analysis.json").read_bytes(), b'{"from":"data-root"}\n')
+        self.assertEqual((dest / "backups" / "dev-1.cfg").read_bytes(), b"hostname FROM-DATA-ROOT\n")
+        self.assertEqual((dest / "config" / "holds" / "risk-holds.yaml").read_bytes(), b"holds:\n  - id: h1\n")
+        self.assertNotIn(b"DECOY-PLATFORM-REPORT-NOT-IN-ARCHIVE", self.archive.read_bytes())
+
+        self.archive.unlink()
+        for raw, label in (
+            ("../missing-data-root", "does not exist"),
+            ("../not-a-data-root", "not a directory"),
+        ):
+            with self.subTest(raw=raw):
+                if raw.endswith("not-a-data-root"):
+                    _write(self.base / "not-a-data-root", "nope\n")
+                _write(
+                    self.root / "config" / "settings.yaml",
+                    "assist:\n  enabled: false\n  hosts:\n    local:\n      token_file: config/model.token\n"
+                    f"paths:\n  data_root: {raw}\n",
+                )
+                with self.assertRaises(BackupError) as caught:
+                    run_backup(
+                        self.root,
+                        self.archive,
+                        passphrase_file=self.passphrase,
+                        key_id="k1",
+                        work_parent=self.work,
+                    )
+                self.assertIn("data root", str(caught.exception))
+                self.assertIn(label, str(caught.exception))
+                self.assertNotIn("missing", str(caught.exception).lower())
+                self.assertFalse(self.archive.exists())
+
+        link = self.base / "linked-data-root"
+        os.symlink(data_root, link)
+        _write(
+            self.root / "config" / "settings.yaml",
+            "assist:\n  enabled: false\n  hosts:\n    local:\n      token_file: config/model.token\npaths:\n  data_root: ../linked-data-root\n",
+        )
+        with self.assertRaises(BackupError) as linked:
+            run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        self.assertIn("data root", str(linked.exception))
+        self.assertNotIn(b'{"from":"data-root"}', self.archive.read_bytes() if self.archive.exists() else b"")
+        self.assertFalse(self.archive.exists())
+
+        os.chmod(data_root, 0)
+        try:
+            _write(
+                self.root / "config" / "settings.yaml",
+                "assist:\n  enabled: false\n  hosts:\n    local:\n      token_file: config/model.token\npaths:\n  data_root: ../ext-data\n",
+            )
+            with self.assertRaises(BackupError) as unreadable:
+                run_backup(
+                    self.root,
+                    self.archive,
+                    passphrase_file=self.passphrase,
+                    key_id="k1",
+                    work_parent=self.work,
+                )
+            self.assertIn("unreadable", str(unreadable.exception))
+            self.assertFalse(self.archive.exists())
+        finally:
+            os.chmod(data_root, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+
+    def test_separation_covers_data_root_and_nested_directories(self) -> None:
+        self._plant()
+        data_root = self.base / "ext-data"
+        (data_root / "data").mkdir(parents=True)
+        _write(
+            self.root / "config" / "settings.yaml",
+            "assist:\n  enabled: false\n  hosts:\n    local:\n      token_file: config/model.token\npaths:\n  data_root: ../ext-data\n",
+        )
+        inside_secret = data_root / "k1.txt"
+        _secret(inside_secret, _PASSPHRASE + "\n")
+        with self.assertRaises(BackupError):
+            run_backup(self.root, self.archive, passphrase_file=inside_secret, key_id="k1", work_parent=self.work)
+        self.assertFalse(self.archive.exists())
+        with self.assertRaises(BackupError):
+            run_backup(
+                self.root,
+                data_root / "platform.aionbak",
+                passphrase_file=self.passphrase,
+                key_id="k1",
+                work_parent=self.work,
+            )
+        self.assertFalse((data_root / "platform.aionbak").exists())
+        nested_secret = self.archive_dir / "nested" / "k1.txt"
+        _secret(nested_secret, _PASSPHRASE + "\n")
+        with self.assertRaises(BackupError):
+            run_backup(self.root, self.archive, passphrase_file=nested_secret, key_id="k1", work_parent=self.work)
+        nested_archive = self.secrets / "nested" / "platform.aionbak"
+        nested_archive.parent.mkdir()
+        with self.assertRaises(BackupError):
+            run_backup(self.root, nested_archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        self.assertFalse(nested_archive.exists())
+        with self.assertRaises(BackupError):
+            run_backup(
+                self.root,
+                self.root / "inside.aionbak",
+                passphrase=_PASSPHRASE,
+                key_id="k1",
+                work_parent=self.work,
+            )
+        with self.assertRaises(BackupError):
+            run_backup(
+                self.root,
+                data_root / "interactive.aionbak",
+                passphrase=_PASSPHRASE,
+                key_id="k1",
+                work_parent=self.work,
+            )
+
+    def test_v1_opens_and_unknown_or_tampered_kdf_is_rejected(self) -> None:
+        payload, _manifest = build_payload([({"path": "config/note.txt", "logical": "note", "tier": 1}, b"synthetic-v1")])
+        legacy = seal_plaintext(payload, passphrase=_PASSPHRASE, key_id="k1", version=1)
+        start = len(MAGIC) + 4
+        (header_len,) = struct.unpack(">I", legacy[len(MAGIC) : start])
+        header = legacy[start : start + header_len]
+        self.assertIn(b'"v":1', header)
+        self.assertIn(b'"n":32768', header)
+        parsed, plain = open_sealed(legacy, _PASSPHRASE)
+        self.assertEqual(parsed["v"], 1)
+        self.assertEqual(parsed["n"], 2**15)
+        self.assertEqual(parsed["r"], 8)
+        self.assertEqual(parsed["p"], 1)
+        self.assertIn(b"synthetic-v1", plain)
+
+        self._backup()
+        original = self.archive.read_bytes()
+        start = len(MAGIC) + 4
+        (header_len,) = struct.unpack(">I", original[len(MAGIC) : start])
+        header = bytes(original[start : start + header_len])
+        unknown = bytearray(original)
+        unknown[start : start + header_len] = header.replace(b'"v":2', b'"v":9', 1)
+        calls: list[int] = []
+        real = hashlib.scrypt
+
+        def _count(*args: object, **kwargs: object) -> bytes:
+            calls.append(int(kwargs["n"]))  # type: ignore[arg-type]
+            return real(*args, **kwargs)  # type: ignore[arg-type]
+
+        with patch("aion.backup.platform_state.hashlib.scrypt", _count):
+            with self.assertRaises(BackupError) as unknown_err:
+                open_sealed(bytes(unknown), _PASSPHRASE)
+        self.assertIn("unrecognized archive version", str(unknown_err.exception))
+        self.assertEqual(calls, [])
+
+        tampered_n = bytearray(original)
+        tampered_n[start : start + header_len] = header.replace(b'"n":131072', b'"n":131073', 1)
+        calls.clear()
+        with patch("aion.backup.platform_state.hashlib.scrypt", _count):
+            with self.assertRaises(BackupError) as n_err:
+                open_sealed(bytes(tampered_n), _PASSPHRASE)
+        self.assertIn("authentication failed", str(n_err.exception))
+        self.assertEqual(calls, [2**17])
+
+        floor = 128 * (2**17) * 8
+        self.assertGreater(SCRYPT_MAXMEM, floor)
+        self.assertLess(MAX_PLAINTEXT, 2**31 - 1)
+        salt = bytes(range(16))
+        self.assertEqual(len(derive_key(_PASSPHRASE, salt)), 32)
+        with self.assertRaises(ValueError):
+            hashlib.scrypt(_PASSPHRASE.encode(), salt=salt, n=2**17, r=8, p=1, dklen=32, maxmem=floor)
+
+    def test_keyring_rolls_back_when_replace_checks_fail(self) -> None:
+        keyring = self.secrets / "keyring.json"
+        rotate_key(keyring, key_id="k1", passphrase_file=self.passphrase)
+        original = keyring.read_bytes()
+        new_secret = self.secrets / "k2.txt"
+        _secret(new_secret, _ROTATED + "\n")
+
+        def _assert_old() -> None:
+            self.assertEqual(keyring.read_bytes(), original)
+            self.assertEqual(load_keyring(keyring)["current"], "k1")
+            self.assertFalse(list(self.secrets.glob("*.rollback")))
+            self.assertNotIn(_ROTATED, keyring.read_text(encoding="utf-8"))
+
+        real_acl = acl_allows_other_users
+
+        def _acl(path: Path) -> bool:
+            if path == keyring:
+                return True
+            return real_acl(path)
+
+        with patch("aion.backup.platform_state.acl_allows_other_users", _acl):
+            with self.assertRaises(BackupError):
+                rotate_key(keyring, key_id="k2", passphrase_file=new_secret)
+        _assert_old()
+
+        armed = {"on": False, "fired": False}
+        real_replace = os.replace
+        real_stat = os.stat
+
+        def _replace(src: str | Path, dst: str | Path, *args: object, **kwargs: object) -> None:
+            real_replace(src, dst, *args, **kwargs)  # type: ignore[arg-type]
+            if Path(dst) == keyring and Path(src).name.endswith(".partial"):
+                armed["on"] = True
+
+        def _stat(path: str | Path, *args: object, **kwargs: object) -> os.stat_result:
+            if armed["on"] and not armed["fired"] and Path(path) == keyring:
+                armed["fired"] = True
+                raise OSError("stat failed")
+            return real_stat(path, *args, **kwargs)  # type: ignore[arg-type]
+
+        with patch("os.replace", _replace), patch("os.stat", _stat):
+            with self.assertRaises(OSError):
+                rotate_key(keyring, key_id="k2", passphrase_file=new_secret)
+        _assert_old()
+
+        with patch("aion.backup.platform_state._fsync_dir", side_effect=OSError("fsync dir failed")):
+            with self.assertRaises(OSError):
+                rotate_key(keyring, key_id="k2", passphrase_file=new_secret)
+        _assert_old()
+
+    def test_dacl_allow_list_rejects_extra_and_inherited_aces(self) -> None:
+        def _sid(authority: int, *subs: int) -> bytes:
+            raw = bytes([1, len(subs)]) + authority.to_bytes(6, "big")
+            for sub in subs:
+                raw += struct.pack("<I", sub)
+            return raw
+
+        def _ace(ace_type: int, flags: int, sid: bytes) -> bytes:
+            body = struct.pack("<I", 0x001F01FF) + sid
+            return struct.pack("<BBH", ace_type, flags, 4 + len(body)) + body
+
+        def _dacl(*aces: bytes) -> bytes:
+            body = b"".join(aces)
+            return struct.pack("<BBHHH", 2, 0, 8 + len(body), len(aces), 0) + body
+
+        user = _sid(5, 21, 1, 2, 3, 1001)
+        allowed = frozenset({"S-1-5-18", "S-1-5-32-544", "S-1-5-21-1-2-3-1001"})
+        system = _sid(5, 18)
+        admins = _sid(5, 32, 544)
+        users = _sid(5, 32, 545)
+        closed = _dacl(_ace(0, 0, system), _ace(0, 0, admins), _ace(0, 0, user))
+        self.assertFalse(dacl_grants_other_users(closed, allowed))
+        extra = _dacl(_ace(0, 0, system), _ace(0, 0, admins), _ace(0, 0, user), _ace(0, 0, users))
+        self.assertTrue(dacl_grants_other_users(extra, allowed))
+        inherited = _dacl(_ace(0, 0x10, system), _ace(0, 0, admins), _ace(0, 0, user))
+        self.assertTrue(dacl_grants_other_users(inherited, allowed))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows DACL")
+    def test_windows_non_allowlist_user_ace_is_rejected(self) -> None:
+        path = self.base / "acl-extra.txt"
+        path.write_bytes(b"synthetic\n")
+        restrict_private(path)
+        self.assertFalse(acl_allows_other_users(path))
+        granted = subprocess.run(
+            ["icacls", str(path), "/grant", "*S-1-5-32-545:(R)"],
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(granted.returncode, 0, granted.stderr)
+        self.assertTrue(acl_allows_other_users(path))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows DACL")
+    def test_windows_inherited_ace_is_rejected(self) -> None:
+        parent = self.base / "inherit-parent"
+        parent.mkdir()
+        path = parent / "child.txt"
+        path.write_bytes(b"synthetic\n")
+        self.assertTrue(acl_allows_other_users(path))
+
+    def test_interactive_passphrase_and_output_guard(self) -> None:
+        answers = iter([_PASSPHRASE, _PASSPHRASE])
+
+        def _ask(_label: str) -> str:
+            return next(answers)
+
+        self.assertEqual(prompt_passphrase(confirm=True, prompt=_ask), _PASSPHRASE)
+        mismatch = iter([_PASSPHRASE, _WRONG])
+        with self.assertRaises(BackupError) as mismatched:
+            prompt_passphrase(confirm=True, prompt=lambda _label: next(mismatch))
+        self.assertIn("do not match", str(mismatched.exception))
+        self.assertNotIn(_PASSPHRASE, str(mismatched.exception))
+        with self.assertRaises(BackupError):
+            prompt_passphrase(confirm=False, prompt=lambda _label: "short")
+
+        def _warn(_label: str) -> str:
+            raise getpass.GetPassWarning("echo")
+
+        with self.assertRaises(BackupError) as warned:
+            prompt_passphrase(confirm=False, prompt=_warn)
+        self.assertIn("could not be disabled", str(warned.exception))
+        self.assertNotIn(_PASSPHRASE, str(warned.exception))
+        with patch.object(sys.stdin, "isatty", lambda: False), patch.object(sys.stderr, "isatty", lambda: False):
+            with self.assertRaises(BackupError) as nontty:
+                console_prompt("Passphrase: ")
+            self.assertIn("not a terminal", str(nontty.exception))
+        with patch.object(sys.stdin, "isatty", lambda: True), patch.object(sys.stderr, "isatty", lambda: True):
+            with patch("aion.backup.platform_state.getpass.getpass", side_effect=getpass.GetPassWarning("no-echo")):
+                with self.assertRaises(BackupError) as console_warn:
+                    console_prompt("Passphrase: ")
+                self.assertNotIn("no-echo", str(console_warn.exception))
+        fresh = self.secrets / "fresh.txt"
+        write_passphrase_file(fresh, _ROTATED)
+        self._assert_private(fresh)
+        self.assertEqual(fresh.read_bytes(), (_ROTATED + "\n").encode())
+        ring = self.secrets / "ring.json"
+        rotate_key(ring, key_id="k9", passphrase_file=fresh)
+        self.assertNotIn(_ROTATED, ring.read_text(encoding="utf-8"))
+        self._plant()
+        with self.assertRaises(BackupError):
+            run_backup(self.root, self.root / "out.aionbak", passphrase=_PASSPHRASE, key_id="k1", work_parent=self.work)
+
+    def test_header_only_open_plaintext_cap_and_chunked_wipe(self) -> None:
+        self._backup()
+        header = read_archive_header(self.archive)
+        self.assertLessEqual(len(header), 64 * 1024)
+        self.assertEqual(claimed_key_id(header), "k1")
+        reads: list[int] = []
+        real_read = os.read
+
+        def _read(fd: int, size: int) -> bytes:
+            block = real_read(fd, size)
+            reads.append(len(block))
+            return block
+
+        keyring = self.secrets / "keyring.json"
+        rotate_key(keyring, key_id="k1", passphrase_file=self.passphrase)
+        with patch("os.read", _read):
+            resolve_open_secret(self.archive, passphrase_file=None, keyring=keyring)
+        self.assertGreater(sum(reads), 0)
+        self.assertLessEqual(sum(reads), 64 * 1024)
+        self.assertLess(sum(reads), self.archive.stat().st_size)
+
+        with patch("aion.backup.platform_state.MAX_PLAINTEXT", 8):
+            with self.assertRaises(BackupError) as capped:
+                seal_plaintext(b"0123456789", passphrase=_PASSPHRASE, key_id="k1")
+        self.assertIn("plaintext", str(capped.exception))
+        self.assertFalse(isinstance(capped.exception, OverflowError))
+
+        blob = self.base / "wipe-me.bin"
+        blob.write_bytes(b"\xff" * (9 * 1024 * 1024))
+        platform_state._wipe_file(blob)
+        self.assertEqual(blob.read_bytes(), b"\x00" * (9 * 1024 * 1024))
+        parent = self.base / "wipe-dir"
+        parent.mkdir()
+        (parent / "big.bin").write_bytes(b"\xff" * (2 * 1024 * 1024))
+        platform_state.wipe_tree(parent)
+        self.assertFalse(parent.exists())
+
+    def test_snapshot_does_not_write_the_source_including_a_cold_wal(self) -> None:
+        db = self.base / "plain.db"
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE marker (id INTEGER PRIMARY KEY, label TEXT)")
+        conn.execute("INSERT INTO marker VALUES (1, 'plain')")
+        conn.commit()
+        conn.close()
+        before = db.read_bytes()
+        names = {path.name for path in db.parent.iterdir()}
+        dest = self.base / "plain-snap.db"
+        snapshot_sqlite(db, dest, require_auth_tables=False)
+        self.assertEqual(db.read_bytes(), before)
+        self.assertEqual({path.name for path in db.parent.iterdir()}, names | {dest.name} if dest.parent == db.parent else names)
+        self.assertEqual(_rows(dest, "marker"), [(1, "plain")])
+
+        live_dir = self.base / "wal-live"
+        live_dir.mkdir()
+        live = live_dir / "auth.db"
+        conn = sqlite3.connect(live)
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA wal_autocheckpoint=0")
+        conn.execute("CREATE TABLE marker (id INTEGER PRIMARY KEY, label TEXT)")
+        conn.execute("INSERT INTO marker VALUES (1, 'cold-wal')")
+        conn.commit()
+        cold_dir = self.base / "cold-wal"
+        cold_dir.mkdir()
+        cold = cold_dir / "auth.db"
+        # Copy while the writer is open so close cannot checkpoint the copy away.
+        cold.write_bytes(live.read_bytes())
+        wal_path = Path(str(live) + "-wal")
+        self.assertTrue(wal_path.is_file())
+        Path(str(cold) + "-wal").write_bytes(wal_path.read_bytes())
+        conn.close()
+        cold_before = cold.read_bytes()
+        wal_before = Path(str(cold) + "-wal").read_bytes()
+        listing = sorted(path.name for path in cold_dir.iterdir())
+        os.chmod(cold_dir, 0o555)
+        try:
+            cold_dest = self.base / "cold-snap.db"
+            snapshot_sqlite(cold, cold_dest, require_auth_tables=False)
+        finally:
+            os.chmod(cold_dir, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+        self.assertEqual(cold.read_bytes(), cold_before)
+        self.assertEqual(Path(str(cold) + "-wal").read_bytes(), wal_before)
+        self.assertEqual(sorted(path.name for path in cold_dir.iterdir()), listing)
+        self.assertEqual(_rows(cold_dest, "marker"), [(1, "cold-wal")])
+
+    def test_two_recovery_copies_restore_the_same_archive(self) -> None:
+        self._backup()
+        copy_a = self.secrets / "copy-a.txt"
+        copy_b = self.base / "other-medium" / "copy-b.txt"
+        _secret(copy_a, _PASSPHRASE + "\n")
+        _secret(copy_b, _PASSPHRASE + "\n")
+        self.assertNotEqual(copy_a.parent, copy_b.parent)
+        self.assertNotEqual(copy_a.parent, self.archive.parent)
+        dest_a = self.base / "from-a"
+        dest_b = self.base / "from-b"
+        restore_archive(self.archive, dest_a, passphrase_file=copy_a)
+        restore_archive(self.archive, dest_b, passphrase_file=copy_b)
+        self.assertEqual((dest_a / "config" / "model.token").read_bytes(), (_TOKEN + "\n").encode())
+        self.assertEqual((dest_b / "config" / "model.token").read_bytes(), (dest_a / "config" / "model.token").read_bytes())
+        self.assertEqual(_rows(dest_a / "auth" / "auth.db", "accounts"), _rows(dest_b / "auth" / "auth.db", "accounts"))
 
 
 if __name__ == "__main__":

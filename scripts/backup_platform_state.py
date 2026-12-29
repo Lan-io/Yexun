@@ -17,11 +17,13 @@ if str(_SRC) not in sys.path:
 from aion.backup.platform_state import (  # noqa: E402
     BackupError,
     parse_binds,
+    prompt_passphrase,
     restore_archive,
     rotate_key,
     run_backup,
     summary_lines,
     verify_archive,
+    write_passphrase_file,
 )
 
 
@@ -58,6 +60,13 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _interactive_passphrase(args: argparse.Namespace, *, confirm: bool) -> str | None:
+    """Prompt only when neither a passphrase file nor a keyring was given."""
+    if getattr(args, "passphrase_file", None) is not None or getattr(args, "keyring", None) is not None:
+        return None
+    return prompt_passphrase(confirm=confirm)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
@@ -70,6 +79,7 @@ def main(argv: list[str] | None = None) -> int:
                 passphrase_file=args.passphrase_file,
                 keyring=args.keyring,
                 key_id=args.key_id,
+                passphrase=_interactive_passphrase(args, confirm=True),
                 binds=parse_binds(args.bind),
             )
             print(f"backup: ok {args.output}")
@@ -80,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.archive,
                 passphrase_file=args.passphrase_file,
                 keyring=args.keyring,
+                passphrase=_interactive_passphrase(args, confirm=False),
             )
             print(f"verify: ok {args.archive}")
             print("\n".join(summary_lines(manifest)))
@@ -90,11 +101,15 @@ def main(argv: list[str] | None = None) -> int:
                 args.dest,
                 passphrase_file=args.passphrase_file,
                 keyring=args.keyring,
+                passphrase=_interactive_passphrase(args, confirm=False),
             )
             print(f"restore: ok {args.dest}")
             print("\n".join(summary_lines(manifest)))
             return 0
-        data = rotate_key(args.keyring, key_id=args.key_id, passphrase_file=args.passphrase_file)
+        passphrase_file = args.passphrase_file
+        if not passphrase_file.exists():
+            write_passphrase_file(passphrase_file, prompt_passphrase(confirm=True))
+        data = rotate_key(args.keyring, key_id=args.key_id, passphrase_file=passphrase_file)
         print(f"rotate-key: current={data['current']}")
         return 0
     except BackupError as exc:

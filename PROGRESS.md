@@ -1,6 +1,6 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29
 **Current Phase**: Phase 7 — Configuration analysis, fault guidance & local model assistance (started 2026-12-14). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
@@ -14,7 +14,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **Platform-state backup** (LAN-277, in progress): AES-256-GCM archives, explicit root, scrypt, key rotation, no DPAPI. No production backup, restore, or scheduled task. Runbook: `docs/ops-platform-backup.md`.
+- **Platform-state backup** (LAN-277, in progress, PR #306): AES-256-GCM format v2, scrypt N=2^17, r=8, p=1. Inventory SSH keys, separate data root, interactive passphrase, Copy A and Copy B. No DPAPI and no scheduled task.
+  No production backup or restore. Plaintext cap 512 MiB. Runbook: `docs/ops-platform-backup.md`.
 - **Web upgrade pre-check** (LAN-276, in progress): `setup_aion_web.ps1` stops on errors, checks `nginx -t`, reloads, and probes. On failure it restores the files and re-registers all four `AION-web-*` tasks with the current password. Rollback counts only when that recovery and the probe both pass. Both aiom nginx templates gzip JS, CSS, JSON, and SVG. Download audit separates authorization from the bytes written onto the response. Not deployed.
 - **Cockpit redesign** (LAN-240): live on `aiom` (`4cc437e`, rollback `21080ee`) and `cloud` demo (`20261225-132832`) since 2026-12-25; full-port data (LAN-242) starts from the 2026-12-26 nightly. Legacy `/old` and `/wall` removed in LAN-266 (`4cc437e`). AI briefing prompt v2 (LAN-254, PR #265) verified on the dev Mac (8/8 passed, 0 out-of-scope devices) and merged. Remaining: observe one nightly batch on `aiom` (LAN-252).
 - **AI-OM-assist daily 13:00 + run button** (LAN-237, on aiom since 2026-12-21, `1a1a532`, rollback `98da247`; grant check fixed 2026-12-23, `98906ab`): runs once daily at 13:00 (`2026-12-25` run drained: briefing done, 5 items queued by guardrails/`max_tokens`), admin can trigger manually from overview (`立即执行`). Review follow-ups LAN-233–LAN-236 are all merged and deployed on `aiom` (`4e06e6c`).

@@ -51,6 +51,10 @@ jobs:
           ./.venv/Scripts/python.exe -m pip install -r requirements.txt pytest==9.1.1 pyright==1.1.411 pymarkdownlnt==0.9.40
       - name: Unit tests
         run: ./.venv/Scripts/python.exe -m pytest tests
+      - name: Windows ACL reject cases
+        # Default pytest output does not name passing tests. This step prints
+        # PASSED or SKIPPED for the two DACL checks the audit requires.
+        run: ./.venv/Scripts/python.exe -m pytest -v tests/test_lan277_platform_backup.py -k "test_windows_non_allowlist_user_ace_is_rejected or test_windows_inherited_ace_is_rejected"
       - name: Type check
         run: ./.venv/Scripts/python.exe -m pyright src scripts tests
       - name: Markdown lint

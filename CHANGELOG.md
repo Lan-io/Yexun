@@ -9,11 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### LAN-277: Encrypted platform-state backup and restore (2026-12-28)
 
-- **Added** (`src/aion/backup/platform_state.py`, `scripts/backup_platform_state.py`): AES-256-GCM archives via `cryptography` `AESGCM` and `hashlib.scrypt` (N=2^15, r=8, p=1). Header bytes are the AEAD associated data. `auth.db` is copied with `sqlite3.Connection.backup()`. The root is explicit; there is no default production path.
-- **Added** (`scripts/run_platform_backup.ps1`, `docs/ops-platform-backup.md`): the wrapper forwards explicit arguments and does not register a task. The runbook covers restore on another machine and another Windows user, separate key custody, and the lost-key boundary.
+- **Added** (`src/aion/backup/platform_state.py`, `scripts/backup_platform_state.py`): AES-256-GCM archives via `cryptography` `AESGCM`. New archives are format v2 with `hashlib.scrypt` N=2^17, r=8, p=1 and a 256 MiB maxmem margin. v1 still decrypts at N=2^15, r=8, p=1. Unknown versions are rejected before scrypt. Header bytes are the AEAD associated data. `auth.db` is copied with `sqlite3.Connection.backup()`. The root is explicit; there is no default production path.
+- **Added**: public-key inventory SSH keys and the configured `known_hosts` path are tier-1. `data/`, `reports/`, and `backups/` come from the resolved data root. Interactive passphrase entry fails closed off a TTY. Plaintext is capped at 512 MiB. A failed keyring replace rolls back the previous file.
+- **Added** (`scripts/run_platform_backup.ps1`, `docs/ops-platform-backup.md`): the wrapper forwards explicit arguments and does not register a task. The runbook covers restore on another machine and another Windows user, Copy A and Copy B, separate key custody, and the lost-key boundary.
 - **Changed** (`requirements.txt`): pin `cryptography>=51.0.1,<52` after the LAN-205 checks (Apache-2.0 OR BSD-3-Clause, PyPI release 2026-12-03, OSV clean for 51.0.1, Windows cp311 wheel plus `cffi` and `pycparser`).
 - **Boundary**: no production read, backup, restore, permission change, or config change. DPAPI is not enabled. Passphrases stay out of Git, scripts, and command lines.
-- **Verified**: synthetic round trip, wrong passphrase, ciphertext and header tamper, WAL and concurrent SQLite backup, key rotation, path traversal, and temp wipe. Tests do not execute `run_*.ps1`.
+- **Verified**: synthetic round trip (two SSH keys, separate data root, both recovery copies), KDF whitelist, keyring rollback, and read-only SQLite snapshot. Tests do not execute `run_*.ps1`.
 
 ### LAN-276: Web upgrade pre-check, gzip, and download-audit reconciliation (2026-12-28)
 
