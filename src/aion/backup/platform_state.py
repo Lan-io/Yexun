@@ -1244,17 +1244,27 @@ def _windows_reserved_lock_held(path: Path) -> bool:
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         lock_file = kernel.LockFileEx
         unlock_file = kernel.UnlockFileEx
-        signature = [
+        overlapped_type = ctypes.POINTER(_Overlapped)
+        # LockFileEx(hFile, dwFlags, dwReserved, low, high, lpOverlapped).
+        lock_file.argtypes = [
             wintypes.HANDLE,
             wintypes.DWORD,
             wintypes.DWORD,
             wintypes.DWORD,
             wintypes.DWORD,
-            ctypes.POINTER(_Overlapped),
+            overlapped_type,
         ]
-        lock_file.argtypes = signature
         lock_file.restype = wintypes.BOOL
-        unlock_file.argtypes = signature
+        # UnlockFileEx(hFile, dwReserved, low, high, lpOverlapped). No dwFlags.
+        # The six-argument LockFileEx signature shifts the length and the
+        # OVERLAPPED pointer, so a free RESERVED byte is not released.
+        unlock_file.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            overlapped_type,
+        ]
         unlock_file.restype = wintypes.BOOL
         overlapped = _Overlapped()
         overlapped.Offset = _SQLITE_RESERVED_BYTE & 0xFFFFFFFF
@@ -1270,6 +1280,7 @@ def _windows_reserved_lock_held(path: Path) -> bool:
             ctypes.byref(overlapped),
         )
         if acquired:
+            ctypes.set_last_error(0)
             if not unlock_file(handle, 0, 1, 0, ctypes.byref(overlapped)):
                 raise BackupError("sqlite lock state is unknown")
             return False
@@ -1521,7 +1532,9 @@ def _open_staged_sqlite(staged: Path) -> sqlite3.Connection:
 
     ``query_only`` is set only after ``integrity_check``. A ``-journal`` that
     still starts with the hot magic was not finished, whether playback should
-    have rolled it back or left the pages in place.
+    have rolled it back or left the pages in place. ``integrity_check`` rejects
+    a damaged file. It does not prove the pages came from one commit; the
+    caller has to prove that before this opens the copy.
     """
     conn = sqlite3.connect(str(staged), timeout=10)
     try:
@@ -1536,6 +1549,133 @@ def _open_staged_sqlite(staged: Path) -> sqlite3.Connection:
         conn.close()
         raise
     return conn
+
+
+# SQLite WAL header magic, either endianness. 0x377f0683 is the same header
+# with the checksum endian bit set.
+_WAL_MAGICS = (0x377F0682, 0x377F0683)
+
+
+def _digest_regular(path: Path) -> bytes | None:
+    """SHA-256 of a regular file, or ``None`` when the path is missing.
+
+    A symlink, reparse point, or non-regular file is not a sidecar we can compare.
+    """
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        raise BackupError("sqlite snapshot is not consistent") from None
+    if _is_reparse(path) or not stat.S_ISREG(info.st_mode):
+        raise BackupError("sqlite snapshot is not consistent")
+    fd = _open_regular(path)
+    try:
+        digest = hashlib.sha256()
+        while True:
+            block = os.read(fd, 1024 * 1024)
+            if not block:
+                return digest.digest()
+            digest.update(block)
+    finally:
+        os.close(fd)
+
+
+def _sidecar_digest(path: Path) -> dict[str, bytes | None]:
+    """Digest the database and its ``-wal``, ``-shm``, and ``-journal`` sidecars."""
+    image: dict[str, bytes | None] = {}
+    for suffix in ("", *_SQLITE_SIDECAR_SUFFIXES):
+        candidate = path if suffix == "" else Path(str(path) + suffix)
+        image[suffix] = _digest_regular(candidate)
+    return image
+
+
+def _require_same_bytes(src: Path, staged: Path) -> None:
+    """Fail closed unless the private copy still matches the source byte for byte."""
+    if _sidecar_digest(src) != _sidecar_digest(staged):
+        raise BackupError("sqlite snapshot is not consistent")
+
+
+def _read_prefix(path: Path, size: int) -> bytes:
+    fd = _open_regular(path)
+    try:
+        return os.read(fd, size)
+    finally:
+        os.close(fd)
+
+
+def _cold_wal_quiescent(src: Path) -> bool:
+    """True when ``src`` is a WAL database with no live client and no rollback journal.
+
+    SQLite creates ``-shm`` before it appends a frame or checkpoints. A regular
+    ``-wal`` with a WAL header, no ``-shm``, and no ``-journal`` is the cold
+    pair ``backup()`` cannot open when the directory refuses ``-shm``. This is
+    not the rollback-journal ``none`` state: a DELETE writer never creates
+    ``-wal``, and a matching journal classification does not prove this pair.
+    """
+    journal = Path(str(src) + "-journal")
+    shm = Path(str(src) + "-shm")
+    wal = Path(str(src) + "-wal")
+    if _digest_regular(journal) is not None or _digest_regular(shm) is not None:
+        return False
+    wal_digest = _digest_regular(wal)
+    if wal_digest is None:
+        return False
+    header = _read_prefix(wal, 32)
+    if len(header) < 32:
+        return False
+    little = int.from_bytes(header[:4], "little")
+    big = int.from_bytes(header[:4], "big")
+    return little in _WAL_MAGICS or big in _WAL_MAGICS
+
+
+def _prove_raw_stage(
+    src: Path,
+    staged: Path,
+    journal_kind: str,
+    super_path: Path | None,
+) -> None:
+    """Accept a raw copy only when its consistency does not depend on journal kind equality.
+
+    ``hot`` and ``committed`` are proved by an unchanged rollback journal plus
+    SQLite playback on the private copy. ``settled`` is a zeroed commit header
+    that is still in place, with no RESERVED lock. ``cold-wal`` is proved by
+    :func:`_cold_wal_quiescent`, not by the absence of a rollback journal.
+    A DELETE database with no journal is not in that set: a writer can start
+    after the first check, spill, commit, and unlink the journal during the
+    copy, leaving ``none`` at both samples and a mixed page image behind.
+    ``PRAGMA integrity_check`` is not that proof.
+    """
+    if journal_kind == "hot":
+        _require_same_bytes(src, staged)
+        later_kind, later_path = _rollback_journal_state(src)
+        if later_kind != "hot" or later_path != super_path:
+            raise BackupError("sqlite snapshot is not consistent")
+        _require_same_bytes(src, staged)
+        return
+    if journal_kind == "committed":
+        _require_same_bytes(src, staged)
+        later_kind, later_path = _rollback_journal_state(src)
+        if later_kind != "committed" or later_path is not None:
+            raise BackupError("sqlite snapshot is not consistent")
+        _require_same_bytes(src, staged)
+        return
+    if journal_kind == "settled":
+        if _sqlite_reserved_lock_held(src):
+            raise BackupError("sqlite writer is active")
+        _require_same_bytes(src, staged)
+        later_kind, _later_path = _rollback_journal_state(src)
+        if later_kind != "settled":
+            raise BackupError("sqlite snapshot is not consistent")
+        _require_same_bytes(src, staged)
+        return
+    if journal_kind == "none" and _cold_wal_quiescent(src):
+        _require_same_bytes(src, staged)
+        if not _cold_wal_quiescent(src):
+            raise BackupError("sqlite snapshot is not consistent")
+        _require_same_bytes(src, staged)
+        return
+    raise BackupError("sqlite snapshot is not consistent")
 
 
 def snapshot_sqlite(
@@ -1555,9 +1695,13 @@ def snapshot_sqlite(
     super-journal state fails closed. A writer that still holds RESERVED or
     EXCLUSIVE is not a crashed file: the backup either takes SQLite's own
     non-blocking snapshot, or it is refused. It is not copied by reading the
-    files. A hot journal, and a cold WAL whose ``backup()`` cannot create
-    ``-shm``, is copied into a private directory. SQLite applies the hot
-    journal only to that copy. The source files are not written.
+    files. A hot journal, a settled commit header, and a cold WAL whose
+    ``backup()`` cannot create ``-shm`` may be copied into a private directory.
+    That copy is kept only when the source bytes are unchanged and the state
+    is one of those proved cases. A rollback database with no journal is not
+    proved by seeing ``none`` again after the copy. SQLite applies a hot
+    journal only to the private copy. The source files are not written.
+    ``PRAGMA integrity_check`` does not decide that the copy is one commit.
     """
     if _is_reparse(src) or not src.is_file():
         raise BackupError("sqlite source is missing")
@@ -1604,11 +1748,19 @@ def snapshot_sqlite(
                 raise BackupError("sqlite writer is active")
             _recreate_private_db(dest)
             staging, staged = _stage_sqlite_copy(src)
+            # Kind equality is not a consistent copy. ``none`` before and after
+            # still hides a DELETE commit that spilled and unlinked its journal
+            # while the bytes were read. ``_prove_raw_stage`` names the states
+            # that are safe and fails closed for every other rollback state.
+            _prove_raw_stage(src, staged, journal_kind, super_path)
             if journal_kind == "hot" and super_path is not None:
+                before_retarget = _sidecar_digest(src)
+                super_before = _digest_regular(super_path)
                 _retarget_super_journal(staged, super_path, staging)
-            later_kind, later_path = _rollback_journal_state(src)
-            if later_kind != journal_kind or later_path != super_path:
-                raise BackupError("sqlite journal cannot be recovered")
+                source_changed = _sidecar_digest(src) != before_retarget
+                master_changed = _digest_regular(super_path) != super_before
+                if source_changed or master_changed:
+                    raise BackupError("sqlite snapshot is not consistent")
             src_conn = _open_staged_sqlite(staged)
             dest_conn = _copy_via_backup(src_conn, dest, pages=pages, sleep=sleep)
         if dest_conn is None:

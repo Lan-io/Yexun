@@ -1826,17 +1826,24 @@ class PlatformBackupTests(unittest.TestCase):
             kernel = ctypes.WinDLL("kernel32", use_last_error=True)
             lock_file = kernel.LockFileEx
             unlock_file = kernel.UnlockFileEx
-            signature = [
+            overlapped_type = ctypes.POINTER(_Overlapped)
+            lock_file.argtypes = [
                 wintypes.HANDLE,
                 wintypes.DWORD,
                 wintypes.DWORD,
                 wintypes.DWORD,
                 wintypes.DWORD,
-                ctypes.POINTER(_Overlapped),
+                overlapped_type,
             ]
-            lock_file.argtypes = signature
             lock_file.restype = wintypes.BOOL
-            unlock_file.argtypes = signature
+            # UnlockFileEx has no dwFlags. Do not reuse the LockFileEx signature.
+            unlock_file.argtypes = [
+                wintypes.HANDLE,
+                wintypes.DWORD,
+                wintypes.DWORD,
+                wintypes.DWORD,
+                overlapped_type,
+            ]
             unlock_file.restype = wintypes.BOOL
             overlapped = _Overlapped()
             overlapped.Offset = 0x40000001 & 0xFFFFFFFF
@@ -1845,11 +1852,92 @@ class PlatformBackupTests(unittest.TestCase):
             ctypes.set_last_error(0)
             acquired = lock_file(handle, 0x00000001, 0, 1, 0, ctypes.byref(overlapped))
             if acquired:
-                unlock_file(handle, 0, 1, 0, ctypes.byref(overlapped))
+                ctypes.set_last_error(0)
+                released = unlock_file(handle, 0, 1, 0, ctypes.byref(overlapped))
+                if not released:
+                    raise AssertionError(f"UnlockFileEx failed: {ctypes.get_last_error()}")
                 return False
             return ctypes.get_last_error() == 33
         finally:
             os.close(fd)
+
+    def _hold_windows_reserved_byte(self, path: Path):
+        """Hold an exclusive RESERVED lock. The result releases it with UnlockFileEx."""
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+
+        class _Overlapped(ctypes.Structure):
+            _fields_ = [
+                ("Internal", ctypes.c_void_p),
+                ("InternalHigh", ctypes.c_void_p),
+                ("Offset", wintypes.DWORD),
+                ("OffsetHigh", wintypes.DWORD),
+                ("hEvent", wintypes.HANDLE),
+            ]
+
+        fd = os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0))
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        lock_file = kernel.LockFileEx
+        unlock_file = kernel.UnlockFileEx
+        overlapped_type = ctypes.POINTER(_Overlapped)
+        lock_file.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            overlapped_type,
+        ]
+        lock_file.restype = wintypes.BOOL
+        unlock_file.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            overlapped_type,
+        ]
+        unlock_file.restype = wintypes.BOOL
+        overlapped = _Overlapped()
+        overlapped.Offset = 0x40000001 & 0xFFFFFFFF
+        overlapped.OffsetHigh = 0
+        handle = wintypes.HANDLE(msvcrt.get_osfhandle(fd))
+        ctypes.set_last_error(0)
+        # FAIL_IMMEDIATELY | EXCLUSIVE_LOCK. A shared probe must see this as held.
+        exclusive = 0x00000001 | 0x00000002
+        if not lock_file(handle, exclusive, 0, 1, 0, ctypes.byref(overlapped)):
+            os.close(fd)
+            raise AssertionError(f"LockFileEx failed: {ctypes.get_last_error()}")
+        state = {"open": True}
+
+        def _release() -> None:
+            if not state["open"]:
+                return
+            state["open"] = False
+            try:
+                ctypes.set_last_error(0)
+                if not unlock_file(handle, 0, 1, 0, ctypes.byref(overlapped)):
+                    raise AssertionError(f"UnlockFileEx failed: {ctypes.get_last_error()}")
+            finally:
+                os.close(fd)
+
+        return _release
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows byte-range locks")
+    def test_windows_reserved_lock_is_acquired_and_released(self) -> None:
+        db = self.base / "reserved-byte.bin"
+        db.write_bytes(b"synthetic-lock-target")
+        self.assertFalse(platform_state._windows_reserved_lock_held(db))
+        self.assertFalse(self._windows_reserved_lock_is_held(db))
+        self.assertFalse(platform_state._windows_reserved_lock_held(db))
+        release = self._hold_windows_reserved_byte(db)
+        try:
+            self.assertTrue(platform_state._windows_reserved_lock_held(db))
+            self.assertTrue(self._windows_reserved_lock_is_held(db))
+        finally:
+            release()
+        self.assertFalse(platform_state._windows_reserved_lock_held(db))
+        self.assertFalse(self._windows_reserved_lock_is_held(db))
 
     def test_active_rollback_transaction_is_not_a_hot_journal(self) -> None:
         db = self.base / "active.db"
@@ -1924,6 +2012,189 @@ class PlatformBackupTests(unittest.TestCase):
             if proc.poll() is None:
                 proc.kill()
             proc.wait(timeout=5)
+
+    def _page_mixed_snapshot(self, pre: bytes, post: bytes, page: int) -> bytes:
+        """Page-aligned mix of two commits. ``integrity_check`` can still be ok."""
+        self.assertEqual(len(pre), len(post))
+        self.assertGreater(page, 0)
+        self.assertEqual(len(pre) % page, 0)
+        for index in range(1, len(pre) // page):
+            cut = index * page
+            blob = pre[:cut] + post[cut:]
+            if blob == pre or blob == post:
+                continue
+            probe = self.base / f"mix-probe-{index}.db"
+            probe.write_bytes(blob)
+            conn = sqlite3.connect(probe)
+            try:
+                integrity = conn.execute("PRAGMA integrity_check").fetchone()
+                row = conn.execute(
+                    "SELECT SUM(label LIKE 'COMMITTED-KEEP%'), "
+                    "SUM(label LIKE 'COMMITTED-NEXT%'), "
+                    "SUM(label LIKE 'UNCOMMITTED-DIRTY%') FROM marker"
+                ).fetchone()
+            finally:
+                conn.close()
+                probe.unlink()
+            if row is None or integrity != ("ok",):
+                continue
+            keep_n = int(row[0] or 0)
+            next_n = int(row[1] or 0)
+            dirty_n = int(row[2] or 0)
+            if keep_n > 0 and next_n > 0 and dirty_n == 0:
+                return blob
+        raise AssertionError("fixture did not build a mixed snapshot that passes integrity_check")
+
+    def test_delete_commit_during_staging_is_not_a_mixed_snapshot(self) -> None:
+        # Equal-length labels keep the page layout, so a torn read can mix two
+        # commits and still pass integrity_check.
+        keep = "COMMITTED-KEEP-" + ("A" * 400)
+        nxt = "COMMITTED-NEXT-" + ("B" * 400)
+        dirty = "UNCOMMITTED-DIRTY-" + ("Z" * 397)
+        self.assertEqual(len(keep), len(nxt))
+        self.assertEqual(len(keep), len(dirty))
+        db = self.base / "race.db"
+        conn = sqlite3.connect(db)
+        conn.execute("PRAGMA journal_mode=DELETE")
+        conn.execute("CREATE TABLE marker (id INTEGER PRIMARY KEY, label TEXT)")
+        for row_id in range(1, 300):
+            conn.execute("INSERT INTO marker VALUES (?, ?)", (row_id, keep))
+        conn.commit()
+        page = int(conn.execute("PRAGMA page_size").fetchone()[0])
+        conn.close()
+        journal = Path(str(db) + "-journal")
+        self.assertFalse(journal.exists())
+        self.assertEqual(platform_state._rollback_journal_state(db), ("none", None))
+        go = self.base / "race-go"
+        note = self.base / "race-note"
+        image = self.base / "race-image"
+        script = self.base / "race-writer.py"
+        script.write_bytes(
+            "\n".join(
+                [
+                    "import os, sqlite3, sys, time",
+                    "db, go, note, image = sys.argv[1:5]",
+                    "deadline = time.time() + 10",
+                    "while not os.path.exists(go):",
+                    "    if time.time() > deadline:",
+                    "        raise SystemExit(2)",
+                    "    time.sleep(0.01)",
+                    "con = sqlite3.connect(db, timeout=5)",
+                    'con.execute("PRAGMA journal_mode=DELETE")',
+                    'con.execute("PRAGMA synchronous=FULL")',
+                    'con.execute("PRAGMA cache_size=8")',
+                    'con.execute("PRAGMA cache_spill=1")',
+                    'con.execute("BEGIN EXCLUSIVE")',
+                    'dirty = "UNCOMMITTED-DIRTY-" + ("Z" * 397)',
+                    'nxt = "COMMITTED-NEXT-" + ("B" * 400)',
+                    'con.execute("UPDATE marker SET label=?", (dirty,))',
+                    'journal = db + "-journal"',
+                    "if not os.path.isfile(journal):",
+                    "    raise SystemExit(3)",
+                    "if open(journal, 'rb').read(8) != bytes.fromhex('d9d505f920a163d7'):",
+                    "    raise SystemExit(4)",
+                    "if b'UNCOMMITTED-DIRTY' not in open(db, 'rb').read():",
+                    "    raise SystemExit(5)",
+                    "with open(note, 'wb') as handle:",
+                    "    handle.write(b'spilled\\n')",
+                    'con.execute("UPDATE marker SET label=?", (nxt,))',
+                    "con.commit()",
+                    "con.close()",
+                    "if os.path.exists(journal):",
+                    "    raise SystemExit(6)",
+                    "partial = image + '.partial'",
+                    "with open(partial, 'wb') as out, open(db, 'rb') as src:",
+                    "    out.write(src.read())",
+                    "os.replace(partial, image)",
+                    "with open(note, 'ab') as handle:",
+                    "    handle.write(b'committed\\n')",
+                    "",
+                ]
+            ).encode("ascii")
+        )
+        proc = subprocess.Popen(
+            [sys.executable, str(script), str(db), str(go), str(note), str(image)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        raced: dict[str, object] = {"done": False}
+        real_read = platform_state.read_regular_file
+        real_copy = platform_state._copy_via_backup
+        copies = {"n": 0}
+
+        def _fail_online_backup(src_conn, dest, *, pages, sleep, progress=None):
+            copies["n"] += 1
+            if copies["n"] == 1:
+                raise sqlite3.OperationalError("forced fallback")
+            return real_copy(src_conn, dest, pages=pages, sleep=sleep, progress=progress)
+
+        def _racing_read(path: Path, max_bytes: int | None = None) -> bytes:
+            if Path(path) != db or raced["done"]:
+                return real_read(path, max_bytes=max_bytes)
+            raced["done"] = True
+            pre = real_read(path, max_bytes=max_bytes)
+            go.write_bytes(b"go")
+            deadline = time.perf_counter() + 10
+            while not image.is_file():
+                if proc.poll() is not None:
+                    raise AssertionError(f"writer exited {proc.returncode} before commit")
+                if time.perf_counter() > deadline:
+                    raise AssertionError("writer did not commit during the copy")
+                time.sleep(0.01)
+            post = real_read(path, max_bytes=max_bytes)
+            self.assertEqual(post, image.read_bytes())
+            torn = self._page_mixed_snapshot(pre, post, page)
+            raced["torn"] = torn
+            return torn
+
+        dest = self.base / "race-snap.db"
+        try:
+            with patch("aion.backup.platform_state._copy_via_backup", _fail_online_backup):
+                with patch("aion.backup.platform_state.read_regular_file", _racing_read):
+                    with self.assertRaises(BackupError) as caught:
+                        snapshot_sqlite(db, dest, require_auth_tables=False)
+            self.assertIn("consistent", str(caught.exception))
+            self.assertTrue(raced["done"])
+            self.assertEqual(copies["n"], 1)
+            torn = raced["torn"]
+            self.assertIsInstance(torn, bytes)
+            assert isinstance(torn, bytes)
+            probe = self.base / "race-torn.db"
+            probe.write_bytes(torn)
+            torn_conn = sqlite3.connect(probe)
+            try:
+                self.assertEqual(torn_conn.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+                mixed = torn_conn.execute(
+                    "SELECT SUM(label LIKE 'COMMITTED-KEEP%'), SUM(label LIKE 'COMMITTED-NEXT%'), "
+                    "SUM(label LIKE 'UNCOMMITTED-DIRTY%') FROM marker"
+                ).fetchone()
+            finally:
+                torn_conn.close()
+            self.assertIsNotNone(mixed)
+            assert mixed is not None
+            self.assertGreater(int(mixed[0]), 0)
+            self.assertGreater(int(mixed[1]), 0)
+            self.assertEqual(int(mixed[2] or 0), 0)
+            self.assertFalse(dest.exists())
+            self.assertFalse(any(self.base.glob("race-snap.db*")))
+            self.assertEqual(db.read_bytes(), image.read_bytes())
+            self.assertFalse(journal.exists())
+            self.assertEqual(note.read_bytes(), b"spilled\ncommitted\n")
+            committed = sqlite3.connect(db)
+            try:
+                final = committed.execute(
+                    "SELECT COUNT(*), SUM(label LIKE 'COMMITTED-KEEP%'), "
+                    "SUM(label LIKE 'COMMITTED-NEXT%'), SUM(label LIKE 'UNCOMMITTED-DIRTY%') FROM marker"
+                ).fetchone()
+            finally:
+                committed.close()
+            self.assertEqual(final, (299, 0, 299, 0))
+            self.assertEqual(proc.wait(timeout=5), 0)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
 
     def test_super_journal_changes_hot_recovery(self) -> None:
         source = self.base / "super-src.db"
