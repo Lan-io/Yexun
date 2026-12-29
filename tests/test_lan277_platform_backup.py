@@ -1413,6 +1413,248 @@ class PlatformBackupTests(unittest.TestCase):
         self.assertEqual((dest_b / "config" / "model.token").read_bytes(), (dest_a / "config" / "model.token").read_bytes())
         self.assertEqual(_rows(dest_a / "auth" / "auth.db", "accounts"), _rows(dest_b / "auth" / "auth.db", "accounts"))
 
+    def test_sqlite_sidecar_symlink_is_not_opened(self) -> None:
+        db = self.base / "sidecar.db"
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE marker (id INTEGER PRIMARY KEY, label TEXT)")
+        conn.execute("INSERT INTO marker VALUES (1, 'kept')")
+        conn.commit()
+        conn.close()
+        sentinel = self.base / "sidecar-target.bin"
+        marker = b"SIDECAR-TARGET-NOT-READ"
+        sentinel.write_bytes(marker)
+        seen: list[bytes] = []
+        real_read = os.read
+
+        def _spy(fd: int, size: int) -> bytes:
+            block = real_read(fd, size)
+            if marker in block:
+                seen.append(block)
+            return block
+
+        def _opened(*_args: object, **_kwargs: object) -> sqlite3.Connection:
+            raise AssertionError("sqlite opened the database")
+
+        for suffix in ("-wal", "-shm", "-journal"):
+            with self.subTest(path="snapshot", suffix=suffix):
+                link = Path(str(db) + suffix)
+                os.symlink(sentinel, link)
+                dest = self.base / f"snap-{suffix.strip('-')}.db"
+                try:
+                    with patch("os.read", _spy), patch("aion.backup.platform_state.sqlite3.connect", _opened):
+                        with self.assertRaises(BackupError) as caught:
+                            snapshot_sqlite(db, dest, require_auth_tables=False)
+                    self.assertIn("symlink", str(caught.exception))
+                    self.assertNotIn(marker.decode("ascii"), str(caught.exception))
+                    self.assertEqual(seen, [])
+                    self.assertFalse(dest.exists())
+                    self.assertEqual(sentinel.read_bytes(), marker)
+                finally:
+                    if link.is_symlink():
+                        link.unlink()
+
+        journal = Path(str(db) + "-journal")
+        os.symlink(sentinel, journal)
+        try:
+            with patch("os.read", _spy):
+                with self.assertRaises(BackupError) as staged:
+                    platform_state._stage_sqlite_copy(db)
+            self.assertIn("symlink", str(staged.exception))
+            self.assertEqual(seen, [])
+            self.assertEqual(sentinel.read_bytes(), marker)
+        finally:
+            if journal.is_symlink():
+                journal.unlink()
+
+    def _member_bytes_without_data_files(self) -> int:
+        data_dir = self.root / "data"
+        for child in list(data_dir.iterdir()):
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+        _payload, manifest = platform_state.collect_platform(self.root, work_parent=self.work)
+        # The measurement snapshot can leave a WAL sidecar beside auth.db.
+        # The next collect must see the same source size the manifest recorded.
+        for suffix in ("-wal", "-shm", "-journal"):
+            side = Path(str(self.root / "auth" / "auth.db") + suffix)
+            if side.is_symlink() or side.exists():
+                side.unlink()
+        return sum(int(entry["size"]) for entry in manifest["entries"])  # type: ignore[index]
+
+    def test_oversized_member_is_rejected_before_it_is_read(self) -> None:
+        self._plant()
+        member_bytes = self._member_bytes_without_data_files()
+        marker = b"OVERSIZE-SINGLE-FILE-MARKER"
+        huge = self.root / "data" / "huge.bin"
+        huge.write_bytes(marker + b"Z" * 8000)
+        seen: list[bytes] = []
+        real_read = os.read
+
+        def _spy(fd: int, size: int) -> bytes:
+            block = real_read(fd, size)
+            if marker in block:
+                seen.append(block)
+            return block
+
+        with patch("aion.backup.platform_state.MAX_PLAINTEXT", member_bytes + 100), patch("os.read", _spy):
+            with self.assertRaises(BackupError) as caught:
+                platform_state.collect_platform(self.root, work_parent=self.work)
+        self.assertIn("data/huge.bin", str(caught.exception))
+        self.assertIn("plaintext", str(caught.exception))
+        self.assertNotIn(marker.decode("ascii"), str(caught.exception))
+        self.assertEqual(seen, [])
+        self.assertFalse(self.archive.exists())
+
+    def test_cumulative_members_stop_before_the_file_that_crosses_the_cap(self) -> None:
+        self._plant()
+        member_bytes = self._member_bytes_without_data_files()
+        marker_a = b"CUMULATIVE-FILE-A-MARKER"
+        marker_b = b"CUMULATIVE-FILE-B-MARKER"
+        (self.root / "data" / "a.bin").write_bytes(marker_a + b"A" * (600 - len(marker_a)))
+        (self.root / "data" / "b.bin").write_bytes(marker_b + b"B" * (600 - len(marker_b)))
+        seen: list[str] = []
+        real_read = os.read
+
+        def _spy(fd: int, size: int) -> bytes:
+            block = real_read(fd, size)
+            if marker_a in block and "a" not in seen:
+                seen.append("a")
+            if marker_b in block and "b" not in seen:
+                seen.append("b")
+            return block
+
+        with patch("aion.backup.platform_state.MAX_PLAINTEXT", member_bytes + 700), patch("os.read", _spy):
+            with self.assertRaises(BackupError) as caught:
+                platform_state.collect_platform(self.root, work_parent=self.work)
+        self.assertIn("plaintext", str(caught.exception))
+        self.assertEqual(len(seen), 1)
+        unread = "b" if seen == ["a"] else "a"
+        self.assertIn(f"data/{unread}.bin", str(caught.exception))
+        self.assertNotIn(f"data/{seen[0]}.bin", str(caught.exception))
+        self.assertFalse(self.archive.exists())
+
+    def test_verify_and_restore_reject_an_oversized_archive(self) -> None:
+        payload, _manifest = build_payload(
+            [({"path": "config/note.txt", "logical": "note", "tier": 1}, b"0123456789abcdef")]
+        )
+        self.assertGreater(len(payload), 8)
+        sealed = seal_plaintext(payload, passphrase=_PASSPHRASE, key_id="k1")
+        self.archive.write_bytes(sealed)
+        dest = self.base / "oversize-dest"
+        with patch("aion.backup.platform_state.MAX_PLAINTEXT", 8):
+            with self.assertRaises(BackupError) as opened:
+                open_sealed(sealed, _PASSPHRASE)
+            self.assertIn("plaintext", str(opened.exception))
+            self.assertNotIsInstance(opened.exception, OverflowError)
+            with self.assertRaises(BackupError) as verified:
+                verify_archive(self.archive, passphrase=_PASSPHRASE)
+            self.assertIn("plaintext", str(verified.exception))
+            with self.assertRaises(BackupError) as restored:
+                restore_archive(self.archive, dest, passphrase=_PASSPHRASE)
+            self.assertIn("plaintext", str(restored.exception))
+            self.assertFalse(dest.exists())
+
+        marker = b"FAT-ARCHIVE-BODY-NOT-READ"
+        overhead = len(MAGIC) + 4 + platform_state.MAX_HEADER + 16
+        fat = self.base / "fat.aionbak"
+        fat.write_bytes(marker + b"Q" * (overhead + 64))
+        seen: list[bytes] = []
+        real_read = os.read
+
+        def _spy(fd: int, size: int) -> bytes:
+            block = real_read(fd, size)
+            if marker in block:
+                seen.append(block)
+            return block
+
+        with patch("aion.backup.platform_state.MAX_PLAINTEXT", 8), patch("os.read", _spy):
+            with self.assertRaises(BackupError) as fat_verify:
+                verify_archive(fat, passphrase=_PASSPHRASE)
+            self.assertIn("plaintext", str(fat_verify.exception))
+            with self.assertRaises(BackupError) as fat_restore:
+                restore_archive(fat, self.base / "fat-dest", passphrase=_PASSPHRASE)
+            self.assertIn("plaintext", str(fat_restore.exception))
+        self.assertEqual(seen, [])
+        self.assertFalse((self.base / "fat-dest").exists())
+
+    def test_bound_external_settings_keep_data_root_isolation(self) -> None:
+        self._plant()
+        data_root = self.base / "ext-data"
+        _write(data_root / "data" / "only-external.json", '{"from":"bound-settings"}\n')
+        _write(self.root / "data" / "decoy.txt", "DECOY-PLATFORM-DATA-NOT-IN-ARCHIVE\n")
+        external = self.base / "outside-settings.yaml"
+        _write(
+            external,
+            "assist:\n  enabled: false\n  hosts:\n    local:\n      token_file: config/model.token\n"
+            "paths:\n  data_root: ../ext-data\n",
+        )
+        binds = parse_binds([f"settings={external}"])
+        manifest = run_backup(
+            self.root,
+            self.archive,
+            passphrase_file=self.passphrase,
+            key_id="k1",
+            binds=binds,
+            work_parent=self.work,
+        )
+        paths = [entry["path"] for entry in manifest["entries"]]  # type: ignore[index]
+        self.assertIn("data/only-external.json", paths)
+        self.assertNotIn("data/decoy.txt", paths)
+        self.assertNotIn("data/day.json", paths)
+        notes = {item["path"]: item["reason"] for item in manifest["notes"]}  # type: ignore[index]
+        self.assertEqual(notes.get("data-root"), "separate")
+        encoded = json.dumps(manifest)
+        self.assertNotIn(str(data_root), encoded)
+        self.assertNotIn("ext-data", encoded)
+        dest = self.base / "bound-restored"
+        restore_archive(self.archive, dest, passphrase_file=self.passphrase)
+        self.assertIn(b"data_root: ../ext-data", (dest / "config" / "settings.yaml").read_bytes())
+        self.assertEqual((dest / "data" / "only-external.json").read_bytes(), b'{"from":"bound-settings"}\n')
+        self.assertFalse((dest / "data" / "decoy.txt").exists())
+
+        self.archive.unlink()
+        inside_archive = data_root / "platform.aionbak"
+        with self.assertRaises(BackupError) as archived:
+            run_backup(
+                self.root,
+                inside_archive,
+                passphrase_file=self.passphrase,
+                key_id="k1",
+                binds=binds,
+                work_parent=self.work,
+            )
+        self.assertIn("outside the data root", str(archived.exception))
+        self.assertFalse(inside_archive.exists())
+
+        inside_secret = data_root / "k1.txt"
+        _secret(inside_secret, _PASSPHRASE + "\n")
+        with self.assertRaises(BackupError) as secret_err:
+            run_backup(
+                self.root,
+                self.archive,
+                passphrase_file=inside_secret,
+                key_id="k1",
+                binds=binds,
+                work_parent=self.work,
+            )
+        self.assertIn("inside the data root", str(secret_err.exception))
+        self.assertFalse(self.archive.exists())
+
+        ring = data_root / "keyring.json"
+        rotate_key(ring, key_id="k1", passphrase_file=self.passphrase)
+        with self.assertRaises(BackupError) as ring_err:
+            run_backup(
+                self.root,
+                self.archive,
+                keyring=ring,
+                key_id="k1",
+                binds=binds,
+                work_parent=self.work,
+            )
+        self.assertIn("inside the data root", str(ring_err.exception))
+        self.assertFalse(self.archive.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Added** (`scripts/run_platform_backup.ps1`, `docs/ops-platform-backup.md`): the wrapper forwards explicit arguments and does not register a task. The runbook covers restore on another machine and another Windows user, Copy A and Copy B, separate key custody, and the lost-key boundary.
 - **Changed** (`requirements.txt`): pin `cryptography>=51.0.1,<52` after the LAN-205 checks (Apache-2.0 OR BSD-3-Clause, PyPI release 2026-12-03, OSV clean for 51.0.1, Windows cp311 wheel plus `cffi` and `pycparser`).
 - **Boundary**: no production read, backup, restore, permission change, or config change. DPAPI is not enabled. Passphrases stay out of Git, scripts, and command lines.
+- **Fixed**: SQLite `-wal`, `-shm`, and `-journal` symlinks and Windows reparse points are refused before the database is opened, on the direct backup path and the staged copy. The 512 MiB cap is applied before the next member is read and again after decrypt, so verify and restore reject an oversized archive. `--bind settings=<file>` supplies the same data root used to keep the archive, passphrase file, and keyring outside that root.
 - **Verified**: synthetic round trip (two SSH keys, separate data root, both recovery copies), KDF whitelist, keyring rollback, and read-only SQLite snapshot. Tests do not execute `run_*.ps1`.
 
 ### LAN-276: Web upgrade pre-check, gzip, and download-audit reconciliation (2026-12-28)

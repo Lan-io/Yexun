@@ -19,11 +19,11 @@
 
 明文载荷以 `AIONPLD1` 开头，后面是清单 JSON 和按清单顺序拼接的文件字节。清单记录纳入的路径、层级、SHA-256、SQLite 表行数，以及排除、缺失和空目录。清单里没有文件正文，也没有口令，也没有主机上的绝对路径。
 
-AES-256-GCM 来自 `cryptography` 的 `AESGCM`。不自写算法，也不使用 CBC 加自制 HMAC。单份归档的明文硬上限是 512 MiB（`512 * 1024 * 1024` 字节），低于 AES-GCM 的 2^31-1 字节上限。超过该上限时备份失败，错误是 `BackupError`，不是 `OverflowError`。
+AES-256-GCM 来自 `cryptography` 的 `AESGCM`。不自写算法，也不使用 CBC 加自制 HMAC。单份归档的明文硬上限是 512 MiB（`512 * 1024 * 1024` 字节），低于 AES-GCM 的 2^31-1 字节上限。采集按已经纳入的明文累计，下一个文件在读取前就会被拒绝。`open_sealed()` 在解密之后再检查明文长度，所以校验和恢复也会拒绝超限归档。错误是 `BackupError`，不是 `OverflowError`。
 
 ## 备份哪些文件
 
-平台根由 `--root` 指定。数据根的优先级是环境变量 `AION_DATA_ROOT`，然后 `config/settings.yaml` 里的 `paths.data_root`，都没有时就是 `--root`。相对的数据根按平台根展开。`config/`（含 `device-inventory.json`、`settings.yaml`、`config/holds`）、`auth/`、`gate/`、`tls/`、`ssh/` 从平台根读取。`data/`、`reports/`、`backups/` 从解析后的数据根读取。
+平台根由 `--root` 指定。数据根的优先级是环境变量 `AION_DATA_ROOT`，然后有效 settings 里的 `paths.data_root`，都没有时就是 `--root`。`--bind settings=<文件>` 时，这份文件就是有效 settings，即使它在平台根之外；其中的 `paths.data_root` 同时用于采集，以及禁止把归档、口令文件和 keyring 放进该数据根。相对的数据根按平台根展开。`config/`（含 `device-inventory.json`、`settings.yaml`、`config/holds`）、`auth/`、`gate/`、`tls/`、`ssh/` 从平台根读取。`data/`、`reports/`、`backups/` 从解析后的数据根读取。
 
 显式配置了独立数据根时，该路径不存在、不是目录、是符号链接或重解析点、或不可读，备份直接失败。这种错误不会被记成 missing。
 
@@ -48,7 +48,7 @@ AES-256-GCM 来自 `cryptography` 的 `AESGCM`。不自写算法，也不使用 
 
 `auth.db` 以及内容以 `SQLite format 3` 开头的库，只用 `sqlite3.Connection.backup()` 做热备，再跑 `PRAGMA integrity_check`。源库以只读 URI（`mode=ro`）打开，并设置 `PRAGMA query_only = ON`。只读目录里的冷 WAL 会先复制到私有临时目录再备份，避免往源目录写 `-shm`。禁止直接拷贝正在写入的数据库文件。失败时删掉半成品，不留下部分归档。
 
-符号链接不跟随。一级资产若是符号链接，备份失败。二级树里的符号链接记入排除项，不读取目标。`logs/`、`temp/`、`.git/`、`.venv/`、`frontend/`、`src/` 若存在，只在清单里记为排除，不进入归档。SQLite 的 `-wal`、`-shm`、`-journal` 旁路文件同样排除。
+符号链接不跟随。一级资产若是符号链接，备份失败。二级树里的符号链接记入排除项，不读取目标。`logs/`、`temp/`、`.git/`、`.venv/`、`frontend/`、`src/` 若存在，只在清单里记为排除，不进入归档。SQLite 的 `-wal`、`-shm`、`-journal` 旁路文件同样排除。打开数据库之前，这三类现存旁路若是符号链接或 Windows 重解析点，直接 `Connection.backup()` 和冷 WAL 私有副本都拒绝，并且不读取链接目标。
 
 `token_file` 必须是平台根内的相对路径。绝对路径直接失败，避免顺着配置读到根以外的文件。
 

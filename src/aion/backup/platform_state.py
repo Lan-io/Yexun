@@ -72,6 +72,8 @@ _INHERITED_ACE = 0x10
 AUTH_TABLES = ("accounts", "sessions", "attempts", "locks", "audit")
 _SQLITE_MAGIC = b"SQLite format 3\x00"
 _SQLITE_SUFFIXES = frozenset({".db", ".sqlite", ".sqlite3"})
+# SQLite opens these next to the database and follows links. Check them first.
+_SQLITE_SIDECAR_SUFFIXES = ("-wal", "-shm", "-journal")
 
 # Canonical paths inside the archive. Live files that sit elsewhere are
 # passed with --bind; nothing here is an implicit production location.
@@ -158,19 +160,35 @@ def _open_nofollow(path: Path, flags: int) -> int:
         raise
 
 
-def read_regular_file(path: Path) -> bytes:
+def read_regular_file(path: Path, *, max_bytes: int | None = None) -> bytes:
+    """Read a regular file. ``max_bytes`` refuses before the body is read.
+
+    The size comes from ``lstat`` / ``fstat``. A file that grows past the cap
+    stops at the next block instead of being read to the end.
+    """
     if _is_reparse(path):
         raise BackupError("refusing to follow a symlink")
+    if max_bytes is not None:
+        try:
+            claimed = path.lstat().st_size
+        except OSError:
+            raise BackupError("unreadable file") from None
+        if claimed > max_bytes:
+            _check_plaintext_limit(MAX_PLAINTEXT + 1)
     fd = _open_nofollow(path, os.O_RDONLY)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise BackupError("not a regular file")
         chunks: list[bytes] = []
+        total = 0
         while True:
             block = os.read(fd, 1024 * 1024)
             if not block:
                 break
+            if max_bytes is not None and total + len(block) > max_bytes:
+                _check_plaintext_limit(MAX_PLAINTEXT + 1)
+            total += len(block)
             chunks.append(block)
         return b"".join(chunks)
     finally:
@@ -721,6 +739,8 @@ def open_sealed(blob: bytes, passphrase: str) -> tuple[dict[str, Any], bytes]:
         raise BackupError("unrecognized archive version")
     kdf, n, r, p = _kdf_row(version)
     key = derive_key(passphrase, salt, n=n, r=r, p=p)
+    # The tag is 16 bytes. Refuse a ciphertext that cannot fit before decrypting it.
+    _check_plaintext_limit(len(ciphertext) - 16)
     try:
         try:
             plaintext = AESGCM(key).decrypt(nonce, ciphertext, header)
@@ -728,6 +748,7 @@ def open_sealed(blob: bytes, passphrase: str) -> tuple[dict[str, Any], bytes]:
             raise BackupError("authentication failed") from None
     finally:
         del key
+    _check_plaintext_limit(len(plaintext))
     checked, _salt, _nonce = _decode_header_material(header)
     if (
         checked.get("v") != version
@@ -951,7 +972,7 @@ def unpack_payload(plaintext: bytes, dest: Path) -> dict[str, Any]:
 
 
 def _delete_sqlite_files(path: Path) -> None:
-    for suffix in ("", "-wal", "-shm", "-journal"):
+    for suffix in ("", *_SQLITE_SIDECAR_SUFFIXES):
         candidate = Path(str(path) + suffix) if suffix else path
         try:
             candidate.unlink()
@@ -1002,17 +1023,61 @@ def _connect_sqlite_ro(src: Path) -> sqlite3.Connection:
     return conn
 
 
+def _reject_sqlite_sidecars(src: Path) -> None:
+    """Refuse symlink and Windows reparse sidecars before SQLite opens them.
+
+    ``-wal``, ``-shm``, and ``-journal`` are checked with ``lstat``. A missing
+    sidecar is ignored. The target of a link is not opened or read. The direct
+    ``Connection.backup()`` path and the staged copy both call this.
+    """
+    for suffix in _SQLITE_SIDECAR_SUFFIXES:
+        candidate = Path(str(src) + suffix)
+        try:
+            candidate.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            raise BackupError("sqlite sidecar is unreadable") from None
+        if _is_reparse(candidate):
+            raise BackupError("refusing to follow a symlink")
+
+
+def _sqlite_sidecar_bytes(src: Path) -> int:
+    """Bytes in regular sidecars. Calls ``_reject_sqlite_sidecars`` first."""
+    _reject_sqlite_sidecars(src)
+    total = 0
+    for suffix in _SQLITE_SIDECAR_SUFFIXES:
+        candidate = Path(str(src) + suffix)
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            raise BackupError("sqlite sidecar is unreadable") from None
+        if not stat.S_ISREG(info.st_mode):
+            raise BackupError("not a regular file")
+        total += info.st_size
+    return total
+
+
 def _stage_sqlite_copy(src: Path) -> tuple[Path, Path]:
     """Copy a database and its sidecars into a private directory. Does not write ``src``."""
+    _reject_sqlite_sidecars(src)
     parent = create_private_dir()
     try:
         staged = parent / src.name
         for suffix in ("", "-wal", "-shm"):
             candidate = Path(str(src) + suffix) if suffix else src
-            if suffix and not candidate.exists():
-                continue
+            try:
+                info = candidate.lstat()
+            except FileNotFoundError:
+                if suffix:
+                    continue
+                raise
             if _is_reparse(candidate):
                 raise BackupError("refusing to follow a symlink")
+            if not stat.S_ISREG(info.st_mode):
+                raise BackupError("not a regular file")
             data = read_regular_file(candidate)
             out = Path(str(staged) + suffix) if suffix else staged
             _write_new_private(out, data)
@@ -1068,7 +1133,9 @@ def snapshot_sqlite(
 ) -> dict[str, Any]:
     """Consistent copy via ``Connection.backup()``. Deletes ``dest`` if the copy fails.
 
-    The source is opened ``mode=ro`` with ``PRAGMA query_only = ON``. Opening can
+    The source is opened ``mode=ro`` with ``PRAGMA query_only = ON``. Existing
+    ``-wal``, ``-shm``, and ``-journal`` symlinks or Windows reparse points are
+    refused before that open, and again before the staged copy. Opening can
     succeed and ``backup()`` can still fail when SQLite needs to create ``-shm``
     in a read-only directory. That path copies the database and its sidecars into
     a private temp directory and runs ``backup()`` from the copy, so the source
@@ -1076,6 +1143,7 @@ def snapshot_sqlite(
     """
     if _is_reparse(src) or not src.is_file():
         raise BackupError("sqlite source is missing")
+    _reject_sqlite_sidecars(src)
     if dest.exists() or _is_reparse(dest):
         raise BackupError("snapshot target already exists")
     fd = os.open(dest, _binary_flags(os.O_CREAT | os.O_EXCL | os.O_RDWR), 0o600)
@@ -1125,9 +1193,29 @@ def _sqlite_header(path: Path) -> bool:
         os.close(fd)
 
 
-def _read_member(path: Path, logical: str, scratch: Path) -> tuple[bytes, dict[str, Any] | None]:
+def _read_member(
+    path: Path,
+    logical: str,
+    scratch: Path,
+    *,
+    max_bytes: int,
+) -> tuple[bytes, dict[str, Any] | None]:
+    """Read one member. Refuse before the body when ``max_bytes`` is too small.
+
+    SQLite sources include regular sidecar bytes in that check so a large
+    ``-wal`` is not opened. The 16-byte magic sniff runs only after the main
+    file itself fits.
+    """
     if _is_reparse(path):
         raise BackupError("refusing to follow a symlink")
+    try:
+        info = path.lstat()
+    except OSError:
+        raise BackupError("unreadable file") from None
+    if not stat.S_ISREG(info.st_mode):
+        raise BackupError("not a regular file")
+    if info.st_size > max_bytes:
+        _check_plaintext_limit(MAX_PLAINTEXT + 1)
     suffix = path.suffix.lower()
     auth = logical == "auth.db"
     try:
@@ -1137,16 +1225,19 @@ def _read_member(path: Path, logical: str, scratch: Path) -> tuple[bytes, dict[s
     except OSError:
         raise BackupError("unreadable file") from None
     if auth or magic:
+        extra = _sqlite_sidecar_bytes(path)
+        if info.st_size > max_bytes or extra > max_bytes - info.st_size:
+            _check_plaintext_limit(MAX_PLAINTEXT + 1)
         dest = scratch / f"snap-{logical.replace('/', '_')}-{secrets.token_hex(8)}"
-        info = snapshot_sqlite(path, dest, require_auth_tables=auth)
+        snap = snapshot_sqlite(path, dest, require_auth_tables=auth)
         try:
-            return read_regular_file(dest), info
+            return read_regular_file(dest, max_bytes=max_bytes), snap
         finally:
             _delete_sqlite_files(dest)
     if suffix in _SQLITE_SUFFIXES:
         raise BackupError("sqlite name is not a database file")
     try:
-        return read_regular_file(path), None
+        return read_regular_file(path, max_bytes=max_bytes), None
     except BackupError:
         raise
     except OSError:
@@ -1289,6 +1380,23 @@ def _source_for(root: Path, logical: str, rel: str, binds: Mapping[str, Path]) -
     return root.joinpath(*safe_parts(rel))
 
 
+class _SizeBudget:
+    """Running total of member bytes already accepted into the plaintext."""
+
+    def __init__(self) -> None:
+        self.used = 0
+
+    def remaining(self) -> int:
+        if self.used >= MAX_PLAINTEXT:
+            return 0
+        return MAX_PLAINTEXT - self.used
+
+    def add(self, size: int) -> None:
+        if size < 0 or self.used > MAX_PLAINTEXT or size > self.remaining():
+            _check_plaintext_limit(MAX_PLAINTEXT + 1)
+        self.used += size
+
+
 def _add_file(
     files: list[tuple[dict[str, Any], bytes]],
     *,
@@ -1297,11 +1405,18 @@ def _add_file(
     tier: int,
     path: Path,
     scratch: Path,
+    budget: _SizeBudget,
 ) -> None:
     try:
-        data, info = _read_member(path, logical if logical == "auth.db" else rel, scratch)
+        data, info = _read_member(
+            path,
+            logical if logical == "auth.db" else rel,
+            scratch,
+            max_bytes=budget.remaining(),
+        )
     except BackupError as exc:
         raise BackupError(f"{logical}: {exc}") from None
+    budget.add(len(data))
     _syntax_check(rel, data)
     meta: dict[str, Any] = {"logical": logical, "path": rel, "tier": tier}
     if info is not None:
@@ -1357,24 +1472,48 @@ def _require_data_root(path: Path) -> None:
         raise BackupError("data root is unreadable") from None
 
 
-def _peek_settings(root: Path) -> object:
-    path = root / "config" / "settings.yaml"
-    if not path.exists():
+def _parse_settings_bytes(data: bytes) -> dict[str, Any]:
+    try:
+        loaded = yaml.safe_load(data.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError):
+        raise BackupError("syntax error in config/settings.yaml") from None
+    if loaded is None:
+        return {}
+    if not isinstance(loaded, dict):
+        raise BackupError("syntax error in config/settings.yaml")
+    return loaded
+
+
+def _effective_settings(root: Path, binds: Mapping[str, Path] | None = None) -> dict[str, Any]:
+    """Settings used for both collection and secret placement.
+
+    ``--bind settings=<path>`` selects that file, even when it sits outside the
+    platform root. ``paths.data_root`` in it is still the data root.
+    """
+    chosen = binds or {}
+    bound = "settings" in chosen
+    path = _source_for(root, "settings", "config/settings.yaml", chosen)
+    if not bound and not path.exists():
         return {}
     if _is_reparse(path) or not path.is_file():
         raise BackupError("syntax error in config/settings.yaml")
     try:
-        loaded = yaml.safe_load(read_regular_file(path).decode("utf-8"))
+        return _parse_settings_bytes(read_regular_file(path))
     except BackupError:
         raise
-    except (UnicodeDecodeError, yaml.YAMLError, OSError):
+    except OSError:
         raise BackupError("syntax error in config/settings.yaml") from None
-    return loaded if isinstance(loaded, dict) else {}
 
 
-def independent_data_root(root: Path) -> Path | None:
+def independent_data_root(
+    root: Path,
+    *,
+    binds: Mapping[str, Path] | None = None,
+    settings: Mapping[str, Any] | None = None,
+) -> Path | None:
     """The data root when it is a different directory from ``root``. Otherwise None."""
-    data_root, explicit = resolve_platform_data_root(root, _peek_settings(root))
+    loaded: object = settings if settings is not None else _effective_settings(root, binds)
+    data_root, explicit = resolve_platform_data_root(root, loaded)
     if not explicit:
         return None
     _require_data_root(data_root)
@@ -1469,6 +1608,7 @@ def _walk_archive_dir(
     notes: list[dict[str, str]],
     scratch: Path,
     absent_is_missing: bool,
+    budget: _SizeBudget,
 ) -> None:
     directory = base.joinpath(*safe_parts(rel))
     if _is_reparse(directory):
@@ -1532,7 +1672,15 @@ def _walk_archive_dir(
                 excluded.append({"path": file_rel, "reason": "not-a-regular-file"})
                 continue
             found_file = True
-            _add_file(files, logical=file_rel, rel=file_rel, tier=2, path=file_path, scratch=scratch)
+            _add_file(
+                files,
+                logical=file_rel,
+                rel=file_rel,
+                tier=2,
+                path=file_path,
+                scratch=scratch,
+                budget=budget,
+            )
     if not found_file:
         notes.append({"path": rel, "reason": "empty"})
 
@@ -1542,6 +1690,7 @@ def collect_platform(
     *,
     binds: Mapping[str, Path] | None = None,
     work_parent: Path | None = None,
+    settings: Mapping[str, Any] | None = None,
 ) -> tuple[bytes, dict[str, Any]]:
     if not root.is_dir() or _is_reparse(root):
         raise BackupError("platform root is not a directory")
@@ -1551,20 +1700,16 @@ def collect_platform(
     missing: list[dict[str, Any]] = []
     excluded: list[dict[str, str]] = []
     notes: list[dict[str, str]] = []
+    budget = _SizeBudget()
     try:
         for logical, rel in TIER1_REQUIRED:
             path = _source_for(root, logical, rel, chosen)
             _require_tier1(logical, rel, path)
-            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch)
+            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch, budget=budget)
         settings_blob = next(blob for meta, blob in files if meta["logical"] == "settings")
         inventory_blob = next(blob for meta, blob in files if meta["logical"] == "inventory")
-        try:
-            loaded = yaml.safe_load(settings_blob.decode("utf-8"))
-        except (UnicodeDecodeError, yaml.YAMLError):
-            raise BackupError("syntax error in config/settings.yaml") from None
-        if loaded is None:
-            loaded = {}
-        if not isinstance(loaded, dict):
+        loaded = _parse_settings_bytes(settings_blob)
+        if settings is not None and loaded != settings:
             raise BackupError("syntax error in config/settings.yaml")
         data_root, explicit = resolve_platform_data_root(root, loaded)
         if explicit:
@@ -1575,12 +1720,12 @@ def collect_platform(
         hosts_rel = _known_hosts_rel(root, loaded)
         hosts_path = chosen.get("known_hosts", root.joinpath(*safe_parts(hosts_rel)))
         _require_tier1("known_hosts", hosts_rel, hosts_path)
-        _add_file(files, logical="known_hosts", rel=hosts_rel, tier=1, path=hosts_path, scratch=scratch)
+        _add_file(files, logical="known_hosts", rel=hosts_rel, tier=1, path=hosts_path, scratch=scratch, budget=budget)
         for logical, rel, path in _ssh_members(root, _publickey_ssh_rels(root, inventory_blob), chosen):
             _require_tier1(logical, rel, path)
             if any(meta["path"] == rel for meta, _blob in files):
                 continue
-            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch)
+            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch, budget=budget)
         token_rels: list[str] = []
         _walk_tokens(loaded, token_rels)
         for raw in token_rels:
@@ -1591,7 +1736,7 @@ def collect_platform(
                 raise BackupError(f"missing tier-1 asset {logical} ({rel})")
             if any(meta["path"] == rel for meta, _blob in files):
                 continue
-            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch)
+            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch, budget=budget)
         token_dir = root / "config"
         if token_dir.is_dir() and not _is_reparse(token_dir):
             for candidate in sorted(token_dir.glob("*.token")):
@@ -1602,7 +1747,7 @@ def collect_platform(
                     raise BackupError(f"token:{rel}: refusing to follow a symlink")
                 if not candidate.is_file():
                     continue
-                _add_file(files, logical="token:" + rel, rel=rel, tier=1, path=candidate, scratch=scratch)
+                _add_file(files, logical="token:" + rel, rel=rel, tier=1, path=candidate, scratch=scratch, budget=budget)
         for logical, rel in TIER1_OPTIONAL:
             path = _source_for(root, logical, rel, chosen)
             if _is_reparse(path):
@@ -1612,7 +1757,7 @@ def collect_platform(
                 continue
             if not path.is_file():
                 raise BackupError(f"{logical}: not a regular file")
-            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch)
+            _add_file(files, logical=logical, rel=rel, tier=1, path=path, scratch=scratch, budget=budget)
         for logical, rel in TIER2_FILES:
             path = _source_for(root, logical, rel, chosen)
             if not path.exists() and logical not in chosen:
@@ -1623,7 +1768,7 @@ def collect_platform(
                 continue
             if not path.is_file():
                 raise BackupError(f"{logical}: not a regular file")
-            _add_file(files, logical=logical, rel=rel, tier=2, path=path, scratch=scratch)
+            _add_file(files, logical=logical, rel=rel, tier=2, path=path, scratch=scratch, budget=budget)
         for _logical, rel in TIER2_PLATFORM_DIRS:
             _walk_archive_dir(
                 base=root,
@@ -1634,6 +1779,7 @@ def collect_platform(
                 notes=notes,
                 scratch=scratch,
                 absent_is_missing=True,
+                budget=budget,
             )
         data_base = data_root if explicit else root
         for _logical, rel in TIER2_DATA_DIRS:
@@ -1646,6 +1792,7 @@ def collect_platform(
                 notes=notes,
                 scratch=scratch,
                 absent_is_missing=True,
+                budget=budget,
             )
         for rel, reason in NAMED_EXCLUSIONS:
             if (root / rel).exists():
@@ -1664,10 +1811,11 @@ def backup_platform(
     key_id: str,
     binds: Mapping[str, Path] | None = None,
     work_parent: Path | None = None,
+    settings: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     check_passphrase(passphrase)
     validate_key_id(key_id)
-    payload, manifest = collect_platform(root, binds=binds, work_parent=work_parent)
+    payload, manifest = collect_platform(root, binds=binds, work_parent=work_parent, settings=settings)
     sealed = seal_plaintext(payload, passphrase=passphrase, key_id=key_id)
     atomic_write_private(output, sealed, overwrite=False)
     return manifest
@@ -1785,8 +1933,10 @@ def resolve_backup_secret(
     keyring: Path | None,
     key_id: str | None,
     passphrase: str | None = None,
+    binds: Mapping[str, Path] | None = None,
+    settings: Mapping[str, Any] | None = None,
 ) -> tuple[str, str]:
-    data_root = independent_data_root(root)
+    data_root = independent_data_root(root, binds=binds, settings=settings)
     if passphrase_file is None and keyring is None:
         if passphrase is None or key_id is None:
             raise BackupError("passphrase file and key id are required")
@@ -1841,6 +1991,23 @@ def resolve_open_secret(
     return read_passphrase_file(passphrase_file)
 
 
+def _reject_oversized_archive_file(path: Path) -> None:
+    """Refuse an archive whose size cannot fit inside the plaintext cap.
+
+    The header is at most ``MAX_HEADER`` bytes and the tag is 16 bytes. A
+    larger file is rejected from ``lstat`` before its body is read.
+    """
+    if _is_reparse(path):
+        raise BackupError("refusing to follow a symlink")
+    try:
+        size = path.lstat().st_size
+    except OSError:
+        raise BackupError("unreadable file") from None
+    overhead = len(MAGIC) + 4 + MAX_HEADER + 16
+    if size > overhead + MAX_PLAINTEXT:
+        _check_plaintext_limit(MAX_PLAINTEXT + 1)
+
+
 def verify_archive(
     archive: Path,
     *,
@@ -1850,6 +2017,7 @@ def verify_archive(
     work_parent: Path | None = None,
     observer: Callable[[Path], None] | None = None,
 ) -> dict[str, Any]:
+    _reject_oversized_archive_file(archive)
     passphrase = resolve_open_secret(
         archive,
         passphrase_file=passphrase_file,
@@ -1879,6 +2047,7 @@ def restore_archive(
 ) -> dict[str, Any]:
     if dest.exists() and (not dest.is_dir() or _is_reparse(dest) or any(dest.iterdir())):
         raise BackupError("restore destination is not an empty directory")
+    _reject_oversized_archive_file(archive)
     passphrase = resolve_open_secret(
         archive,
         passphrase_file=passphrase_file,
@@ -1922,6 +2091,7 @@ def run_backup(
     binds: Mapping[str, Path] | None = None,
     work_parent: Path | None = None,
 ) -> dict[str, Any]:
+    loaded = _effective_settings(root, binds)
     passphrase, resolved_id = resolve_backup_secret(
         root=root,
         output=output,
@@ -1929,6 +2099,8 @@ def run_backup(
         keyring=keyring,
         key_id=key_id,
         passphrase=passphrase,
+        binds=binds,
+        settings=loaded,
     )
     manifest = backup_platform(
         root,
@@ -1937,6 +2109,7 @@ def run_backup(
         key_id=resolved_id,
         binds=binds,
         work_parent=work_parent,
+        settings=loaded,
     )
     manifest["key_id"] = resolved_id
     return manifest
