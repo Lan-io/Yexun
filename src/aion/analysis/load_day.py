@@ -108,8 +108,12 @@ def _append_parse_warning(
     code: str,
     file: str,
     message: str,
+    section: str | None = None,
 ) -> None:
-    bucket.append({"code": code, "file": file, "message": message})
+    row: dict[str, Any] = {"code": code, "file": file, "message": message}
+    if section:
+        row["section"] = section
+    bucket.append(row)
 
 
 def _read_json_object(
@@ -586,6 +590,7 @@ def _command_failure_warnings(
             code=code,
             file=source_file,
             message=message,
+            section=key,
         )
 
 
@@ -606,6 +611,7 @@ def _maybe_log_timestamp_warning(
                 "日志行非空但时间戳全部解析失败，近 24h 样本已清零；"
                 "与当日无日志不同。"
             ),
+            section="logs",
         )
 
 
@@ -981,6 +987,7 @@ def _build_device(
                         f"{label}命令有输出（{source}）但未解析出任何条目，"
                         f"{label}状态未评估，不得当作正常。"
                     ),
+                    section=key,
                 )
         temperature = environment.get("temperature")
         if isinstance(temperature, dict):

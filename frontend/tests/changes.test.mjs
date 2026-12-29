@@ -42,14 +42,22 @@ test("counts are risk rows, not ports", () => {
   assert.deepEqual(c.resolved.map((r) => r.device_id), ["dev-02"]);
 });
 
-test("a risk gone from a device that was not collected is not a recovery", () => {
-  const gone = (id) => ({ device_id: id, code: "env_fan_fault", severity: "P1" });
-  const c = dayChanges(
-    { risks: [], trend: { available: true, resolved: [gone("dev-01"), gone("dev-02"), { ...gone("dev-03"), severity: "P3" }] } },
-    [{ device_id: "dev-01", status: "healthy" }, { device_id: "dev-02", status: "collect_failed" }],
-  );
+test("unconfirmed risks from trend.unconfirmed stay separate from resolved and count P0-P2 rows", () => {
+  const gone = (id, extra = {}) => ({ device_id: id, code: "env_fan_fault", severity: "P1", ...extra });
+  const c = dayChanges({
+    risks: [],
+    trend: {
+      available: true,
+      resolved: [gone("dev-01"), { ...gone("dev-03"), severity: "P3" }],
+      unconfirmed: [
+        gone("dev-02", { status: "unconfirmed", reason: "not_collected", reason_label: "未采集" }),
+        gone("dev-04", { status: "unconfirmed", reason: "not_evaluated", reason_label: "未评估" }),
+        { ...gone("dev-05"), severity: "P3", status: "unconfirmed", reason: "not_evaluated" },
+      ],
+    },
+  });
   assert.deepEqual(c.resolved.map((r) => r.device_id), ["dev-01"]);
-  assert.deepEqual(c.unconfirmed.map((r) => r.device_id), ["dev-02"]);
+  assert.deepEqual(c.unconfirmed.map((r) => r.device_id), ["dev-02", "dev-04"]);
 });
 
 test("without a previous report nothing is called new or resolved", () => {

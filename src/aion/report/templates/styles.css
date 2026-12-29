@@ -238,6 +238,7 @@ td.host .sid {
 .badge-trend-new { background: var(--accent); }
 .badge-trend-continuing { background: #57534e; }
 .badge-trend-resolved { background: var(--ok); }
+.badge-trend-unconfirmed { background: #a16207; }
 
 .cols-2 {
   display: grid;

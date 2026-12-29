@@ -14,7 +14,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **M8.0 remaining**: `LAN-279` (B6 unconfirmed/resolved semantics, pending owner decision). `LAN-274` closed 2026-12-29 (`cloud` demo synced to `20261229-163224` at `f6f633a`).
+- **M8.0 status**: `LAN-279` (B6 unconfirmed/resolved semantics, PR open for review; all M8.0 implementation tickets complete). `LAN-274` closed 2026-12-29 (`cloud` demo synced to `20261229-163224` at `f6f633a`).
 - **Phase 7 live production items**: `aiom` runs `f6f633a` (with `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User` active since 2026-12-28, `briefing-v3`, `logs-v3` retry temperature, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, and `LAN-213` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
 - LAN-75 / 76 / 77 / 78 cancelled. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
@@ -22,7 +22,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-278 | `this PR` | — | Sanitize `tests/fixtures/` (IPv4/MAC/ESN/account/hostname/org hints), add synthetic H3C basic fixtures (`h3c_s10506`, `h3c_s5120ei`), and extend `test_lan184_host_config.py` privacy gate |
+| LAN-279 | `this PR` | — | Unify resolved vs `unconfirmed` (`not_collected` / `not_evaluated`) semantics in `aion.analysis.evaluation` & `day_trends`, across HTML/MD reports, `RiskReports`, cockpit API/UI, AI briefing/Q&A, and legacy report read compatibility |
+| LAN-278 | `dfa9860` | #309 | Sanitize `tests/fixtures/` (IPv4/MAC/ESN/account/hostname/org hints), add synthetic H3C basic fixtures (`h3c_s10506`, `h3c_s5120ei`), and extend `test_lan184_host_config.py` privacy gate |
 | LAN-292 | `8d46e70` | #308 | Replace 3× `icacls.exe` calls in Windows `restrict_private()` with Win32 `SetNamedSecurityInfoW` (~47× faster for real `aiom` restore scale) and log `LAN-274` cloud-demo sync |
 | LAN-274 | — | — | Sync `cloud-demo` (`20261229-163224`, `f6f633a`), verify `aiom` `nginx gzip`, and align repo docs |
 | LAN-291 | `f6f633a` | #307 | Post-PR #306 EGM audit hardening: backup `known_hosts` bind, derived-index/lock/tmp exclusions, pre-scrypt & ACL owner checks, PS5.1 wrapper, `setup_aion_web.ps1` admin backup dir & TLS rollback order, SQLite downgrade guard & WAL retry, doc sync |
@@ -111,9 +112,9 @@ These hold until an explicit owner decision changes them.
 ## 5. Open Follow-ups (not tickets yet)
 
 - LAN-125: devices an interrupted batch never reached have no row status (needs
-  inventory-based eligibility); single-device rerun vs summary (B7); trend `resolved`
-  when today's source failed (B6); `alarm_text` power/fan "failed" keywords (B5);
-  S12700E fan and Huawei `NotSupply` semantics (need live raw / ops decision).
+  inventory-based eligibility); single-device rerun vs summary (B7); `alarm_text`
+  power/fan "failed" keywords (B5); S12700E fan and Huawei `NotSupply` semantics
+  (need live raw / ops decision).
 - Cockpit acceptance skill: `verify-cockpit` (LAN-67 contract) was removed with the old
   workbench in LAN-155; open a ticket if a skill for the new pages is wanted.
 - Demo: `registration.xlsx` is withheld (binary, not sanitized); a sanitized workbook needs openpyxl

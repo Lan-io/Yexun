@@ -110,6 +110,7 @@ export const TREND_LABEL: Record<string, string> = {
   new: "新增",
   continuing: "持续",
   resolved: "今日消失",
+  unconfirmed: "未确认",
 };
 
 // Readable names for analysis risk codes. Unknown codes fall back to the raw code.

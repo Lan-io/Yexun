@@ -62,6 +62,8 @@ export interface Overview {
   /** P0–P2 risks that are new and not on hold. Null without a previous report. */
   fresh: number | null;
   recovered: number | null;
+  /** P0–P2 risks gone from the report whose collection or evaluation was incomplete. Null without a previous report. */
+  unconfirmed: number | null;
   /** Devices with a hold that has reached its review day. */
   due: number;
   rate: number | null;
@@ -86,13 +88,11 @@ export const replacedText = (line: Pick<RiskLine, "gone" | "fresh">): string =>
 const NOBODY: ReadonlySet<string> = new Set();
 export const NO_DATA = new Set(["not_run", "no_data"]);
 
-/** Gone from the report is a recovery only when what the risk is judged by was read that night. */
-export const lookedAt = (row: RiskRow): boolean => row.night !== "not_evaluated" && row.night !== "not_collected";
-
 /** Every risk row of the night by device, P3 and held ones included, the most urgent first. */
 export function linesOf(fleet: FleetPayload): { lines: Map<string, RiskLine[]>; changes: ReturnType<typeof dayChanges> } {
-  const day = dayChanges(fleet.analysis, fleet.devices, fleet.holds?.items);
-  const changes = { ...day, resolved: day.resolved.filter(lookedAt), unconfirmed: [...day.unconfirmed, ...day.resolved.filter((row) => !lookedAt(row))] };
+  const changes = dayChanges(fleet.analysis, fleet.devices, fleet.holds?.items);
+  // Only confirmed resolved ports appear in ``trend.resolved`` (LAN-279); unconfirmed ports
+  // live in ``trend.unconfirmed`` and must not be announced as recovered.
   const gone = new Map<string, string[]>();
   for (const row of changes.comparable ? (fleet.analysis?.trend?.resolved ?? []) : []) {
     if (row.port) gone.set(keyOf(row), [...(gone.get(keyOf(row)) ?? []), row.port]);
@@ -245,6 +245,7 @@ export function buildOverview(fleet: FleetPayload, word: string, unborn: Readonl
     rows,
     fresh: changes.comparable ? changes.groups.new.length : null,
     recovered: changes.comparable ? changes.resolved.length : null,
+    unconfirmed: changes.comparable ? changes.unconfirmed.length : null,
     due: new Set(changes.items.filter((item) => item.hold?.state === "expired").map((item) => item.row.device_id)).size,
     rate: analysis?.healthy_rate ?? null,
     collected: rows.filter((row) => !row.failed && !NO_DATA.has(row.card.status)).length,
@@ -277,6 +278,7 @@ export function headline(view: Overview, word: string, open: boolean): Headline 
   const parts = [
     view.fresh === null ? "没有前一夜的简报，新增和恢复未比较" : view.fresh ? `${word}新增 ${view.fresh} 项` : `${word}无新增`,
     view.recovered ? `恢复 ${view.recovered} 项` : "",
+    view.unconfirmed ? `未确认 ${view.unconfirmed} 项` : "",
     held ? `挂起 ${held} 台` : "",
     view.due ? `挂起到期 ${view.due} 台` : "",
   ];

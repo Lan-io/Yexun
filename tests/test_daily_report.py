@@ -1318,6 +1318,26 @@ class TestDayTrends(unittest.TestCase):
             [_inventory_row("acc-01", "ACC-SW-1", "10.0.0.2")],
         )
         day_dir = root / "data" / day
+        for profile in ("basic", "standard"):
+            _write_json(
+                day_dir / f"summary_{profile}.json",
+                {
+                    "profile": profile,
+                    "eligible_count": 1,
+                    "succeeded_count": 1,
+                    "failed_count": 0,
+                    "skipped_count": 0,
+                    "devices": [
+                        {
+                            "device_id": "acc-01",
+                            "hostname": "ACC-SW-1",
+                            "vendor": "Huawei",
+                            "status": "ok",
+                            "message": "OK",
+                        }
+                    ],
+                },
+            )
         _write_json(day_dir / "acc-01" / "identity.json", {"hostname": "ACC-SW-1"})
         _write_json(
             day_dir / "acc-01" / "resources.json",
@@ -1326,6 +1346,7 @@ class TestDayTrends(unittest.TestCase):
                 "memory": {"memory_using_percent": 40.0},
             },
         )
+        _write_json(day_dir / "acc-01" / "clock.json", {"ntp_synchronized": True})
         _write_json(day_dir / "acc-01" / "config_backup.json", {"collected": True})
         if extra_alarm:
             _write_json(

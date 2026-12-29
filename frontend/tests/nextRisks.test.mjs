@@ -41,7 +41,7 @@ const hold = (n, code, state = "active", extra = {}) => ({
 });
 const FAN = "env_fan_fault";
 const PORT = "alarm_port_down";
-const fleetOf = ({ risks, resolved = [], holds = [], devices, available = true } = {}) => ({
+const fleetOf = ({ risks, resolved = [], unconfirmed = [], holds = [], devices, available = true } = {}) => ({
   date: "2026-12-23",
   day: { counts: {} },
   devices: devices ?? [1, 2, 3, 4, 5, 6, 7, 8].map((n) => card(n)),
@@ -55,7 +55,7 @@ const fleetOf = ({ risks, resolved = [], holds = [], devices, available = true }
       risk(4, FAN, "P1", "continuing", 30, "风扇故障（环境表）：1/FAN1"),
     ],
     healthy_rate: 50,
-    trend: { available, new: [], continuing: [], resolved },
+    trend: { available, new: [], continuing: [], resolved, unconfirmed },
     parse_warnings: [],
   },
   holds: { items: holds, errors: [] },
@@ -79,19 +79,23 @@ test("four groups hold every row of the report once, as the overview counts them
   assert.equal(new Set(book.items.map((item) => item.id)).size, book.items.length);
 });
 
-test("gone from the report without anybody looking is not a recovery, here or on the overview", () => {
+test("unconfirmed risks stay separate from recoveries on both the risk book and overview", () => {
   const resolved = [
-    risk(5, FAN, "P1", undefined, 9, "风扇故障（环境表）：0/FAN0", { night: "not_evaluated" }),
-    risk(6, "ntp_unsync", "P3", undefined, 9, "NTP 未同步", { night: "not_evaluated" }),
-    risk(7, FAN, "P1", undefined, 9, "风扇故障（环境表）：0/FAN0", { night: "absent" }),
-    risk(8, "cpu_high", "P3", undefined, 9, "CPU 使用率 81%"),
+    risk(7, FAN, "P1", undefined, 9, "风扇故障（环境表）：0/FAN0", { status: "resolved" }),
+  ];
+  const unconfirmed = [
+    risk(5, FAN, "P1", undefined, 9, "风扇故障（环境表）：0/FAN0", { status: "unconfirmed", reason: "not_evaluated", reason_label: "未评估" }),
+    risk(6, "ntp_unsync", "P3", undefined, 9, "NTP 未同步", { status: "unconfirmed", reason: "not_evaluated", reason_label: "未评估" }),
+    risk(8, "cpu_high", "P3", undefined, 9, "CPU 使用率 81%", { status: "unconfirmed", reason: "not_collected", reason_label: "未采集" }),
   ];
   const devices = [1, 2, 3, 4, 5, 6, 7].map((n) => card(n)).concat(card(8, { status: "collect_failed" }));
-  const fleet = fleetOf({ resolved, devices });
+  const fleet = fleetOf({ resolved, unconfirmed, devices });
   const book = riskBook(fleet);
   assert.deepEqual(ids(book, "gone"), ["dev-07/env_fan_fault"]);
   assert.deepEqual(book.unconfirmed.map((item) => item.id), ["dev-05/env_fan_fault", "dev-06/ntp_unsync", "dev-08/cpu_high"]);
-  assert.equal(buildOverview(fleet, "昨夜").recovered, 1);
+  const overview = buildOverview(fleet, "昨夜");
+  assert.equal(overview.recovered, 1);
+  assert.equal(overview.unconfirmed, 1); // P0–P2 only on overview
   // The night has no level and is not drawn as clear.
   const night = (state, severity = null) => ({ date: "2026-12-23", state, severity, ports: [] });
   assert.deepEqual(riskBand([night("present", "P1"), night("not_evaluated")], ["p1", "ok"], FAN), ["p1", "unrated"]);

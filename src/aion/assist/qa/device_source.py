@@ -220,8 +220,16 @@ def _summary(fleet: dict[str, Any], cards: list[dict[str, Any]]) -> str:
         f"NTP 未同步的设备：{'、'.join(_label(c) for c in cards if c.get('ntp_synchronized') is False) or '无'}",
     ]
     if trend:
-        words = {"new": "新增", "continuing": "历史未恢复", "resolved": "今日消失"}
-        lines.append("与前一日相比：" + "、".join(f"{words.get(k, k)} {v} 条" for k, v in trend.items() if isinstance(v, int)))
+        words = {
+            "new": "新增",
+            "continuing": "历史未恢复",
+            "resolved": "今日消失",
+            "unconfirmed": "未确认",
+        }
+        line = "与前一日相比：" + "、".join(f"{words.get(k, k)} {v} 条" for k, v in trend.items() if isinstance(v, int))
+        if isinstance(trend.get("unconfirmed"), int) and trend["unconfirmed"] > 0:
+            line += "（未确认项因当日未完整采集或对应分节未评估，不得当作已恢复）"
+        lines.append(line)
     return "\n".join(lines)
 
 
@@ -258,9 +266,11 @@ def _fleet_trend(root: Path, end: date, program_root: Path | None) -> str:
             lines.append(f"{p['date']}：无数据")
             continue
         flow = p.get("trend_counts") or {}
+        unconfirmed = flow.get("unconfirmed")
+        unconfirmed_text = f"；未确认 {unconfirmed}" if isinstance(unconfirmed, int) and unconfirmed > 0 else ""
         lines.append(
             f"{p['date']}：健康设备率 {_pct(p.get('healthy_rate'))}；风险条目 {p['risk_rows']} 条；全网风险等级 {p.get('risk_level') or '无数据'}；"
-            f"新增 {_val(flow.get('new'))}；今日消失 {_val(flow.get('resolved'))}"
+            f"新增 {_val(flow.get('new'))}；今日消失 {_val(flow.get('resolved'))}{unconfirmed_text}"
         )
     return "\n".join(lines)
 
@@ -291,6 +301,10 @@ def lookup(
     cards: list[dict[str, Any]] = fleet["devices"]
     names = {c["device_id"]: _label(c) for c in cards}
     risks = [r for r in (fleet.get("analysis") or {}).get("risks") or [] if isinstance(r, dict)]
+    trend_obj = (fleet.get("analysis") or {}).get("trend") or {}
+    unconfirmed = [
+        r for r in (trend_obj.get("unconfirmed") or [] if trend_obj.get("available") else []) if isinstance(r, dict)
+    ]
     trend_asked = _TREND_WORDS.search(question) is not None
 
     # Asked about now, but tonight's batch has not run yet: say which day this is.
@@ -308,6 +322,13 @@ def lookup(
                 continue
             out.append(data(f"{_label(card)} 状态", _detail(card)))
             out.append(data(f"{_label(card)} 风险", _risk_lines([r for r in risks if r.get("device_id") == device_id], names)))
+            dev_unconfirmed = [r for r in unconfirmed if r.get("device_id") == device_id]
+            if dev_unconfirmed:
+                unconfirmed_text = "\n".join(
+                    f"{r.get('severity')} {r.get('problem')}（未确认：{r.get('reason_label') or r.get('reason') or '未评估'}，不得当作已恢复）"
+                    for r in dev_unconfirmed[:MAX_RISKS]
+                )
+                out.append(data(f"{_label(card)} 未确认是否恢复的昨日风险", unconfirmed_text))
             history = _device_trend(root, device_id, day, program_root)
             if history:
                 out.append(data(f"{_label(card)} 近 {TREND_DAYS} 天", history))

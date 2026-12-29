@@ -27,6 +27,7 @@ from aion.assist.queue import Registered
 from aion.assist.run import UseCase
 from aion.assist.settings import DataLevel
 from aion.cockpit.holds import STATE_ACTIVE, assemble_holds
+from aion.cockpit.risk_nights import RiskReports
 from aion.config import PROJECT_ROOT
 
 NAME = "briefing"
@@ -214,8 +215,11 @@ def build(root: Path, day: str, _inventory: list[dict[str, Any]]) -> list[tuple[
     analysis = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(analysis, dict) or analysis.get("date") != day:
         return []
+    day_obj = date.fromisoformat(day)
+    if isinstance(analysis.get("trend"), dict):
+        analysis["trend"] = RiskReports(Path(root)).normalize_trend(day_obj, analysis["trend"])
     # Reads the hold list, never writes it. A list that cannot be read holds nothing back.
-    holds = assemble_holds(Path(root), date.fromisoformat(day), program_root=PROJECT_ROOT)["items"]
+    holds = assemble_holds(Path(root), day_obj, program_root=PROJECT_ROOT)["items"]
     return [(KEY, briefing_input(analysis, holds))]
 
 

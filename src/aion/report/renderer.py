@@ -231,7 +231,18 @@ def render_html(analysis: dict[str, Any], *, contact: ReportContact | None = Non
     analysis.setdefault("inspected", [])
     analysis.setdefault("backup_summary", "")
     analysis.setdefault("parse_warnings", [])
-    analysis.setdefault("trend", {"available": False, "new": [], "continuing": [], "resolved": [], "counts": {}, "resources": []})
+    analysis.setdefault(
+        "trend",
+        {
+            "available": False,
+            "new": [],
+            "continuing": [],
+            "resolved": [],
+            "unconfirmed": [],
+            "counts": {},
+            "resources": [],
+        },
+    )
     analysis.setdefault("clock_unreliable_note", None)
     charts = analysis.get("charts") or {}
     html = _env().get_template("daily_report.html").render(
@@ -331,17 +342,30 @@ def render_markdown(analysis: dict[str, Any], *, contact: ReportContact | None =
         lines.append("无昨日 analysis.json，本日不做趋势对比。")
     else:
         counts = trend.get("counts") or {}
+        unconfirmed_part = (
+            f"，未确认 {counts['unconfirmed']}"
+            if isinstance(counts.get("unconfirmed"), int)
+            else ""
+        )
         lines.append(
             f"- 对比 {trend.get('previous_date')}：新增 {counts.get('new', 0)}，"
             f"历史未恢复 {counts.get('continuing', 0)}，今日消失 {counts.get('resolved', 0)}"
+            f"{unconfirmed_part}"
         )
-        for label, key in (("新增", "new"), ("历史未恢复", "continuing"), ("今日消失", "resolved")):
+        for label, key in (
+            ("新增", "new"),
+            ("历史未恢复", "continuing"),
+            ("今日消失", "resolved"),
+            ("未确认", "unconfirmed"),
+        ):
             for row in trend.get(key) or []:
                 port = f" {row.get('port')}" if row.get("port") else ""
                 days = row.get("consecutive_days")
                 days_text = f" 连续 {days} 天" if days else ""
+                reason = row.get("reason_label") if key == "unconfirmed" else None
+                reason_text = f"（{reason}）" if reason else ""
                 lines.append(
-                    f"- {label}{days_text} {row.get('hostname')}{port}：{row.get('problem')}"
+                    f"- {label}{reason_text}{days_text} {row.get('hostname')}{port}：{row.get('problem')}"
                 )
         for row in trend.get("resources") or []:
             cpu_d = row.get("cpu_delta")
