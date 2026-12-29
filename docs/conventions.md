@@ -409,7 +409,7 @@ cast(Any, self.transport)._send_message(msg)
 - Dependabot 的 npm PR 要在同一分支重建并提交 `frontend/dist/`，否则 CI `frontend` 的 dist 校验不过；Dependabot PR 不要求改 `PROGRESS.md` / `CHANGELOG.md`
 - 不引入 netmiko
 - 不引入 ntc-templates；解析自研
-- 现有运行时依赖：paramiko、PyYAML、**jinja2**（日报）、**openpyxl**（登记表）
+- 现有运行时依赖：paramiko、PyYAML、**jinja2**（日报）、**openpyxl**（登记表）、**cryptography**（平台状态备份的 AES-256-GCM，LAN-277）
 - 新增依赖先评估（LAN-205），五项都过才可以加，结果写进 PR 正文：
   1. 许可证允许随本项目使用（MIT / BSD / Apache-2.0 等）
   2. 仍在维护：近一年有发布或修复
