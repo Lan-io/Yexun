@@ -5,6 +5,7 @@ Synthetic trees only. Does not read a production root and does not execute any r
 
 from __future__ import annotations
 
+import errno
 import getpass
 import hashlib
 import json
@@ -114,6 +115,17 @@ def _auth_db(path: Path, extra: tuple[tuple[str, str], ...] = ()) -> None:
         )
     conn.commit()
     conn.close()
+
+
+def _super_trailer(name: str) -> bytes:
+    """SQLite super-journal trailer. The checksum treats each byte as signed."""
+    raw = os.fsencode(name)
+    total = 0
+    for byte in raw:
+        signed = byte - 256 if byte >= 128 else byte
+        total = (total + signed) & 0xFFFFFFFF
+    magic = bytes.fromhex("d9d505f920a163d7")
+    return (1).to_bytes(4, "big") + raw + len(raw).to_bytes(4, "big") + total.to_bytes(4, "big") + magic
 
 
 def _rows(path: Path, table: str) -> list[tuple[object, ...]]:
@@ -1725,6 +1737,299 @@ class PlatformBackupTests(unittest.TestCase):
         self.assertEqual(kept_rows, 299)
         self.assertEqual(dirty_rows, 0)
         self.assertEqual(label, (committed,))
+
+    def _crash_hot_delete_journal(self, db: Path) -> str:
+        committed = "COMMITTED-KEEP-" + ("A" * 400)
+        conn = sqlite3.connect(db)
+        conn.execute("PRAGMA journal_mode=DELETE")
+        conn.execute("CREATE TABLE marker (id INTEGER PRIMARY KEY, label TEXT)")
+        for row_id in range(1, 300):
+            conn.execute("INSERT INTO marker VALUES (?, ?)", (row_id, committed))
+        conn.commit()
+        conn.close()
+        script = db.with_name(db.name + "-crash.py")
+        script.write_bytes(
+            "\n".join(
+                [
+                    "import os, signal, sqlite3, sys",
+                    "con = sqlite3.connect(sys.argv[1])",
+                    'con.execute("PRAGMA journal_mode=DELETE")',
+                    'con.execute("PRAGMA synchronous=FULL")',
+                    'con.execute("PRAGMA cache_size=8")',
+                    'con.execute("PRAGMA cache_spill=1")',
+                    'con.execute("BEGIN EXCLUSIVE")',
+                    'dirty = "UNCOMMITTED-DIRTY-" + ("Z" * 400)',
+                    'con.execute("UPDATE marker SET label=?", (dirty,))',
+                    'os.kill(os.getpid(), getattr(signal, "SIGKILL", signal.SIGTERM))',
+                    "",
+                ]
+            ).encode("ascii")
+        )
+        crashed = subprocess.run([sys.executable, str(script), str(db)], check=False)
+        journal = Path(str(db) + "-journal")
+        self.assertNotEqual(crashed.returncode, 0)
+        self.assertTrue(journal.is_file())
+        self.assertEqual(journal.read_bytes()[:8], bytes.fromhex("d9d505f920a163d7"))
+        self.assertIn(b"UNCOMMITTED-DIRTY", db.read_bytes())
+        return committed
+
+    def _marker_counts(self, path: Path) -> tuple[int, int, int]:
+        conn = sqlite3.connect(path)
+        try:
+            row = conn.execute(
+                "SELECT COUNT(*), SUM(label LIKE 'COMMITTED-KEEP%'), SUM(label LIKE 'UNCOMMITTED-DIRTY%') FROM marker"
+            ).fetchone()
+        finally:
+            conn.close()
+        if row is None:
+            raise AssertionError("marker query failed")
+        return int(row[0]), int(row[1]), int(row[2])
+
+    def _reserved_lock_is_held(self, path: Path) -> bool:
+        """Independent of the library helper. True only when the RESERVED byte is taken."""
+        if sys.platform == "win32":
+            return self._windows_reserved_lock_is_held(path)
+        if sys.platform != "darwin" and not sys.platform.startswith("linux"):
+            raise AssertionError("no independent lock probe")
+        import importlib
+
+        fcntl_mod = importlib.import_module("fcntl")
+        fd = os.open(path, os.O_RDWR | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            try:
+                fcntl_mod.lockf(fd, fcntl_mod.LOCK_EX | fcntl_mod.LOCK_NB, 1, 0x40000001, os.SEEK_SET)
+            except OSError as exc:
+                if exc.errno in (errno.EACCES, errno.EAGAIN) or exc.errno == getattr(errno, "EWOULDBLOCK", -1):
+                    return True
+                raise
+            fcntl_mod.lockf(fd, fcntl_mod.LOCK_UN, 1, 0x40000001, os.SEEK_SET)
+            return False
+        finally:
+            os.close(fd)
+
+    def _windows_reserved_lock_is_held(self, path: Path) -> bool:
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+
+        class _Overlapped(ctypes.Structure):
+            _fields_ = [
+                ("Internal", ctypes.c_void_p),
+                ("InternalHigh", ctypes.c_void_p),
+                ("Offset", wintypes.DWORD),
+                ("OffsetHigh", wintypes.DWORD),
+                ("hEvent", wintypes.HANDLE),
+            ]
+
+        fd = os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0))
+        try:
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            lock_file = kernel.LockFileEx
+            unlock_file = kernel.UnlockFileEx
+            signature = [
+                wintypes.HANDLE,
+                wintypes.DWORD,
+                wintypes.DWORD,
+                wintypes.DWORD,
+                wintypes.DWORD,
+                ctypes.POINTER(_Overlapped),
+            ]
+            lock_file.argtypes = signature
+            lock_file.restype = wintypes.BOOL
+            unlock_file.argtypes = signature
+            unlock_file.restype = wintypes.BOOL
+            overlapped = _Overlapped()
+            overlapped.Offset = 0x40000001 & 0xFFFFFFFF
+            overlapped.OffsetHigh = 0
+            handle = wintypes.HANDLE(msvcrt.get_osfhandle(fd))
+            ctypes.set_last_error(0)
+            acquired = lock_file(handle, 0x00000001, 0, 1, 0, ctypes.byref(overlapped))
+            if acquired:
+                unlock_file(handle, 0, 1, 0, ctypes.byref(overlapped))
+                return False
+            return ctypes.get_last_error() == 33
+        finally:
+            os.close(fd)
+
+    def test_active_rollback_transaction_is_not_a_hot_journal(self) -> None:
+        db = self.base / "active.db"
+        committed = "COMMITTED-KEEP-" + ("A" * 400)
+        conn = sqlite3.connect(db)
+        conn.execute("PRAGMA journal_mode=DELETE")
+        conn.execute("CREATE TABLE marker (id INTEGER PRIMARY KEY, label TEXT)")
+        for row_id in range(1, 300):
+            conn.execute("INSERT INTO marker VALUES (?, ?)", (row_id, committed))
+        conn.commit()
+        conn.close()
+        script = self.base / "active-writer.py"
+        script.write_bytes(
+            "\n".join(
+                [
+                    "import sqlite3, sys, time",
+                    "db, ready = sys.argv[1], sys.argv[2]",
+                    "con = sqlite3.connect(db)",
+                    'con.execute("PRAGMA journal_mode=DELETE")',
+                    'con.execute("PRAGMA synchronous=FULL")',
+                    'con.execute("PRAGMA cache_size=8")',
+                    'con.execute("PRAGMA cache_spill=1")',
+                    'con.execute("BEGIN EXCLUSIVE")',
+                    'dirty = "UNCOMMITTED-DIRTY-" + ("Z" * 400)',
+                    'con.execute("UPDATE marker SET label=?", (dirty,))',
+                    'open(ready, "wb").write(b"ready")',
+                    "time.sleep(60)",
+                    "",
+                ]
+            ).encode("ascii")
+        )
+        ready = self.base / "active-ready"
+        proc = subprocess.Popen([sys.executable, str(script), str(db), str(ready)])
+        journal = Path(str(db) + "-journal")
+        try:
+            deadline = time.perf_counter() + 10
+            while not ready.is_file():
+                if proc.poll() is not None:
+                    raise AssertionError("writer exited before the transaction was held")
+                if time.perf_counter() > deadline:
+                    raise AssertionError("writer did not spill")
+                time.sleep(0.05)
+            self.assertTrue(journal.is_file())
+            self.assertEqual(journal.read_bytes()[:8], bytes.fromhex("d9d505f920a163d7"))
+            self.assertIn(b"UNCOMMITTED-DIRTY", db.read_bytes())
+            self.assertTrue(self._reserved_lock_is_held(db))
+            self.assertTrue(platform_state._sqlite_reserved_lock_held(db))
+            source_db = db.read_bytes()
+            source_journal = journal.read_bytes()
+            dest = self.base / "active-snap.db"
+            staged: list[Path] = []
+            real_stage = platform_state._stage_sqlite_copy
+
+            def _spy_stage(src: Path) -> tuple[Path, Path]:
+                staged.append(src)
+                return real_stage(src)
+
+            started = time.perf_counter()
+            with patch("aion.backup.platform_state._stage_sqlite_copy", _spy_stage):
+                with self.assertRaises(BackupError) as caught:
+                    snapshot_sqlite(db, dest, require_auth_tables=False)
+            self.assertLess(time.perf_counter() - started, 5.0)
+            self.assertIn("writer", str(caught.exception))
+            self.assertEqual(staged, [])
+            self.assertFalse(dest.exists())
+            self.assertFalse(any(self.base.glob("active-snap.db*")))
+            self.assertEqual(db.read_bytes(), source_db)
+            self.assertEqual(journal.read_bytes(), source_journal)
+            self.assertIn(b"UNCOMMITTED-DIRTY", source_db)
+            self.assertTrue(proc.poll() is None)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=5)
+
+    def test_super_journal_changes_hot_recovery(self) -> None:
+        source = self.base / "super-src.db"
+        self._crash_hot_delete_journal(source)
+        source_db = source.read_bytes()
+        source_journal = Path(str(source) + "-journal").read_bytes()
+
+        def plant(name: str, master: str) -> tuple[Path, Path]:
+            case = self.base / name
+            case.mkdir()
+            copy = case / "hot.db"
+            copy.write_bytes(source_db)
+            journal = Path(str(copy) + "-journal")
+            journal.write_bytes(source_journal + _super_trailer(master))
+            return copy, journal
+
+        missing_dir = self.base / "missing-master-dir"
+        missing_dir.mkdir()
+        missing = missing_dir / "gone.mj"
+        copy, journal = plant("super-missing", str(missing))
+        before_db = copy.read_bytes()
+        before_journal = journal.read_bytes()
+        dest = self.base / "super-missing-snap.db"
+        info = snapshot_sqlite(copy, dest, require_auth_tables=False)
+        self.assertEqual(info["integrity"], "ok")
+        total, kept, dirty = self._marker_counts(dest)
+        self.assertEqual(total, 299)
+        self.assertGreater(dirty, 0)
+        self.assertGreater(kept, 0)
+        self.assertIn(b"UNCOMMITTED-DIRTY", dest.read_bytes())
+        self.assertEqual(copy.read_bytes(), before_db)
+        self.assertEqual(journal.read_bytes(), before_journal)
+        self.assertFalse(missing.exists())
+
+        master = self.base / "present-master" / "db.mj"
+        master.parent.mkdir()
+        master_bytes = b"master-journal-bytes"
+        master.write_bytes(master_bytes)
+        copy, journal = plant("super-present", str(master))
+        before_db = copy.read_bytes()
+        before_journal = journal.read_bytes()
+        dest = self.base / "super-present-snap.db"
+        info = snapshot_sqlite(copy, dest, require_auth_tables=False)
+        self.assertEqual(info["integrity"], "ok")
+        total, kept, dirty = self._marker_counts(dest)
+        self.assertEqual((total, kept, dirty), (299, 299, 0))
+        self.assertNotIn(b"UNCOMMITTED-DIRTY", dest.read_bytes())
+        self.assertEqual(copy.read_bytes(), before_db)
+        self.assertEqual(journal.read_bytes(), before_journal)
+        self.assertEqual(master.read_bytes(), master_bytes)
+
+        bad = _super_trailer(str(missing))
+        bad = bad[:-12] + b"\x00\x00\x00\x00" + bad[-8:]
+        self.assertNotEqual(bad, _super_trailer(str(missing)))
+        case = self.base / "super-badck"
+        case.mkdir()
+        copy = case / "hot.db"
+        copy.write_bytes(source_db)
+        journal = Path(str(copy) + "-journal")
+        journal.write_bytes(source_journal + bad)
+        before_db = copy.read_bytes()
+        before_journal = journal.read_bytes()
+        dest = self.base / "super-badck-snap.db"
+        info = snapshot_sqlite(copy, dest, require_auth_tables=False)
+        self.assertEqual(info["integrity"], "ok")
+        self.assertEqual(self._marker_counts(dest), (299, 299, 0))
+        self.assertEqual(copy.read_bytes(), before_db)
+        self.assertEqual(journal.read_bytes(), before_journal)
+
+        refused = {
+            "relative": "relative-master.mj",
+            "directory": str(self.base / "super-dir.mj"),
+        }
+        (self.base / "super-dir.mj").mkdir()
+        link_target = self.base / "super-link-target.bin"
+        link_target.write_bytes(b"SUPER-LINK-TARGET")
+        link = self.base / "super-link.mj"
+        os.symlink(link_target, link)
+        refused["symlink"] = str(link)
+        for name, master_name in refused.items():
+            with self.subTest(name=name):
+                copy, journal = plant(f"super-{name}", master_name)
+                before_db = copy.read_bytes()
+                before_journal = journal.read_bytes()
+                dest = self.base / f"super-{name}-snap.db"
+                staged: list[Path] = []
+                real_stage = platform_state._stage_sqlite_copy
+
+                def _spy_stage(src: Path) -> tuple[Path, Path]:
+                    staged.append(src)
+                    return real_stage(src)
+
+                with patch("aion.backup.platform_state._stage_sqlite_copy", _spy_stage):
+                    with self.assertRaises(BackupError) as caught:
+                        snapshot_sqlite(copy, dest, require_auth_tables=False)
+                if name == "symlink":
+                    self.assertIn("symlink", str(caught.exception))
+                else:
+                    self.assertIn("journal", str(caught.exception))
+                self.assertEqual(staged, [])
+                self.assertFalse(dest.exists())
+                self.assertEqual(copy.read_bytes(), before_db)
+                self.assertEqual(journal.read_bytes(), before_journal)
+        self.assertEqual(link_target.read_bytes(), b"SUPER-LINK-TARGET")
+        self.assertEqual(source.read_bytes(), source_db)
+        self.assertEqual(Path(str(source) + "-journal").read_bytes(), source_journal)
 
     def test_zeroed_rollback_journal_keeps_the_committed_rows(self) -> None:
         db = self.base / "settled.db"

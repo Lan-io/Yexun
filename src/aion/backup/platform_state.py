@@ -1047,11 +1047,15 @@ def _sqlite_ro_uri(src: Path) -> str:
     return src.resolve().as_uri() + "?mode=ro"
 
 
-def _connect_sqlite_ro(src: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(_sqlite_ro_uri(src), uri=True, timeout=10)
+def _connect_sqlite_ro(src: Path, *, timeout: float = 10) -> sqlite3.Connection:
+    """Open ``src`` read-only. ``timeout`` of 0 does not wait on a writer."""
+    conn = sqlite3.connect(_sqlite_ro_uri(src), uri=True, timeout=timeout)
     try:
         conn.execute("PRAGMA query_only = ON")
-        conn.execute("PRAGMA busy_timeout=10000")
+        if timeout <= 0:
+            conn.execute("PRAGMA busy_timeout=0")
+        else:
+            conn.execute("PRAGMA busy_timeout=10000")
     except sqlite3.Error:
         conn.close()
         raise
@@ -1061,23 +1065,246 @@ def _connect_sqlite_ro(src: Path) -> sqlite3.Connection:
 # Rollback-journal header magic. A zeroed header is SQLite's commit record.
 _JOURNAL_MAGIC = bytes.fromhex("d9d505f920a163d7")
 _JOURNAL_HEADER = 512
+# sqlite os.h: PENDING_BYTE is 0x40000000. RESERVED_BYTE is the next byte.
+# EXCLUSIVE covers that byte as well. hasHotJournal is false while it is held.
+_SQLITE_RESERVED_BYTE = 0x40000001
+# sqlite3_vfs.mxPathname. A longer recorded name is not a super-journal.
+_SUPER_NAME_LIMIT = 260 * 4 if sys.platform == "win32" else 512
+_WIN_LOCKFILE_FAIL_IMMEDIATELY = 0x00000001
+_WIN_ERROR_LOCK_VIOLATION = 33
 
 
-def _rollback_journal_kind(src: Path) -> str:
-    """Classify ``src``'s ``-journal`` without writing it.
+def _signed_name_checksum(name: bytes) -> int:
+    """SQLite super-journal checksum. Each byte is a signed 8-bit value."""
+    total = 0
+    for byte in name:
+        signed = byte - 256 if byte >= 128 else byte
+        total = (total + signed) & 0xFFFFFFFF
+    return total
 
-    ``none`` means there is no journal, or the file is empty. ``hot`` means the
-    header magic is present and SQLite must roll the private copy back. ``settled``
-    means the first eight bytes are zero, which is a finished commit.
 
-    A short journal, or a header that is neither the magic nor zeros, cannot be
-    applied safely. That fails closed. A symlink was already rejected.
+def _super_path_is_absolute(name: bytes) -> bool:
+    """True for a fully qualified path. Drive-relative and POSIX-relative paths are not."""
+    if not name or b"\x00" in name:
+        return False
+    if sys.platform == "win32":
+        if name.startswith(b"\\\\") or name.startswith(b"//"):
+            return True
+        return (
+            len(name) >= 3
+            and name[0:1].isalpha()
+            and name[1:2] == b":"
+            and name[2:3] in (b"\\", b"/")
+        )
+    return name.startswith(b"/")
+
+
+def _super_target_action(name: bytes) -> tuple[str, Path | None]:
+    """Classify a super-journal path without opening or following it.
+
+    ``file`` plus the path means a regular file is there, so playback must roll
+    back. ``keep`` means the final component is absent, which is SQLite's
+    finished multi-database commit: do not roll the pages back. Anything that
+    is not a proven absolute regular file, including a symlink, fails closed.
+    """
+    if not _super_path_is_absolute(name):
+        raise BackupError("sqlite journal cannot be recovered")
+    text = os.fsdecode(name)
+    path = Path(text)
+    # ".." would make the recorded path ambiguous. Ancestors may be directory
+    # symlinks (/tmp, /var); only the final entry is refused when it is a link.
+    if any(part == ".." for part in path.parts) or path.parent == path:
+        raise BackupError("sqlite journal cannot be recovered")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        parent = path.parent
+        try:
+            parent_info = parent.lstat()
+        except OSError:
+            raise BackupError("sqlite journal cannot be recovered") from None
+        if _is_reparse(parent) or not stat.S_ISDIR(parent_info.st_mode):
+            raise BackupError("sqlite journal cannot be recovered")
+        return "keep", None
+    except OSError:
+        raise BackupError("sqlite journal cannot be recovered") from None
+    if _is_reparse(path):
+        raise BackupError("refusing to follow a symlink")
+    if not stat.S_ISREG(info.st_mode):
+        raise BackupError("sqlite journal cannot be recovered")
+    return "file", path
+
+
+def _super_journal_action(fd: int, size: int) -> tuple[str, Path | None]:
+    """Read the trailer SQLite's ``readSuperJournal`` uses.
+
+    A missing trailer, a bad checksum, or a name longer than ``mxPathname`` is
+    not a pointer. SQLite then rolls the journal back. Checksum failure is the
+    same: the bytes are corrupt, so playback must run.
+    """
+    if size < 16:
+        return "none", None
+    try:
+        os.lseek(fd, size - 16, os.SEEK_SET)
+        tail = os.read(fd, 16)
+    except OSError:
+        raise BackupError("sqlite journal cannot be recovered") from None
+    if len(tail) != 16:
+        raise BackupError("sqlite journal cannot be recovered")
+    if tail[8:16] != _JOURNAL_MAGIC:
+        return "none", None
+    name_len = int.from_bytes(tail[0:4], "big")
+    if name_len == 0 or name_len > _SUPER_NAME_LIMIT or name_len > size - 16:
+        return "none", None
+    try:
+        os.lseek(fd, size - 16 - name_len, os.SEEK_SET)
+        name = os.read(fd, name_len)
+    except OSError:
+        raise BackupError("sqlite journal cannot be recovered") from None
+    if len(name) != name_len:
+        raise BackupError("sqlite journal cannot be recovered")
+    checksum = int.from_bytes(tail[4:8], "big")
+    if checksum != _signed_name_checksum(name):
+        return "none", None
+    return _super_target_action(name)
+
+
+def _posix_reserved_lock_held(path: Path) -> bool:
+    """Non-blocking byte lock at SQLite's RESERVED offset. Uses ``fcntl``, not ``lockf``'s C API.
+
+    Python's ``fcntl.lockf`` is ``F_SETLK`` on ``struct flock``, which is the
+    lock SQLite takes. The descriptor must be writable or the call returns
+    ``EBADF`` even when the byte is free. Acquiring the byte means it was
+    free; it is released before this returns. A failure that is not "held"
+    is not treated as free.
+    """
+    import importlib
+
+    fcntl_mod: Any = importlib.import_module("fcntl")
+    flags = _binary_flags(os.O_RDWR) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise BackupError("refusing to follow a symlink") from None
+        raise BackupError("sqlite lock state is unknown") from None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise BackupError("not a regular file")
+        try:
+            fcntl_mod.lockf(
+                fd,
+                fcntl_mod.LOCK_EX | fcntl_mod.LOCK_NB,
+                1,
+                _SQLITE_RESERVED_BYTE,
+                os.SEEK_SET,
+            )
+        except OSError as exc:
+            held = exc.errno in (errno.EACCES, errno.EAGAIN)
+            if held or exc.errno == getattr(errno, "EWOULDBLOCK", -1):
+                return True
+            raise BackupError("sqlite lock state is unknown") from None
+        try:
+            fcntl_mod.lockf(fd, fcntl_mod.LOCK_UN, 1, _SQLITE_RESERVED_BYTE, os.SEEK_SET)
+        except OSError:
+            raise BackupError("sqlite lock state is unknown") from None
+        return False
+    finally:
+        os.close(fd)
+
+
+def _windows_reserved_lock_held(path: Path) -> bool:
+    """``LockFileEx`` on RESERVED_BYTE, matching ``winCheckReservedLock``.
+
+    The probe is shared and immediate. Success means the byte was free, and
+    the lock is dropped before this returns. ``ERROR_LOCK_VIOLATION`` means a
+    writer holds RESERVED or EXCLUSIVE. Any other failure is not "free".
+    """
+    import msvcrt
+
+    class _Overlapped(ctypes.Structure):
+        _fields_ = [
+            ("Internal", ctypes.c_void_p),
+            ("InternalHigh", ctypes.c_void_p),
+            ("Offset", wintypes.DWORD),
+            ("OffsetHigh", wintypes.DWORD),
+            ("hEvent", wintypes.HANDLE),
+        ]
+
+    flags = _binary_flags(os.O_RDWR) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise BackupError("refusing to follow a symlink") from None
+        raise BackupError("sqlite lock state is unknown") from None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise BackupError("not a regular file")
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        lock_file = kernel.LockFileEx
+        unlock_file = kernel.UnlockFileEx
+        signature = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            ctypes.POINTER(_Overlapped),
+        ]
+        lock_file.argtypes = signature
+        lock_file.restype = wintypes.BOOL
+        unlock_file.argtypes = signature
+        unlock_file.restype = wintypes.BOOL
+        overlapped = _Overlapped()
+        overlapped.Offset = _SQLITE_RESERVED_BYTE & 0xFFFFFFFF
+        overlapped.OffsetHigh = (_SQLITE_RESERVED_BYTE >> 32) & 0xFFFFFFFF
+        handle = wintypes.HANDLE(msvcrt.get_osfhandle(fd))
+        ctypes.set_last_error(0)
+        acquired = lock_file(
+            handle,
+            _WIN_LOCKFILE_FAIL_IMMEDIATELY,
+            0,
+            1,
+            0,
+            ctypes.byref(overlapped),
+        )
+        if acquired:
+            if not unlock_file(handle, 0, 1, 0, ctypes.byref(overlapped)):
+                raise BackupError("sqlite lock state is unknown")
+            return False
+        if ctypes.get_last_error() == _WIN_ERROR_LOCK_VIOLATION:
+            return True
+        raise BackupError("sqlite lock state is unknown")
+    finally:
+        os.close(fd)
+
+
+def _sqlite_reserved_lock_held(path: Path) -> bool:
+    """True when some process holds SQLite's RESERVED lock or a stronger one."""
+    if sys.platform == "win32":
+        return _windows_reserved_lock_held(path)
+    if sys.platform == "darwin" or sys.platform.startswith("linux"):
+        return _posix_reserved_lock_held(path)
+    raise BackupError("sqlite lock state is unknown")
+
+
+def _rollback_journal_state(src: Path) -> tuple[str, Path | None]:
+    """Classify ``src``'s rollback journal without writing the source.
+
+    ``none`` is no journal, or an empty one. ``settled`` is a zeroed header.
+    ``hot`` is a crash leftover: magic is present, nobody holds RESERVED, and
+    playback must roll back. The path, when set, is a regular super-journal
+    file that playback will consult. ``committed`` is a valid super-journal
+    pointer whose file is already gone, so the pages on disk are the commit.
+    ``active`` means a writer still holds RESERVED or EXCLUSIVE. That is not a
+    crashed file. An unproven super-journal path fails closed.
     """
     candidate = Path(str(src) + "-journal")
     try:
         info = candidate.lstat()
     except FileNotFoundError:
-        return "none"
+        return "none", None
     except OSError:
         raise BackupError("sqlite sidecar is unreadable") from None
     if _is_reparse(candidate):
@@ -1085,27 +1312,40 @@ def _rollback_journal_kind(src: Path) -> str:
     if not stat.S_ISREG(info.st_mode):
         raise BackupError("not a regular file")
     if info.st_size == 0:
-        return "none"
+        return "none", None
     if info.st_size < _JOURNAL_HEADER:
         raise BackupError("sqlite journal cannot be recovered")
     fd = _open_regular(candidate)
     try:
-        opened_size = os.fstat(fd).st_size
-        blob = os.read(fd, 28)
+        opened = os.fstat(fd)
+        if not stat.S_ISREG(opened.st_mode) or opened.st_size < _JOURNAL_HEADER:
+            raise BackupError("sqlite journal cannot be recovered")
+        header = os.read(fd, 28)
+        if len(header) != 28:
+            raise BackupError("sqlite journal cannot be recovered")
+        magic = header[:8]
+        # A zeroed header is the commit record. The sector field is zero as well.
+        if magic == b"\x00" * 8:
+            return "settled", None
+        if magic != _JOURNAL_MAGIC:
+            raise BackupError("sqlite journal cannot be recovered")
+        sector = int.from_bytes(header[20:24], "big")
+        if sector < 512 or sector > 65536 or sector & (sector - 1) or opened.st_size < sector:
+            raise BackupError("sqlite journal cannot be recovered")
+        action, super_path = _super_journal_action(fd, opened.st_size)
     finally:
         os.close(fd)
-    if len(blob) != 28 or opened_size < _JOURNAL_HEADER:
-        raise BackupError("sqlite journal cannot be recovered")
-    magic = blob[:8]
-    # A zeroed header is the commit record. The sector field is zero as well.
-    if magic == b"\x00" * 8:
-        return "settled"
-    if magic != _JOURNAL_MAGIC:
-        raise BackupError("sqlite journal cannot be recovered")
-    sector = int.from_bytes(blob[20:24], "big")
-    if sector < 512 or sector > 65536 or sector & (sector - 1) or opened_size < sector:
-        raise BackupError("sqlite journal cannot be recovered")
-    return "hot"
+    if _sqlite_reserved_lock_held(src):
+        return "active", None
+    if action == "keep":
+        return "committed", None
+    return "hot", super_path
+
+
+def _rollback_journal_kind(src: Path) -> str:
+    """Journal class only. See ``_rollback_journal_state``."""
+    kind, _super_path = _rollback_journal_state(src)
+    return kind
 
 
 def _reject_sqlite_sidecars(src: Path) -> None:
@@ -1187,28 +1427,101 @@ def _recreate_private_db(dest: Path) -> None:
     restrict_private(dest)
 
 
+# sqlite3_backup_step keeps retrying SQLITE_BUSY. These codes stop that loop.
+_SQLITE_BUSY = 5
+_SQLITE_LOCKED = 6
+
+
+def _abort_if_backup_busy(status: int, _remaining: int, _page_count: int) -> None:
+    """Stop ``Connection.backup`` when the source is locked.
+
+    CPython retries ``SQLITE_BUSY`` until the lock disappears, even when
+    ``sleep`` is 0. A live writer must not be waited out.
+    """
+    if status in (_SQLITE_BUSY, _SQLITE_LOCKED):
+        raise BackupError("sqlite writer is active")
+
+
 def _copy_via_backup(
     src_conn: sqlite3.Connection,
     dest: Path,
     *,
     pages: int,
     sleep: float,
+    progress: Callable[[int, int, int], None] | None = None,
 ) -> sqlite3.Connection:
     dest_conn = sqlite3.connect(str(dest), timeout=10)
     try:
         dest_conn.execute("PRAGMA busy_timeout=10000")
-        src_conn.backup(dest_conn, pages=pages, sleep=sleep)
-    except sqlite3.Error:
+        src_conn.backup(dest_conn, pages=pages, sleep=sleep, progress=progress)
+    except (sqlite3.Error, BackupError):
         dest_conn.close()
         raise
     return dest_conn
 
 
-def _open_staged_sqlite(staged: Path) -> sqlite3.Connection:
-    """Open a private copy and let SQLite roll back a hot journal on that copy.
+def _staged_journal_still_hot(staged: Path) -> bool:
+    """True when the private ``-journal`` still starts with the hot magic."""
+    candidate = Path(str(staged) + "-journal")
+    try:
+        info = candidate.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        raise BackupError("sqlite journal was not recovered") from None
+    if _is_reparse(candidate) or not stat.S_ISREG(info.st_mode) or info.st_size < 8:
+        raise BackupError("sqlite journal was not recovered")
+    fd = _open_regular(candidate)
+    try:
+        return os.read(fd, 8) == _JOURNAL_MAGIC
+    finally:
+        os.close(fd)
 
-    ``query_only`` is set only after ``integrity_check``. A ``-journal`` that is
-    still hot, or that cannot be classified, means recovery did not finish.
+
+def _rewrite_super_trailer(blob: bytes, new_name: bytes) -> bytes:
+    """Point a private journal copy at a private super-journal file.
+
+    SQLite may delete the super-journal after playback. The rewritten name is
+    only in the copy, so that delete cannot reach the original file.
+    """
+    if b"\x00" in new_name or not new_name or len(new_name) > _SUPER_NAME_LIMIT:
+        raise BackupError("sqlite journal cannot be recovered")
+    if len(blob) < 20 or blob[-8:] != _JOURNAL_MAGIC:
+        raise BackupError("sqlite journal cannot be recovered")
+    name_len = int.from_bytes(blob[-16:-12], "big")
+    # 4-byte page number, name, 4-byte length, 4-byte checksum, 8-byte magic.
+    if name_len <= 0 or name_len > len(blob) - 20:
+        raise BackupError("sqlite journal cannot be recovered")
+    name_at = len(blob) - 16 - name_len
+    checksum = _signed_name_checksum(new_name)
+    return blob[:name_at] + new_name + len(new_name).to_bytes(4, "big") + checksum.to_bytes(4, "big") + blob[-8:]
+
+
+def _retarget_super_journal(staged: Path, super_path: Path, directory: Path) -> None:
+    """Copy the master journal into ``directory`` and retarget the private journal."""
+    if _is_reparse(super_path):
+        raise BackupError("refusing to follow a symlink")
+    try:
+        info = super_path.lstat()
+    except OSError:
+        raise BackupError("sqlite journal cannot be recovered") from None
+    if not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
+        raise BackupError("sqlite journal cannot be recovered")
+    payload = read_regular_file(super_path)
+    private_super = directory / "master-journal"
+    _write_new_private(private_super, payload)
+    journal = Path(str(staged) + "-journal")
+    rewritten = _rewrite_super_trailer(read_regular_file(journal), os.fsencode(str(private_super)))
+    journal.unlink()
+    _write_new_private(journal, rewritten)
+
+
+def _open_staged_sqlite(staged: Path) -> sqlite3.Connection:
+    """Open a private copy and let SQLite finish journal playback on that copy.
+
+    ``query_only`` is set only after ``integrity_check``. A ``-journal`` that
+    still starts with the hot magic was not finished, whether playback should
+    have rolled it back or left the pages in place.
     """
     conn = sqlite3.connect(str(staged), timeout=10)
     try:
@@ -1216,7 +1529,7 @@ def _open_staged_sqlite(staged: Path) -> sqlite3.Connection:
         rows = [row[0] for row in conn.execute("PRAGMA integrity_check")]
         if rows != ["ok"]:
             raise BackupError("integrity_check failed")
-        if _rollback_journal_kind(staged) == "hot":
+        if _staged_journal_still_hot(staged):
             raise BackupError("sqlite journal was not recovered")
         conn.execute("PRAGMA query_only = ON")
     except BaseException:
@@ -1238,16 +1551,18 @@ def snapshot_sqlite(
     The source is opened ``mode=ro`` with ``PRAGMA query_only = ON``. Existing
     ``-wal``, ``-shm``, and ``-journal`` symlinks or Windows reparse points are
     refused before that open, and again before the staged copy. A regular
-    ``-journal`` that is not a hot header or a zeroed commit header fails closed.
-    A hot journal cannot be rolled back through the read-only connection. That
-    path, and a cold WAL whose ``backup()`` cannot create ``-shm``, copies the
-    database and its regular sidecars into a private directory. SQLite applies
-    the hot journal only to that copy. The source files are not written.
+    ``-journal`` that is not a hot header, a zeroed commit header, or a proven
+    super-journal state fails closed. A writer that still holds RESERVED or
+    EXCLUSIVE is not a crashed file: the backup either takes SQLite's own
+    non-blocking snapshot, or it is refused. It is not copied by reading the
+    files. A hot journal, and a cold WAL whose ``backup()`` cannot create
+    ``-shm``, is copied into a private directory. SQLite applies the hot
+    journal only to that copy. The source files are not written.
     """
     if _is_reparse(src) or not src.is_file():
         raise BackupError("sqlite source is missing")
     _reject_sqlite_sidecars(src)
-    journal_kind = _rollback_journal_kind(src)
+    journal_kind, super_path = _rollback_journal_state(src)
     if dest.exists() or _is_reparse(dest):
         raise BackupError("snapshot target already exists")
     fd = os.open(dest, _binary_flags(os.O_CREAT | os.O_EXCL | os.O_RDWR), 0o600)
@@ -1258,12 +1573,25 @@ def snapshot_sqlite(
     try:
         restrict_private(dest)
         try:
-            src_conn = _connect_sqlite_ro(src)
-            dest_conn = _copy_via_backup(src_conn, dest, pages=pages, sleep=sleep)
+            if journal_kind == "active":
+                src_conn = _connect_sqlite_ro(src, timeout=0)
+                dest_conn = _copy_via_backup(
+                    src_conn,
+                    dest,
+                    pages=pages,
+                    sleep=0.0,
+                    progress=_abort_if_backup_busy,
+                )
+            else:
+                src_conn = _connect_sqlite_ro(src)
+                dest_conn = _copy_via_backup(src_conn, dest, pages=pages, sleep=sleep)
             # A read-only backup of a hot journal would keep the uncommitted pages.
             if journal_kind == "hot":
                 raise sqlite3.OperationalError("hot rollback journal")
         except sqlite3.OperationalError:
+            # An active writer is not recovered by an unlocked file copy.
+            if journal_kind == "active":
+                raise BackupError("sqlite writer is active")
             # mode=ro can open a cold WAL, then backup() fails while creating -shm.
             # A hot rollback journal fails the read-only open and is recovered below.
             if src_conn is not None:
@@ -1272,8 +1600,15 @@ def snapshot_sqlite(
             if dest_conn is not None:
                 dest_conn.close()
                 dest_conn = None
+            if journal_kind in ("hot", "committed") and _sqlite_reserved_lock_held(src):
+                raise BackupError("sqlite writer is active")
             _recreate_private_db(dest)
             staging, staged = _stage_sqlite_copy(src)
+            if journal_kind == "hot" and super_path is not None:
+                _retarget_super_journal(staged, super_path, staging)
+            later_kind, later_path = _rollback_journal_state(src)
+            if later_kind != journal_kind or later_path != super_path:
+                raise BackupError("sqlite journal cannot be recovered")
             src_conn = _open_staged_sqlite(staged)
             dest_conn = _copy_via_backup(src_conn, dest, pages=pages, sleep=sleep)
         if dest_conn is None:
