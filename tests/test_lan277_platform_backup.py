@@ -993,7 +993,17 @@ class PlatformBackupTests(unittest.TestCase):
         self.assertNotIn(b'{"from":"data-root"}', self.archive.read_bytes() if self.archive.exists() else b"")
         self.assertFalse(self.archive.exists())
 
-        os.chmod(data_root, 0)
+        if sys.platform == "win32":
+            user = os.environ.get("USERNAME", "")
+            denied = subprocess.run(
+                ["icacls", str(data_root), "/deny", f"{user}:(R)"],
+                check=False,
+                capture_output=True,
+            )
+            if denied.returncode != 0:
+                raise AssertionError("icacls deny failed")
+        else:
+            os.chmod(data_root, 0)
         try:
             _write(
                 self.root / "config" / "settings.yaml",
@@ -1010,7 +1020,14 @@ class PlatformBackupTests(unittest.TestCase):
             self.assertIn("unreadable", str(unreadable.exception))
             self.assertFalse(self.archive.exists())
         finally:
-            os.chmod(data_root, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            if sys.platform == "win32":
+                subprocess.run(
+                    ["icacls", str(data_root), "/remove:d", os.environ.get("USERNAME", "")],
+                    check=False,
+                    capture_output=True,
+                )
+            else:
+                os.chmod(data_root, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
 
     def test_separation_covers_data_root_and_nested_directories(self) -> None:
         self._plant()
@@ -1326,12 +1343,29 @@ class PlatformBackupTests(unittest.TestCase):
         cold_before = cold.read_bytes()
         wal_before = Path(str(cold) + "-wal").read_bytes()
         listing = sorted(path.name for path in cold_dir.iterdir())
-        os.chmod(cold_dir, 0o555)
+        if sys.platform == "win32":
+            user = os.environ.get("USERNAME", "")
+            denied = subprocess.run(
+                ["icacls", str(cold_dir), "/deny", f"{user}:(W)"],
+                check=False,
+                capture_output=True,
+            )
+            if denied.returncode != 0:
+                raise AssertionError("icacls deny failed")
+        else:
+            os.chmod(cold_dir, 0o555)
         try:
             cold_dest = self.base / "cold-snap.db"
             snapshot_sqlite(cold, cold_dest, require_auth_tables=False)
         finally:
-            os.chmod(cold_dir, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            if sys.platform == "win32":
+                subprocess.run(
+                    ["icacls", str(cold_dir), "/remove:d", os.environ.get("USERNAME", "")],
+                    check=False,
+                    capture_output=True,
+                )
+            else:
+                os.chmod(cold_dir, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
         self.assertEqual(cold.read_bytes(), cold_before)
         self.assertEqual(Path(str(cold) + "-wal").read_bytes(), wal_before)
         self.assertEqual(sorted(path.name for path in cold_dir.iterdir()), listing)
