@@ -124,8 +124,14 @@ def _field_root(root: Path) -> None:
         {
             "hostname": "HQ-9F-Core-S12700E-stack",
             "model": "S12700E-8",
+            "software_version": "5.170 (S12700E V200R019C10SPC500)",
             "serial_number": "21030000000000000006",
             "esns": ["21030000000000000006", "21030000000000000007"],
+            "field_sources": {
+                "hostname": "inventory",
+                "model": "device",
+                "software_version": "device",
+            },
         },
     )
     _write(dev / "resources.json", {"cpu": {"system_cpu_usage_percent": 7.0}, "memory": {"memory_using_percent": 14.0}})
@@ -162,8 +168,28 @@ def _field_root(root: Path) -> None:
             "device_id": "dev-01",
             "hostname": "HQ-9F-Core-S12700E-stack",
             "management_ip": "172.16.102.8",
+            "stage_error_kind": None,
             "raw_dir": "D:\\field\\raw\\2026-10-30\\dev-01",
-            "commands": [{"name": "version", "command": "display version", "ok": True, "raw_path": "D:\\field\\raw\\v.txt"}],
+            "commands": [
+                {
+                    "name": "version",
+                    "command": "display version",
+                    "section": "identity",
+                    "sections": ["identity"],
+                    "ok": True,
+                    "required": True,
+                    "raw_path": "D:\\field\\raw\\v.txt",
+                    "bytes": 512,
+                    "raw_lines": 18,
+                    "nonblank": True,
+                    "error": None,
+                    "rejected": False,
+                    "reject_status": None,
+                    "unsupported": False,
+                    "truncated": False,
+                    "duration_ms": 45,
+                }
+            ],
         },
     )
     _write(
@@ -306,6 +332,10 @@ class TestBuildDemoDataset(unittest.TestCase):
         self.assertTrue(row["management_ip"].startswith("198.18."))
         ident = json.loads((self.out / "data" / DAY / "dev-01" / "identity.json").read_text(encoding="utf-8"))
         self.assertEqual(ident["hostname"], row["hostname"])
+        self.assertEqual(
+            ident["field_sources"],
+            {"hostname": "inventory", "model": "device", "software_version": "device"},
+        )
         self.assertTrue(ident["serial_number"].startswith("DEMO"))
         self.assertEqual(ident["esns"][0], ident["serial_number"])
         analysis = json.loads((self.out / "reports" / DAY / "analysis.json").read_text(encoding="utf-8"))
@@ -314,7 +344,15 @@ class TestBuildDemoDataset(unittest.TestCase):
         self.assertIn(dev02["management_ip"], analysis["recommendations"][0])
         meta = json.loads((self.out / "data" / DAY / "dev-01" / "meta_basic.json").read_text(encoding="utf-8"))
         self.assertNotIn("raw_dir", meta)
-        self.assertNotIn("raw_path", meta["commands"][0])
+        self.assertIsNone(meta["stage_error_kind"])
+        cmd0 = meta["commands"][0]
+        self.assertNotIn("raw_path", cmd0)
+        self.assertEqual(cmd0["section"], "identity")
+        self.assertEqual(cmd0["sections"], ["identity"])
+        self.assertEqual(cmd0["raw_lines"], 18)
+        self.assertEqual(cmd0["duration_ms"], 45)
+        self.assertFalse(cmd0["rejected"])
+        self.assertFalse(cmd0["truncated"])
         iface = json.loads((self.out / "data" / DAY / "dev-01" / "interfaces.json").read_text(encoding="utf-8"))
         self.assertEqual(iface["interfaces_sample"][0]["description"], "")
 

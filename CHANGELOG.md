@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-280: Collect metadata enrichment, unified CLI reject & stage attribution (2026-12-30)
+
+- **Added** (`src/aion/collect.py`, `src/aion/ssh/client.py`, `src/aion/vendors/`, `src/aion/parsers/*_standard.py`): backward-compatible `meta_<profile>.json` / `meta.json` fields: top-level `stage_error_kind` (`ssh` / `parse` / `io` / `null`), and per-command `section`, `sections` (reusing `CollectCommand.section` and parser `inputs` without picking one section for multi-section commands like DPtech `environment`), `rejected`, `reject_status` (`confirmed_unsupported` vs `rejected_unconfirmed`), `truncated` (from actual cap / `max_more_pages`, never guessed by length), monotonic `duration_ms`, and `raw_lines` (integer count only).
+- **Added** (`src/aion/collect.py`): `identity.json` `field_sources` (`device` / `inventory` / `missing` for `hostname`, `model`, `software_version`) without changing existing values/precedence or adding `software_version` inventory fallback; `_recorded_software_version()` rejects non-`device` `field_sources.software_version` while staying compatible with legacy `identity.json`.
+- **Changed** (`src/aion/cli_reject.py`, `src/aion/parsers/h3c_basic.py`, `dptech_basic.py`, `huawei_standard.py`, `scripts/probe_*.py`): unified English/Chinese CLI reject detection with line-anchored & max-line false-positive guards, removed duplicated private `_looks_like_cli_error()` / probe regex copies, and kept `paging_disable_rejected()` separate and unchanged.
+- **Fixed** (`src/aion/demo/sanitize.py`): skipped `field_sources` in identifier learning and host-key rewriting so provenance tokens (`device` / `inventory` / `missing`) are preserved without being pseudonymized as hostnames.
+- **Docs & Tests**: updated `docs/profiles.md`, `docs/conventions.md`, `PROGRESS.md`; added `tests/test_lan280_collect_meta_cli_reject.py` and extended `tests/test_demo_sanitize.py`.
+- **Boundary**: no new SSH commands, no changes to basic command tables, parser business values, P0–P3 risk rules, host-key checks, or production/historical data; no new dependencies.
+- **Verified**: `pytest tests` (2046 passed, 64 skipped on macOS POSIX, 899 subtests passed), `pyright src scripts tests` (0 errors), `scripts/lint_markdown.py` (38 files), plus `test_readonly_commands.py`, `test_import_boundaries.py`, and `test_demo_sanitize.py`.
+
 ### LAN-279: Unify risk recovery and `unconfirmed` semantics across analysis, reports, cockpit, and AI (2026-12-29)
 
 - **Added** (`src/aion/analysis/evaluation.py`): single source of truth for whole-device collection completeness (both `basic_status == "ok"` and `standard_status == "ok"` explicitly required, including on legacy reports and `collect_fail` recovery; missing/`None`/non-`ok` status maps to `not_collected`) and per-risk section evaluation (`disappearance_reason()` returning `None`, `not_collected`, or `not_evaluated`). Sets `alarm_other` to depend only on `alarms`, preserves dual-source (`alarms` + `logs`) baseline exemption for other `alarm_*` codes (never exempting when all sources are missing), and guards against `env_power_fault` dedup suppression by `alarm_power_fault` as well as port-level partial disappearances when evaluation failed.

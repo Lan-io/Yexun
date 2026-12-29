@@ -28,6 +28,11 @@ _ENV_INPUTS = {
 _ALARM_INPUTS = {"alarms": (), "logs": ("log",)}
 _CLOCK_INPUTS = {"ntp": ("ntp",)}
 
+
+def standard_section_inputs() -> dict[str, tuple[str, ...]]:
+    """Declared standard section -> candidate command names (single source of truth)."""
+    return {**_ENV_INPUTS, **_ALARM_INPUTS, **_CLOCK_INPUTS}
+
 # | 2026-08-15 00:04:01  | Notifications | SYSM | ...
 _LOG_TS_RE = re.compile(
     r"\|?\s*(?P<date>\d{4}-\d{2}-\d{2})\s+(?P<time>\d{2}:\d{2}:\d{2})"

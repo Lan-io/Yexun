@@ -35,10 +35,18 @@ class SSHError(Exception):
     """
 
     partial: str | None
+    truncated: bool
 
-    def __init__(self, message: str, *, partial: str | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        partial: str | None = None,
+        truncated: bool = False,
+    ) -> None:
         super().__init__(message)
         self.partial = partial
+        self.truncated = bool(truncated)
 
 
 class HostKeyMismatchError(SSHError):
@@ -846,7 +854,8 @@ class SSHClient:
                 more_count += 1
                 if more_count > self.max_more_pages:
                     raise SSHError(
-                        f"Exceeded max More pages ({self.max_more_pages}) on {self.host}"
+                        f"Exceeded max More pages ({self.max_more_pages}) on {self.host}",
+                        truncated=True,
                     )
                 collected = consumed
                 screen.reset_from_visible(collected)

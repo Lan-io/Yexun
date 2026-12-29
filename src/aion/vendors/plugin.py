@@ -35,6 +35,10 @@ class VendorPlugin(Protocol):
         """
         ...
 
+    def section_inputs(self, profile: str) -> dict[str, tuple[str, ...]]:
+        """Declared parser section -> candidate logical command names for ``profile``."""
+        ...
+
     def parse(
         self,
         profile: str,

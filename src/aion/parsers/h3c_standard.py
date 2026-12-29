@@ -75,6 +75,11 @@ def h3c_supplied_alarm_names(
 _ALARM_INPUTS = {"logs": ("logbuffer",)}
 _CLOCK_INPUTS = {"ntp": ("ntp", "ntp_service")}
 
+
+def standard_section_inputs() -> dict[str, tuple[str, ...]]:
+    """Declared standard section -> candidate command names (single source of truth)."""
+    return {**_ENV_INPUTS, **h3c_plumbed_inputs(), **_ALARM_INPUTS, **_CLOCK_INPUTS}
+
 # %Aug 14 08:43:20:084 2026 hostname MSG
 _H3C_LOG_TS_RE = re.compile(
     r"%?(?P<mon>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+"
