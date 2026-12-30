@@ -1480,14 +1480,31 @@ def _is_valid_dim_dict(obj: Any) -> bool:
     return True
 
 
-def is_valid_quality(payload: Any) -> bool:
+def is_valid_quality(
+    payload: Any,
+    *,
+    expected_day: date | str | None = None,
+) -> bool:
     """Strict structural check for a ``reports/<day>/quality.json`` document."""
     if not isinstance(payload, dict):
         return False
     if _non_neg_int(payload.get("schema_version")) != QUALITY_SCHEMA_VERSION:
         return False
-    if _clean_text(payload.get("date")) is None:
+    raw_date = _clean_text(payload.get("date"))
+    if raw_date is None or len(raw_date) != 10:
         return False
+    try:
+        date.fromisoformat(raw_date)
+    except ValueError:
+        return False
+    if expected_day is not None:
+        expected_str = (
+            expected_day.isoformat()
+            if isinstance(expected_day, date)
+            else expected_day.strip()
+        )
+        if raw_date != expected_str:
+            return False
     profiles = payload.get("profiles")
     if not isinstance(profiles, dict):
         return False
@@ -1533,9 +1550,9 @@ def is_valid_quality(payload: Any) -> bool:
 
 
 def load_day_quality(day: date, *, root: Path) -> dict[str, Any] | None:
-    """Load and validate ``reports/<day>/quality.json``, or return ``None``."""
+    """Load and validate ``reports/<day>/quality.json`` for ``day``, or return ``None``."""
     _exists, payload = _load_json_checked(daily_quality_file(day, root))
-    if payload is not None and is_valid_quality(payload):
+    if payload is not None and is_valid_quality(payload, expected_day=day):
         return payload
     return None
 

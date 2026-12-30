@@ -1503,6 +1503,70 @@ class TestSqliteV3ToV4MigrationAndFaultInjection(unittest.TestCase):
                         db_path, ["2026-12-18", "2026-12-19", "2026-12-20"]
                     )
 
+    def test_mismatched_date_quality_sidecar_is_rejected_and_falls_back(self) -> None:
+        """A quality.json whose internal date disagrees with its folder day must not enter SQLite."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            days, db_path = self._build_multi_day_root(root)
+            target_day = days[2]  # 2026-12-20 (has real data/2026-12-20/ for hw-01)
+            orphan_day = date(2026, 12, 21)  # no data/2026-12-21/
+
+            # Build a structurally valid quality payload belonging to 2026-12-19 with a sentinel device
+            valid_payload = load_day_quality(target_day, root=root)
+            self.assertIsNotNone(valid_payload)
+            assert valid_payload is not None
+
+            mismatched = json.loads(json.dumps(valid_payload))
+            mismatched["date"] = "2026-12-19"
+            for row in mismatched["devices"]:
+                row["device_id"] = "wrong-day-dev"
+
+            # Direct validator checks: mismatched date and malformed date string both fail
+            self.assertTrue(is_valid_quality(mismatched))
+            self.assertFalse(is_valid_quality(mismatched, expected_day=target_day))
+            bad_date_payload = json.loads(json.dumps(valid_payload))
+            bad_date_payload["date"] = "not-a-date"
+            self.assertFalse(is_valid_quality(bad_date_payload))
+
+            # Place mismatched sidecar under both 2026-12-20 (has data) and 2026-12-21 (no data)
+            write_json(daily_quality_file(target_day, root), mismatched)
+            write_json(daily_quality_file(orphan_day, root), mismatched)
+
+            self.assertIsNone(load_day_quality(target_day, root=root))
+            self.assertIsNone(load_day_quality(orphan_day, root=root))
+
+            rebuild_index(root, all_days=True)
+
+            ro = open_index_readonly(db_path)
+            self.assertIsNotNone(ro)
+            assert ro is not None
+            try:
+                # 2026-12-20 fell back to evaluate_day() -> contains hw-01, never wrong-day-dev
+                devs_20 = {
+                    str(r[0])
+                    for r in ro.execute(
+                        "SELECT device_id FROM quality_device WHERE day = '2026-12-20'"
+                    ).fetchall()
+                }
+                self.assertEqual(devs_20, {"hw-01"})
+                self.assertNotIn("wrong-day-dev", devs_20)
+
+                # 2026-12-21 has no data/ -> mismatched sidecar rejected, 0 rows written
+                cnt_21_day = int(
+                    ro.execute(
+                        "SELECT COUNT(*) FROM quality_day WHERE day = '2026-12-21'"
+                    ).fetchone()[0]
+                )
+                cnt_21_dev = int(
+                    ro.execute(
+                        "SELECT COUNT(*) FROM quality_device WHERE day = '2026-12-21'"
+                    ).fetchone()[0]
+                )
+                self.assertEqual(cnt_21_day, 0)
+                self.assertEqual(cnt_21_dev, 0)
+            finally:
+                ro.close()
+
 
 class TestDemoSanitizerQualityAndLeakScan(unittest.TestCase):
     def test_demo_build_sanitizes_quality_json_and_passes_leak_scan(self) -> None:
