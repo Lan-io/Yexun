@@ -27,6 +27,7 @@ from aion.cockpit.index import (  # noqa: E402
     rebuild_index,
 )
 from aion.cockpit.queries import (  # noqa: E402
+    load_latest_valid_basic_day_before,
     load_port_transitions_range,
     open_index_readonly,
 )
@@ -46,8 +47,10 @@ from aion.intelligence.ports import (  # noqa: E402
     TRANSITION_STATE_CHANGE,
     TRANSITION_UP_TO_DOWN,
     analyze_device_port_history,
+    classify_counter_availability,
     compute_port_transitions,
     extract_port_snapshot,
+    snapshots_have_comparable_counters,
 )
 from aion.intelligence.trends import SIGNAL_ATTENTION, SIGNAL_INFO  # noqa: E402
 from aion.parsers.dptech_basic import parse_dptech_basic  # noqa: E402
@@ -1389,6 +1392,376 @@ class TestSqliteV4RebuildApiAndPrivacy(unittest.TestCase):
             body_corrupt = json.loads(resp_corrupt.body)
             self.assertEqual(body_corrupt["insights"]["source"]["engine"], "disk_fallback")
             self.assertEqual(_sha256(db_path), corrupt_hash)
+
+    def test_disjoint_per_port_and_direction_counters_never_mark_evaluated(self) -> None:
+        """PR #315 review finding 1: per-port counter availability requires same-port,
+        same-direction non-NULL overlap across days on BOTH SQLite and disk fallback.
+        """
+        d1 = date(2026, 12, 20)
+        d2 = date(2026, 12, 21)
+
+        # Direct unit checks on snapshots_have_comparable_counters
+        s_port_a = extract_port_snapshot(
+            d1,
+            "dev-disjoint-ports",
+            {
+                "total": 2,
+                "interfaces_sample": [
+                    {"name": "GE1/0/1", "state": "up", "in_errors": 10, "out_errors": None, "line": "GE1/0/1 UP"},
+                    {"name": "GE1/0/2", "state": "up", "in_errors": None, "out_errors": None, "line": "GE1/0/2 UP"},
+                ],
+            },
+        )
+        s_port_b = extract_port_snapshot(
+            d2,
+            "dev-disjoint-ports",
+            {
+                "total": 2,
+                "interfaces_sample": [
+                    {"name": "GE1/0/1", "state": "up", "in_errors": None, "out_errors": None, "line": "GE1/0/1 UP"},
+                    {"name": "GE1/0/2", "state": "up", "in_errors": 20, "out_errors": None, "line": "GE1/0/2 UP"},
+                ],
+            },
+        )
+        assert s_port_a is not None and s_port_b is not None
+        self.assertTrue(s_port_a.counters_available)
+        self.assertTrue(s_port_b.counters_available)
+        # Snapshot booleans are both True, yet NO port has cross-day overlap -> MUST be False
+        self.assertFalse(snapshots_have_comparable_counters(s_port_a, s_port_b))
+        self.assertEqual(
+            classify_counter_availability(
+                valid_snapshot_count=2,
+                has_comparable_counter_pair=False,
+                any_physical_counter=True,
+            ),
+            ("insufficient_data", "no_comparable_per_port_counter_pair"),
+        )
+
+        # Same port, disjoint directions (in_errors on D1 vs out_errors on D2) -> MUST be False
+        s_dir_in = extract_port_snapshot(
+            d1,
+            "dev-disjoint-dir",
+            {
+                "total": 1,
+                "interfaces_sample": [
+                    {"name": "GE1/0/1", "state": "up", "in_errors": 10, "out_errors": None, "line": "GE1/0/1 UP"},
+                ],
+            },
+        )
+        s_dir_out = extract_port_snapshot(
+            d2,
+            "dev-disjoint-dir",
+            {
+                "total": 1,
+                "interfaces_sample": [
+                    {"name": "GE1/0/1", "state": "up", "in_errors": None, "out_errors": 5, "line": "GE1/0/1 UP"},
+                ],
+            },
+        )
+        assert s_dir_in is not None and s_dir_out is not None
+        self.assertFalse(snapshots_have_comparable_counters(s_dir_in, s_dir_out))
+
+        # Logical-only overlap (no physical counters) -> MUST be False
+        s_log1 = extract_port_snapshot(
+            d1,
+            "dev-log",
+            {
+                "total": 2,
+                "interfaces_sample": [
+                    {"name": "Vlanif10", "state": "up", "in_errors": 10, "out_errors": 0, "line": "Vlanif10 UP"},
+                    {"name": "GE1/0/1", "state": "up", "in_errors": None, "out_errors": None, "line": "GE1/0/1 UP"},
+                ],
+            },
+        )
+        s_log2 = extract_port_snapshot(
+            d2,
+            "dev-log",
+            {
+                "total": 2,
+                "interfaces_sample": [
+                    {"name": "Vlanif10", "state": "up", "in_errors": 10, "out_errors": 0, "line": "Vlanif10 UP"},
+                    {"name": "GE1/0/1", "state": "up", "in_errors": None, "out_errors": None, "line": "GE1/0/1 UP"},
+                ],
+            },
+        )
+        assert s_log1 is not None and s_log2 is not None
+        self.assertFalse(snapshots_have_comparable_counters(s_log1, s_log2))
+
+        # Partial NULLs WITH same-port, same-direction overlap -> True
+        s_partial_ok1 = extract_port_snapshot(
+            d1,
+            "dev-partial-ok",
+            {
+                "total": 2,
+                "interfaces_sample": [
+                    {"name": "GE1/0/1", "state": "up", "in_errors": 10, "out_errors": None, "line": "GE1/0/1 UP"},
+                    {"name": "GE1/0/2", "state": "up", "in_errors": None, "out_errors": None, "line": "GE1/0/2 UP"},
+                ],
+            },
+        )
+        s_partial_ok2 = extract_port_snapshot(
+            d2,
+            "dev-partial-ok",
+            {
+                "total": 2,
+                "interfaces_sample": [
+                    {"name": "GE1/0/1", "state": "up", "in_errors": 10, "out_errors": None, "line": "GE1/0/1 UP"},
+                    {"name": "GE1/0/2", "state": "up", "in_errors": None, "out_errors": None, "line": "GE1/0/2 UP"},
+                ],
+            },
+        )
+        assert s_partial_ok1 is not None and s_partial_ok2 is not None
+        self.assertTrue(snapshots_have_comparable_counters(s_partial_ok1, s_partial_ok2))
+
+        # End-to-end API parity between disk fallback and SQLite v4
+        devices = [
+            {"id": "dev-disjoint-ports", "hostname": "SW-DP", "management_ip": "192.0.2.31", "vendor": "H3C", "model": "S10506", "device_type": "switch", "enabled": True},
+            {"id": "dev-disjoint-dir", "hostname": "SW-DD", "management_ip": "192.0.2.32", "vendor": "H3C", "model": "S10506", "device_type": "switch", "enabled": True},
+            {"id": "dev-partial-ok", "hostname": "SW-PO", "management_ip": "192.0.2.33", "vendor": "H3C", "model": "S10506", "device_type": "switch", "enabled": True},
+            {"id": "dev-no-counters", "hostname": "SW-NC", "management_ip": "192.0.2.34", "vendor": "H3C", "model": "S10506", "device_type": "switch", "enabled": True},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_json(root / "config" / "device-inventory.json", devices)
+
+            # dev-disjoint-ports: GE1/0/1 has in_errors on D1 (plus state change on D2 with NULL),
+            # GE1/0/2 has in_errors only on D2 -> NO cross-day overlap!
+            _write_basic_day(
+                root, d1, devices[0],
+                {
+                    "total": 2, "up": 2, "down": 0, "admin_down": 0, "other": 0,
+                    "error_in_sum": None, "error_out_sum": None,
+                    "interfaces_sample": [
+                        {"name": "GE1/0/1", "state": "up", "in_errors": 10, "out_errors": None, "line": "GE1/0/1 UP"},
+                        {"name": "GE1/0/2", "state": "up", "in_errors": None, "out_errors": None, "line": "GE1/0/2 UP"},
+                    ],
+                },
+            )
+            _write_basic_day(
+                root, d2, devices[0],
+                {
+                    "total": 2, "up": 1, "down": 1, "admin_down": 0, "other": 0,
+                    "error_in_sum": None, "error_out_sum": None,
+                    "interfaces_sample": [
+                        {"name": "GE1/0/1", "state": "down", "in_errors": None, "out_errors": None, "line": "GE1/0/1 DOWN"},
+                        {"name": "GE1/0/2", "state": "up", "in_errors": 20, "out_errors": None, "line": "GE1/0/2 UP"},
+                    ],
+                },
+            )
+
+            # dev-disjoint-dir: same port GE1/0/1, in_errors on D1, out_errors on D2
+            _write_basic_day(
+                root, d1, devices[1],
+                {
+                    "total": 1, "up": 1, "down": 0, "admin_down": 0, "other": 0,
+                    "error_in_sum": None, "error_out_sum": None,
+                    "interfaces_sample": [
+                        {"name": "GE1/0/1", "state": "up", "in_errors": 10, "out_errors": None, "line": "GE1/0/1 UP"},
+                    ],
+                },
+            )
+            _write_basic_day(
+                root, d2, devices[1],
+                {
+                    "total": 1, "up": 1, "down": 0, "admin_down": 0, "other": 0,
+                    "error_in_sum": None, "error_out_sum": None,
+                    "interfaces_sample": [
+                        {"name": "GE1/0/1", "state": "up", "in_errors": None, "out_errors": 5, "line": "GE1/0/1 UP"},
+                    ],
+                },
+            )
+
+            # dev-partial-ok: GE1/0/1 in_errors overlaps across D1 & D2 (unchanged -> 0 transitions),
+            # GE1/0/2 stays NULL -> evaluated!
+            for d in (d1, d2):
+                _write_basic_day(
+                    root, d, devices[2],
+                    {
+                        "total": 2, "up": 2, "down": 0, "admin_down": 0, "other": 0,
+                        "error_in_sum": None, "error_out_sum": None,
+                        "interfaces_sample": [
+                            {"name": "GE1/0/1", "state": "up", "in_errors": 10, "out_errors": None, "line": "GE1/0/1 UP"},
+                            {"name": "GE1/0/2", "state": "up", "in_errors": None, "out_errors": None, "line": "GE1/0/2 UP"},
+                        ],
+                    },
+                )
+
+            # dev-no-counters: all NULL on both days -> counter_unavailable
+            for d in (d1, d2):
+                _write_basic_day(
+                    root, d, devices[3],
+                    {
+                        "total": 1, "up": 1, "down": 0, "admin_down": 0, "other": 0,
+                        "error_in_sum": None, "error_out_sum": None,
+                        "interfaces_sample": [
+                            {"name": "GE1/0/1", "state": "up", "line": "GE1/0/1 UP 1G(a) F(a) A 10"},
+                        ],
+                    },
+                )
+
+            expected = {
+                "dev-disjoint-ports": (PORT_STATUS_INSUFFICIENT_DATA, "no_comparable_per_port_counter_pair"),
+                "dev-disjoint-dir": (PORT_STATUS_INSUFFICIENT_DATA, "no_comparable_per_port_counter_pair"),
+                "dev-partial-ok": (PORT_STATUS_EVALUATED, None),
+                "dev-no-counters": (PORT_STATUS_COUNTER_UNAVAILABLE, "per_port_counters_unavailable"),
+            }
+
+            disk_results: dict[str, dict[str, Any]] = {}
+            for dev_id, (exp_status, exp_reason) in expected.items():
+                resp = dispatch(root, "GET", f"/api/device/{dev_id}/trend?date={d2.isoformat()}&days=5", today=d2)
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.body)
+                self.assertEqual(body["insights"]["source"]["engine"], "disk_fallback")
+                err_b = body["insights"]["ports"]["error_growing_ports"]
+                self.assertEqual((err_b["status"], err_b["reason"]), (exp_status, exp_reason), dev_id)
+                disk_results[dev_id] = body["insights"]["ports"]
+
+            rebuild_index(root, all_days=True)
+            for dev_id, (exp_status, exp_reason) in expected.items():
+                resp = dispatch(root, "GET", f"/api/device/{dev_id}/trend?date={d2.isoformat()}&days=5", today=d2)
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.body)
+                self.assertEqual(body["insights"]["source"]["engine"], "sqlite_v4")
+                sql_ports = body["insights"]["ports"]
+                err_b = sql_ports["error_growing_ports"]
+                self.assertEqual((err_b["status"], err_b["reason"]), (exp_status, exp_reason), dev_id)
+                # Full status parity with disk fallback across all insight blocks
+                for key in ("newly_down_ports", "flapping_ports", "error_growing_ports"):
+                    self.assertEqual(sql_ports[key]["status"], disk_results[dev_id][key]["status"], (dev_id, key))
+                    self.assertEqual(sql_ports[key]["reason"], disk_results[dev_id][key]["reason"], (dev_id, key))
+
+    def test_over_90_day_baseline_unchanged_ports_sqlite_and_disk_parity(self) -> None:
+        """PR #315 review finding 2: prior valid basic baseline > 90 days ago with zero
+        transitions must be discovered identically by SQLite v4 and disk fallback.
+        """
+        old_baseline = date(2026, 8, 1)  # 151 days before end (outside 90d health-trend window)
+        recent_day = date(2026, 12, 29)  # single valid day inside 30d window
+        end = date(2026, 12, 30)
+
+        devices = [
+            {"id": "dev-hw-gap", "hostname": "HW-GAP", "management_ip": "192.0.2.41", "vendor": "Huawei", "model": "S12700E", "device_type": "switch", "enabled": True},
+            {"id": "dev-h3c-gap", "hostname": "H3C-GAP", "management_ip": "192.0.2.42", "vendor": "H3C", "model": "S10506", "device_type": "switch", "enabled": True},
+            {"id": "dev-disjoint-gap", "hostname": "DJ-GAP", "management_ip": "192.0.2.43", "vendor": "H3C", "model": "S10506", "device_type": "switch", "enabled": True},
+            {"id": "dev-only-old", "hostname": "OLD-ONLY", "management_ip": "192.0.2.44", "vendor": "Huawei", "model": "S5720", "device_type": "switch", "enabled": True},
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_json(root / "config" / "device-inventory.json", devices)
+
+            # 1) Huawei: identical ports and counters on old_baseline (Aug 1) and recent_day (Dec 29) -> 0 transition rows
+            hw_if = _huawei_interfaces_json(
+                [
+                    _huawei_line("GE1/0/1", "up", "up", in_err=12, out_err=0),
+                    _huawei_line("GE1/0/2", "down", "down", in_err=0, out_err=0),
+                ]
+            )
+            _write_basic_day(root, old_baseline, devices[0], hw_if)
+            _write_basic_day(root, recent_day, devices[0], hw_if)
+
+            # 2) H3C: identical ports without counters across > 90-day gap -> 0 transition rows
+            h3c_if = {
+                "total": 2, "up": 2, "down": 0, "admin_down": 0, "other": 0,
+                "error_in_sum": None, "error_out_sum": None,
+                "interfaces_sample": [
+                    {"name": "GE1/0/1", "state": "up", "line": "GE1/0/1 UP 1G(a) F(a) A 10"},
+                    {"name": "GE1/0/2", "state": "up", "line": "GE1/0/2 UP 1G(a) F(a) A 10"},
+                ],
+            }
+            _write_basic_day(root, old_baseline, devices[1], h3c_if)
+            _write_basic_day(root, recent_day, devices[1], h3c_if)
+
+            # 3) Disjoint structured counters across > 90-day gap -> newly_down/flapping evaluated, error_growing insufficient_data
+            _write_basic_day(
+                root, old_baseline, devices[2],
+                {
+                    "total": 2, "up": 2, "down": 0, "admin_down": 0, "other": 0,
+                    "error_in_sum": None, "error_out_sum": None,
+                    "interfaces_sample": [
+                        {"name": "GE1/0/1", "state": "up", "in_errors": 5, "out_errors": None, "line": "GE1/0/1 UP"},
+                        {"name": "GE1/0/2", "state": "up", "in_errors": None, "out_errors": None, "line": "GE1/0/2 UP"},
+                    ],
+                },
+            )
+            _write_basic_day(
+                root, recent_day, devices[2],
+                {
+                    "total": 2, "up": 2, "down": 0, "admin_down": 0, "other": 0,
+                    "error_in_sum": None, "error_out_sum": None,
+                    "interfaces_sample": [
+                        {"name": "GE1/0/1", "state": "up", "in_errors": None, "out_errors": None, "line": "GE1/0/1 UP"},
+                        {"name": "GE1/0/2", "state": "up", "in_errors": 8, "out_errors": None, "line": "GE1/0/2 UP"},
+                    ],
+                },
+            )
+
+            # 4) Only old_baseline exists (0 valid days inside 30d window) -> all insufficient_data
+            _write_basic_day(root, old_baseline, devices[3], hw_if)
+
+            expected = {
+                "dev-hw-gap": (PORT_STATUS_EVALUATED, PORT_STATUS_EVALUATED, PORT_STATUS_EVALUATED, None),
+                "dev-h3c-gap": (PORT_STATUS_EVALUATED, PORT_STATUS_EVALUATED, PORT_STATUS_COUNTER_UNAVAILABLE, "per_port_counters_unavailable"),
+                "dev-disjoint-gap": (PORT_STATUS_EVALUATED, PORT_STATUS_EVALUATED, PORT_STATUS_INSUFFICIENT_DATA, "no_comparable_per_port_counter_pair"),
+                "dev-only-old": (PORT_STATUS_INSUFFICIENT_DATA, PORT_STATUS_INSUFFICIENT_DATA, PORT_STATUS_INSUFFICIENT_DATA, "fewer_than_two_valid_basic_days"),
+            }
+
+            # Query disk fallback BEFORE building SQLite
+            disk_by_dev: dict[str, dict[str, Any]] = {}
+            for dev_id, (nd_st, fl_st, er_st, er_reason) in expected.items():
+                resp = dispatch(root, "GET", f"/api/device/{dev_id}/trend?date={end.isoformat()}&days=30", today=end)
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.body)
+                self.assertEqual(body["insights"]["source"]["engine"], "disk_fallback")
+                ports = body["insights"]["ports"]
+                self.assertEqual(ports["newly_down_ports"]["status"], nd_st, dev_id)
+                self.assertEqual(ports["flapping_ports"]["status"], fl_st, dev_id)
+                self.assertEqual(ports["error_growing_ports"]["status"], er_st, dev_id)
+                self.assertEqual(ports["error_growing_ports"]["reason"], er_reason, dev_id)
+                self.assertEqual(ports["timeline"], [], dev_id)
+                disk_by_dev[dev_id] = ports
+
+            # Build SQLite v4 and verify 0 transition rows + exact baseline discovery + index use + parity
+            rebuild_index(root, all_days=True)
+            db_path = cockpit_index_file(root)
+            self.assertEqual(_dump_port_transitions(db_path), [])
+
+            ro = open_index_readonly(db_path)
+            assert ro is not None
+            try:
+                start_30_iso = (end - timedelta(days=29)).isoformat()
+                self.assertEqual(
+                    load_latest_valid_basic_day_before(ro, "dev-hw-gap", start_30_iso),
+                    old_baseline.isoformat(),
+                )
+                plan_lines = [
+                    str(r[3])
+                    for r in ro.execute(
+                        "EXPLAIN QUERY PLAN SELECT day FROM device_metrics "
+                        "WHERE device_id = ? AND day < ? AND if_total IS NOT NULL AND if_total > 0 "
+                        "ORDER BY day DESC LIMIT 1",
+                        ("dev-hw-gap", start_30_iso),
+                    ).fetchall()
+                ]
+                self.assertTrue(
+                    any("idx_device_metrics_dev_day" in line for line in plan_lines),
+                    f"expected idx_device_metrics_dev_day scan, got: {plan_lines}",
+                )
+            finally:
+                ro.close()
+
+            for dev_id, (nd_st, fl_st, er_st, er_reason) in expected.items():
+                resp = dispatch(root, "GET", f"/api/device/{dev_id}/trend?date={end.isoformat()}&days=30", today=end)
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.body)
+                self.assertEqual(body["insights"]["source"]["engine"], "sqlite_v4")
+                sql_ports = body["insights"]["ports"]
+                self.assertEqual(sql_ports["newly_down_ports"]["status"], nd_st, dev_id)
+                self.assertEqual(sql_ports["flapping_ports"]["status"], fl_st, dev_id)
+                self.assertEqual(sql_ports["error_growing_ports"]["status"], er_st, dev_id)
+                self.assertEqual(sql_ports["error_growing_ports"]["reason"], er_reason, dev_id)
+                self.assertEqual(sql_ports["valid_basic_days"], disk_by_dev[dev_id]["valid_basic_days"], dev_id)
+                self.assertEqual(sql_ports["latest_valid_day"], disk_by_dev[dev_id]["latest_valid_day"], dev_id)
+                self.assertEqual(sql_ports["timeline"], disk_by_dev[dev_id]["timeline"], dev_id)
 
 
 # =====================================================================

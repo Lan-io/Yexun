@@ -35,6 +35,7 @@ from aion.cockpit.queries import (
     load_day_index_range,
     load_device_index_range,
     load_device_metrics_range,
+    load_latest_valid_basic_day_before,
     load_port_transitions_range,
     load_risk_facts_range,
     open_index_readonly,
@@ -55,8 +56,11 @@ from aion.intelligence import (
     PortDaySnapshot,
     analyze_device_port_history,
     analyze_device_recurrence,
+    classify_counter_availability,
     compute_device_health_trends,
     compute_port_transitions,
+    snapshot_has_physical_counters,
+    snapshots_have_comparable_counters,
 )
 from aion.intelligence.ports import CounterAvailability
 from aion.inventory import InventoryError, inventory_file, load_inventory
@@ -1045,6 +1049,8 @@ def _is_valid_basic_metric_row(row: dict[str, Any] | None) -> bool:
 
 def _has_comparable_port_counters(rows: list[dict[str, Any]]) -> bool:
     for row in rows:
+        if not row.get("is_physical"):
+            continue
         if (
             row.get("prev_in_errors") is not None
             and row.get("curr_in_errors") is not None
@@ -1056,57 +1062,96 @@ def _has_comparable_port_counters(rows: list[dict[str, Any]]) -> bool:
     return False
 
 
+def _load_cached_port_snapshot(
+    *,
+    root: Path,
+    device_id: str,
+    day_iso: str,
+    snapshot_cache: dict[str, PortDaySnapshot | None],
+    basic_status_cache: dict[date, dict[str, str | None]],
+) -> PortDaySnapshot | None:
+    if day_iso in snapshot_cache:
+        return snapshot_cache[day_iso]
+    try:
+        day_obj = date.fromisoformat(day_iso)
+    except ValueError:
+        snapshot_cache[day_iso] = None
+        return None
+    if day_obj not in basic_status_cache:
+        basic_status_cache[day_obj] = basic_statuses_for_day(root, day_obj)
+    snap = load_device_port_snapshot(
+        root,
+        day_obj,
+        device_id,
+        basic_status=basic_status_cache[day_obj].get(device_id),
+    )
+    snapshot_cache[day_iso] = snap
+    return snap
+
+
 def _resolve_sqlite_port_counter_availability(
     *,
     root: Path,
     device_id: str,
     port_rows: list[dict[str, Any]],
-    valid_basic_days_all: list[str],
+    comparable_days: list[str],
     snapshot_cache: dict[str, PortDaySnapshot | None],
     basic_status_cache: dict[date, dict[str, str | None]],
 ) -> tuple[CounterAvailability, str | None]:
     """Determine per-port counter availability on the SQLite v4 fast path.
 
-    Avoids scanning historical files: inspects at most the 2 latest valid days'
-    ``interfaces.json`` ONLY when ``port_transitions`` has no counter-populated
-    rows (so unchanged Huawei ports report ``available`` while H3C/DPtech or
-    missing-counter fixtures report ``counter_unavailable``).
+    Reuses the exact same per-port, same-direction overlap semantics as disk
+    fallback:
+    1. Fast path (0 disk reads): any physical row in ``port_transitions`` with
+       non-NULL ``prev_*`` and ``curr_*`` in the same direction -> ``available``.
+    2. Fewer than 2 comparable valid days -> ``insufficient_data``.
+    3. Otherwise inspects consecutive snapshots newest-first (stopping on the
+       first pair satisfying ``snapshots_have_comparable_counters``), matching
+       disk fallback even when some structured port fields are NULL or disjoint.
     """
     if _has_comparable_port_counters(port_rows):
         return "available", None
-    if len(valid_basic_days_all) < 2 and not port_rows:
-        return "insufficient_data", "fewer_than_two_valid_basic_days"
-    if len(valid_basic_days_all) < 2:
-        return "counter_unavailable", "per_port_counters_unavailable"
-
-    checked_snaps: list[PortDaySnapshot | None] = []
-    for day_iso in valid_basic_days_all[-2:]:
-        if day_iso in snapshot_cache:
-            checked_snaps.append(snapshot_cache[day_iso])
-            continue
-        try:
-            day_obj = date.fromisoformat(day_iso)
-        except ValueError:
-            checked_snaps.append(None)
-            continue
-        if day_obj not in basic_status_cache:
-            basic_status_cache[day_obj] = basic_statuses_for_day(root, day_obj)
-        snap = load_device_port_snapshot(
-            root,
-            day_obj,
-            device_id,
-            basic_status=basic_status_cache[day_obj].get(device_id),
+    if len(comparable_days) < 2:
+        return classify_counter_availability(
+            valid_snapshot_count=len(comparable_days),
+            has_comparable_counter_pair=False,
+            any_physical_counter=False,
         )
-        snapshot_cache[day_iso] = snap
-        checked_snaps.append(snap)
 
-    snap_prev, snap_latest = checked_snaps[0], checked_snaps[1]
-    if snap_prev is not None and snap_latest is not None:
-        if snap_prev.counters_available and snap_latest.counters_available:
+    any_physical_counter = False
+    next_valid_snap: PortDaySnapshot | None = None
+    for day_iso in reversed(comparable_days):
+        snap = _load_cached_port_snapshot(
+            root=root,
+            device_id=device_id,
+            day_iso=day_iso,
+            snapshot_cache=snapshot_cache,
+            basic_status_cache=basic_status_cache,
+        )
+        if snap is None:
+            # If the day directory expired from disk, stop bridging across the gap;
+            # if it exists on disk with an unusable interfaces.json, skip it like disk fallback.
+            try:
+                day_obj = date.fromisoformat(day_iso)
+                exists_on_disk = data_device_dir(device_id, day_obj, root).is_dir()
+            except ValueError:
+                exists_on_disk = False
+            if not exists_on_disk:
+                next_valid_snap = None
+            continue
+        if snapshot_has_physical_counters(snap):
+            any_physical_counter = True
+        if next_valid_snap is not None and snapshots_have_comparable_counters(
+            snap, next_valid_snap
+        ):
             return "available", None
-        if snap_prev.counters_available or snap_latest.counters_available:
-            return "insufficient_data", "fewer_than_two_days_with_counters"
-    return "counter_unavailable", "per_port_counters_unavailable"
+        next_valid_snap = snap
+
+    return classify_counter_availability(
+        valid_snapshot_count=len(comparable_days),
+        has_comparable_counter_pair=False,
+        any_physical_counter=any_physical_counter,
+    )
 
 
 def _build_insights_payload(
@@ -1218,8 +1263,12 @@ def _assemble_device_trend_from_disk(
     has_prior_port_baseline = prev_port_snap is not None
     port_rows: list[dict[str, Any]] = []
     valid_port_days_30: list[str] = []
-    snaps_with_counters = 1 if (prev_port_snap is not None and prev_port_snap.counters_available) else 0
-    comparable_counter_pairs = 0
+    any_physical_counter = (
+        snapshot_has_physical_counters(prev_port_snap)
+        if prev_port_snap is not None
+        else False
+    )
+    has_comparable_counter_pair = False
 
     total_days = (end - query_start).days + 1
     for offset in range(total_days):
@@ -1274,8 +1323,8 @@ def _assemble_device_trend_from_disk(
                 if curr_snap is not None:
                     known = True
                     valid_port_days_30.append(day_iso)
-                    if curr_snap.counters_available:
-                        snaps_with_counters += 1
+                    if snapshot_has_physical_counters(curr_snap):
+                        any_physical_counter = True
                     if prev_port_snap is not None:
                         port_rows.extend(
                             rec.as_dict()
@@ -1283,29 +1332,23 @@ def _assemble_device_trend_from_disk(
                                 prev_port_snap, curr_snap
                             )
                         )
-                        if (
-                            prev_port_snap.counters_available
-                            and curr_snap.counters_available
+                        if snapshots_have_comparable_counters(
+                            prev_port_snap, curr_snap
                         ):
-                            comparable_counter_pairs += 1
+                            has_comparable_counter_pair = True
                     prev_port_snap = curr_snap
 
     if not known:
         return None
 
     total_valid_snaps = len(valid_port_days_30) + (1 if has_prior_port_baseline else 0)
-    if comparable_counter_pairs > 0 or _has_comparable_port_counters(port_rows):
-        port_counter_avail: CounterAvailability = "available"
-        port_counter_reason: str | None = None
-    elif total_valid_snaps < 2:
-        port_counter_avail = "insufficient_data"
-        port_counter_reason = "fewer_than_two_valid_basic_days"
-    elif snaps_with_counters == 1:
-        port_counter_avail = "insufficient_data"
-        port_counter_reason = "fewer_than_two_days_with_counters"
-    else:
-        port_counter_avail = "counter_unavailable"
-        port_counter_reason = "per_port_counters_unavailable"
+    port_counter_avail, port_counter_reason = classify_counter_availability(
+        valid_snapshot_count=total_valid_snaps,
+        has_comparable_counter_pair=(
+            has_comparable_counter_pair or _has_comparable_port_counters(port_rows)
+        ),
+        any_physical_counter=any_physical_counter,
+    )
 
     points = [points_by_day[day] for day in span]
     history = assemble_history(root, end, days, program_root=program_root)
@@ -1413,6 +1456,9 @@ def assemble_device_trend(
         port_rows_db = load_port_transitions_range(
             conn, device_id, start_30_iso, end_iso
         )
+        prior_basic_day_db = load_latest_valid_basic_day_before(
+            conn, device_id, start_30_iso
+        )
         known_in_db = in_inventory or bool(metric_rows_db) or bool(dev_rows)
         if not known_in_db:
             known_in_db = device_known_in_index(conn, device_id)
@@ -1425,6 +1471,7 @@ def assemble_device_trend(
         or metric_rows_db is None
         or fact_rows_db is None
         or port_rows_db is None
+        or prior_basic_day_db is None
     ):
         return _assemble_device_trend_from_disk(
             root,
@@ -1517,6 +1564,7 @@ def assemble_device_trend(
                             basic_status_cache=basic_status_cache,
                         )
                         if prev_snap is not None:
+                            snapshot_cache[prev_snap.day.isoformat()] = prev_snap
                             port_rows.extend(
                                 rec.as_dict()
                                 for rec in compute_port_transitions(
@@ -1559,27 +1607,66 @@ def assemble_device_trend(
                 metrics_by_day.get(day_iso),
             )
 
-    valid_basic_days_all_set = {
-        d_iso
-        for d_iso, row in metrics_by_day.items()
-        if d_iso <= end_iso and _is_valid_basic_metric_row(row)
-    } | unindexed_valid_port_days
-    valid_basic_days_all = sorted(valid_basic_days_all_set)
-    valid_basic_days_30 = [
-        d_iso for d_iso in valid_basic_days_all if d_iso >= start_30_iso
-    ]
-    has_prior_port_baseline = any(
-        d_iso < start_30_iso for d_iso in valid_basic_days_all
-    ) or any(
-        isinstance(row.get("prev_day"), str) and str(row["prev_day"]) < start_30_iso
-        for row in port_rows
+    valid_basic_days_30 = sorted(
+        {
+            d_iso
+            for d_iso, row in metrics_by_day.items()
+            if start_30_iso <= d_iso <= end_iso and _is_valid_basic_metric_row(row)
+        }
+        | unindexed_valid_port_days
+    )
+
+    # Locate the latest valid basic baseline strictly before start_30 without
+    # truncating at the 90-day health-trend query window (matching disk fallback).
+    prior_candidates: list[str] = []
+    if prior_basic_day_db:
+        prior_candidates.append(prior_basic_day_db)
+    for row in port_rows:
+        prev_d = row.get("prev_day")
+        if isinstance(prev_d, str) and prev_d < start_30_iso:
+            prior_candidates.append(prev_d)
+    for d_iso, snap in snapshot_cache.items():
+        if snap is not None and d_iso < start_30_iso:
+            prior_candidates.append(d_iso)
+    # Check any unindexed disk days inside [query_start, start_30) or earlier
+    # if SQLite had no prior valid basic row yet.
+    unindexed_prior_isos = sorted(
+        (d for d in unindexed_isos if d < start_30_iso and d in data_days),
+        reverse=True,
+    )
+    for d_iso in unindexed_prior_isos:
+        snap = _load_cached_port_snapshot(
+            root=root,
+            device_id=device_id,
+            day_iso=d_iso,
+            snapshot_cache=snapshot_cache,
+            basic_status_cache=basic_status_cache,
+        )
+        if snap is not None:
+            prior_candidates.append(d_iso)
+            break
+    if not prior_candidates and any(d < start_30_iso for d in data_days):
+        prior_snap_disk = find_previous_port_snapshot(
+            root, start_30, device_id, basic_status_cache=basic_status_cache
+        )
+        if prior_snap_disk is not None:
+            prior_iso_disk = prior_snap_disk.day.isoformat()
+            snapshot_cache[prior_iso_disk] = prior_snap_disk
+            prior_candidates.append(prior_iso_disk)
+
+    prior_baseline_day: str | None = max(prior_candidates) if prior_candidates else None
+    has_prior_port_baseline = prior_baseline_day is not None
+    comparable_days = (
+        [prior_baseline_day, *valid_basic_days_30]
+        if prior_baseline_day is not None
+        else list(valid_basic_days_30)
     )
 
     port_counter_avail, port_counter_reason = _resolve_sqlite_port_counter_availability(
         root=root,
         device_id=device_id,
         port_rows=port_rows,
-        valid_basic_days_all=valid_basic_days_all,
+        comparable_days=comparable_days,
         snapshot_cache=snapshot_cache,
         basic_status_cache=basic_status_cache,
     )

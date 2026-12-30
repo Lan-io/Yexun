@@ -37,8 +37,11 @@ from aion.intelligence.ports import (
     PortObservation,
     PortTransitionRecord,
     analyze_device_port_history,
+    classify_counter_availability,
     compute_port_transitions,
     extract_port_snapshot,
+    snapshot_has_physical_counters,
+    snapshots_have_comparable_counters,
 )
 from aion.intelligence.recurrence import (
     DEFAULT_RECURRENCE_WINDOW_DAYS,
@@ -102,8 +105,11 @@ __all__ = [
     "analyze_device_port_history",
     "analyze_device_recurrence",
     "analyze_risk_series",
+    "classify_counter_availability",
     "compute_device_health_trends",
     "compute_metric_window_trend",
     "compute_port_transitions",
     "extract_port_snapshot",
+    "snapshot_has_physical_counters",
+    "snapshots_have_comparable_counters",
 ]

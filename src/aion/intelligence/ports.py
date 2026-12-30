@@ -401,6 +401,52 @@ def extract_port_snapshot(
     )
 
 
+def snapshot_has_physical_counters(snapshot: PortDaySnapshot) -> bool:
+    """Return True if at least one physical port in ``snapshot`` has a non-NULL counter."""
+    return any(
+        obs.is_physical and (obs.in_errors is not None or obs.out_errors is not None)
+        for obs in snapshot.ports.values()
+    )
+
+
+def snapshots_have_comparable_counters(
+    prev: PortDaySnapshot,
+    curr: PortDaySnapshot,
+) -> bool:
+    """Return True iff at least one physical port present in both snapshots has
+    non-NULL counter values in the same direction (in_errors or out_errors) on both days.
+
+    Prevents disjoint per-port counters (e.g. port A on day 1, port B on day 2,
+    or in_errors on day 1 and out_errors on day 2) from being treated as comparable.
+    """
+    for port in set(prev.ports) & set(curr.ports):
+        p = prev.ports[port]
+        c = curr.ports[port]
+        if not (p.is_physical or c.is_physical):
+            continue
+        if (p.in_errors is not None and c.in_errors is not None) or (
+            p.out_errors is not None and c.out_errors is not None
+        ):
+            return True
+    return False
+
+
+def classify_counter_availability(
+    *,
+    valid_snapshot_count: int,
+    has_comparable_counter_pair: bool,
+    any_physical_counter: bool,
+) -> tuple[CounterAvailability, str | None]:
+    """Shared counter-availability classification for SQLite and disk fallback paths."""
+    if has_comparable_counter_pair:
+        return "available", None
+    if valid_snapshot_count < 2:
+        return "insufficient_data", "fewer_than_two_valid_basic_days"
+    if any_physical_counter:
+        return "insufficient_data", "no_comparable_per_port_counter_pair"
+    return "counter_unavailable", "per_port_counters_unavailable"
+
+
 def _counter_delta(
     prev_val: int | None, curr_val: int | None
 ) -> tuple[int | None, bool]:
@@ -647,8 +693,9 @@ def analyze_device_port_history(
         if delta_out is not None and delta_out < 0:
             delta_out = None
 
-        if (prev_in is not None and curr_in is not None) or (
-            prev_out is not None and curr_out is not None
+        if is_phys and (
+            (prev_in is not None and curr_in is not None)
+            or (prev_out is not None and curr_out is not None)
         ):
             has_comparable_counter_row = True
 

@@ -254,6 +254,41 @@ def load_port_transitions_range(
         return None
 
 
+def load_latest_valid_basic_day_before(
+    conn: sqlite3.Connection,
+    device_id: str,
+    before_day: str,
+) -> str | None:
+    """Return latest ``day < before_day`` in ``device_metrics`` with a valid basic capture.
+
+    Returns ``""`` when the query succeeds but no earlier valid basic day exists,
+    and ``None`` when schema < 4 or SQLite fails (matching other ``load_*`` helpers).
+    Uses ``idx_device_metrics_dev_day (device_id, day)``.
+    """
+    if get_schema_version(conn) < 4:
+        return None
+    try:
+        row = conn.execute(
+            """
+            SELECT day
+            FROM device_metrics
+            WHERE device_id = ?
+              AND day < ?
+              AND if_total IS NOT NULL
+              AND if_total > 0
+              AND (basic_status IS NULL OR LOWER(TRIM(basic_status)) IN ('', 'ok'))
+            ORDER BY day DESC
+            LIMIT 1
+            """,
+            (device_id, before_day),
+        ).fetchone()
+        if row is None or row[0] is None:
+            return ""
+        return str(row[0])
+    except sqlite3.Error:
+        return None
+
+
 def device_known_in_index(conn: sqlite3.Connection, device_id: str) -> bool:
     """Return True if ``device_id`` appears in ``device_index`` or ``device_metrics``."""
     try:

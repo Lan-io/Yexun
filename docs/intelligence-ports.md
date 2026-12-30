@@ -65,7 +65,7 @@ Current `basic` parsers write `{"name", "state", "line"}` per row in `interfaces
 | **Huawei** (header lacking `inErrors`/`outErrors`) | `error_in_sum = null`, `error_out_sum = null` | **`counter_unavailable`** |
 | **H3C** (`display interface brief` / `display brief interface`) | Route/bridge brief tables contain no error columns (`error_in_sum = null`, `error_out_sum = null`) | **`counter_unavailable`** |
 | **DPtech** (`show interface status` / `show ip interface brief`) | Status/IP brief tables contain no error columns (`error_in_sum = null`, `error_out_sum = null`) | **`counter_unavailable`** |
-| Any vendor with `< 2` valid basic days (or `< 2` days with counters) | Insufficient comparable snapshots | **`insufficient_data`** |
+| Any vendor with `< 2` valid basic days or no cross-day same-port, same-direction counter overlap | Insufficient comparable snapshots | **`insufficient_data`** |
 
 **Recorded follow-up (out of scope for LAN-284)**: emitting explicit structured `in_errors`/`out_errors` fields in `huawei_basic.py` (to remove dependence on `line`) and evaluating whether H3C/DPtech per-port error counters merit a separate profile/command decision belong to independent future tickets.
 
