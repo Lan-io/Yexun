@@ -397,6 +397,19 @@ def sanitize_json(obj: Any, plan: Plan, device_id: str | None = None) -> Any:
             lower = k.lower()
             if lower in _DROP_KEYS or lower.endswith("_path") or lower.endswith("_dir"):
                 continue
+            if lower == "field_sources" and isinstance(value, dict):
+                # identity.json field_sources holds provenance tokens ("device" /
+                # "inventory" / "missing") keyed by field name ("hostname", ...);
+                # do not treat those provenance tokens as hostnames to pseudonymize.
+                out[k] = {
+                    sanitize_text(str(fk), plan): (
+                        sanitize_text(fv, plan)
+                        if isinstance(fv, str)
+                        else sanitize_json(fv, plan, own_id)
+                    )
+                    for fk, fv in value.items()
+                }
+                continue
             if lower in _BLANK_KEYS and isinstance(value, str):
                 out[sanitize_text(k, plan)] = ""
                 continue
@@ -442,6 +455,8 @@ def _collect(obj: Any, plan: Plan, device_id: str | None) -> None:
         own_id = obj.get("device_id") if isinstance(obj.get("device_id"), str) else device_id
         for key, value in obj.items():
             lower = str(key).lower()
+            if lower == "field_sources" and isinstance(value, dict):
+                continue
             if lower in _HOST_KEYS and isinstance(value, str) and value.strip():
                 plan.host(value.strip(), own_id)
             elif _SERIAL_KEY.search(lower):

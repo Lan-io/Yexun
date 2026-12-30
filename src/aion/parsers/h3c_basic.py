@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from aion.cli_reject import is_cli_rejected
 from aion.parsers._ports import physical_port_counts
 
 
@@ -38,22 +39,6 @@ def parse_h3c_basic(raw_outputs: dict[str, str]) -> dict[str, Any]:
     }
 
 
-def _looks_like_cli_error(text: str) -> bool:
-    lower = text.lower()
-    return any(
-        token in lower
-        for token in (
-            "wrong parameter",
-            "unrecognized",
-            "incomplete command",
-            "ambiguous command",
-            "% error",
-            "未知命令",
-            "不完整",
-        )
-    )
-
-
 # Comware prints route mode, then bridge mode, in one brief. After the first
 # Interface header, later legend lines are not rows. "Link: ADM - ..." would
 # otherwise count as administratively down.
@@ -78,7 +63,7 @@ def _pick_interface_text(*candidates: str) -> str:
     for text in candidates:
         if not text or not text.strip():
             continue
-        if _looks_like_cli_error(text):
+        if is_cli_rejected(text):
             continue
         usable.append(text)
     if not usable:
@@ -409,7 +394,7 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
         "physical_up": 0,
         "interfaces_sample": [],
     }
-    if not text.strip() or _looks_like_cli_error(text):
+    if not text.strip() or is_cli_rejected(text):
         return result
 
     lines = text.splitlines()

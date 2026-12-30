@@ -6,6 +6,7 @@ import re
 from datetime import datetime
 from typing import Any
 
+from aion.cli_reject import is_cli_rejected
 from aion.parsers._common import (
     DEFAULT_TZ,
     alarms_payload,
@@ -33,6 +34,11 @@ _ALARM_INPUTS = {
     "logs": ("logbuffer",),
 }
 _CLOCK_INPUTS = {"ntp": ("ntp", "ntp_service")}
+
+
+def standard_section_inputs() -> dict[str, tuple[str, ...]]:
+    """Declared standard section -> candidate command names (single source of truth)."""
+    return {**_ENV_INPUTS, **_ALARM_INPUTS, **_CLOCK_INPUTS}
 
 # #Aug 15 2025 22:41:27+08:00  or  Aug 14 2026 14:31:23+08:00
 _LOG_TS_RE = re.compile(
@@ -578,6 +584,8 @@ def _max_alarm_severity(lines: list[str]) -> str | None:
 def _active_alarm_lines(text: str) -> list[str]:
     if not text or not text.strip():
         return []
+    if is_cli_rejected(text):
+        return []
     if re.search(r"\bNO\s+alarm\b", text, re.I):
         return []
     structured: list[str] = []
@@ -586,11 +594,7 @@ def _active_alarm_lines(text: str) -> list[str]:
         line = raw.strip()
         if not line or set(line) <= set("-*="):
             continue
-        if re.search(
-            r"(unrecognized command|incomplete command|wrong parameter)",
-            line,
-            re.I,
-        ):
+        if is_cli_rejected(line):
             continue
         if _ALARM_ROW_RE.match(line):
             structured.append(line)

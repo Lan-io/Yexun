@@ -38,6 +38,19 @@
 4. basic 禁止再扩命令；能力差异用 optional 放在 standard。
 5. 同一天可跑多 profile；目录 `data/YYYY-MM-DD/<device-id>/`，文件名区分 profile 产物。meta 真源为 `meta_<profile>.json`，batch 为 `summary_<profile>.json`。
 
+### 采集元数据与拒绝 / 阶段归因（LAN-280）
+
+- `meta_<profile>.json`（以及兼容副本 `meta.json`）在既有字段基础上以向后兼容方式补充：
+  - 顶层 `stage_error_kind`：`null`（成功或仅必填命令被 CLI 拒绝）、`"ssh"`（连接 / 认证 / 传输或必填命令 SSH 执行失败）、`"parse"`（解析阶段异常）、`"io"`（本地目录/raw/JSON/meta 文件读写失败）。不改变原有退出码与异常边界。
+  - `commands[]` 每条记录新增：
+    - `section`（`str | null`）与 `sections`（`list[str]`）：优先复用 `CollectCommand.section` 与解析器 `inputs` 声明；一条命令被多个分区共享时（如 DPtech `environment` 对应 `["power", "fans", "temperature"]`），`section` 为 `null`（不随意挑选单一分区），`sections` 保留完整有序列表。
+    - `rejected`（`bool`）与 `reject_status`（`"confirmed_unsupported"` / `"rejected_unconfirmed"` / `null`）：由 `aion.cli_reject.cli_rejected_message()` 统一识别三厂商中英文 CLI 拒绝（不放宽 `paging_disable_rejected()` 会话分页边界，也不把普通日志/表格中的 `"error"` / `"invalid"` 误判为拒绝）。仅命中 `profiles/capabilities.py` 能力登记时标记 `unsupported: true` 且 `reject_status: "confirmed_unsupported"`；未命中登记的拒绝记为 `reject_status: "rejected_unconfirmed"` 且 `unsupported: false`（继续保持未评估）。SSH 超时/断连/认证失败绝不标为 CLI 拒绝或不支持。
+    - `truncated`（`bool`）：来自实际截断结果（如超时部分输出触发 64 KiB 上限或达到 `max_more_pages`），绝不按输出长度猜测。
+    - `duration_ms`（`int`）：使用单调时钟测量的命令执行耗时（毫秒，非负）。
+    - `raw_lines`（`int`）：实际保留的原始输出行数（仅整数计数，不含原文）。
+- `identity.json` 增加 `field_sources`（`hostname` / `model` / `software_version` 各自的 `"device"` / `"inventory"` / `"missing"` 来源标记），不改变现有字段值与优先级；`software_version` 不从 inventory 回退，且标准采集读当日 `identity.json` 时只信任 `"device"` 来源（旧文件无 `field_sources` 时保持兼容）。
+- 旧 `meta_*.json` / `identity.json` 缺少上述字段时，所有现有分析、驾驶舱与演示脱敏读取方安全降级，不回填历史数据。
+
 ---
 
 ## basic（冻结）

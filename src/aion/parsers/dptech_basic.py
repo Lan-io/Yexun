@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from aion.cli_reject import is_cli_rejected
 from aion.parsers._ports import physical_port_counts
 
 
@@ -38,22 +39,6 @@ def parse_dptech_basic(raw_outputs: dict[str, str]) -> dict[str, Any]:
     }
 
 
-def _looks_like_cli_error(text: str) -> bool:
-    lower = text.lower()
-    return any(
-        token in lower
-        for token in (
-            "unknown command",
-            "unrecognized",
-            "incomplete command",
-            "ambiguous command",
-            "% error",
-            "未知命令",
-            "不完整",
-        )
-    )
-
-
 def _is_interface_status_table(text: str) -> bool:
     if not text or not text.strip():
         return False
@@ -69,7 +54,7 @@ def _pick_interface_text(*candidates: str) -> str:
     for text in candidates:
         if not text or not text.strip():
             continue
-        if _looks_like_cli_error(text):
+        if is_cli_rejected(text):
             continue
         usable.append(text)
     if not usable:
@@ -186,7 +171,7 @@ def _parse_cpu(text: str) -> dict[str, Any]:
         "details": [],
         "raw_summary": None,
     }
-    if not text.strip() or _looks_like_cli_error(text):
+    if not text.strip() or is_cli_rejected(text):
         return result
 
     # Prefer "N% in last 30 seconds" (box and multi-slot Conplat)
@@ -266,7 +251,7 @@ def _parse_memory(text: str) -> dict[str, Any]:
         "free": None,
         "raw_summary": None,
     }
-    if not text.strip() or _looks_like_cli_error(text):
+    if not text.strip() or is_cli_rejected(text):
         return result
 
     # Usage : 12%
@@ -363,7 +348,7 @@ def _parse_interface_status(text: str) -> dict[str, Any]:
       hundredgige0_0_24 100000M 0% 0% unknown unknown down 1 ...
     """
     result = _empty_interface_result()
-    if not text.strip() or _looks_like_cli_error(text):
+    if not text.strip() or is_cli_rejected(text):
         return result
 
     up = down = admin_down = other = 0
@@ -430,7 +415,7 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
       vlan-if1      down       down         --                   vlan-if1
     """
     result = _empty_interface_result()
-    if not text.strip() or _looks_like_cli_error(text):
+    if not text.strip() or is_cli_rejected(text):
         return result
 
     lines = text.splitlines()

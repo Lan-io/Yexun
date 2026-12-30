@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -38,9 +39,56 @@ from aion.vendors import get_plugin
 
 SUPPORTED_PROFILES = ("basic", "standard")
 
+# Explicit command reject attribution values for meta_<profile>.json.
+REJECT_STATUS_CONFIRMED_UNSUPPORTED = "confirmed_unsupported"
+REJECT_STATUS_UNCONFIRMED = "rejected_unconfirmed"
+
+# Top-level failure stage attribution for meta_<profile>.json.
+STAGE_ERROR_SSH = "ssh"
+STAGE_ERROR_PARSE = "parse"
+STAGE_ERROR_IO = "io"
+_LOCAL_IO_ERRORS = (OSError, UnicodeError)
+
+# identity.json field_sources values.
+IDENTITY_SOURCE_DEVICE = "device"
+IDENTITY_SOURCE_INVENTORY = "inventory"
+IDENTITY_SOURCE_MISSING = "missing"
+
+# Profile-level cross-vendor section mapping for commands not tagged on
+# CollectCommand.section or standard parser ``inputs``.
+_BASIC_COMMAND_SECTIONS: dict[str, str] = {
+    "version": "identity",
+    "esn": "identity",
+    "device_manuinfo": "identity",
+    "cpu": "cpu",
+    "memory": "memory",
+    "interface_brief": "interfaces",
+    "brief_interface": "interfaces",
+    "interface_status": "interfaces",
+    "current_configuration": "config_backup",
+}
+_STANDARD_FALLBACK_COMMAND_SECTIONS: dict[str, str] = {
+    "stack": "stack",
+    "css_status": "stack",
+    "irf": "stack",
+    "irf_configuration": "stack",
+    "ha": "stack",
+    "ha_config": "stack",
+    "clock": "clock",
+}
+
 # Idle-timeout raw files keep at most this many UTF-8 bytes of the buffer
 # already read. Hard cap so a stuck pager cannot fill the disk. Not a setting.
 _IDLE_TIMEOUT_RAW_CAP_BYTES = 65536
+
+
+class _StageFailure(Exception):
+    """Internal wrapper carrying an explicit stage attribution without losing cause."""
+
+    def __init__(self, kind: str, original: Exception) -> None:
+        super().__init__(str(original))
+        self.kind = kind
+        self.original = original
 
 
 @dataclass(frozen=True)
@@ -138,6 +186,20 @@ class CommandResult:
     # Rejected, and the series/release registry says the command does not
     # exist there (``confirmed_unsupported_names``). Written to the meta.
     unsupported: bool = False
+    # Explicit reject attribution: confirmed_unsupported / rejected_unconfirmed / None.
+    reject_status: str | None = None
+    # Associated parser section when unambiguous (exactly one section); None
+    # when shared by multiple sections or unmapped.
+    section: str | None = None
+    # Ordered unique parser sections that read this command (may have 0, 1, or >1).
+    sections: tuple[str, ...] = ()
+    # True only when actual execution/capture truncated the command output
+    # (e.g., idle-timeout raw cap or max_more_pages), never guessed from length.
+    truncated: bool = False
+    # Command execution duration measured via monotonic clock, in milliseconds.
+    duration_ms: int = 0
+    # Line count of the retained raw output payload (integer only, never content).
+    raw_lines: int = 0
 
 
 @dataclass
@@ -487,11 +549,148 @@ def _recorded_software_version(device_id: str, day: date, root: Path) -> str | N
         return None
     if not isinstance(payload, dict):
         return None
+    if "field_sources" in payload:
+        sources = payload.get("field_sources")
+        if not isinstance(sources, dict):
+            return None
+        if sources.get("software_version") != IDENTITY_SOURCE_DEVICE:
+            return None
     software = payload.get("software_version")
     if not isinstance(software, str):
         return None
     software = software.strip()
     return software or None
+
+
+def _has_identity_value(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _enrich_identity_payload(
+    raw_identity: Mapping[str, Any],
+    device: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Apply existing identity fallbacks and record explicit field_sources.
+
+    Preserves existing values and precedence without adding any new fallback
+    (in particular, ``software_version`` never falls back to inventory).
+    """
+    payload = dict(raw_identity)
+
+    hostname_from_device = _has_identity_value(payload.get("hostname"))
+    if not payload.get("hostname"):
+        payload["hostname"] = device.get("hostname")
+    if hostname_from_device:
+        hostname_source = IDENTITY_SOURCE_DEVICE
+    elif _has_identity_value(payload.get("hostname")):
+        hostname_source = IDENTITY_SOURCE_INVENTORY
+    else:
+        hostname_source = IDENTITY_SOURCE_MISSING
+
+    model_from_device = _has_identity_value(payload.get("model"))
+    if not payload.get("model") and device.get("model"):
+        payload["model"] = device.get("model")
+    if model_from_device:
+        model_source = IDENTITY_SOURCE_DEVICE
+    elif _has_identity_value(payload.get("model")):
+        model_source = IDENTITY_SOURCE_INVENTORY
+    else:
+        model_source = IDENTITY_SOURCE_MISSING
+
+    if _has_identity_value(payload.get("software_version")):
+        software_source = IDENTITY_SOURCE_DEVICE
+    else:
+        software_source = IDENTITY_SOURCE_MISSING
+
+    payload["field_sources"] = {
+        "hostname": hostname_source,
+        "model": model_source,
+        "software_version": software_source,
+    }
+    return payload
+
+
+def _invert_section_inputs(
+    section_inputs: Mapping[str, Sequence[str]] | None,
+) -> dict[str, list[str]]:
+    """Map logical command name -> ordered unique list of parser sections."""
+    owners: dict[str, list[str]] = {}
+    if not section_inputs:
+        return owners
+    for section, names in section_inputs.items():
+        if not isinstance(section, str) or not section.strip():
+            continue
+        sec = section.strip()
+        for name in names:
+            if not isinstance(name, str) or not name.strip():
+                continue
+            bucket = owners.setdefault(name.strip(), [])
+            if sec not in bucket:
+                bucket.append(sec)
+    return owners
+
+
+def _collect_parsed_section_inputs(
+    parsed: Mapping[str, Any] | None,
+) -> dict[str, tuple[str, ...]]:
+    """Extract declared ``inputs`` maps from parsed profile payloads."""
+    merged: dict[str, list[str]] = {}
+    if not isinstance(parsed, Mapping):
+        return {}
+    for blob in parsed.values():
+        if not isinstance(blob, Mapping):
+            continue
+        declared = blob.get("inputs")
+        if not isinstance(declared, Mapping):
+            continue
+        for section, names in declared.items():
+            if not isinstance(section, str) or not section.strip():
+                continue
+            if not isinstance(names, (list, tuple)):
+                continue
+            bucket = merged.setdefault(section.strip(), [])
+            for name in names:
+                if isinstance(name, str) and name.strip() and name.strip() not in bucket:
+                    bucket.append(name.strip())
+    return {sec: tuple(names) for sec, names in merged.items()}
+
+
+def _command_sections_for(
+    item: CollectCommand,
+    *,
+    profile: str,
+    static_owners: Mapping[str, Sequence[str]],
+    parsed_owners: Mapping[str, Sequence[str]] | None = None,
+) -> tuple[str | None, tuple[str, ...]]:
+    """Resolve ``(section, sections)`` for one command without inventing a single owner.
+
+    Combines ``CollectCommand.section`` and declared parser ``inputs`` first; falls
+    back to the profile-level cross-vendor map only when neither names a section.
+    When multiple sections read one command (e.g. DPtech ``environment``),
+    ``section`` stays ``None`` and ``sections`` lists every consuming section.
+    """
+    ordered: list[str] = []
+
+    def _add(sec: str | None) -> None:
+        if isinstance(sec, str):
+            text = sec.strip()
+            if text and text not in ordered:
+                ordered.append(text)
+
+    _add(item.section)
+    for sec in static_owners.get(item.name, ()):
+        _add(sec)
+    if parsed_owners:
+        for sec in parsed_owners.get(item.name, ()):
+            _add(sec)
+    if not ordered:
+        if profile == "basic":
+            _add(_BASIC_COMMAND_SECTIONS.get(item.name))
+        elif profile == "standard":
+            _add(_STANDARD_FALLBACK_COMMAND_SECTIONS.get(item.name))
+    sections = tuple(ordered)
+    single = sections[0] if len(sections) == 1 else None
+    return single, sections
 
 
 def _parse_outputs(
@@ -533,13 +732,12 @@ def _write_parsed_outputs(
 ) -> None:
     if parsed:
         for key in spec.json_files:
-            payload = parsed.get(key, {}) or {}
-            if key == "identity":
-                # Fill hostname from inventory when CLI output has no sysname
-                if not payload.get("hostname"):
-                    payload["hostname"] = device.get("hostname")
-                if not payload.get("model") and device.get("model"):
-                    payload["model"] = device.get("model")
+            raw_payload = parsed.get(key, {}) or {}
+            payload = (
+                _enrich_identity_payload(raw_payload, device)
+                if key == "identity"
+                else raw_payload
+            )
             write_json(data_dir / f"{key}.json", payload)
     if not spec.write_config_backup:
         return
@@ -606,20 +804,31 @@ def _collect_profile(
     )
 
     key_path = resolve_device_ssh_key(device)
+    plugin = get_plugin(vendor)
+    static_section_owners = _invert_section_inputs(
+        plugin.section_inputs(name) if plugin is not None else {}
+    )
 
     raw_dir = raw_device_dir(device_id, collect_day, root)
     data_dir = data_device_dir(device_id, collect_day, root)
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    data_dir.mkdir(parents=True, exist_ok=True)
 
     started = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cmd_results: list[CommandResult] = []
     raw_outputs: dict[str, str] = {}
+    commands_by_name = {item.name: item for item in commands}
 
     client_kwargs = _ssh_client_kwargs(device, ssh_cfg, key_path, settings)
     config_timeout = _config_command_timeout(ssh_cfg)
+    in_ssh_stage = False
 
     try:
+        try:
+            raw_dir.mkdir(parents=True, exist_ok=True)
+            data_dir.mkdir(parents=True, exist_ok=True)
+        except _LOCAL_IO_ERRORS as exc:
+            raise _StageFailure(STAGE_ERROR_IO, exc) from exc
+
+        in_ssh_stage = True
         with SSHClient(**client_kwargs) as client:
             for item in commands:
                 long_to = (
@@ -635,35 +844,74 @@ def _collect_profile(
                     root=root,
                     timeout_override=long_to,
                 )
-                if result.rejected and result.name in unsupported_names:
-                    result.unsupported = True
+                result.section, result.sections = _command_sections_for(
+                    item,
+                    profile=name,
+                    static_owners=static_section_owners,
+                )
+                if result.rejected:
+                    if result.name in unsupported_names:
+                        result.unsupported = True
+                        result.reject_status = REJECT_STATUS_CONFIRMED_UNSUPPORTED
+                    else:
+                        result.unsupported = False
+                        result.reject_status = REJECT_STATUS_UNCONFIRMED
                 cmd_results.append(result)
                 if result.ok and result.name:
                     raw_file = raw_dir / command_to_filename(item.command)
-                    if raw_file.is_file():
-                        raw_outputs[item.name] = raw_file.read_text(encoding="utf-8")
+                    try:
+                        if raw_file.is_file():
+                            raw_outputs[item.name] = raw_file.read_text(
+                                encoding="utf-8"
+                            )
+                    except _LOCAL_IO_ERRORS as exc:
+                        raise _StageFailure(STAGE_ERROR_IO, exc) from exc
+        in_ssh_stage = False
 
         required_failed = [r for r in cmd_results if r.required and not r.ok]
         success = len(required_failed) == 0
 
-        parsed = _parse_outputs(
-            name,
-            vendor,
-            raw_outputs,
-            model=device.get("model"),
-            software=software,
-            commands=commands,
-        )
-        _write_parsed_outputs(
-            spec,
-            parsed=parsed,
-            device=device,
-            data_dir=data_dir,
-            cmd_results=cmd_results,
-            collect_day=collect_day,
-            device_id=device_id,
-            root=root,
-        )
+        try:
+            parsed = _parse_outputs(
+                name,
+                vendor,
+                raw_outputs,
+                model=device.get("model"),
+                software=software,
+                commands=commands,
+            )
+        except Exception as exc:  # noqa: BLE001 — parse failures must not look like SSH failures
+            raise _StageFailure(STAGE_ERROR_PARSE, exc) from exc
+
+        parsed_owners = _invert_section_inputs(_collect_parsed_section_inputs(parsed))
+        if parsed_owners:
+            for result in cmd_results:
+                cmd_item = commands_by_name.get(result.name)
+                if cmd_item is not None:
+                    result.section, result.sections = _command_sections_for(
+                        cmd_item,
+                        profile=name,
+                        static_owners=static_section_owners,
+                        parsed_owners=parsed_owners,
+                    )
+
+        try:
+            _write_parsed_outputs(
+                spec,
+                parsed=parsed,
+                device=device,
+                data_dir=data_dir,
+                cmd_results=cmd_results,
+                collect_day=collect_day,
+                device_id=device_id,
+                root=root,
+            )
+        except _LOCAL_IO_ERRORS as exc:
+            raise _StageFailure(STAGE_ERROR_IO, exc) from exc
+
+        stage_error_kind: str | None = None
+        if not success and any(not r.rejected for r in required_failed):
+            stage_error_kind = STAGE_ERROR_SSH
 
         finished = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         meta = _build_meta(
@@ -678,8 +926,12 @@ def _collect_profile(
             raw_dir=raw_dir,
             data_dir=data_dir,
             profile=name,
+            stage_error_kind=stage_error_kind,
         )
-        _write_device_meta(data_dir, meta, name)
+        try:
+            _write_device_meta(data_dir, meta, name)
+        except _LOCAL_IO_ERRORS as exc:
+            raise _StageFailure(STAGE_ERROR_IO, exc) from exc
 
         msg = "OK" if success else meta["error"]
         return CollectResult(
@@ -703,8 +955,24 @@ def _collect_profile(
             data_dir=data_dir,
             profile=name,
             error=str(exc),
+            stage_error_kind=STAGE_ERROR_SSH,
         )
-    except Exception as exc:  # noqa: BLE001 — disk/parse must leave fail meta
+    except _StageFailure as exc:
+        orig = exc.original
+        return _collect_failure_result(
+            device=device,
+            device_id=device_id,
+            started=started,
+            collect_day=collect_day,
+            key_path=key_path,
+            cmd_results=cmd_results,
+            raw_dir=raw_dir,
+            data_dir=data_dir,
+            profile=name,
+            error=f"{type(orig).__name__}: {orig}",
+            stage_error_kind=exc.kind,
+        )
+    except _LOCAL_IO_ERRORS as exc:
         return _collect_failure_result(
             device=device,
             device_id=device_id,
@@ -716,6 +984,21 @@ def _collect_profile(
             data_dir=data_dir,
             profile=name,
             error=f"{type(exc).__name__}: {exc}",
+            stage_error_kind=STAGE_ERROR_IO,
+        )
+    except Exception as exc:  # noqa: BLE001 — unexpected failure must leave fail meta
+        return _collect_failure_result(
+            device=device,
+            device_id=device_id,
+            started=started,
+            collect_day=collect_day,
+            key_path=key_path,
+            cmd_results=cmd_results,
+            raw_dir=raw_dir,
+            data_dir=data_dir,
+            profile=name,
+            error=f"{type(exc).__name__}: {exc}",
+            stage_error_kind=STAGE_ERROR_SSH if in_ssh_stage else None,
         )
 
 
@@ -737,6 +1020,7 @@ def _collect_failure_result(
     data_dir: Path,
     profile: str,
     error: str,
+    stage_error_kind: str | None = None,
 ) -> CollectResult:
     """Write fail meta and return exit_hint=1. Do not delete existing artifacts."""
     finished = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -752,6 +1036,7 @@ def _collect_failure_result(
         raw_dir=raw_dir,
         data_dir=data_dir,
         profile=profile,
+        stage_error_kind=stage_error_kind,
     )
     try:
         _write_device_meta(data_dir, meta, profile)
@@ -784,22 +1069,30 @@ def _payload_nonblank(text: str) -> bool:
     return bool(text.strip())
 
 
-def _idle_timeout_raw(exc: SSHError) -> tuple[str, int, bool]:
-    """Raw file body, kept-fragment byte count, and fragment nonblank flag.
+def _raw_line_count(text: str) -> int:
+    """Line count of the retained raw output payload (0 for empty string)."""
+    return len(text.splitlines()) if text else 0
+
+
+def _idle_timeout_raw(exc: SSHError) -> tuple[str, int, bool, int, bool]:
+    """Raw file body, kept-fragment byte count, nonblank flag, line count, and truncation flag.
 
     Idle timeout carries ``exc.partial``. Other SSH errors do not, and stay
     error-line only with a zero byte count. The count is the fragment, not
     the error line, so an empty stall stays distinguishable from a large one.
-    ``nonblank`` uses the same fragment: the error line is not payload.
+    ``nonblank`` and ``raw_lines`` use the same fragment: the error line is
+    not payload. ``truncated`` comes from the actual cap or SSH truncation
+    signal, never guessed from byte length.
     """
     partial = exc.partial if isinstance(exc.partial, str) else ""
-    fragment, truncated = _cap_idle_partial(partial) if partial else ("", False)
+    fragment, cap_truncated = _cap_idle_partial(partial) if partial else ("", False)
+    truncated = bool(cap_truncated or getattr(exc, "truncated", False))
     chunks: list[str] = []
     if fragment:
         chunks.append(fragment)
         if not fragment.endswith("\n"):
             chunks.append("\n")
-    if truncated:
+    if cap_truncated:
         kept = len(fragment.encode("utf-8"))
         total = len(partial.encode("utf-8"))
         chunks.append(
@@ -807,7 +1100,18 @@ def _idle_timeout_raw(exc: SSHError) -> tuple[str, int, bool]:
             f"(cap {_IDLE_TIMEOUT_RAW_CAP_BYTES})\n"
         )
     chunks.append(f"[collect error] {exc}\n")
-    return "".join(chunks), len(fragment.encode("utf-8")), _payload_nonblank(fragment)
+    return (
+        "".join(chunks),
+        len(fragment.encode("utf-8")),
+        _payload_nonblank(fragment),
+        _raw_line_count(fragment),
+        truncated,
+    )
+
+
+def _elapsed_ms(started_monotonic: float) -> int:
+    """Non-negative elapsed milliseconds from a ``time.monotonic()`` reading."""
+    return max(0, int(round((time.monotonic() - started_monotonic) * 1000)))
 
 
 def _run_one_command(
@@ -827,39 +1131,19 @@ def _run_one_command(
         timeout = timeout_override
     else:
         timeout = config_timeout if item.is_config else None
+    item_sections = (item.section,) if item.section else ()
+    started_mono = time.monotonic()
     try:
         output = client.run(item.command, timeout=timeout)
-        write_raw(raw_path, output)
-        rejected = _cli_rejected_message(output)
-        if rejected:
-            return CommandResult(
-                name=item.name,
-                command=item.command,
-                ok=False,
-                required=item.required,
-                raw_path=str(raw_path),
-                error=rejected,
-                bytes=len(output.encode("utf-8")),
-                nonblank=_payload_nonblank(output),
-                rejected=True,
-            )
-        if item.is_config and output.strip():
-            backup = backups_device_file(device_id, collect_day, root)
-            write_raw(backup, output)
-        return CommandResult(
-            name=item.name,
-            command=item.command,
-            ok=True,
-            required=item.required,
-            raw_path=str(raw_path),
-            bytes=len(output.encode("utf-8")),
-            nonblank=_payload_nonblank(output),
-        )
     except SSHError as exc:
+        duration_ms = _elapsed_ms(started_mono)
         # Error line stays. An idle-timeout buffer is written beside it, capped.
         # Failed output never goes to backups/; that path is success + is_config.
-        body, kept_bytes, nonblank = _idle_timeout_raw(exc)
-        write_raw(raw_path, body)
+        body, kept_bytes, nonblank, raw_lines, truncated = _idle_timeout_raw(exc)
+        try:
+            write_raw(raw_path, body)
+        except _LOCAL_IO_ERRORS as io_exc:
+            raise _StageFailure(STAGE_ERROR_IO, io_exc) from io_exc
         return CommandResult(
             name=item.name,
             command=item.command,
@@ -869,7 +1153,68 @@ def _run_one_command(
             error=str(exc),
             bytes=kept_bytes,
             nonblank=nonblank,
+            rejected=False,
+            unsupported=False,
+            reject_status=None,
+            section=item.section,
+            sections=item_sections,
+            truncated=truncated,
+            duration_ms=duration_ms,
+            raw_lines=raw_lines,
         )
+
+    duration_ms = _elapsed_ms(started_mono)
+    try:
+        write_raw(raw_path, output)
+    except _LOCAL_IO_ERRORS as io_exc:
+        raise _StageFailure(STAGE_ERROR_IO, io_exc) from io_exc
+
+    byte_count = len(output.encode("utf-8"))
+    nonblank = _payload_nonblank(output)
+    raw_lines = _raw_line_count(output)
+    rejected = _cli_rejected_message(output)
+    if rejected:
+        return CommandResult(
+            name=item.name,
+            command=item.command,
+            ok=False,
+            required=item.required,
+            raw_path=str(raw_path),
+            error=rejected,
+            bytes=byte_count,
+            nonblank=nonblank,
+            rejected=True,
+            unsupported=False,
+            reject_status=REJECT_STATUS_UNCONFIRMED,
+            section=item.section,
+            sections=item_sections,
+            truncated=False,
+            duration_ms=duration_ms,
+            raw_lines=raw_lines,
+        )
+    if item.is_config and output.strip():
+        backup = backups_device_file(device_id, collect_day, root)
+        try:
+            write_raw(backup, output)
+        except _LOCAL_IO_ERRORS as io_exc:
+            raise _StageFailure(STAGE_ERROR_IO, io_exc) from io_exc
+    return CommandResult(
+        name=item.name,
+        command=item.command,
+        ok=True,
+        required=item.required,
+        raw_path=str(raw_path),
+        bytes=byte_count,
+        nonblank=nonblank,
+        rejected=False,
+        unsupported=False,
+        reject_status=None,
+        section=item.section,
+        sections=item_sections,
+        truncated=False,
+        duration_ms=duration_ms,
+        raw_lines=raw_lines,
+    )
 
 
 def _build_meta(
@@ -885,6 +1230,7 @@ def _build_meta(
     raw_dir: Path,
     data_dir: Path,
     profile: str = "basic",
+    stage_error_kind: str | None = None,
 ) -> dict[str, Any]:
     return {
         "device_id": device.get("id"),
@@ -898,6 +1244,7 @@ def _build_meta(
         "finished_at": finished,
         "success": success,
         "error": error,
+        "stage_error_kind": stage_error_kind,
         "ssh_key": key_path.name,
         "raw_dir": str(raw_dir),
         "data_dir": str(data_dir),
@@ -905,13 +1252,20 @@ def _build_meta(
             {
                 "name": r.name,
                 "command": r.command,
+                "section": r.section,
+                "sections": list(r.sections),
                 "ok": r.ok,
                 "required": r.required,
                 "raw_path": r.raw_path,
                 "bytes": r.bytes,
+                "raw_lines": r.raw_lines,
                 "nonblank": r.nonblank,
                 "error": r.error,
+                "rejected": r.rejected,
+                "reject_status": r.reject_status,
                 "unsupported": r.unsupported,
+                "truncated": r.truncated,
+                "duration_ms": r.duration_ms,
             }
             for r in cmd_results
         ],

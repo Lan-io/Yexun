@@ -1,7 +1,7 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-29
-**Current Phase**: Phase 8 — Data observability, operational intelligence & production hardening (M8.0 in progress; Phase 7 core complete, LAN-198 parked in Backlog). Phase 6 closed 2026-12-13.
+**Last Updated**: 2026-12-30
+**Current Phase**: Phase 8 — Data observability, operational intelligence & production hardening (M8.0 complete, M8.1 in progress; Phase 7 core complete, LAN-198 parked in Backlog). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6](docs/archive/progress-phase6.md) ·
@@ -14,7 +14,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **M8.0 status**: `LAN-279` (B6 unconfirmed/resolved semantics, PR open for review; all M8.0 implementation tickets complete). `LAN-274` closed 2026-12-29 (`cloud` demo synced to `20261229-163224` at `f6f633a`).
+- **M8.1 active (`LAN-280`)**: Collect metadata enrichment (`section`/`sections`/`rejected`/`reject_status`/`truncated`/`duration_ms`/`raw_lines`, top-level `stage_error_kind`), unified CLI reject detection across Huawei/H3C/DPtech parsers & probes, `identity.json` `field_sources`, and demo sanitizer compatibility (PR open for review; zero change to command tables, parser business values, or risk rules).
+- **M8.0 status**: Complete (`LAN-279` merged at `f0533c9` #310; `LAN-274` closed 2026-12-29 with `cloud` demo synced to `20261229-163224` at `f6f633a`).
 - **Phase 7 live production items**: `aiom` runs `f6f633a` (with `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User` active since 2026-12-28, `briefing-v3`, `logs-v3` retry temperature, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, and `LAN-213` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
 - LAN-75 / 76 / 77 / 78 cancelled. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
@@ -22,7 +23,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-279 | `this PR` | — | Unify resolved vs `unconfirmed` (`not_collected` / `not_evaluated`) semantics in `aion.analysis.evaluation` & `day_trends`, across HTML/MD reports, `RiskReports`, cockpit API/UI, AI briefing/Q&A, and legacy report read compatibility |
+| LAN-279 | `f0533c9` | #310 | Unify resolved vs `unconfirmed` (`not_collected` / `not_evaluated`) semantics in `aion.analysis.evaluation` & `day_trends`, across HTML/MD reports, `RiskReports`, cockpit API/UI, AI briefing/Q&A, and legacy report read compatibility |
 | LAN-278 | `dfa9860` | #309 | Sanitize `tests/fixtures/` (IPv4/MAC/ESN/account/hostname/org hints), add synthetic H3C basic fixtures (`h3c_s10506`, `h3c_s5120ei`), and extend `test_lan184_host_config.py` privacy gate |
 | LAN-292 | `8d46e70` | #308 | Replace 3× `icacls.exe` calls in Windows `restrict_private()` with Win32 `SetNamedSecurityInfoW` (~47× faster for real `aiom` restore scale) and log `LAN-274` cloud-demo sync |
 | LAN-274 | — | — | Sync `cloud-demo` (`20261229-163224`, `f6f633a`), verify `aiom` `nginx gzip`, and align repo docs |

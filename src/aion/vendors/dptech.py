@@ -6,7 +6,10 @@ from collections.abc import Sequence
 from typing import Any
 
 from aion.parsers.dptech_basic import parse_dptech_basic
-from aion.parsers.dptech_standard import parse_dptech_standard
+from aion.parsers.dptech_standard import (
+    parse_dptech_standard,
+    standard_section_inputs,
+)
 from aion.profiles.basic import (
     CollectCommand,
     _DPTECH_BASIC,
@@ -48,6 +51,11 @@ class DPtechPlugin:
 
     def plumbed_sections(self) -> dict[str, tuple[str, ...]]:
         """DPtech does not rename logical command names."""
+        return {}
+
+    def section_inputs(self, profile: str) -> dict[str, tuple[str, ...]]:
+        if profile == "standard":
+            return standard_section_inputs()
         return {}
 
     def parse(

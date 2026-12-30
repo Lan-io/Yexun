@@ -154,7 +154,7 @@ python scripts/backup_platform_state.py backup --root <root> --output <archive> 
 - 退出码：`0` 全部应采成功 / `1` 至少一台采集失败 / `2` 参数、清单或配置错误（含 JSON 非法、id 重复/非法、`--config` 指定但不存在、settings 语法或
   `ssh`/`retention`/`paths.data_root`/`license.required` 关键类型非法，以及离线许可校验失败）
 - 批量结束写入 `data/YYYY-MM-DD/summary_<profile>.json`（真源），并同步一份 `summary.json`（最后一次 batch）
-- 单设备 meta 写入 `data/YYYY-MM-DD/<id>/meta_<profile>.json`（真源），并同步一份 `meta.json`（最后一次采集）
+- 单设备 meta 写入 `data/YYYY-MM-DD/<id>/meta_<profile>.json`（真源），并同步一份 `meta.json`（最后一次采集）；LAN-280 起顶层附带 `stage_error_kind`（`ssh` / `parse` / `io` / `null`），`commands[]` 附带 `section`、`sections`、`rejected`、`reject_status`（`confirmed_unsupported` / `rejected_unconfirmed` / `null`）、`truncated`、`duration_ms`、`raw_lines`，`identity.json` 附带 `field_sources`（`hostname` / `model` / `software_version` 的 `device` / `inventory` / `missing`）。新增字段均向后兼容且不含原始正文或新敏感信息，细则见 `docs/profiles.md`
 - 兼容入口：`scripts/collect_basic.py` 转调统一入口（自动补 `--profile basic`）
 - 日报：`python scripts/generate_daily_report.py [--date YYYY-MM-DD]`，只读 `data/YYYY-MM-DD/`，写出
   `reports/YYYY-MM-DD/analysis.json` 与 `daily_inspection.html`（正式）；默认另写 `daily_inspection.md`（调试，可用

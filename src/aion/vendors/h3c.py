@@ -14,6 +14,7 @@ from aion.parsers.h3c_standard import (
     h3c_plumbed_inputs,
     h3c_supplied_alarm_names,
     parse_h3c_standard,
+    standard_section_inputs,
 )
 from aion.profiles.basic import CollectCommand, _H3C_BASIC
 from aion.profiles.standard import _H3C_STANDARD
@@ -71,6 +72,11 @@ class H3CPlugin:
         }
         h3c_supplied_alarm_names(declared)
         return declared
+
+    def section_inputs(self, profile: str) -> dict[str, tuple[str, ...]]:
+        if profile == "standard":
+            return standard_section_inputs()
+        return {}
 
     def parse(
         self,

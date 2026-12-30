@@ -6,7 +6,10 @@ from collections.abc import Sequence
 from typing import Any
 
 from aion.parsers.huawei_basic import parse_huawei_basic
-from aion.parsers.huawei_standard import parse_huawei_standard
+from aion.parsers.huawei_standard import (
+    parse_huawei_standard,
+    standard_section_inputs,
+)
 from aion.profiles.basic import CollectCommand, _HUAWEI_BASIC
 from aion.profiles.standard import _HUAWEI_STANDARD
 from aion.vendors.plugin import (
@@ -35,6 +38,11 @@ class HuaweiPlugin:
 
     def plumbed_sections(self) -> dict[str, tuple[str, ...]]:
         """Huawei does not rename logical command names."""
+        return {}
+
+    def section_inputs(self, profile: str) -> dict[str, tuple[str, ...]]:
+        if profile == "standard":
+            return standard_section_inputs()
         return {}
 
     def parse(

@@ -15,7 +15,6 @@ show vsm / show environment 假设。
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -27,17 +26,11 @@ _SRC = _PROJECT_ROOT / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
+from aion.cli_reject import cli_rejected_message
 from aion.config import PROJECT_ROOT, inventory_path, load_settings
 from aion.inventory import get_device, resolve_device_ssh_key
 from aion.ssh.client import SSHClient, SSHError
 from aion.storage import write_raw
-
-_CLI_REJECTED_RE = re.compile(
-    r"(unrecognized command|unknown command|wrong parameter|"
-    r"incomplete command found|ambiguous command|too many parameters|"
-    r"无法识别的命令|不完整的命令|错误的参数|invalid command|command not found)",
-    re.IGNORECASE,
-)
 
 _TOO_LARGE_BYTES = 80_000
 
@@ -144,23 +137,8 @@ class ProbeRow:
     extra: list[Attempt] = field(default_factory=list)
 
 
-def _cli_rejected_message(output: str) -> str | None:
-    if not output:
-        return None
-    sample = output.strip()
-    if len(sample) > 800:
-        return None
-    if not _CLI_REJECTED_RE.search(sample):
-        return None
-    for ln in sample.splitlines():
-        text = ln.strip()
-        if _CLI_REJECTED_RE.search(text):
-            return text[:200]
-    return "CLI rejected command"
-
-
 def _classify(output: str) -> tuple[str, str]:
-    rejected = _cli_rejected_message(output)
+    rejected = cli_rejected_message(output)
     if rejected:
         return "reject", rejected
     size = len(output.encode("utf-8"))
