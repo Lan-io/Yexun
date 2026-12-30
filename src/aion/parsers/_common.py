@@ -264,10 +264,31 @@ def count_timestamp_outcomes(
 
 
 def has_no_info_notice(text: str, *, kind: str) -> bool:
-    """True when non-blank ``text`` is an explicit ``no <kind> information`` notice."""
+    """True when ``text`` contains an explicit ``no <kind> information`` notice for ``kind``."""
     if not text or not text.strip():
         return False
-    return env_source(text, "_probe", kind=kind) is None
+    target = kind.strip().lower().rstrip("s")
+    if not target:
+        return False
+    for line in text.splitlines():
+        m = _NO_INFO_RE.search(line)
+        if m and m.group("kind").lower().rstrip("s") == target:
+            return True
+    return False
+
+
+def match_line_index(text: str, match: re.Match[str]) -> int:
+    """Zero-based line index where ``match`` begins in ``text``."""
+    return text.count("\n", 0, match.start())
+
+
+def count_nonblank_data_lines(text: str) -> int:
+    """Count non-blank, non-separator lines in ``text``."""
+    return sum(
+        1
+        for raw in text.splitlines()
+        if raw.strip() and not is_separator_line(raw.strip())
+    )
 
 
 def is_backspace_garbage(line: str) -> bool:

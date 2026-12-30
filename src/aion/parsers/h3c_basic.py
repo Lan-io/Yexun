@@ -6,7 +6,11 @@ import re
 from typing import Any
 
 from aion.cli_reject import is_cli_rejected
-from aion.parsers._common import is_separator_line
+from aion.parsers._common import (
+    count_nonblank_data_lines,
+    is_separator_line,
+    match_line_index,
+)
 from aion.parsers._ports import physical_port_counts
 from aion.parsers.diagnostics import (
     DIAG_STATUS_FIELD_MISSING,
@@ -132,6 +136,7 @@ def _parse_identity_with_diag(version_text: str, manuinfo_text: str) -> tuple[di
         "serial_numbers": [],
     }
     fallbacks: list[str] = []
+    version_matched_lines: set[int] = set()
 
     # H3C Comware Software, Version 7.1.070, Release 2612P06
     # Comware Software, Version 5.20, Release 2208
@@ -143,6 +148,7 @@ def _parse_identity_with_diag(version_text: str, manuinfo_text: str) -> tuple[di
     if m:
         identity["comware_version"] = m.group(1).strip()
         identity["software_version"] = m.group(1).strip()
+        version_matched_lines.add(match_line_index(version_text, m))
 
     # Fallback: "Software Version 7.1.070, Release ..."
     if not identity["software_version"]:
@@ -154,6 +160,7 @@ def _parse_identity_with_diag(version_text: str, manuinfo_text: str) -> tuple[di
         if m:
             identity["software_version"] = m.group(1).strip()
             fallbacks.append("software_version")
+            version_matched_lines.add(match_line_index(version_text, m))
 
     # Uptime: "H3C S10506 uptime is 10 weeks, 2 days, 3 hours, 4 minutes"
     # or "uptime is ..."
@@ -168,11 +175,13 @@ def _parse_identity_with_diag(version_text: str, manuinfo_text: str) -> tuple[di
         # left often includes model, e.g. "H3C S10506"
         if re.search(r"\bS\d", left, re.IGNORECASE) or left.upper().startswith("H3C"):
             identity["model"] = left
+        version_matched_lines.add(match_line_index(version_text, m))
     if not identity["uptime"]:
         m = re.search(r"uptime is\s+(.+)$", version_text, re.IGNORECASE | re.MULTILINE)
         if m:
             identity["uptime"] = m.group(1).strip()
             fallbacks.append("uptime")
+            version_matched_lines.add(match_line_index(version_text, m))
 
     # Model from version lines: "H3C S10506" / "Switch S10506"
     if not identity["model"]:
@@ -184,6 +193,7 @@ def _parse_identity_with_diag(version_text: str, manuinfo_text: str) -> tuple[di
         if m:
             identity["model"] = m.group(1).strip()
             fallbacks.append("model")
+            version_matched_lines.add(match_line_index(version_text, m))
 
     # Serial numbers from display device manuinfo
     # DEVICE_SERIAL_NUMBER : 210235A2J...
@@ -201,14 +211,16 @@ def _parse_identity_with_diag(version_text: str, manuinfo_text: str) -> tuple[di
     serial_from_manu = bool(serials)
 
     # Also try version text for serial
-    for found in re.findall(
+    for m in re.finditer(
         r"(?:DEVICE[_\s]*)?SERIAL[_\s]*NUMBER\s*[:：]\s*(\S+)",
         version_text,
         re.IGNORECASE,
     ):
-        cleaned = found.strip().rstrip(",")
+        cleaned = m.group(1).strip().rstrip(",")
         if cleaned and cleaned not in serials:
             serials.append(cleaned)
+        if cleaned:
+            version_matched_lines.add(match_line_index(version_text, m))
     if serials and not serial_from_manu:
         fallbacks.append("serial_number")
 
@@ -255,10 +267,9 @@ def _parse_identity_with_diag(version_text: str, manuinfo_text: str) -> tuple[di
     if fallbacks:
         notes_list.append("fallback_source_used")
 
-    version_fields = sum(1 for k in ("model", "software_version", "uptime") if identity.get(k))
-    parsed_lines = version_fields + manu_matched
+    ver_matched = 0 if (ver_blank or ver_rejected) else len(version_matched_lines)
+    parsed_lines = ver_matched + manu_matched
     unknown_lines = manu_unknown
-    candidate_lines = parsed_lines + unknown_lines
 
     if ver_blank or ver_rejected:
         if ver_rejected:
@@ -271,8 +282,8 @@ def _parse_identity_with_diag(version_text: str, manuinfo_text: str) -> tuple[di
     elif not identity["software_version"]:
         if not identity["model"] and not identity["uptime"]:
             status = DIAG_STATUS_PARSE_FAILED
-            unknown_lines = max(unknown_lines, 1)
-            candidate_lines = max(candidate_lines, unknown_lines)
+            ver_unknown = max(count_nonblank_data_lines(version_text) - ver_matched, 1)
+            unknown_lines += ver_unknown
             unknown_tokens.append("unrecognized_identity_line")
             notes_list.append("required_structure_missing")
         else:
@@ -285,6 +296,8 @@ def _parse_identity_with_diag(version_text: str, manuinfo_text: str) -> tuple[di
         notes_list.append("optional_field_missing")
     else:
         status = DIAG_STATUS_OK
+
+    candidate_lines = parsed_lines + unknown_lines
 
     return identity, build_section_diag(
         section="identity",

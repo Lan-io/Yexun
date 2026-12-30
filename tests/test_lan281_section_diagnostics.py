@@ -33,6 +33,7 @@ from aion.parsers import (  # noqa: E402
     parse_huawei_basic,
     parse_huawei_standard,
 )
+from aion.parsers._common import has_no_info_notice  # noqa: E402
 from aion.parsers.diagnostics import (  # noqa: E402
     CONTROLLED_DIAG_NOTES,
     CONTROLLED_UNKNOWN_TOKENS,
@@ -597,6 +598,148 @@ class TestSpecificDiagnosticConditions(unittest.TestCase):
         self.assertIn("fans", dp_by["fans"].fallback_fields)
         self.assertEqual(dp_by["fans"].unknown_lines, 0)
         self.assertEqual(dp_by["temperature"].unknown_lines, 0)
+
+    def test_has_no_info_notice_matches_exact_kind_only(self) -> None:
+        only_power_notice = "Info: There is no power information.\n"
+        self.assertTrue(has_no_info_notice(only_power_notice, kind="power"))
+        self.assertFalse(has_no_info_notice(only_power_notice, kind="fan"))
+        self.assertFalse(has_no_info_notice(only_power_notice, kind="temperature"))
+
+        # DPtech environment with ONLY a power no-info notice:
+        # business output keeps env_source() behavior unchanged, while diagnostics
+        # mark only power as explicit_no_info / field_missing.
+        raw_only_notice = {"environment": only_power_notice}
+        diags_only: list[SectionDiag] = []
+        business_without = parse_dptech_standard(raw_only_notice, now=_NOW)
+        business_with = parse_dptech_standard(raw_only_notice, now=_NOW, diagnostics=diags_only)
+        self.assertEqual(business_with, business_without)
+        self.assertIsNone(business_with["environment"]["power"]["source"])
+        self.assertIsNone(business_with["environment"]["fans"]["source"])
+        self.assertIsNone(business_with["environment"]["temperature"]["source"])
+
+        by_only = _by_section(diags_only)
+        self.assertEqual(by_only["power"].status, DIAG_STATUS_FIELD_MISSING)
+        self.assertIn("explicit_no_info", by_only["power"].notes)
+        for sec in ("fans", "temperature"):
+            self.assertNotEqual(by_only[sec].status, DIAG_STATUS_FIELD_MISSING, sec)
+            self.assertNotIn("explicit_no_info", by_only[sec].notes, sec)
+            self.assertEqual(by_only[sec].status, DIAG_STATUS_PARSE_FAILED, sec)
+
+        # Mixed DPtech environment: power subsection has no-info notice,
+        # while fan and temperature subsections carry real rows.
+        mixed_env = (
+            "Temperature(Celsius):\n"
+            "Slot ID   Board Name Board Temperature    CPU Temperature    Switch-chip Temperature\n"
+            "0 DP1GEXM 33 36 41\n"
+            "\n"
+            "Fan:\n"
+            "Fan[0] status: Normal Fan gear: Low. Fan speed(R/min): 3132~3828.\n"
+            "\n"
+            "Power:\n"
+            "Info: There is no power information.\n"
+        )
+        diags_mixed: list[SectionDiag] = []
+        parse_dptech_standard({"environment": mixed_env}, now=_NOW, diagnostics=diags_mixed)
+        by_mixed = _by_section(diags_mixed)
+        self.assertEqual(by_mixed["power"].status, DIAG_STATUS_FIELD_MISSING)
+        self.assertIn("explicit_no_info", by_mixed["power"].notes)
+        self.assertEqual(by_mixed["fans"].status, DIAG_STATUS_OK)
+        self.assertNotIn("explicit_no_info", by_mixed["fans"].notes)
+        self.assertEqual(by_mixed["temperature"].status, DIAG_STATUS_OK)
+        self.assertNotIn("explicit_no_info", by_mixed["temperature"].notes)
+
+    def test_basic_identity_line_counts_follow_line_semantics(self) -> None:
+        # Huawei: 2 matched version lines (extracting 3 fields) + 2 ESN lines
+        hw_ver = (
+            "VRP (R) software, Version 5.170 (S12700E V200R019C10SPC500)\n"
+            "HUAWEI S12700E-8 Routing Switch uptime is 10 weeks, 2 days\n"
+        )
+        hw_esn = (
+            "ESN of chassis 1: 21020000000000000001\n"
+            "ESN of chassis 2: 21020000000000000002\n"
+        )
+        hw_with_esn: list[SectionDiag] = []
+        parse_huawei_basic({"version": hw_ver, "esn": hw_esn}, diagnostics=hw_with_esn)
+        id_hw = _by_section(hw_with_esn)["identity"]
+        self.assertEqual(id_hw.status, DIAG_STATUS_OK)
+        self.assertEqual(id_hw.parsed_lines, 4)
+        self.assertEqual(id_hw.candidate_lines, 4)
+        self.assertEqual(id_hw.unknown_lines, 0)
+        self.assertEqual(id_hw.parsed_count, 4)
+
+        hw_no_esn: list[SectionDiag] = []
+        parse_huawei_basic({"version": hw_ver}, diagnostics=hw_no_esn)
+        id_hw_no_esn = _by_section(hw_no_esn)["identity"]
+        self.assertEqual(id_hw_no_esn.status, DIAG_STATUS_FIELD_MISSING)
+        self.assertEqual(id_hw_no_esn.parsed_lines, 2)
+        self.assertEqual(id_hw_no_esn.candidate_lines, 2)
+        self.assertEqual(id_hw_no_esn.unknown_lines, 0)
+        self.assertEqual(id_hw_no_esn.parsed_count, 3)
+
+        # H3C: 2 matched version lines (extracting 3 fields) +/- 2 manuinfo KV lines
+        h3c_ver = (
+            "H3C Comware Software, Version 7.1.070, Release 7557P01\n"
+            "H3C S10506 uptime is 42 weeks, 3 days\n"
+        )
+        h3c_manu = (
+            "DEVICE_NAME          : S10506\n"
+            "DEVICE_SERIAL_NUMBER : 21023500000000000011\n"
+        )
+        h3c_no_manu: list[SectionDiag] = []
+        parse_h3c_basic({"version": h3c_ver}, diagnostics=h3c_no_manu)
+        id_h3c_no_manu = _by_section(h3c_no_manu)["identity"]
+        self.assertEqual(id_h3c_no_manu.status, DIAG_STATUS_FIELD_MISSING)
+        self.assertEqual(id_h3c_no_manu.parsed_lines, 2)
+        self.assertEqual(id_h3c_no_manu.candidate_lines, 2)
+        self.assertEqual(id_h3c_no_manu.unknown_lines, 0)
+        self.assertEqual(id_h3c_no_manu.parsed_count, 3)
+
+        h3c_with_manu: list[SectionDiag] = []
+        parse_h3c_basic({"version": h3c_ver, "device_manuinfo": h3c_manu}, diagnostics=h3c_with_manu)
+        id_h3c = _by_section(h3c_with_manu)["identity"]
+        self.assertEqual(id_h3c.status, DIAG_STATUS_OK)
+        self.assertEqual(id_h3c.parsed_lines, 4)
+        self.assertEqual(id_h3c.candidate_lines, 4)
+        self.assertEqual(id_h3c.unknown_lines, 0)
+        self.assertEqual(id_h3c.parsed_count, 4)
+
+        # DPtech: leading-space Uptime line triggers model fallback from device_manuinfo;
+        # device_name line must NOT be double-counted in parsed_lines (2 + 2 = 4, not 5).
+        dp_ver = (
+            " Software Release B311CM006D010P25PATCH34\n"
+            " ADX3000-TS-XI Uptime is 51 week(s), 4 day(s)\n"
+        )
+        dp_manu = (
+            "device_name:ADX3000-TS-XI\n"
+            "device_serial_number:020500000000000001\n"
+        )
+        dp_diags: list[SectionDiag] = []
+        parse_dptech_basic({"version": dp_ver, "device_manuinfo": dp_manu}, diagnostics=dp_diags)
+        id_dp = _by_section(dp_diags)["identity"]
+        self.assertEqual(id_dp.status, DIAG_STATUS_OK)
+        self.assertEqual(id_dp.parsed_lines, 4)
+        self.assertEqual(id_dp.candidate_lines, 4)
+        self.assertEqual(id_dp.unknown_lines, 0)
+        self.assertEqual(id_dp.parsed_count, 4)
+        self.assertIn("model", id_dp.fallback_fields)
+        self.assertIn("uptime", id_dp.fallback_fields)
+
+        # Garbage multi-line version counts actual non-blank data lines as unknown_lines
+        garbage_ver = "unexpected line one\nunexpected line two\n"
+        for name, fn in (
+            ("huawei", parse_huawei_basic),
+            ("h3c", parse_h3c_basic),
+            ("dptech", parse_dptech_basic),
+        ):
+            with self.subTest(vendor=name):
+                bad_diags: list[SectionDiag] = []
+                fn({"version": garbage_ver}, diagnostics=bad_diags)
+                bad_id = _by_section(bad_diags)["identity"]
+                self.assertEqual(bad_id.status, DIAG_STATUS_PARSE_FAILED)
+                self.assertEqual(bad_id.parsed_lines, 0)
+                self.assertEqual(bad_id.unknown_lines, 2)
+                self.assertEqual(bad_id.candidate_lines, 2)
+                self.assertEqual(bad_id.parsed_count, 0)
 
 
 class TestUpstreamReconciliationAndSidecar(unittest.TestCase):

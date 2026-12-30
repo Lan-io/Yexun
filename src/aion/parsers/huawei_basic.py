@@ -6,7 +6,11 @@ import re
 from typing import Any
 
 from aion.cli_reject import is_cli_rejected
-from aion.parsers._common import is_separator_line
+from aion.parsers._common import (
+    count_nonblank_data_lines,
+    is_separator_line,
+    match_line_index,
+)
 from aion.parsers._ports import physical_port_counts
 from aion.parsers.diagnostics import (
     DIAG_STATUS_FIELD_MISSING,
@@ -81,6 +85,7 @@ def _parse_identity_with_diag(version_text: str, esn_text: str) -> tuple[dict[st
         "esns": [],
     }
     fallbacks: list[str] = []
+    version_matched_lines: set[int] = set()
 
     # VRP (R) software, Version 5.170 (S12700E V200R019C10SPC500)
     m = re.search(
@@ -91,6 +96,7 @@ def _parse_identity_with_diag(version_text: str, esn_text: str) -> tuple[dict[st
     if m:
         identity["vrp_version"] = m.group(1).strip()
         identity["software_version"] = m.group(1).strip()
+        version_matched_lines.add(match_line_index(version_text, m))
 
     # Huawei Versatile Routing Platform Software
     # Often: "S12700E-8 Routing Switch uptime is ..."
@@ -104,6 +110,7 @@ def _parse_identity_with_diag(version_text: str, esn_text: str) -> tuple[dict[st
         identity["uptime"] = m.group(2).strip()
         # left may be "S12700E-8 Routing Switch" or hostname-like
         identity["model"] = left
+        version_matched_lines.add(match_line_index(version_text, m))
 
     # Alternative uptime forms
     if not identity["uptime"]:
@@ -111,6 +118,7 @@ def _parse_identity_with_diag(version_text: str, esn_text: str) -> tuple[dict[st
         if m:
             identity["uptime"] = m.group(1).strip()
             fallbacks.append("uptime")
+            version_matched_lines.add(match_line_index(version_text, m))
 
     # SoftWare Version / product version lines.
     # Switches (e.g. S5720) often have a useful product SoftWare line with VRP/VxxxR.
@@ -130,6 +138,7 @@ def _parse_identity_with_diag(version_text: str, esn_text: str) -> tuple[dict[st
             if not identity["software_version"]:
                 fallbacks.append("software_version")
             identity["software_version"] = sw
+            version_matched_lines.add(match_line_index(version_text, m))
 
     # display esn examples:
     #   ESN of chassis 1: N023C1009567
@@ -142,9 +151,12 @@ def _parse_identity_with_diag(version_text: str, esn_text: str) -> tuple[dict[st
     esn_from_esn_cmd = bool(esns)
 
     # Also try version text for ESN
-    for found in re.findall(r"ESN\s*[:：]\s*(\S+)", version_text, re.IGNORECASE):
+    for m in re.finditer(r"ESN\s*[:：]\s*(\S+)", version_text, re.IGNORECASE):
+        found = m.group(1)
         if found and found not in esns:
             esns.append(found)
+        if found:
+            version_matched_lines.add(match_line_index(version_text, m))
     if esns and not esn_from_esn_cmd:
         fallbacks.append("serial_number")
 
@@ -191,10 +203,9 @@ def _parse_identity_with_diag(version_text: str, esn_text: str) -> tuple[dict[st
     if fallbacks:
         notes_list.append("fallback_source_used")
 
-    version_fields = sum(1 for k in ("model", "software_version", "uptime") if identity.get(k))
-    parsed_lines = version_fields + esn_matched_lines
+    ver_matched = 0 if (ver_blank or ver_rejected) else len(version_matched_lines)
+    parsed_lines = ver_matched + esn_matched_lines
     unknown_lines = esn_unknown_lines
-    candidate_lines = parsed_lines + unknown_lines
 
     if ver_blank or ver_rejected:
         if ver_rejected:
@@ -207,8 +218,8 @@ def _parse_identity_with_diag(version_text: str, esn_text: str) -> tuple[dict[st
     elif not identity["software_version"]:
         if not identity["model"] and not identity["uptime"]:
             status = DIAG_STATUS_PARSE_FAILED
-            unknown_lines = max(unknown_lines, 1)
-            candidate_lines = max(candidate_lines, unknown_lines)
+            ver_unknown = max(count_nonblank_data_lines(version_text) - ver_matched, 1)
+            unknown_lines += ver_unknown
             unknown_tokens.append("unrecognized_identity_line")
             notes_list.append("required_structure_missing")
         else:
@@ -221,6 +232,8 @@ def _parse_identity_with_diag(version_text: str, esn_text: str) -> tuple[dict[st
         notes_list.append("optional_field_missing")
     else:
         status = DIAG_STATUS_OK
+
+    candidate_lines = parsed_lines + unknown_lines
 
     return identity, build_section_diag(
         section="identity",
