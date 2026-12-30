@@ -7,6 +7,7 @@ Earlier phases: [`progress-phase6.md`](progress-phase6.md).
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-251 | `cc39e29` | #295 | New cockpit opens at `/deck`, old bookmarks redirect; `/old` & `/wall` removed in LAN-266 |
 | LAN-233 | `0dd31a9` | #294 | Q&A answers queries starting like an order; default-deny operation verbs cover review cases |
 | LAN-264 | `35b41bc` | #296 | Motion switch removed; motion always on unless OS requests reduced motion |
 | LAN-263 | `6659e1d` | #293 | No 3D loaded where no graphics card can draw it; still picture clickable; backup missed count fixed |

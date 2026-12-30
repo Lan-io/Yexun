@@ -206,6 +206,89 @@ def load_risk_facts_range(
         return None
 
 
+def load_port_transitions_range(
+    conn: sqlite3.Connection,
+    device_id: str,
+    start_day: str,
+    end_day: str,
+    *,
+    port: str | None = None,
+) -> list[dict[str, Any]] | None:
+    """Read SQLite v4 ``port_transitions`` rows for one device over ``[start_day, end_day]``.
+
+    Uses ``idx_port_transitions_dev_port_day (device_id, port, day)``.
+    """
+    if get_schema_version(conn) < 4:
+        return None
+    try:
+        if port is not None:
+            rows = conn.execute(
+                """
+                SELECT day, prev_day, device_id, port, transition_type, is_physical,
+                       prev_state, curr_state,
+                       prev_in_errors, curr_in_errors, delta_in_errors,
+                       prev_out_errors, curr_out_errors, delta_out_errors,
+                       counter_reset, partial_port_capture
+                FROM port_transitions
+                WHERE device_id = ? AND port = ? AND day >= ? AND day <= ?
+                ORDER BY day, port, transition_type
+                """,
+                (device_id, port, start_day, end_day),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT day, prev_day, device_id, port, transition_type, is_physical,
+                       prev_state, curr_state,
+                       prev_in_errors, curr_in_errors, delta_in_errors,
+                       prev_out_errors, curr_out_errors, delta_out_errors,
+                       counter_reset, partial_port_capture
+                FROM port_transitions
+                WHERE device_id = ? AND day >= ? AND day <= ?
+                ORDER BY day, port, transition_type
+                """,
+                (device_id, start_day, end_day),
+            ).fetchall()
+        return [_row_to_dict(row) or {} for row in rows]
+    except sqlite3.Error:
+        return None
+
+
+def load_latest_valid_basic_day_before(
+    conn: sqlite3.Connection,
+    device_id: str,
+    before_day: str,
+) -> str | None:
+    """Return latest ``day < before_day`` in ``device_metrics`` with a valid basic capture.
+
+    Returns ``""`` when the query succeeds but no earlier valid basic day exists,
+    and ``None`` when schema < 4 or SQLite fails (matching other ``load_*`` helpers).
+    Uses ``idx_device_metrics_dev_day (device_id, day)``.
+    """
+    if get_schema_version(conn) < 4:
+        return None
+    try:
+        row = conn.execute(
+            """
+            SELECT day
+            FROM device_metrics
+            WHERE device_id = ?
+              AND day < ?
+              AND if_total IS NOT NULL
+              AND if_total > 0
+              AND (basic_status IS NULL OR LOWER(TRIM(basic_status)) IN ('', 'ok'))
+            ORDER BY day DESC
+            LIMIT 1
+            """,
+            (device_id, before_day),
+        ).fetchone()
+        if row is None or row[0] is None:
+            return ""
+        return str(row[0])
+    except sqlite3.Error:
+        return None
+
+
 def device_known_in_index(conn: sqlite3.Connection, device_id: str) -> bool:
     """Return True if ``device_id`` appears in ``device_index`` or ``device_metrics``."""
     try:
