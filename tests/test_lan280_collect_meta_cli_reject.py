@@ -824,6 +824,29 @@ class TestFailureStageAttribution(unittest.TestCase):
         self.assertEqual(result.meta["stage_error_kind"], STAGE_ERROR_IO)
         self.assertFalse(any(c.get("unsupported") for c in result.meta["commands"]))
 
+    def test_unicode_errors_across_local_io_boundaries_attributed_to_io(self) -> None:
+        encode_err = UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")
+        decode_err = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+        cases = (
+            ("write_raw", patch("aion.collect.write_raw", side_effect=encode_err)),
+            ("read_raw", patch.object(Path, "read_text", side_effect=decode_err)),
+            ("write_parsed", patch("aion.collect._write_parsed_outputs", side_effect=encode_err)),
+            ("write_meta", patch("aion.collect._write_device_meta", side_effect=encode_err)),
+        )
+        for label, ctx in cases:
+            with self.subTest(boundary=label):
+                with ctx:
+                    work, result = _run_collect(
+                        _device("dev-1", vendor="Huawei", model="S5720"),
+                        profile="standard",
+                        outputs={"display clock": "2026-12-30 02:30:00\n"},
+                    )
+                    self.addCleanup(shutil.rmtree, work, True)
+                self.assertFalse(result.success)
+                self.assertEqual(result.exit_hint, 1)
+                self.assertEqual(result.meta["stage_error_kind"], STAGE_ERROR_IO)
+                self.assertFalse(any(c.get("unsupported") for c in result.meta["commands"]))
+
 
 class TestIdentityFieldSources(unittest.TestCase):
     """Category D: identity.json field_sources without changing values or fallbacks."""
@@ -954,15 +977,29 @@ class TestIdentityFieldSources(unittest.TestCase):
             },
         )
         self.assertEqual(_recorded_software_version("sw-1", _DAY, work), "5.20, Release 2202P06")
-        # Inventory-sourced software_version is never trusted as device-measured
-        _write_json(
-            dev_dir / "identity.json",
-            {
-                "software_version": "5.20, Release 2202P06",
-                "field_sources": {"software_version": IDENTITY_SOURCE_INVENTORY},
-            },
+        # Inventory-sourced, missing, malformed, or incomplete field_sources fail closed
+        rejected_payloads: tuple[tuple[str, Any], ...] = (
+            ("inventory", {"software_version": IDENTITY_SOURCE_INVENTORY}),
+            ("missing", {"software_version": IDENTITY_SOURCE_MISSING}),
+            ("unknown_string", {"software_version": "manual"}),
+            ("empty_dict", {}),
+            ("missing_sw_key", {"hostname": IDENTITY_SOURCE_INVENTORY}),
+            ("null_value", {"software_version": None}),
+            ("non_string_value", {"software_version": 123}),
+            ("null_field_sources", None),
+            ("list_field_sources", ["device"]),
+            ("string_field_sources", "device"),
         )
-        self.assertIsNone(_recorded_software_version("sw-1", _DAY, work))
+        for label, bad_sources in rejected_payloads:
+            with self.subTest(case=label):
+                _write_json(
+                    dev_dir / "identity.json",
+                    {
+                        "software_version": "5.20, Release 2202P06",
+                        "field_sources": bad_sources,
+                    },
+                )
+                self.assertIsNone(_recorded_software_version("sw-1", _DAY, work))
 
 
 class TestLegacyAndNewMetaCompatibility(unittest.TestCase):

@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Fixed** (`src/aion/demo/sanitize.py`): skipped `field_sources` in identifier learning and host-key rewriting so provenance tokens (`device` / `inventory` / `missing`) are preserved without being pseudonymized as hostnames.
 - **Docs & Tests**: updated `docs/profiles.md`, `docs/conventions.md`, `PROGRESS.md`; added `tests/test_lan280_collect_meta_cli_reject.py` and extended `tests/test_demo_sanitize.py`.
 - **Boundary**: no new SSH commands, no changes to basic command tables, parser business values, P0–P3 risk rules, host-key checks, or production/historical data; no new dependencies.
-- **Verified**: `pytest tests` (2046 passed, 64 skipped on macOS POSIX, 899 subtests passed), `pyright src scripts tests` (0 errors), `scripts/lint_markdown.py` (38 files), plus `test_readonly_commands.py`, `test_import_boundaries.py`, and `test_demo_sanitize.py`.
+- **Verified**: `pytest tests` (2047 passed, 64 skipped on macOS POSIX, 913 subtests passed), `pyright src scripts tests` (0 errors), `scripts/lint_markdown.py` (38 files), plus `test_readonly_commands.py`, `test_import_boundaries.py`, and `test_demo_sanitize.py`.
 
 ### LAN-279: Unify risk recovery and `unconfirmed` semantics across analysis, reports, cockpit, and AI (2026-12-29)
 

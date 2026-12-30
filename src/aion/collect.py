@@ -47,6 +47,7 @@ REJECT_STATUS_UNCONFIRMED = "rejected_unconfirmed"
 STAGE_ERROR_SSH = "ssh"
 STAGE_ERROR_PARSE = "parse"
 STAGE_ERROR_IO = "io"
+_LOCAL_IO_ERRORS = (OSError, UnicodeError)
 
 # identity.json field_sources values.
 IDENTITY_SOURCE_DEVICE = "device"
@@ -548,10 +549,11 @@ def _recorded_software_version(device_id: str, day: date, root: Path) -> str | N
         return None
     if not isinstance(payload, dict):
         return None
-    sources = payload.get("field_sources")
-    if isinstance(sources, dict):
-        sw_source = sources.get("software_version")
-        if isinstance(sw_source, str) and sw_source != IDENTITY_SOURCE_DEVICE:
+    if "field_sources" in payload:
+        sources = payload.get("field_sources")
+        if not isinstance(sources, dict):
+            return None
+        if sources.get("software_version") != IDENTITY_SOURCE_DEVICE:
             return None
     software = payload.get("software_version")
     if not isinstance(software, str):
@@ -823,7 +825,7 @@ def _collect_profile(
         try:
             raw_dir.mkdir(parents=True, exist_ok=True)
             data_dir.mkdir(parents=True, exist_ok=True)
-        except OSError as exc:
+        except _LOCAL_IO_ERRORS as exc:
             raise _StageFailure(STAGE_ERROR_IO, exc) from exc
 
         in_ssh_stage = True
@@ -862,7 +864,7 @@ def _collect_profile(
                             raw_outputs[item.name] = raw_file.read_text(
                                 encoding="utf-8"
                             )
-                    except (OSError, UnicodeError) as exc:
+                    except _LOCAL_IO_ERRORS as exc:
                         raise _StageFailure(STAGE_ERROR_IO, exc) from exc
         in_ssh_stage = False
 
@@ -904,7 +906,7 @@ def _collect_profile(
                 device_id=device_id,
                 root=root,
             )
-        except OSError as exc:
+        except _LOCAL_IO_ERRORS as exc:
             raise _StageFailure(STAGE_ERROR_IO, exc) from exc
 
         stage_error_kind: str | None = None
@@ -928,7 +930,7 @@ def _collect_profile(
         )
         try:
             _write_device_meta(data_dir, meta, name)
-        except OSError as exc:
+        except _LOCAL_IO_ERRORS as exc:
             raise _StageFailure(STAGE_ERROR_IO, exc) from exc
 
         msg = "OK" if success else meta["error"]
@@ -970,7 +972,7 @@ def _collect_profile(
             error=f"{type(orig).__name__}: {orig}",
             stage_error_kind=exc.kind,
         )
-    except OSError as exc:
+    except _LOCAL_IO_ERRORS as exc:
         return _collect_failure_result(
             device=device,
             device_id=device_id,
@@ -1140,7 +1142,7 @@ def _run_one_command(
         body, kept_bytes, nonblank, raw_lines, truncated = _idle_timeout_raw(exc)
         try:
             write_raw(raw_path, body)
-        except OSError as io_exc:
+        except _LOCAL_IO_ERRORS as io_exc:
             raise _StageFailure(STAGE_ERROR_IO, io_exc) from io_exc
         return CommandResult(
             name=item.name,
@@ -1164,7 +1166,7 @@ def _run_one_command(
     duration_ms = _elapsed_ms(started_mono)
     try:
         write_raw(raw_path, output)
-    except OSError as io_exc:
+    except _LOCAL_IO_ERRORS as io_exc:
         raise _StageFailure(STAGE_ERROR_IO, io_exc) from io_exc
 
     byte_count = len(output.encode("utf-8"))
@@ -1194,7 +1196,7 @@ def _run_one_command(
         backup = backups_device_file(device_id, collect_day, root)
         try:
             write_raw(backup, output)
-        except OSError as io_exc:
+        except _LOCAL_IO_ERRORS as io_exc:
             raise _StageFailure(STAGE_ERROR_IO, io_exc) from io_exc
     return CommandResult(
         name=item.name,
