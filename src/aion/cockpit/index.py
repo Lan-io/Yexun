@@ -15,7 +15,7 @@ import sqlite3
 import sys
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -39,6 +39,11 @@ from aion.cockpit.lock import (
     index_write_lock,
 )
 from aion.health import analysis_fleet_health, device_score as calc_device_score
+from aion.intelligence.ports import (
+    PortDaySnapshot,
+    compute_port_transitions,
+    extract_port_snapshot,
+)
 from aion.inventory import InventoryError, inventory_file, load_inventory
 from aion.paths import (
     cockpit_index_file,
@@ -1139,7 +1144,7 @@ def _write_day_device_metrics(
     inspected_raw_map: Mapping[str, dict[str, Any]],
     risks_by_device: Mapping[str, list[dict[str, Any]]],
     inventory_by_id: Mapping[str, Mapping[str, Any]],
-) -> None:
+) -> dict[str, dict[str, Any]]:
     """Populate SQLite v4 ``device_metrics`` for one calendar day (LAN-283).
 
     Only writes credible structured metrics from ``data/<day>/<id>/*.json`` and
@@ -1147,6 +1152,9 @@ def _write_day_device_metrics(
     fabricated as 0). ``device_score`` strictly reuses formal ``analysis.json``
     / ``aion.health.device_score`` semantics. ``config_change_domains`` stays
     ``NULL`` (reserved for LAN-285).
+
+    Returns ``{device_id: interfaces_dict}`` for loaded ``interfaces.json``
+    files so ``_write_day_port_transitions`` reuses them without re-reading disk.
     """
     day_key = day.isoformat()
     conn.execute("DELETE FROM device_metrics WHERE day = ?", (day_key,))
@@ -1162,8 +1170,9 @@ def _write_day_device_metrics(
     target_ids.update(inspected_raw_map)
     target_ids.update(risks_by_device)
 
+    interfaces_by_device: dict[str, dict[str, Any]] = {}
     if not target_ids:
-        return
+        return interfaces_by_device
 
     rows_to_insert: list[tuple[Any, ...]] = []
     for dev_id in sorted(target_ids):
@@ -1184,6 +1193,8 @@ def _write_day_device_metrics(
             resources = _as_dict(_load_json(base / "resources.json"))
             env = _as_dict(_load_json(base / "environment.json"))
             iface = _as_dict(_load_json(base / "interfaces.json"))
+            if iface:
+                interfaces_by_device[dev_id] = iface
             alarms = _as_dict(_load_json(base / "alarms.json"))
             clock = _as_dict(_load_json(base / "clock.json"))
             backup = _as_dict(_load_json(base / "config_backup.json"))
@@ -1283,6 +1294,204 @@ def _write_day_device_metrics(
         """,
         rows_to_insert,
     )
+    return interfaces_by_device
+
+
+_INTERFACE_CMD_NAMES = frozenset(
+    {"interface_brief", "brief_interface", "interface_status"}
+)
+
+
+def _basic_meta_flags(base: Path) -> tuple[bool | None, bool]:
+    """Return ``(meta_success, interface_cmd_truncated)`` from ``meta_basic.json``."""
+    meta = _load_json(base / "meta_basic.json")
+    if not isinstance(meta, dict):
+        return None, False
+    stated = meta.get("profile")
+    if stated is not None and str(stated).strip() and str(stated).strip() != "basic":
+        return None, False
+    raw_succ = meta.get("success")
+    meta_success = raw_succ if isinstance(raw_succ, bool) else None
+    cmds = meta.get("commands")
+    truncated = False
+    if isinstance(cmds, list):
+        for cmd in cmds:
+            if not isinstance(cmd, dict) or cmd.get("ok") is not True:
+                continue
+            name = str(cmd.get("name") or "").strip().lower()
+            sec = str(cmd.get("section") or "").strip().lower()
+            if (name in _INTERFACE_CMD_NAMES or sec == "interfaces") and cmd.get(
+                "truncated"
+            ) is True:
+                truncated = True
+                break
+    return meta_success, truncated
+
+
+def load_device_port_snapshot(
+    root: Path,
+    day: date,
+    device_id: str,
+    *,
+    basic_status: str | None = None,
+    interfaces_payload: Mapping[str, Any] | None = None,
+) -> PortDaySnapshot | None:
+    """Load one device's validated basic ``PortDaySnapshot`` from ``data/<day>/<id>/``."""
+    if basic_status is not None and basic_status.strip().lower() not in ("", "ok"):
+        return None
+    base = data_device_dir(device_id, day, root)
+    if interfaces_payload is None and not base.is_dir():
+        return None
+    meta_success, cmd_truncated = _basic_meta_flags(base)
+    if meta_success is False:
+        return None
+    payload: Mapping[str, Any] | None = interfaces_payload
+    if payload is None:
+        loaded = _load_json(base / "interfaces.json")
+        if not isinstance(loaded, dict):
+            return None
+        payload = loaded
+    return extract_port_snapshot(
+        day,
+        device_id,
+        payload,
+        basic_status=basic_status,
+        command_truncated=cmd_truncated,
+    )
+
+
+def basic_statuses_for_day(root: Path, day: date) -> dict[str, str | None]:
+    """Return ``{device_id: basic_status}`` for one calendar day from summary/meta."""
+    _, statuses = _profile_day_data(root, day, "basic")
+    return statuses
+
+
+def _discover_data_days_before(root: Path, day: date) -> list[date]:
+    """Return existing ``data/YYYY-MM-DD`` dates strictly earlier than ``day``, newest first."""
+    data_root = root / "data"
+    if not data_root.is_dir():
+        return []
+    found: list[date] = []
+    try:
+        entries = list(data_root.iterdir())
+    except OSError:
+        return []
+    for entry in entries:
+        if not entry.is_dir():
+            continue
+        parsed = day_from_dirname(entry.name)
+        if parsed is not None and parsed < day:
+            found.append(parsed)
+    found.sort(reverse=True)
+    return found
+
+
+def find_previous_port_snapshot(
+    root: Path,
+    day: date,
+    device_id: str,
+    *,
+    prior_days: Sequence[date] | None = None,
+    basic_status_cache: dict[date, dict[str, str | None]] | None = None,
+) -> PortDaySnapshot | None:
+    """Find ``device_id``'s most recent valid basic port snapshot strictly before ``day``."""
+    candidates = (
+        prior_days if prior_days is not None else _discover_data_days_before(root, day)
+    )
+    status_cache = basic_status_cache if basic_status_cache is not None else {}
+    for prev_day in candidates:
+        if prev_day >= day:
+            continue
+        if prev_day not in status_cache:
+            _, status_cache[prev_day] = _profile_day_data(root, prev_day, "basic")
+        prev_status = status_cache[prev_day].get(device_id)
+        snap = load_device_port_snapshot(
+            root, prev_day, device_id, basic_status=prev_status
+        )
+        if snap is not None:
+            return snap
+    return None
+
+
+def _write_day_port_transitions(
+    conn: sqlite3.Connection,
+    day: date,
+    *,
+    root: Path,
+    basic_statuses: Mapping[str, str | None],
+    interfaces_by_device: Mapping[str, Mapping[str, Any]],
+    prev_port_snapshots: dict[str, PortDaySnapshot] | None = None,
+) -> None:
+    """Populate SQLite v4 ``port_transitions`` for one calendar day (LAN-284).
+
+    Compares each device's valid basic ``interfaces.json`` against its most
+    recent prior valid basic collection day (not merely ``day - 1``).
+    In chronological full-history / backfill mode (``prev_port_snapshots``
+    provided), updates the in-memory rolling snapshot map in O(1) per device.
+    In single-day incremental mode (``prev_port_snapshots is None``), locates
+    each device's previous valid basic snapshot from disk so single-day and
+    ``--all-days`` rebuilds always produce identical rows.
+    """
+    day_key = day.isoformat()
+    conn.execute("DELETE FROM port_transitions WHERE day = ?", (day_key,))
+
+    if not interfaces_by_device:
+        return
+
+    prior_days: list[date] | None = None
+    prior_status_cache: dict[date, dict[str, str | None]] = {}
+    rows_to_insert: list[tuple[Any, ...]] = []
+
+    for dev_id in sorted(interfaces_by_device):
+        curr_snap = load_device_port_snapshot(
+            root,
+            day,
+            dev_id,
+            basic_status=basic_statuses.get(dev_id),
+            interfaces_payload=interfaces_by_device[dev_id],
+        )
+        if curr_snap is None:
+            continue
+
+        if prev_port_snapshots is not None:
+            prev_snap = prev_port_snapshots.get(dev_id)
+        else:
+            if prior_days is None:
+                prior_days = _discover_data_days_before(root, day)
+            prev_snap = find_previous_port_snapshot(
+                root,
+                day,
+                dev_id,
+                prior_days=prior_days,
+                basic_status_cache=prior_status_cache,
+            )
+
+        if prev_snap is not None:
+            transitions = compute_port_transitions(prev_snap, curr_snap)
+            rows_to_insert.extend(rec.as_db_tuple() for rec in transitions)
+
+        if prev_port_snapshots is not None:
+            prev_port_snapshots[dev_id] = curr_snap
+
+    if rows_to_insert:
+        conn.executemany(
+            """
+            INSERT INTO port_transitions (
+              day, prev_day, device_id, port, transition_type, is_physical,
+              prev_state, curr_state,
+              prev_in_errors, curr_in_errors, delta_in_errors,
+              prev_out_errors, curr_out_errors, delta_out_errors,
+              counter_reset, partial_port_capture
+            ) VALUES (
+              ?, ?, ?, ?, ?, ?,
+              ?, ?,
+              ?, ?, ?,
+              ?, ?, ?,
+              ?, ?
+            )
+            """,
+            rows_to_insert,
+        )
 
 
 def _write_day_risk_facts(
@@ -1532,8 +1741,9 @@ def _backfill_day_v4_facts(
     root: Path,
     inventory_by_id: Mapping[str, Mapping[str, Any]],
     open_risks: dict[RiskKey, _OpenRisk],
+    prev_port_snapshots: dict[str, PortDaySnapshot] | None = None,
 ) -> None:
-    """Populate ``device_metrics`` and ``risk_facts`` for an already-indexed day (v3->v4)."""
+    """Populate ``device_metrics``, ``risk_facts``, and ``port_transitions`` for an already-indexed day (v3->v4)."""
     statuses: dict[str, dict[str, str | None]] = {}
     for profile in _PROFILES:
         _, statuses[profile] = _profile_day_data(root, day, profile)
@@ -1559,7 +1769,7 @@ def _backfill_day_v4_facts(
             if dev_id:
                 risks_by_device.setdefault(dev_id, []).append(row)
 
-    _write_day_device_metrics(
+    interfaces_by_device = _write_day_device_metrics(
         conn,
         day,
         root=root,
@@ -1577,6 +1787,14 @@ def _backfill_day_v4_facts(
         analysis=analysis,
         open_risks=open_risks,
     )
+    _write_day_port_transitions(
+        conn,
+        day,
+        root=root,
+        basic_statuses=statuses["basic"],
+        interfaces_by_device=interfaces_by_device,
+        prev_port_snapshots=prev_port_snapshots,
+    )
 
 
 def rebuild_day(
@@ -1588,6 +1806,7 @@ def rebuild_day(
     program_root: Path | None = None,
     inventory_by_id: Mapping[str, Mapping[str, Any]] | None = None,
     open_risks: dict[RiskKey, _OpenRisk] | None = None,
+    prev_port_snapshots: dict[str, PortDaySnapshot] | None = None,
     commit: bool = True,
 ) -> None:
     """Replace index rows for one calendar day. Missing folders do not raise."""
@@ -1782,7 +2001,7 @@ def rebuild_day(
         if open_risks is not None
         else _load_open_risks_before(conn, day_key, root=root)
     )
-    _write_day_device_metrics(
+    interfaces_by_device = _write_day_device_metrics(
         conn,
         day,
         root=root,
@@ -1799,6 +2018,14 @@ def rebuild_day(
         root=root,
         analysis=analysis,
         open_risks=active_open_risks,
+    )
+    _write_day_port_transitions(
+        conn,
+        day,
+        root=root,
+        basic_statuses=statuses["basic"],
+        interfaces_by_device=interfaces_by_device,
+        prev_port_snapshots=prev_port_snapshots,
     )
     if commit:
         conn.commit()
@@ -2127,6 +2354,7 @@ def _rebuild_index_unlocked(
         )
         inv_by_id = _load_inventory_by_id(root, program_root=program_root)
         open_risks: dict[RiskKey, _OpenRisk] = {}
+        prev_port_snapshots: dict[str, PortDaySnapshot] = {}
         for item in target_days:
             rebuild_day(
                 conn,
@@ -2136,6 +2364,7 @@ def _rebuild_index_unlocked(
                 program_root=program_root,
                 inventory_by_id=inv_by_id,
                 open_risks=open_risks,
+                prev_port_snapshots=prev_port_snapshots,
                 commit=False,
             )
         if prune_missing:
@@ -2209,6 +2438,7 @@ def _rebuild_index_unlocked(
                     target_days = sorted(set(discovered) | {target})
                     inv_by_id = _load_inventory_by_id(root, program_root=program_root)
                     open_risks: dict[RiskKey, _OpenRisk] = {}
+                    prev_port_snapshots: dict[str, PortDaySnapshot] = {}
                     for item in target_days:
                         if item == target or item.isoformat() not in existing_days:
                             rebuild_day(
@@ -2219,6 +2449,7 @@ def _rebuild_index_unlocked(
                                 program_root=program_root,
                                 inventory_by_id=inv_by_id,
                                 open_risks=open_risks,
+                                prev_port_snapshots=prev_port_snapshots,
                                 commit=False,
                             )
                         else:
@@ -2228,6 +2459,7 @@ def _rebuild_index_unlocked(
                                 root=root,
                                 inventory_by_id=inv_by_id,
                                 open_risks=open_risks,
+                                prev_port_snapshots=prev_port_snapshots,
                             )
                             _write_day_quality_rows(
                                 tmp_conn,
@@ -2421,6 +2653,7 @@ def _prune_index_days_unlocked(
             stamp_str = datetime.now().replace(microsecond=0).isoformat(sep=" ")
             inv_by_id = _load_inventory_by_id(root)
             open_risks: dict[RiskKey, _OpenRisk] = {}
+            prev_port_snapshots: dict[str, PortDaySnapshot] = {}
             for day_name in sorted(keep_days):
                 parsed = day_from_dirname(day_name)
                 if parsed is not None:
@@ -2430,6 +2663,7 @@ def _prune_index_days_unlocked(
                         root=root,
                         inventory_by_id=inv_by_id,
                         open_risks=open_risks,
+                        prev_port_snapshots=prev_port_snapshots,
                     )
                     _write_day_quality_rows(
                         tmp_conn, parsed, root=root, stamp=stamp_str, commit=False

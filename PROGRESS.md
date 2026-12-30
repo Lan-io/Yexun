@@ -14,7 +14,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **M8.2 active (`LAN-283`)**: SQLite v4 `device_metrics` & `risk_facts` population inside existing `cockpit/index.py` rebuild, pure-stdlib 30/90d robust health trend engine (`aion.intelligence.trends`) and risk persistence/recurrence/gap/flapping engine (`aion.intelligence.recurrence`), and SQLite-backed `GET /api/device/<id>/trend` read-only auxiliary insights with disk fallback (PR open for review; zero schema bump, zero change to `risk_engine.py`, `analysis.json`, or frontend).
+- **M8.2 active (`LAN-284`)**: SQLite v4 `port_transitions` population inside existing `cockpit/index.py` rebuild, pure-stdlib port transition/flapping/error-growth engine (`aion.intelligence.ports`) with LAN-242 truncated-history guards, and read-only `GET /api/device/<id>/trend` `insights.ports` integration with disk fallback (PR open for review; `PENDING_PRODUCTION_DATA_WINDOW` — offline synthetic/fixture verification only; zero schema bump, zero SSH/risk/frontend changes).
 - **M8.1 status**: Complete (`LAN-280` `aa319b3` #311, `LAN-281` `091acd1` #312, `LAN-282` `1b4aaaa` #313).
 - **M8.0 status**: Complete (`LAN-279` merged at `f0533c9` #310; `LAN-274` closed 2026-12-29 with `cloud` demo synced to `20261229-163224` at `f6f633a`).
 - **Phase 7 live production items**: `aiom` runs `f6f633a` (with `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User` active since 2026-12-28, `briefing-v3`, `logs-v3` retry temperature, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, and `LAN-213` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
@@ -24,6 +24,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-283 | `3db0b625` | #314 | Populate SQLite v4 `device_metrics` & `risk_facts`, add 30/90d robust health trends (`aion.intelligence.trends`) and risk recurrence/flapping (`aion.intelligence.recurrence`), and expose SQLite-backed `GET /api/device/<id>/trend` auxiliary insights with disk fallback |
 | LAN-282 | `1b4aaaa` | #313 | Offline 7-dimension parse quality evaluator (`aion.quality`), atomic `reports/<day>/quality.json` sidecar, demo sanitizer allowlist, and one-time SQLite v3→v4 migration |
 | LAN-281 | `091acd1` | #312 | `SectionDiag` protocol, 6-parser diagnostics instrumentation, LAN-280 upstream reconciliation, atomic `parse_diagnostics_<profile>.json` sidecar, and demo sanitizer allowlist |
 | LAN-280 | `aa319b3` | #311 | Collect metadata enrichment (`section`/`sections`/`rejected`/`reject_status`/`truncated`/`duration_ms`/`raw_lines`, `stage_error_kind`), unified CLI reject detection, and `identity.json` `field_sources` |
@@ -43,7 +44,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-254 | `48ff892` | #265 | Briefing prompt `briefing-v2` orders whom to handle first and why, skips held risks |
 | LAN-266 | `4cc437e` | #298 | Remove legacy cockpit `/old`, presentation mode `/wall`, `NotoSerifSC` fonts, and dead legacy libs/tests; tighten `page_of` allowlist |
 | LAN-265 | `4e06e6c` | #297 | Overview device-state card fills the side column when AI box is absent |
-| LAN-251 | `cc39e29` | #295 | New cockpit opens at `/deck`, old bookmarks redirect; `/old` & `/wall` removed in LAN-266 |
 
 Keep at most ~20 rows. Move older rows to the archive.
 
