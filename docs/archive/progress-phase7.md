@@ -7,6 +7,7 @@ Earlier phases: [`progress-phase6.md`](progress-phase6.md).
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-262 | `0686a54` | #292 | Read-only API turn queue & single shared/font chunks; nginx 100/160 limits |
 | LAN-261 | `f9a8ef8` | #291 | Six wrong figures and missing words of the first full test; refused refreshes are said |
 | LAN-260 | `053a109` | #289 | Every page of the new cockpit in Chromium, Firefox, WebKit and Edge with each change; not a required check yet |
 | LAN-235 | `8c613b5` | #290 | A viewer's open page stays signed in, an administrator's ends after two idle hours; on aiom (2026-12-25) |

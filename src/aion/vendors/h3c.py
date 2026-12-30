@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from aion.parsers.diagnostics import SectionDiag
 from aion.parsers.h3c_basic import parse_h3c_basic
 from aion.parsers.h3c_standard import (
     h3c_plumbed_inputs,
@@ -86,12 +87,13 @@ class H3CPlugin:
         software: str | None = None,
         *,
         commands: Sequence[CollectCommand] | None = None,
+        diagnostics: list[SectionDiag] | None = None,
     ) -> dict[str, Any]:
         # Model and software already selected the planned table. Basic parse
         # does not read that table.
         _ = model, software
         if profile == "basic":
-            return parse_h3c_basic(raw_outputs)
+            return parse_h3c_basic(raw_outputs, diagnostics=diagnostics)
         if profile == "standard":
             if commands is None:
                 alarm_names = h3c_supplied_alarm_names({})
@@ -99,7 +101,11 @@ class H3CPlugin:
                 alarm_names = h3c_supplied_alarm_names(
                     _plumbed_chains(commands, self.plumbed_sections())
                 )
-            return parse_h3c_standard(raw_outputs, alarm_names=alarm_names)
+            return parse_h3c_standard(
+                raw_outputs,
+                alarm_names=alarm_names,
+                diagnostics=diagnostics,
+            )
         return {}
 
     def skip_reason(self, profile: str, device_type: str | None = None) -> str | None:

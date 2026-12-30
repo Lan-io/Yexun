@@ -236,3 +236,61 @@ def alarms_payload(
 def section_inputs(inputs: Mapping[str, Sequence[str]] | None) -> dict[str, list[str]]:
     """Logical command names each parsed section reads (``meta.commands[].name``)."""
     return {key: list(names) for key, names in (inputs or {}).items()}
+
+
+_SEP_CHARS = frozenset("-=+*_ ")
+_BACKSPACE_GARBAGE_RE = re.compile(r"[\s\x08.]+")
+
+
+def is_separator_line(line: str) -> bool:
+    """True for horizontal rule / divider lines (e.g. ``------`` or ``- - - -``)."""
+    stripped = line.strip()
+    return len(stripped) >= 3 and set(stripped) <= _SEP_CHARS
+
+
+def count_timestamp_outcomes(
+    lines: Sequence[str],
+    parse_ts: Callable[[str], datetime | None],
+) -> tuple[int, int]:
+    """Return ``(valid_count, invalid_count)`` for candidate log/trap lines."""
+    valid = 0
+    invalid = 0
+    for line in lines:
+        if parse_ts(line) is not None:
+            valid += 1
+        else:
+            invalid += 1
+    return valid, invalid
+
+
+def has_no_info_notice(text: str, *, kind: str) -> bool:
+    """True when ``text`` contains an explicit ``no <kind> information`` notice for ``kind``."""
+    if not text or not text.strip():
+        return False
+    target = kind.strip().lower().rstrip("s")
+    if not target:
+        return False
+    for line in text.splitlines():
+        m = _NO_INFO_RE.search(line)
+        if m and m.group("kind").lower().rstrip("s") == target:
+            return True
+    return False
+
+
+def match_line_index(text: str, match: re.Match[str]) -> int:
+    """Zero-based line index where ``match`` begins in ``text``."""
+    return text.count("\n", 0, match.start())
+
+
+def count_nonblank_data_lines(text: str) -> int:
+    """Count non-blank, non-separator lines in ``text``."""
+    return sum(
+        1
+        for raw in text.splitlines()
+        if raw.strip() and not is_separator_line(raw.strip())
+    )
+
+
+def is_backspace_garbage(line: str) -> bool:
+    """True when a line carries raw backspace control chars or clear-line residue."""
+    return "\x08" in line or bool(_BACKSPACE_GARBAGE_RE.fullmatch(line))

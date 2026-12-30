@@ -46,6 +46,16 @@ def meta_profile_file(
     return data_device_dir(device_id, day, root) / f"meta_{profile}.json"
 
 
+def parse_diagnostics_file(
+    device_id: str,
+    profile: str,
+    day: date | None = None,
+    root: Path | None = None,
+) -> Path:
+    """data/YYYY-MM-DD/<device-id>/parse_diagnostics_<profile>.json (sidecar)."""
+    return data_device_dir(device_id, day, root) / f"parse_diagnostics_{profile}.json"
+
+
 def summary_profile_file(
     profile: str,
     day: date | None = None,

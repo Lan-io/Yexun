@@ -525,3 +525,46 @@ class TestRerenderReports(unittest.TestCase):
             rc = main(["--out", str(self.out), "--source", str(self.src), "--all-days", "--rerender-reports"])
         self.assertEqual(rc, 0)
         self.assertIn(f"[warn] {self.BAD_DAY}: kept the sanitized original report HTML", buf.getvalue())
+
+
+class TestSectionDiagnosticsSanitize(unittest.TestCase):
+    def test_preserves_controlled_diag_notes_and_drops_inventory_notes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            src = base / "field"
+            out = base / "demo"
+            _field_root(src)
+            _write(
+                src / "data" / DAY / "dev-01" / "parse_diagnostics_basic.json",
+                {
+                    "schema_version": 1,
+                    "device_id": "dev-01",
+                    "vendor": "Huawei",
+                    "profile": "basic",
+                    "collection_date": DAY,
+                    "sections": [
+                        {
+                            "section": "identity",
+                            "status": "ok",
+                            "inputs": ["version", "esn"],
+                            "candidate_lines": 5,
+                            "parsed_lines": 5,
+                            "unknown_lines": 0,
+                            "unknown_tokens": [],
+                            "declared_count": None,
+                            "parsed_count": 4,
+                            "fallback_fields": ["hostname"],
+                            "notes": ["inventory_fallback", "HQ-9F-Core-S12700E-stack"],
+                        }
+                    ],
+                },
+            )
+            report = build_demo_dataset(src, out, days=None, salt=SALT, rebuild_index=False)
+            self.assertEqual(report.leaks, [])
+            inv = json.loads((out / "docs" / "device-inventory.json").read_text(encoding="utf-8"))
+            self.assertNotIn("notes", inv[0])
+            diag = json.loads(
+                (out / "data" / DAY / "dev-01" / "parse_diagnostics_basic.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(diag["sections"][0]["notes"], ["inventory_fallback"])
+            self.assertEqual(diag["sections"][0]["fallback_fields"], ["hostname"])

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Protocol, runtime_checkable
 
+from aion.parsers.diagnostics import SectionDiag
 from aion.profiles.basic import CollectCommand
 
 
@@ -47,6 +48,7 @@ class VendorPlugin(Protocol):
         software: str | None = None,
         *,
         commands: Sequence[CollectCommand] | None = None,
+        diagnostics: list[SectionDiag] | None = None,
     ) -> dict[str, Any]:
         """Parse collected raw outputs for ``profile``.
 
@@ -57,6 +59,9 @@ class VendorPlugin(Protocol):
         ``commands`` is the command table planned for this run, not the
         execution result. A plugin that does not use the argument ignores it.
         ``None`` means the caller did not pass a table.
+
+        ``diagnostics`` is an optional output list collecting per-section
+        ``SectionDiag`` records without changing the returned business payload.
         """
         ...
 
