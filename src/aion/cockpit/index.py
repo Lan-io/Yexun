@@ -8,18 +8,28 @@ The healthy-device columns use ``aion.health`` (pure, same as the report).
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import sqlite3
 import sys
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from aion.analysis.alarm_text import normalize_ifname
+from aion.analysis.day_trends import RiskKey, risk_keys
+from aion.analysis.evaluation import (
+    NIGHT_NO_REPORT,
+    REASON_NOT_EVALUATED,
+    disappearance_reason,
+    extract_day_evaluation,
+    warning_unread_sections,
+)
 from aion.cockpit.lock import (
     DEFAULT_INDEX_LOCK_TIMEOUT_S,
     IndexLockError,
@@ -28,12 +38,15 @@ from aion.cockpit.lock import (
     index_lock_path,
     index_write_lock,
 )
-from aion.health import analysis_fleet_health
+from aion.health import analysis_fleet_health, device_score as calc_device_score
+from aion.inventory import InventoryError, inventory_file, load_inventory
 from aion.paths import (
     cockpit_index_file,
     daily_analysis_file,
     daily_inspection_html_file,
     data_day_dir,
+    data_device_dir,
+    is_demo_root,
     registration_xlsx_file,
     reports_day_dir,
     summary_profile_file,
@@ -42,6 +55,14 @@ from aion.quality import evaluate_day, load_day_quality
 
 SCHEMA_VERSION = "4"
 _DATE_DIR_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DEVICE_DIR_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_UPTIME_UNITS = {
+    "week": 7 * 24 * 60,
+    "day": 24 * 60,
+    "hour": 60,
+    "minute": 1,
+}
+_UPTIME_RE = re.compile(r"(\d+)\s*(week|day|hour|minute)", re.IGNORECASE)
 _PROFILES = ("basic", "standard")
 _SEV_RANK = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 _HIGH_RISK = frozenset({"P0", "P1", "P2"})
@@ -339,20 +360,70 @@ def _as_int(value: Any) -> int | None:
     return None
 
 
+def _as_float(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        num = float(value)
+        return num if math.isfinite(num) else None
+    return None
+
+
+def _as_text(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
 def _as_bool(value: Any) -> bool | None:
     if isinstance(value, bool):
         return value
     return None
 
 
-def _load_json(path: Path) -> Any | None:
-    if not path.is_file():
+def _as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def uptime_minutes(text: Any) -> int | None:
+    """'62 weeks, 6 days, 3 hours' / '1611 days, 6 hours' -> minutes. Unknown -> None."""
+    if not isinstance(text, str):
         return None
+    total = 0
+    found = False
+    for amount, unit in _UPTIME_RE.findall(text):
+        total += int(amount) * _UPTIME_UNITS[unit.lower()]
+        found = True
+    return total if found else None
+
+
+def _load_json(path: Path) -> Any | None:
     try:
         with path.open("r", encoding="utf-8") as fh:
             return json.load(fh)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return None
+
+
+def _load_inventory_by_id(
+    root: Path, program_root: Path | None = None
+) -> dict[str, dict[str, Any]]:
+    path = inventory_file(root)
+    if not path.is_file() and program_root is not None and not is_demo_root(root):
+        alt = inventory_file(Path(program_root))
+        if alt.is_file():
+            path = alt
+    try:
+        rows = load_inventory(path)
+    except InventoryError:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        dev_id = _as_text(row.get("id"))
+        if dev_id:
+            out[dev_id] = row
+    return out
 
 
 def parse_iso_date(value: str) -> date:
@@ -923,6 +994,591 @@ def _profile_day_data(
     return _meta_profile_data(data_day_dir(day, root), profile)
 
 
+@dataclass
+class _OpenRisk:
+    severity: str | None = None
+    prior_unread: frozenset[str] | None = None
+
+
+def _repeat_for_port_key(row: Mapping[str, Any], port_key: str) -> int | None:
+    """Extract per-port repeat_count for ``port_key`` if present and unambiguous."""
+    if not port_key:
+        return None
+    raw = row.get("port_repeats")
+    if not isinstance(raw, list):
+        return None
+    found: int | None = None
+    for item in raw:
+        if not isinstance(item, dict):
+            return None
+        name = str(item.get("port") or "").strip()
+        if not name or normalize_ifname(name) != port_key:
+            continue
+        val = _as_int(item.get("repeat_count"))
+        if val is None or val < 1:
+            return None
+        if found is not None and found != val:
+            return None
+        found = val
+    return found
+
+
+def _day_data_device_dirs(data_dir: Path) -> set[str]:
+    if not data_dir.is_dir():
+        return set()
+    found: set[str] = set()
+    try:
+        for entry in data_dir.iterdir():
+            if entry.is_dir() and _DEVICE_DIR_RE.fullmatch(entry.name):
+                found.add(entry.name)
+    except OSError:
+        return set()
+    return found
+
+
+def _load_open_risks_before(
+    conn: sqlite3.Connection,
+    day_key: str,
+    *,
+    root: Path,
+) -> dict[RiskKey, _OpenRisk]:
+    """Load risks whose latest ``risk_facts`` row before ``day_key`` is still open."""
+    rows = conn.execute(
+        """
+        SELECT rf.device_id, rf.code, rf.port, rf.severity
+        FROM risk_facts rf
+        JOIN (
+          SELECT device_id, code, port, MAX(day) AS max_day
+          FROM risk_facts
+          WHERE day < ?
+          GROUP BY device_id, code, port
+        ) latest
+          ON rf.device_id = latest.device_id
+         AND rf.code = latest.code
+         AND rf.port = latest.port
+         AND rf.day = latest.max_day
+        WHERE rf.state IN ('active', 'unconfirmed')
+        """,
+        (day_key,),
+    ).fetchall()
+    if not rows:
+        return {}
+
+    last_active_rows = conn.execute(
+        """
+        SELECT device_id, code, port, MAX(day) AS active_day
+        FROM risk_facts
+        WHERE day < ? AND state = 'active'
+        GROUP BY device_id, code, port
+        """,
+        (day_key,),
+    ).fetchall()
+    last_active_by_key: dict[RiskKey, str] = {
+        (str(r[0]), str(r[1]), str(r[2])): str(r[3])
+        for r in last_active_rows
+        if r[3] is not None
+    }
+
+    eval_cache: dict[str, dict[str, set[str]]] = {}
+
+    def _unread_on_day(target_day_iso: str) -> dict[str, set[str]]:
+        if target_day_iso in eval_cache:
+            return eval_cache[target_day_iso]
+        unread_map: dict[str, set[str]] = {}
+        try:
+            parsed_day = parse_iso_date(target_day_iso)
+        except ValueError:
+            eval_cache[target_day_iso] = unread_map
+            return unread_map
+        analysis_raw = _load_json(daily_analysis_file(parsed_day, root))
+        if isinstance(analysis_raw, dict) and is_valid_analysis(analysis_raw):
+            ev = extract_day_evaluation(analysis_raw)
+            unread_map = {dev: set(secs) for dev, secs in ev.unread.items()}
+        else:
+            dev_rows = conn.execute(
+                "SELECT device_id, parse_warnings FROM device_index WHERE day = ?",
+                (target_day_iso,),
+            ).fetchall()
+            for dev_id_raw, warns_raw in dev_rows:
+                dev_id = str(dev_id_raw or "").strip()
+                if not dev_id or not warns_raw:
+                    continue
+                try:
+                    warns = json.loads(warns_raw)
+                except ValueError:
+                    continue
+                if isinstance(warns, list):
+                    for w in warns:
+                        if isinstance(w, dict):
+                            secs = warning_unread_sections(w)
+                            if secs:
+                                unread_map.setdefault(dev_id, set()).update(secs)
+        eval_cache[target_day_iso] = unread_map
+        return unread_map
+
+    out: dict[RiskKey, _OpenRisk] = {}
+    for row in rows:
+        key: RiskKey = (str(row[0]), str(row[1]), str(row[2]))
+        sev = _as_text(row[3])
+        active_day = last_active_by_key.get(key)
+        prior_unread: frozenset[str] | None = None
+        if active_day is not None:
+            prior_unread = frozenset(_unread_on_day(active_day).get(key[0], ()))
+        out[key] = _OpenRisk(severity=sev, prior_unread=prior_unread)
+    return out
+
+
+def _write_day_device_metrics(
+    conn: sqlite3.Connection,
+    day: date,
+    *,
+    root: Path,
+    statuses: Mapping[str, Mapping[str, str | None]],
+    analysis: dict[str, Any] | None,
+    risks: Mapping[str, str | None],
+    inspected_raw_map: Mapping[str, dict[str, Any]],
+    risks_by_device: Mapping[str, list[dict[str, Any]]],
+    inventory_by_id: Mapping[str, Mapping[str, Any]],
+) -> None:
+    """Populate SQLite v4 ``device_metrics`` for one calendar day (LAN-283).
+
+    Only writes credible structured metrics from ``data/<day>/<id>/*.json`` and
+    ``reports/<day>/analysis.json``. Missing metrics stay ``NULL`` (never
+    fabricated as 0). ``device_score`` strictly reuses formal ``analysis.json``
+    / ``aion.health.device_score`` semantics. ``config_change_domains`` stays
+    ``NULL`` (reserved for LAN-285).
+    """
+    day_key = day.isoformat()
+    conn.execute("DELETE FROM device_metrics WHERE day = ?", (day_key,))
+
+    data_dir = data_day_dir(day, root)
+    data_dev_dirs = _day_data_device_dirs(data_dir)
+
+    target_ids: set[str] = set()
+    target_ids.update(data_dev_dirs)
+    target_ids.update(statuses["basic"])
+    target_ids.update(statuses["standard"])
+    target_ids.update(risks)
+    target_ids.update(inspected_raw_map)
+    target_ids.update(risks_by_device)
+
+    if not target_ids:
+        return
+
+    rows_to_insert: list[tuple[Any, ...]] = []
+    for dev_id in sorted(target_ids):
+        inv = inventory_by_id.get(dev_id) or {}
+        insp = inspected_raw_map.get(dev_id)
+        has_data_dir = dev_id in data_dev_dirs
+
+        identity: dict[str, Any] = {}
+        resources: dict[str, Any] = {}
+        env: dict[str, Any] = {}
+        iface: dict[str, Any] = {}
+        alarms: dict[str, Any] = {}
+        clock: dict[str, Any] = {}
+        backup: dict[str, Any] = {}
+        if has_data_dir:
+            base = data_device_dir(dev_id, day, root)
+            identity = _as_dict(_load_json(base / "identity.json"))
+            resources = _as_dict(_load_json(base / "resources.json"))
+            env = _as_dict(_load_json(base / "environment.json"))
+            iface = _as_dict(_load_json(base / "interfaces.json"))
+            alarms = _as_dict(_load_json(base / "alarms.json"))
+            clock = _as_dict(_load_json(base / "clock.json"))
+            backup = _as_dict(_load_json(base / "config_backup.json"))
+
+        insp_obj = insp or {}
+        vendor = _as_text(insp_obj.get("vendor")) or _as_text(inv.get("vendor"))
+        model = _as_text(inv.get("model")) or _as_text(identity.get("model"))
+        role = _as_text(insp_obj.get("role")) or _as_text(inv.get("role"))
+        basic_st = statuses["basic"].get(dev_id) or _as_text(insp_obj.get("basic_status"))
+        standard_st = statuses["standard"].get(dev_id) or _as_text(
+            insp_obj.get("standard_status")
+        )
+        risk_lvl = risks.get(dev_id)
+
+        in_analysis = analysis is not None and (
+            insp is not None or dev_id in risks_by_device
+        )
+        score: int | None = None
+        if in_analysis:
+            stored_score = _as_int(insp_obj.get("device_score"))
+            if stored_score is not None:
+                score = stored_score
+            else:
+                score = calc_device_score(risks_by_device.get(dev_id, []))
+
+        cpu_val = _as_float(insp_obj.get("cpu_percent"))
+        if cpu_val is None:
+            cpu_val = _as_float(_as_dict(resources.get("cpu")).get("system_cpu_usage_percent"))
+
+        mem_val = _as_float(insp_obj.get("memory_percent"))
+        if mem_val is None:
+            mem_val = _as_float(_as_dict(resources.get("memory")).get("memory_using_percent"))
+
+        temp = _as_dict(env.get("temperature"))
+        temp_max_c = _as_float(temp.get("max_c"))
+        temp_abnormal = _as_int(temp.get("abnormal"))
+
+        up_mins = uptime_minutes(identity.get("uptime"))
+
+        ntp_bool = _as_bool(clock.get("ntp_synchronized"))
+        if ntp_bool is None:
+            ntp_bool = _as_bool(insp_obj.get("ntp_synchronized"))
+        ntp_int = 1 if ntp_bool is True else (0 if ntp_bool is False else None)
+
+        rows_to_insert.append(
+            (
+                day_key,
+                dev_id,
+                vendor,
+                model,
+                role,
+                basic_st,
+                standard_st,
+                risk_lvl,
+                score,
+                cpu_val,
+                mem_val,
+                temp_max_c,
+                temp_abnormal,
+                up_mins,
+                _as_int(iface.get("total")),
+                _as_int(iface.get("up")),
+                _as_int(iface.get("down")),
+                _as_int(iface.get("admin_down")),
+                _as_int(iface.get("physical_total")),
+                _as_int(iface.get("physical_up")),
+                _as_int(iface.get("error_in_sum")),
+                _as_int(iface.get("error_out_sum")),
+                _as_int(alarms.get("active_count")),
+                _as_int(alarms.get("recent_log_last_24h_count")),
+                ntp_int,
+                _as_text(insp_obj.get("backup_status")),
+                _as_int(backup.get("bytes")),
+                None,  # config_change_domains reserved for LAN-285
+            )
+        )
+
+    conn.executemany(
+        """
+        INSERT INTO device_metrics (
+          day, device_id, vendor, model, role,
+          basic_status, standard_status, risk_level, device_score,
+          cpu_percent, memory_percent, temp_max_c, temp_abnormal,
+          uptime_minutes, if_total, if_up, if_down, if_admin_down,
+          physical_total, physical_up, error_in_sum, error_out_sum,
+          alarms_active, logs_24h, ntp_synchronized,
+          backup_status, backup_bytes, config_change_domains
+        ) VALUES (
+          ?, ?, ?, ?, ?,
+          ?, ?, ?, ?,
+          ?, ?, ?, ?,
+          ?, ?, ?, ?, ?,
+          ?, ?, ?, ?,
+          ?, ?, ?,
+          ?, ?, ?
+        )
+        """,
+        rows_to_insert,
+    )
+
+
+def _write_day_risk_facts(
+    conn: sqlite3.Connection,
+    day: date,
+    *,
+    root: Path,
+    analysis: dict[str, Any] | None,
+    open_risks: dict[RiskKey, _OpenRisk],
+) -> None:
+    """Populate SQLite v4 ``risk_facts`` for one calendar day (LAN-283).
+
+    Preserves ``(device_id, code, port)`` risk identity via
+    ``aion.analysis.day_trends.risk_keys`` and reuses
+    ``aion.analysis.evaluation.disappearance_reason`` so uncollected /
+    unevaluated / missing-report days never close an active risk as resolved.
+    Mutates ``open_risks`` in place to reflect post-``day`` open risk state.
+    """
+    day_key = day.isoformat()
+    conn.execute("DELETE FROM risk_facts WHERE day = ?", (day_key,))
+
+    rows_to_insert: list[tuple[Any, ...]] = []
+
+    if analysis is None:
+        for key in sorted(open_risks):
+            prev = open_risks[key]
+            rows_to_insert.append(
+                (
+                    day_key,
+                    key[0],
+                    key[1],
+                    key[2],
+                    "unconfirmed",
+                    prev.severity,
+                    "unconfirmed",
+                    NIGHT_NO_REPORT,
+                    None,
+                    None,
+                    None,
+                )
+            )
+        if rows_to_insert:
+            conn.executemany(
+                """
+                INSERT INTO risk_facts (
+                  day, device_id, code, port, state, severity,
+                  trend_status, unconfirmed_reason, consecutive_days,
+                  repeat_count, deduction
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                rows_to_insert,
+            )
+        return
+
+    today_eval = extract_day_evaluation(analysis)
+    trend_obj = _as_dict(analysis.get("trend"))
+    trend_avail = trend_obj.get("available") is True
+    trend_has_unconfirmed = trend_avail and isinstance(trend_obj.get("unconfirmed"), list)
+
+    trend_new_keys: set[RiskKey] = set()
+    trend_cont_keys: set[RiskKey] = set()
+    trend_resolved_rows: dict[RiskKey, dict[str, Any]] = {}
+    trend_unconfirmed_rows: dict[RiskKey, dict[str, Any]] = {}
+
+    if trend_avail:
+        for row in trend_obj.get("new") or []:
+            if isinstance(row, dict):
+                for key in risk_keys(row):
+                    trend_new_keys.add(key)
+        for row in trend_obj.get("continuing") or []:
+            if isinstance(row, dict):
+                for key in risk_keys(row):
+                    trend_cont_keys.add(key)
+        for row in trend_obj.get("resolved") or []:
+            if isinstance(row, dict):
+                for key in risk_keys(row):
+                    trend_resolved_rows[key] = row
+        if trend_has_unconfirmed:
+            for row in trend_obj.get("unconfirmed") or []:
+                if isinstance(row, dict):
+                    for key in risk_keys(row):
+                        trend_unconfirmed_rows[key] = row
+
+    # 1. Active risks present in today's analysis.json
+    active_by_key: dict[RiskKey, dict[str, Any]] = {}
+    raw_risks = analysis.get("risks")
+    if isinstance(raw_risks, list):
+        for row in raw_risks:
+            if not isinstance(row, dict):
+                continue
+            for key in risk_keys(row):
+                dev_id, code, port_key = key
+                sev = _as_text(row.get("severity"))
+                consec: int | None = None
+                per_port_days = row.get("port_consecutive_days")
+                if port_key and isinstance(per_port_days, dict) and port_key in per_port_days:
+                    consec = _as_int(per_port_days[port_key])
+                if consec is None:
+                    consec = _as_int(row.get("consecutive_days"))
+                rep = _repeat_for_port_key(row, port_key)
+                if rep is None:
+                    rep = _as_int(row.get("repeat_count"))
+                ded = _as_int(row.get("deduction"))
+                row_trend = _as_text(row.get("trend"))
+
+                existing = active_by_key.get(key)
+                if existing is None:
+                    active_by_key[key] = {
+                        "severity": sev,
+                        "consecutive_days": consec,
+                        "repeat_count": rep,
+                        "deduction": ded,
+                        "row_trend": row_trend,
+                    }
+                else:
+                    existing["severity"] = _worst_severity(existing["severity"], sev)
+                    if consec is not None and (
+                        existing["consecutive_days"] is None
+                        or consec > existing["consecutive_days"]
+                    ):
+                        existing["consecutive_days"] = consec
+                    if rep is not None and (
+                        existing["repeat_count"] is None or rep > existing["repeat_count"]
+                    ):
+                        existing["repeat_count"] = rep
+                    if ded is not None and (
+                        existing["deduction"] is None or ded > existing["deduction"]
+                    ):
+                        existing["deduction"] = ded
+
+    for key in sorted(active_by_key):
+        dev_id, code, port_key = key
+        info = active_by_key[key]
+        if key in trend_cont_keys or key in open_risks:
+            trend_status = "continuing"
+        elif key in trend_new_keys:
+            trend_status = "new"
+        elif info["row_trend"] in ("new", "continuing"):
+            trend_status = str(info["row_trend"])
+        else:
+            trend_status = "new"
+
+        rows_to_insert.append(
+            (
+                day_key,
+                dev_id,
+                code,
+                port_key,
+                "active",
+                info["severity"],
+                trend_status,
+                None,
+                info["consecutive_days"],
+                info["repeat_count"],
+                info["deduction"],
+            )
+        )
+        open_risks[key] = _OpenRisk(
+            severity=info["severity"],
+            prior_unread=frozenset(today_eval.unread.get(dev_id, ())),
+        )
+
+    # 2. Previously open risks (plus day-1 trend resolved/unconfirmed) absent today
+    disappeared_keys = (
+        set(open_risks) | set(trend_resolved_rows) | set(trend_unconfirmed_rows)
+    ) - set(active_by_key)
+
+    for key in sorted(disappeared_keys):
+        dev_id, code, port_key = key
+        prev_open = open_risks.get(key)
+        prior_unread = (
+            set(prev_open.prior_unread)
+            if (prev_open is not None and prev_open.prior_unread is not None)
+            else None
+        )
+        if trend_has_unconfirmed and key in trend_unconfirmed_rows:
+            t_row = trend_unconfirmed_rows[key]
+            reason = (
+                _as_text(t_row.get("reason"))
+                or disappearance_reason(
+                    today_eval, dev_id, code, prior_unread=prior_unread
+                )
+                or REASON_NOT_EVALUATED
+            )
+            state = "unconfirmed"
+            trend_status = "unconfirmed"
+            unconfirmed_reason: str | None = reason
+        elif trend_has_unconfirmed and key in trend_resolved_rows:
+            state = "resolved"
+            trend_status = "resolved"
+            unconfirmed_reason = None
+        else:
+            reason_opt = disappearance_reason(
+                today_eval, dev_id, code, prior_unread=prior_unread
+            )
+            if reason_opt is None:
+                state = "resolved"
+                trend_status = "resolved"
+                unconfirmed_reason = None
+            else:
+                state = "unconfirmed"
+                trend_status = "unconfirmed"
+                unconfirmed_reason = reason_opt
+
+        sev = (
+            (prev_open.severity if prev_open is not None else None)
+            or _as_text((trend_unconfirmed_rows.get(key) or {}).get("severity"))
+            or _as_text((trend_resolved_rows.get(key) or {}).get("severity"))
+        )
+        rows_to_insert.append(
+            (
+                day_key,
+                dev_id,
+                code,
+                port_key,
+                state,
+                sev,
+                trend_status,
+                unconfirmed_reason,
+                None,
+                None,
+                None,
+            )
+        )
+        if state == "resolved":
+            open_risks.pop(key, None)
+        elif key not in open_risks:
+            open_risks[key] = _OpenRisk(severity=sev, prior_unread=None)
+
+    if rows_to_insert:
+        conn.executemany(
+            """
+            INSERT INTO risk_facts (
+              day, device_id, code, port, state, severity,
+              trend_status, unconfirmed_reason, consecutive_days,
+              repeat_count, deduction
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows_to_insert,
+        )
+
+
+def _backfill_day_v4_facts(
+    conn: sqlite3.Connection,
+    day: date,
+    *,
+    root: Path,
+    inventory_by_id: Mapping[str, Mapping[str, Any]],
+    open_risks: dict[RiskKey, _OpenRisk],
+) -> None:
+    """Populate ``device_metrics`` and ``risk_facts`` for an already-indexed day (v3->v4)."""
+    statuses: dict[str, dict[str, str | None]] = {}
+    for profile in _PROFILES:
+        _, statuses[profile] = _profile_day_data(root, day, profile)
+
+    analysis_path = daily_analysis_file(day, root)
+    analysis_raw = _load_json(analysis_path) if analysis_path.is_file() else None
+    analysis = analysis_raw if is_valid_analysis(analysis_raw) else None
+    risks = _risk_by_device(analysis)
+
+    inspected_raw_map: dict[str, dict[str, Any]] = {}
+    risks_by_device: dict[str, list[dict[str, Any]]] = {}
+    if analysis is not None:
+        for row in analysis.get("inspected") or []:
+            if not isinstance(row, dict):
+                continue
+            dev_id = str(row.get("device_id") or "").strip()
+            if dev_id:
+                inspected_raw_map[dev_id] = row
+        for row in analysis.get("risks") or []:
+            if not isinstance(row, dict):
+                continue
+            dev_id = str(row.get("device_id") or "").strip()
+            if dev_id:
+                risks_by_device.setdefault(dev_id, []).append(row)
+
+    _write_day_device_metrics(
+        conn,
+        day,
+        root=root,
+        statuses=statuses,
+        analysis=analysis,
+        risks=risks,
+        inspected_raw_map=inspected_raw_map,
+        risks_by_device=risks_by_device,
+        inventory_by_id=inventory_by_id,
+    )
+    _write_day_risk_facts(
+        conn,
+        day,
+        root=root,
+        analysis=analysis,
+        open_risks=open_risks,
+    )
+
+
 def rebuild_day(
     conn: sqlite3.Connection,
     day: date,
@@ -930,6 +1586,9 @@ def rebuild_day(
     root: Path,
     rebuilt_at: datetime | None = None,
     program_root: Path | None = None,
+    inventory_by_id: Mapping[str, Mapping[str, Any]] | None = None,
+    open_risks: dict[RiskKey, _OpenRisk] | None = None,
+    commit: bool = True,
 ) -> None:
     """Replace index rows for one calendar day. Missing folders do not raise."""
     day_key = day.isoformat()
@@ -962,6 +1621,7 @@ def rebuild_day(
     healthy_rate: int | None = None
     analysis_risk_level: str | None = None
 
+    inspected_raw_map: dict[str, dict[str, Any]] = {}
     inspected_map: dict[str, dict[str, Any]] = {}
     risks_by_device: dict[str, list[dict[str, Any]]] = {}
     warnings_by_device: dict[str, list[dict[str, Any]]] = {}
@@ -990,6 +1650,7 @@ def rebuild_day(
             dev_id = str(row.get("device_id") or "").strip()
             if not dev_id:
                 continue
+            inspected_raw_map[dev_id] = row
             projected = {
                 k: row[k]
                 for k in _INSPECTED_PROJECTION_KEYS
@@ -1111,9 +1772,38 @@ def rebuild_day(
                 warn_cnt,
             ),
         )
-    conn.commit()
+    inv_map = (
+        inventory_by_id
+        if inventory_by_id is not None
+        else _load_inventory_by_id(root, program_root=program_root)
+    )
+    active_open_risks = (
+        open_risks
+        if open_risks is not None
+        else _load_open_risks_before(conn, day_key, root=root)
+    )
+    _write_day_device_metrics(
+        conn,
+        day,
+        root=root,
+        statuses=statuses,
+        analysis=analysis,
+        risks=risks,
+        inspected_raw_map=inspected_raw_map,
+        risks_by_device=risks_by_device,
+        inventory_by_id=inv_map,
+    )
+    _write_day_risk_facts(
+        conn,
+        day,
+        root=root,
+        analysis=analysis,
+        open_risks=active_open_risks,
+    )
+    if commit:
+        conn.commit()
     _write_day_quality_rows(
-        conn, day, root=root, stamp=stamp, program_root=program_root
+        conn, day, root=root, stamp=stamp, program_root=program_root, commit=commit
     )
 
 
@@ -1146,6 +1836,7 @@ def _write_day_quality_rows(
     root: Path,
     stamp: str,
     program_root: Path | None = None,
+    commit: bool = True,
 ) -> None:
     """Populate ``quality_day`` and ``quality_device`` for one day (LAN-282).
 
@@ -1170,11 +1861,13 @@ def _write_day_quality_rows(
             f"[warn] quality index skipped for {day_key}: {type(exc).__name__}: {exc}",
             file=sys.stderr,
         )
-        conn.commit()
+        if commit:
+            conn.commit()
         return
 
     if payload is None:
-        conn.commit()
+        if commit:
+            conn.commit()
         return
 
     eval_stamp = str(payload.get("generated_at") or stamp)
@@ -1376,7 +2069,8 @@ def _write_day_quality_rows(
                 json.dumps(details, ensure_ascii=False),
             ),
         )
-    conn.commit()
+    if commit:
+        conn.commit()
 
 
 def _verify_schema_version(conn: sqlite3.Connection) -> None:
@@ -1431,6 +2125,8 @@ def _rebuild_index_unlocked(
         target_days = (
             sorted(set(discovered) | {extra_day}) if extra_day is not None else discovered
         )
+        inv_by_id = _load_inventory_by_id(root, program_root=program_root)
+        open_risks: dict[RiskKey, _OpenRisk] = {}
         for item in target_days:
             rebuild_day(
                 conn,
@@ -1438,6 +2134,9 @@ def _rebuild_index_unlocked(
                 root=root,
                 rebuilt_at=stamp,
                 program_root=program_root,
+                inventory_by_id=inv_by_id,
+                open_risks=open_risks,
+                commit=False,
             )
         if prune_missing:
             keep = {d.isoformat() for d in target_days}
@@ -1498,8 +2197,9 @@ def _rebuild_index_unlocked(
             else:
                 if existing_ver is not None and existing_ver < int(SCHEMA_VERSION):
                     # Single-step schema upgrade (e.g. v3 -> v4): rebuild target
-                    # day and backfill historical quality rows for all surviving
-                    # on-disk days without clobbering existing day/device rows.
+                    # day and backfill historical v4 tables (quality, device_metrics,
+                    # risk_facts) in ascending day order without clobbering existing
+                    # day/device rows.
                     existing_days = {
                         str(row[0])
                         for row in tmp_conn.execute("SELECT day FROM day_index").fetchall()
@@ -1507,6 +2207,8 @@ def _rebuild_index_unlocked(
                     stamp_str = stamp.replace(microsecond=0).isoformat(sep=" ")
                     discovered = discover_days(root)
                     target_days = sorted(set(discovered) | {target})
+                    inv_by_id = _load_inventory_by_id(root, program_root=program_root)
+                    open_risks: dict[RiskKey, _OpenRisk] = {}
                     for item in target_days:
                         if item == target or item.isoformat() not in existing_days:
                             rebuild_day(
@@ -1515,15 +2217,27 @@ def _rebuild_index_unlocked(
                                 root=root,
                                 rebuilt_at=stamp,
                                 program_root=program_root,
+                                inventory_by_id=inv_by_id,
+                                open_risks=open_risks,
+                                commit=False,
                             )
                         else:
+                            _backfill_day_v4_facts(
+                                tmp_conn,
+                                item,
+                                root=root,
+                                inventory_by_id=inv_by_id,
+                                open_risks=open_risks,
+                            )
                             _write_day_quality_rows(
                                 tmp_conn,
                                 item,
                                 root=root,
                                 stamp=stamp_str,
                                 program_root=program_root,
+                                commit=False,
                             )
+                    tmp_conn.commit()
                     days = target_days
                 else:
                     days = [target]
@@ -1705,11 +2419,20 @@ def _prune_index_days_unlocked(
             )
         if existing_ver is not None and existing_ver < int(SCHEMA_VERSION):
             stamp_str = datetime.now().replace(microsecond=0).isoformat(sep=" ")
+            inv_by_id = _load_inventory_by_id(root)
+            open_risks: dict[RiskKey, _OpenRisk] = {}
             for day_name in sorted(keep_days):
                 parsed = day_from_dirname(day_name)
                 if parsed is not None:
+                    _backfill_day_v4_facts(
+                        tmp_conn,
+                        parsed,
+                        root=root,
+                        inventory_by_id=inv_by_id,
+                        open_risks=open_risks,
+                    )
                     _write_day_quality_rows(
-                        tmp_conn, parsed, root=root, stamp=stamp_str
+                        tmp_conn, parsed, root=root, stamp=stamp_str, commit=False
                     )
         tmp_conn.commit()
         _verify_schema_version(tmp_conn)
