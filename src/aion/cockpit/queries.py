@@ -101,3 +101,127 @@ def load_devices(conn: sqlite3.Connection, day: str) -> list[dict[str, Any]] | N
         return [_row_to_dict(row) or {} for row in rows]
     except sqlite3.Error:
         return None
+
+
+def load_day_index_range(
+    conn: sqlite3.Connection, start_day: str, end_day: str
+) -> dict[str, dict[str, Any]] | None:
+    """Return ``{day_iso: day_index row}`` for ``[start_day, end_day]``."""
+    try:
+        rows = conn.execute(
+            """
+            SELECT day, data_present, reports_present, has_analysis_json,
+                   rebuilt_at, inspected_count, high_risk_count, info_risk_count,
+                   risk_total, healthy_devices, healthy_rate, analysis_risk_level
+            FROM day_index
+            WHERE day >= ? AND day <= ?
+            ORDER BY day
+            """,
+            (start_day, end_day),
+        ).fetchall()
+        return {str(row["day"]): (_row_to_dict(row) or {}) for row in rows}
+    except sqlite3.Error:
+        return None
+
+
+def load_device_index_range(
+    conn: sqlite3.Connection, device_id: str, start_day: str, end_day: str
+) -> dict[str, dict[str, Any]] | None:
+    """Return ``{day_iso: device_index row}`` for one device in ``[start_day, end_day]``."""
+    version = get_schema_version(conn)
+    try:
+        if version >= 2:
+            rows = conn.execute(
+                """
+                SELECT day, device_id, basic_status, standard_status, risk_level,
+                       inspected, risks, parse_warnings, parse_warning_count
+                FROM device_index
+                WHERE device_id = ? AND day >= ? AND day <= ?
+                ORDER BY day
+                """,
+                (device_id, start_day, end_day),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT day, device_id, basic_status, standard_status, risk_level
+                FROM device_index
+                WHERE device_id = ? AND day >= ? AND day <= ?
+                ORDER BY day
+                """,
+                (device_id, start_day, end_day),
+            ).fetchall()
+        return {str(row["day"]): (_row_to_dict(row) or {}) for row in rows}
+    except sqlite3.Error:
+        return None
+
+
+def load_device_metrics_range(
+    conn: sqlite3.Connection, device_id: str, start_day: str, end_day: str
+) -> list[dict[str, Any]] | None:
+    """Read SQLite v4 ``device_metrics`` rows for one device over ``[start_day, end_day]``."""
+    if get_schema_version(conn) < 4:
+        return None
+    try:
+        rows = conn.execute(
+            """
+            SELECT day, device_id, vendor, model, role,
+                   basic_status, standard_status, risk_level, device_score,
+                   cpu_percent, memory_percent, temp_max_c, temp_abnormal,
+                   uptime_minutes, if_total, if_up, if_down, if_admin_down,
+                   physical_total, physical_up, error_in_sum, error_out_sum,
+                   alarms_active, logs_24h, ntp_synchronized,
+                   backup_status, backup_bytes, config_change_domains
+            FROM device_metrics
+            WHERE device_id = ? AND day >= ? AND day <= ?
+            ORDER BY day
+            """,
+            (device_id, start_day, end_day),
+        ).fetchall()
+        return [_row_to_dict(row) or {} for row in rows]
+    except sqlite3.Error:
+        return None
+
+
+def load_risk_facts_range(
+    conn: sqlite3.Connection, device_id: str, start_day: str, end_day: str
+) -> list[dict[str, Any]] | None:
+    """Read SQLite v4 ``risk_facts`` rows for one device over ``[start_day, end_day]``."""
+    if get_schema_version(conn) < 4:
+        return None
+    try:
+        rows = conn.execute(
+            """
+            SELECT day, device_id, code, port, state, severity,
+                   trend_status, unconfirmed_reason, consecutive_days,
+                   repeat_count, deduction
+            FROM risk_facts
+            WHERE device_id = ? AND day >= ? AND day <= ?
+            ORDER BY day, code, port
+            """,
+            (device_id, start_day, end_day),
+        ).fetchall()
+        return [_row_to_dict(row) or {} for row in rows]
+    except sqlite3.Error:
+        return None
+
+
+def device_known_in_index(conn: sqlite3.Connection, device_id: str) -> bool:
+    """Return True if ``device_id`` appears in ``device_index`` or ``device_metrics``."""
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM device_index WHERE device_id = ? LIMIT 1",
+            (device_id,),
+        ).fetchone()
+        if row is not None:
+            return True
+        if get_schema_version(conn) >= 4:
+            row = conn.execute(
+                "SELECT 1 FROM device_metrics WHERE device_id = ? LIMIT 1",
+                (device_id,),
+            ).fetchone()
+            if row is not None:
+                return True
+    except sqlite3.Error:
+        return False
+    return False

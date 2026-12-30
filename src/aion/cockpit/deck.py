@@ -16,17 +16,41 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from aion.analysis.day_trends import risk_keys
+from aion.analysis.evaluation import (
+    DayEvaluation,
+    extract_day_evaluation,
+    warning_unread_sections,
+)
 from aion.cockpit.holds import assemble_holds
+from aion.cockpit.index import uptime_minutes
+from aion.cockpit.queries import (
+    device_known_in_index,
+    get_schema_version,
+    load_day_index_range,
+    load_device_index_range,
+    load_device_metrics_range,
+    load_risk_facts_range,
+    open_index_readonly,
+)
 from aion.cockpit.read_model import (
     assemble_day,
     assemble_history,
     clamp_history_days,
+    display_status,
     load_analysis,
 )
 from aion.cockpit.risk_nights import RiskReports
-from aion.health import analysis_fleet_health
+from aion.health import analysis_fleet_health, device_score as calc_device_score
+from aion.intelligence import (
+    DEFAULT_RECURRENCE_WINDOW_DAYS,
+    DEFAULT_WINDOWS,
+    analyze_device_recurrence,
+    compute_device_health_trends,
+)
 from aion.inventory import InventoryError, inventory_file, load_inventory
 from aion.paths import (
+    cockpit_index_file,
     daily_analysis_file,
     daily_inspection_html_file,
     is_demo_root,
@@ -119,18 +143,35 @@ _ANALYSIS_KEYS = (
     "risks",
     "alarm_lines",
 )
-_UPTIME_UNITS = {
-    "week": 7 * 24 * 60,
-    "day": 24 * 60,
-    "hour": 60,
-    "minute": 1,
-}
-_UPTIME_RE = re.compile(r"(\d+)\s*(week|day|hour|minute)", re.IGNORECASE)
 _TIME_RE = re.compile(r"(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2}):(\d{2})")
 # Same rule as inventory ids and the /api/device/<id> route. The public assemblers check it
 # again so a direct caller cannot put "..", a slash or a backslash into a data path (LAN-197).
 DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 DEVICE_TREND_DEFAULT_DAYS = 30
+_INSIGHTS_DISCLAIMER = (
+    "辅助历史洞察（Auxiliary Insights），仅供趋势与复发参考，"
+    "不改变正式 P0-P3 风险等级、健康设备率或设备分。"
+)
+_METRICS_DATA_DIR_COLUMNS = (
+    "cpu_percent",
+    "memory_percent",
+    "temp_max_c",
+    "temp_abnormal",
+    "uptime_minutes",
+    "if_total",
+    "if_up",
+    "if_down",
+    "if_admin_down",
+    "physical_total",
+    "physical_up",
+    "error_in_sum",
+    "error_out_sum",
+    "alarms_active",
+    "logs_24h",
+    "ntp_synchronized",
+    "backup_bytes",
+)
+_SEV_RANK = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 
 def _load_json(path: Path) -> Any:
@@ -187,18 +228,6 @@ def _strip_paths(value: Any) -> Any:
     if isinstance(value, list):
         return [_strip_paths(item) for item in value]
     return value
-
-
-def uptime_minutes(text: Any) -> int | None:
-    """'62 weeks, 6 days, 3 hours' / '1611 days, 6 hours' → minutes. Unknown → None."""
-    if not isinstance(text, str):
-        return None
-    total = 0
-    found = False
-    for amount, unit in _UPTIME_RE.findall(text):
-        total += int(amount) * _UPTIME_UNITS[unit.lower()]
-        found = True
-    return total if found else None
 
 
 def _seconds_between(start: Any, end: Any) -> int | None:
@@ -719,48 +748,403 @@ def _span(end: date, days: int) -> list[date]:
     return [end - timedelta(days=count - 1 - i) for i in range(count)]
 
 
-def assemble_device_trend(
+def _worst_sev(*values: Any) -> str | None:
+    best: str | None = None
+    best_rank = 99
+    for val in values:
+        if val is None:
+            continue
+        text = str(val).strip().upper()
+        rank = _SEV_RANK.get(text)
+        if rank is not None and rank < best_rank:
+            best = text
+            best_rank = rank
+    return best
+
+
+def _parse_json_field(raw: Any, expected_type: type) -> Any:
+    if not isinstance(raw, str):
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, expected_type) else None
+
+
+def _disk_device_day_metrics(
+    root: Path,
+    device_id: str,
+    day: date,
+    analysis: dict[str, Any] | None,
+) -> tuple[bool, dict[str, Any], dict[str, Any]]:
+    """Read one day's point fields and metric row for ``device_id`` directly from disk."""
+    base = data_device_dir(device_id, day, root)
+    present = base.is_dir()
+    resources = _obj(_load_json(base / "resources.json")) if present else {}
+    env = _obj(_load_json(base / "environment.json")) if present else {}
+    iface = _obj(_load_json(base / "interfaces.json")) if present else {}
+    alarms = _obj(_load_json(base / "alarms.json")) if present else {}
+    backup = _obj(_load_json(base / "config_backup.json")) if present else {}
+    temp = _obj(env.get("temperature"))
+
+    cpu_data = _num(_obj(resources.get("cpu")).get("system_cpu_usage_percent"))
+    mem_data = _num(_obj(resources.get("memory")).get("memory_using_percent"))
+    temp_max = _num(temp.get("max_c"))
+
+    insp_row: dict[str, Any] | None = None
+    dev_risks: list[dict[str, Any]] = []
+    if analysis is not None:
+        for row in _list(analysis.get("inspected")):
+            if isinstance(row, dict) and row.get("device_id") == device_id:
+                insp_row = row
+                break
+        dev_risks = [
+            row
+            for row in _list(analysis.get("risks"))
+            if isinstance(row, dict) and row.get("device_id") == device_id
+        ]
+
+    in_analysis = analysis is not None and (insp_row is not None or bool(dev_risks))
+    score: int | None = None
+    if in_analysis:
+        stored = _int((insp_row or {}).get("device_score"))
+        score = stored if stored is not None else calc_device_score(dev_risks)
+
+    cpu_metric = _num((insp_row or {}).get("cpu_percent"))
+    if cpu_metric is None:
+        cpu_metric = cpu_data
+    mem_metric = _num((insp_row or {}).get("memory_percent"))
+    if mem_metric is None:
+        mem_metric = mem_data
+
+    point = {
+        "date": day.isoformat(),
+        "present": present,
+        "cpu": cpu_data,
+        "memory": mem_data,
+        "temp_max": temp_max,
+        "if_up": _int(iface.get("up")),
+        "if_down": _int(iface.get("down")),
+        "if_total": _int(iface.get("total")),
+        "alarms_active": _int(alarms.get("active_count")),
+        "logs_24h": _int(alarms.get("recent_log_last_24h_count")),
+        "backup_bytes": _int(backup.get("bytes")),
+    }
+    metric_row = {
+        "day": day.isoformat(),
+        "cpu_percent": cpu_metric,
+        "memory_percent": mem_metric,
+        "temp_max_c": temp_max,
+        "device_score": score,
+    }
+    return present, point, metric_row
+
+
+def _disk_active_risk_facts(
+    day: date, device_id: str, analysis: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    if analysis is None:
+        return []
+    day_iso = day.isoformat()
+    out: list[dict[str, Any]] = []
+    for row in _list(analysis.get("risks")):
+        if not isinstance(row, dict) or row.get("device_id") != device_id:
+            continue
+        sev = row.get("severity")
+        for dev_id, code, port_key in risk_keys(row):
+            if dev_id != device_id:
+                continue
+            out.append(
+                {
+                    "day": day_iso,
+                    "device_id": device_id,
+                    "code": code,
+                    "port": port_key,
+                    "state": "active",
+                    "severity": str(sev) if isinstance(sev, str) else None,
+                    "repeat_count": _int(row.get("repeat_count")),
+                }
+            )
+    return out
+
+
+def _eval_from_sqlite_day(
+    device_id: str,
+    day_row: dict[str, Any] | None,
+    dev_row: dict[str, Any] | None,
+    metric_row: dict[str, Any] | None,
+) -> DayEvaluation | None:
+    """Reconstruct single-device ``DayEvaluation`` from indexed v4 rows."""
+    if day_row is None:
+        return None
+    has_analysis = bool(
+        day_row.get("has_analysis_json") and day_row.get("high_risk_count") is not None
+    )
+    if not has_analysis:
+        return None
+
+    insp_obj = _parse_json_field((dev_row or {}).get("inspected"), dict)
+    risks_list = _parse_json_field((dev_row or {}).get("risks"), list) or []
+    warns_list = _parse_json_field((dev_row or {}).get("parse_warnings"), list) or []
+
+    basic_st = (
+        (metric_row or {}).get("basic_status")
+        or (dev_row or {}).get("basic_status")
+        or (insp_obj or {}).get("basic_status")
+    )
+    standard_st = (
+        (metric_row or {}).get("standard_status")
+        or (dev_row or {}).get("standard_status")
+        or (insp_obj or {}).get("standard_status")
+    )
+    collected = (
+        frozenset({device_id})
+        if (basic_st == "ok" and standard_st == "ok")
+        else frozenset()
+    )
+
+    risk_codes: dict[str, set[str]] = {}
+    for row in risks_list:
+        if isinstance(row, dict):
+            code = str(row.get("code") or "").strip()
+            if code:
+                risk_codes.setdefault(device_id, set()).add(code)
+
+    unread: dict[str, set[str]] = {}
+    for row in warns_list:
+        if isinstance(row, dict):
+            secs = warning_unread_sections(row)
+            if secs:
+                unread.setdefault(device_id, set()).update(secs)
+
+    if metric_row is not None and insp_obj is not None:
+        if metric_row.get("cpu_percent") is None:
+            unread.setdefault(device_id, set()).add("cpu")
+        if metric_row.get("memory_percent") is None:
+            unread.setdefault(device_id, set()).add("memory")
+        if metric_row.get("ntp_synchronized") is None:
+            unread.setdefault(device_id, set()).add("ntp")
+
+    return DayEvaluation(
+        collected=collected,
+        risk_codes=risk_codes,
+        unread=unread,
+    )
+
+
+def _sqlite_device_point(
+    *,
+    root: Path,
+    device_id: str,
+    day: date,
+    in_inventory: bool,
+    day_row: dict[str, Any] | None,
+    dev_row: dict[str, Any] | None,
+    metric_row: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Assemble one trend point from SQLite v4 rows with full read_model parity."""
+    day_iso = day.isoformat()
+    data_present = bool(day_row and day_row.get("data_present"))
+    reports_present = bool(day_row and day_row.get("reports_present"))
+    has_analysis = bool(
+        day_row
+        and day_row.get("has_analysis_json")
+        and day_row.get("high_risk_count") is not None
+    )
+    analysis_corrupted = bool(day_row and day_row.get("has_analysis_json")) and not has_analysis
+
+    insp_obj = _parse_json_field((dev_row or {}).get("inspected"), dict)
+    risks_list = [
+        r
+        for r in (_parse_json_field((dev_row or {}).get("risks"), list) or [])
+        if isinstance(r, dict)
+    ]
+    warn_count = _int((dev_row or {}).get("parse_warning_count")) or 0
+
+    in_analysis = has_analysis and (insp_obj is not None or bool(risks_list))
+    basic_st = (dev_row or {}).get("basic_status") or (insp_obj or {}).get("basic_status")
+    standard_st = (dev_row or {}).get("standard_status") or (insp_obj or {}).get(
+        "standard_status"
+    )
+    risk_level = (dev_row or {}).get("risk_level") or (insp_obj or {}).get("worst_severity")
+    if risks_list:
+        risk_level = _worst_sev(risk_level, *(r.get("severity") for r in risks_list))
+
+    status = display_status(
+        data_present=data_present,
+        reports_present=reports_present,
+        in_inventory=in_inventory,
+        has_index_row=dev_row is not None,
+        in_analysis=in_analysis,
+        basic_status=str(basic_st) if basic_st is not None else None,
+        standard_status=str(standard_st) if standard_st is not None else None,
+        risk_level=str(risk_level) if risk_level is not None else None,
+        has_parse_warnings=warn_count > 0,
+        analysis_corrupted=analysis_corrupted,
+    )
+
+    score: int | None = None
+    if in_analysis:
+        if metric_row is not None and metric_row.get("device_score") is not None:
+            score = _int(metric_row.get("device_score"))
+        else:
+            stored = _int((insp_obj or {}).get("device_score"))
+            score = stored if stored is not None else calc_device_score(risks_list)
+
+    if not data_present:
+        present = False
+    elif metric_row is not None and any(
+        metric_row.get(col) is not None for col in _METRICS_DATA_DIR_COLUMNS
+    ):
+        present = True
+    else:
+        present = data_device_dir(device_id, day, root).is_dir()
+
+    m = metric_row if (present and metric_row is not None) else {}
+    return {
+        "date": day_iso,
+        "present": present,
+        "cpu": _num(m.get("cpu_percent")),
+        "memory": _num(m.get("memory_percent")),
+        "temp_max": _num(m.get("temp_max_c")),
+        "if_up": _int(m.get("if_up")),
+        "if_down": _int(m.get("if_down")),
+        "if_total": _int(m.get("if_total")),
+        "alarms_active": _int(m.get("alarms_active")),
+        "logs_24h": _int(m.get("logs_24h")),
+        "backup_bytes": _int(m.get("backup_bytes")),
+        "status": status,
+        "risk_level": str(risk_level) if risk_level is not None else None,
+        "device_score": score,
+    }
+
+
+def _build_insights_payload(
+    *,
+    device_id: str,
+    end: date,
+    metric_rows: list[dict[str, Any]],
+    fact_rows: list[dict[str, Any]],
+    day_evaluations: dict[date, DayEvaluation | None],
+    engine: str,
+    metrics_source: dict[str, Any],
+    recurrence_source: dict[str, Any],
+) -> dict[str, Any]:
+    windows_meta = {
+        f"{w}d": {
+            "days": w,
+            "start": (end - timedelta(days=w - 1)).isoformat(),
+            "end": end.isoformat(),
+        }
+        for w in DEFAULT_WINDOWS
+    }
+    health_trends = compute_device_health_trends(
+        metric_rows,
+        end_day=end,
+        windows=DEFAULT_WINDOWS,
+        source=metrics_source,
+    )
+    risk_recurrence = analyze_device_recurrence(
+        device_id,
+        end_day=end,
+        window_days=DEFAULT_RECURRENCE_WINDOW_DAYS,
+        facts_rows=fact_rows,
+        day_evaluations=day_evaluations,
+        source=recurrence_source,
+    )
+    return {
+        "kind": "auxiliary_insights",
+        "disclaimer": _INSIGHTS_DISCLAIMER,
+        "source": {
+            "engine": engine,
+            "metrics": metrics_source,
+            "recurrence": recurrence_source,
+        },
+        "windows": windows_meta,
+        "health_trends": health_trends,
+        "risk_recurrence": risk_recurrence,
+    }
+
+
+def _assemble_device_trend_from_disk(
     root: Path,
     device_id: str,
     end: date,
     days: int,
     *,
+    inventory: list[dict[str, Any]],
     program_root: Path | None = None,
 ) -> dict[str, Any] | None:
-    """Per-day measurements for one device. Missing days stay as null points."""
-    if not DEVICE_ID_RE.fullmatch(device_id):
-        return None
-    inventory = load_inventory_full(root, program_root=program_root)
+    """Disk fallback path when SQLite v4 index is unavailable."""
     known = any(row.get("id") == device_id for row in inventory)
-    points: list[dict[str, Any]] = []
-    for day in _span(end, days):
-        base = data_device_dir(device_id, day, root)
-        present = base.is_dir()
-        if present:
-            known = True
-        resources = _obj(_load_json(base / "resources.json")) if present else {}
-        env = _obj(_load_json(base / "environment.json")) if present else {}
-        iface = _obj(_load_json(base / "interfaces.json")) if present else {}
-        alarms = _obj(_load_json(base / "alarms.json")) if present else {}
-        backup = _obj(_load_json(base / "config_backup.json")) if present else {}
-        temp = _obj(env.get("temperature"))
-        points.append(
-            {
-                "date": day.isoformat(),
-                "present": present,
-                "cpu": _num(_obj(resources.get("cpu")).get("system_cpu_usage_percent")),
-                "memory": _num(_obj(resources.get("memory")).get("memory_using_percent")),
-                "temp_max": _num(temp.get("max_c")),
-                "if_up": _int(iface.get("up")),
-                "if_down": _int(iface.get("down")),
-                "if_total": _int(iface.get("total")),
-                "alarms_active": _int(alarms.get("active_count")),
-                "logs_24h": _int(alarms.get("recent_log_last_24h_count")),
-                "backup_bytes": _int(backup.get("bytes")),
+    span = _span(end, days)
+    span_set = set(span)
+    start_90 = end - timedelta(days=max(DEFAULT_WINDOWS) - 1)
+    start_30 = end - timedelta(days=DEFAULT_RECURRENCE_WINDOW_DAYS - 1)
+    query_start = min(span[0], start_90)
+
+    disk_days = _date_dirs(root / "data") | _date_dirs(root / "reports")
+    analysis_cache: dict[date, dict[str, Any] | None] = {}
+
+    def _get_analysis(day: date) -> dict[str, Any] | None:
+        if day not in analysis_cache:
+            analysis_cache[day] = (
+                load_analysis(root, day) if day.isoformat() in disk_days else None
+            )
+        return analysis_cache[day]
+
+    points_by_day: dict[date, dict[str, Any]] = {}
+    metric_rows: list[dict[str, Any]] = []
+    fact_rows: list[dict[str, Any]] = []
+    day_evaluations: dict[date, DayEvaluation | None] = {}
+
+    total_days = (end - query_start).days + 1
+    for offset in range(total_days):
+        day = query_start + timedelta(days=offset)
+        day_iso = day.isoformat()
+        exists_on_disk = day_iso in disk_days
+        analysis = _get_analysis(day) if exists_on_disk else None
+
+        if exists_on_disk:
+            present, point, m_row = _disk_device_day_metrics(
+                root, device_id, day, analysis
+            )
+            if present or m_row["device_score"] is not None:
+                known = True
+            if any(
+                m_row[k] is not None
+                for k in ("cpu_percent", "memory_percent", "temp_max_c", "device_score")
+            ):
+                metric_rows.append(m_row)
+            if day in span_set:
+                points_by_day[day] = point
+        elif day in span_set:
+            points_by_day[day] = {
+                "date": day_iso,
+                "present": False,
+                "cpu": None,
+                "memory": None,
+                "temp_max": None,
+                "if_up": None,
+                "if_down": None,
+                "if_total": None,
+                "alarms_active": None,
+                "logs_24h": None,
+                "backup_bytes": None,
             }
-        )
+
+        if day >= start_30:
+            day_evaluations[day] = (
+                extract_day_evaluation(analysis) if analysis is not None else None
+            )
+            if analysis is not None:
+                fact_rows.extend(_disk_active_risk_facts(day, device_id, analysis))
+
     if not known:
         return None
+
+    points = [points_by_day[day] for day in span]
     history = assemble_history(root, end, days, program_root=program_root)
     cells = next(
         (row.get("cells", []) for row in history["devices"] if row["device_id"] == device_id),
@@ -772,7 +1156,228 @@ def assemble_device_trend(
         point["status"] = cell.get("status")
         point["risk_level"] = cell.get("risk_level")
         point["device_score"] = cell.get("device_score")
-    return {"device_id": device_id, "end": end.isoformat(), "points": points}
+
+    metrics_source = {
+        "engine": "disk_fallback",
+        "files": [
+            "data/<day>/<device_id>/resources.json",
+            "data/<day>/<device_id>/environment.json",
+            "reports/<day>/analysis.json",
+        ],
+    }
+    recurrence_source = {
+        "engine": "disk_fallback",
+        "files": ["reports/<day>/analysis.json"],
+    }
+    return {
+        "device_id": device_id,
+        "end": end.isoformat(),
+        "points": points,
+        "insights": _build_insights_payload(
+            device_id=device_id,
+            end=end,
+            metric_rows=metric_rows,
+            fact_rows=fact_rows,
+            day_evaluations=day_evaluations,
+            engine="disk_fallback",
+            metrics_source=metrics_source,
+            recurrence_source=recurrence_source,
+        ),
+    }
+
+
+def assemble_device_trend(
+    root: Path,
+    device_id: str,
+    end: date,
+    days: int,
+    *,
+    program_root: Path | None = None,
+) -> dict[str, Any] | None:
+    """Per-day measurements + 30/90d health trend & risk recurrence insights.
+
+    Uses SQLite v4 (``device_metrics``, ``risk_facts``, ``day_index``,
+    ``device_index``) for millisecond read-only queries, falling back to on-disk
+    JSON when the SQLite index is absent, unreadable, or older than v4.
+    """
+    if not DEVICE_ID_RE.fullmatch(device_id):
+        return None
+    inventory = load_inventory_full(root, program_root=program_root)
+    in_inventory = any(row.get("id") == device_id for row in inventory)
+
+    conn = open_index_readonly(cockpit_index_file(root))
+    if conn is None or get_schema_version(conn) < 4:
+        if conn is not None:
+            conn.close()
+        return _assemble_device_trend_from_disk(
+            root,
+            device_id,
+            end,
+            days,
+            inventory=inventory,
+            program_root=program_root,
+        )
+
+    span = _span(end, days)
+    start_90 = end - timedelta(days=max(DEFAULT_WINDOWS) - 1)
+    start_30 = end - timedelta(days=DEFAULT_RECURRENCE_WINDOW_DAYS - 1)
+    query_start = min(span[0], start_90)
+    query_start_iso = query_start.isoformat()
+    end_iso = end.isoformat()
+    start_30_iso = start_30.isoformat()
+
+    try:
+        day_rows = load_day_index_range(conn, query_start_iso, end_iso)
+        dev_rows = load_device_index_range(conn, device_id, query_start_iso, end_iso)
+        metric_rows_db = load_device_metrics_range(
+            conn, device_id, query_start_iso, end_iso
+        )
+        fact_rows_db = load_risk_facts_range(conn, device_id, start_30_iso, end_iso)
+        known_in_db = in_inventory or bool(metric_rows_db) or bool(dev_rows)
+        if not known_in_db:
+            known_in_db = device_known_in_index(conn, device_id)
+    finally:
+        conn.close()
+
+    if (
+        day_rows is None
+        or dev_rows is None
+        or metric_rows_db is None
+        or fact_rows_db is None
+    ):
+        return _assemble_device_trend_from_disk(
+            root,
+            device_id,
+            end,
+            days,
+            inventory=inventory,
+            program_root=program_root,
+        )
+
+    # Detect any on-disk days within [query_start, end] not yet present in day_index.
+    disk_days = _date_dirs(root / "data") | _date_dirs(root / "reports")
+    unindexed_isos = {
+        d_iso
+        for d_iso in disk_days
+        if query_start_iso <= d_iso <= end_iso and d_iso not in day_rows
+    }
+
+    metrics_by_day: dict[str, dict[str, Any]] = {
+        str(row["day"]): row for row in metric_rows_db
+    }
+    fact_rows: list[dict[str, Any]] = list(fact_rows_db)
+    unindexed_points: dict[str, dict[str, Any]] = {}
+    unindexed_evals: dict[date, DayEvaluation | None] = {}
+    known = known_in_db
+
+    if unindexed_isos:
+        for d_iso in sorted(unindexed_isos):
+            try:
+                u_day = date.fromisoformat(d_iso)
+            except ValueError:
+                continue
+            analysis = load_analysis(root, u_day)
+            present, pt, m_row = _disk_device_day_metrics(root, device_id, u_day, analysis)
+            if present or m_row["device_score"] is not None:
+                known = True
+            summary = assemble_day(
+                root, u_day, program_root=program_root, load_details=False
+            )
+            found = next((d for d in summary.devices if d.device_id == device_id), None)
+            if found is not None:
+                known = True
+                pt["status"] = found.status
+                pt["risk_level"] = found.risk_level
+                pt["device_score"] = found.device_score
+                if m_row["device_score"] is None:
+                    m_row["device_score"] = found.device_score
+            else:
+                pt["status"] = (
+                    summary.day_status
+                    if not summary.data_present and not summary.reports_present
+                    else "not_run"
+                )
+                pt["risk_level"] = None
+                pt["device_score"] = None
+            unindexed_points[d_iso] = pt
+            if any(
+                m_row[k] is not None
+                for k in ("cpu_percent", "memory_percent", "temp_max_c", "device_score")
+            ):
+                metrics_by_day[d_iso] = m_row
+            if u_day >= start_30:
+                unindexed_evals[u_day] = (
+                    extract_day_evaluation(analysis) if analysis is not None else None
+                )
+                if analysis is not None:
+                    fact_rows.extend(_disk_active_risk_facts(u_day, device_id, analysis))
+
+    if not known:
+        return None
+
+    points: list[dict[str, Any]] = []
+    for day in span:
+        day_iso = day.isoformat()
+        if day_iso in unindexed_points:
+            points.append(unindexed_points[day_iso])
+        else:
+            points.append(
+                _sqlite_device_point(
+                    root=root,
+                    device_id=device_id,
+                    day=day,
+                    in_inventory=in_inventory,
+                    day_row=day_rows.get(day_iso),
+                    dev_row=dev_rows.get(day_iso),
+                    metric_row=metrics_by_day.get(day_iso),
+                )
+            )
+
+    day_evaluations: dict[date, DayEvaluation | None] = {}
+    for offset in range(DEFAULT_RECURRENCE_WINDOW_DAYS):
+        day = start_30 + timedelta(days=offset)
+        day_iso = day.isoformat()
+        if day in unindexed_evals:
+            day_evaluations[day] = unindexed_evals[day]
+        else:
+            day_evaluations[day] = _eval_from_sqlite_day(
+                device_id,
+                day_rows.get(day_iso),
+                dev_rows.get(day_iso),
+                metrics_by_day.get(day_iso),
+            )
+
+    engine = "sqlite_v4_with_disk_fallback" if unindexed_isos else "sqlite_v4"
+    metrics_source: dict[str, Any] = {
+        "engine": engine,
+        "tables": ["device_metrics"],
+    }
+    recurrence_source: dict[str, Any] = {
+        "engine": engine,
+        "tables": ["risk_facts", "day_index", "device_index", "device_metrics"],
+    }
+    if unindexed_isos:
+        metrics_source["fallback_days"] = sorted(unindexed_isos)
+        recurrence_source["fallback_days"] = sorted(
+            d for d in unindexed_isos if d >= start_30_iso
+        )
+
+    all_metric_rows = [metrics_by_day[k] for k in sorted(metrics_by_day)]
+    return {
+        "device_id": device_id,
+        "end": end_iso,
+        "points": points,
+        "insights": _build_insights_payload(
+            device_id=device_id,
+            end=end,
+            metric_rows=all_metric_rows,
+            fact_rows=fact_rows,
+            day_evaluations=day_evaluations,
+            engine=engine,
+            metrics_source=metrics_source,
+            recurrence_source=recurrence_source,
+        ),
+    }
 
 
 def assemble_timeline(

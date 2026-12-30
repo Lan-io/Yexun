@@ -1362,10 +1362,13 @@ class TestSqliteV3ToV4MigrationAndFaultInjection(unittest.TestCase):
             for tbl in ("quality_day", "quality_device", "device_metrics", "risk_facts", "port_transitions"):
                 self.assertIn(tbl, tables)
 
-            # Reserved LAN-283/284/285 tables must remain empty in LAN-282
-            for reserved in ("device_metrics", "risk_facts", "port_transitions"):
-                cnt = int(conn.execute(f"SELECT COUNT(*) FROM {reserved}").fetchone()[0])
-                self.assertEqual(cnt, 0, f"{reserved} must stay empty in LAN-282")
+            # LAN-283 now populates device_metrics & risk_facts; port_transitions remains reserved for LAN-284
+            pt_cnt = int(conn.execute("SELECT COUNT(*) FROM port_transitions").fetchone()[0])
+            self.assertEqual(pt_cnt, 0, "port_transitions must stay empty until LAN-284")
+            dm_days = sorted(
+                {str(r[0]) for r in conn.execute("SELECT DISTINCT day FROM device_metrics").fetchall()}
+            )
+            self.assertEqual(dm_days, expected_days)
 
             # Quality tables populated for all surviving days
             q_days = sorted(
