@@ -1115,7 +1115,7 @@ class TestConfigIndexAndCorrelations(unittest.TestCase):
             self.assertTrue(len(d1_domains) > 0)
             self.assertEqual(rows[d2.isoformat()], "[]")
 
-            # API returns temporal_overlap on demo root cleanly
+            # API returns temporal_overlap on demo root cleanly (d1 -> d2 window incomplete)
             resp = dispatch(
                 out, "GET", f"/api/device/dev-01/trend?date={end.isoformat()}&days=3", today=end
             )
@@ -1127,6 +1127,236 @@ class TestConfigIndexAndCorrelations(unittest.TestCase):
             self.assertEqual(len(cc["items"]), 1)
             self.assertEqual(cc["items"][0]["risk_code"], "alarm_cpu_high")
             self.assertEqual(cc["items"][0]["lag_days"], 1)
+            self.assertFalse(cc["items"][0]["window_complete"])
+            self.assertFalse(cc["change_events"][0]["window_complete"])
+
+    def _query_all_three_paths(
+        self,
+        root: Path,
+        end: date,
+        *,
+        days: int = 10,
+        hybrid_unindexed_day: date | None = None,
+    ) -> dict[str, Any]:
+        """Query trend API via disk fallback, hybrid SQLite v4, and full SQLite v4."""
+        def _strip(payload: dict[str, Any]) -> dict[str, Any]:
+            out = dict(payload["insights"]["config_correlations"])
+            out.pop("source", None)
+            out["items"] = [
+                {k: v for k, v in item.items() if k != "source"}
+                for item in out["items"]
+            ]
+            return out
+
+        resp_disk = dispatch(
+            root, "GET", f"/api/device/dev-01/trend?date={end.isoformat()}&days={days}", today=end
+        )
+        self.assertEqual(resp_disk.status, 200)
+        body_disk = json.loads(resp_disk.body)
+        self.assertEqual(body_disk["insights"]["source"]["engine"], "disk_fallback")
+
+        rebuild_index(root, all_days=True)
+        resp_sql = dispatch(
+            root, "GET", f"/api/device/dev-01/trend?date={end.isoformat()}&days={days}", today=end
+        )
+        self.assertEqual(resp_sql.status, 200)
+        body_sql = json.loads(resp_sql.body)
+        self.assertEqual(body_sql["insights"]["source"]["engine"], "sqlite_v4")
+
+        cc_disk = _strip(body_disk)
+        cc_sql = _strip(body_sql)
+        self.assertEqual(cc_sql, cc_disk)
+
+        unidx = hybrid_unindexed_day or end
+        db_path = cockpit_index_file(root)
+        conn = sqlite3.connect(str(db_path))
+        try:
+            for tbl in ("day_index", "device_index", "device_metrics", "risk_facts", "port_transitions"):
+                conn.execute(f"DELETE FROM {tbl} WHERE day = ?", (unidx.isoformat(),))
+            conn.commit()
+        finally:
+            conn.close()
+        resp_hyb = dispatch(
+            root, "GET", f"/api/device/dev-01/trend?date={end.isoformat()}&days={days}", today=end
+        )
+        self.assertEqual(resp_hyb.status, 200)
+        body_hyb = json.loads(resp_hyb.body)
+        self.assertEqual(body_hyb["insights"]["source"]["engine"], "sqlite_v4_with_disk_fallback")
+        self.assertEqual(cc_sql, _strip(body_hyb))
+        return cc_sql
+
+    def _seed_change_window_root(
+        self,
+        root: Path,
+        *,
+        t_day: date,
+        end_day: date,
+        collected_offsets: set[int],
+        warnings_by_offset: dict[int, list[dict[str, Any]]] | None = None,
+        risks_by_offset: dict[int, list[dict[str, Any]]] | None = None,
+        extra_change_offsets: set[int] | None = None,
+    ) -> None:
+        devs = [_inventory()[0]]
+        _write_json(root / "docs" / "device-inventory.json", devs)
+        warns_map = warnings_by_offset or {}
+        risks_map = risks_by_offset or {}
+        extra_changes = extra_change_offsets or set()
+
+        base_cfg = _HUAWEI_BASE
+        chg_cfg = _HUAWEI_BASE.replace(" stp mode rstp", " stp mode mstp")
+        chg_cfg_2 = chg_cfg.replace(" description uplink", " description uplink-2")
+        first_offset = -1
+        last_offset = (end_day - t_day).days
+        curr_cfg = base_cfg
+        for off in range(first_offset, last_offset + 1):
+            d = t_day + timedelta(days=off)
+            if off == 0:
+                curr_cfg = chg_cfg
+            elif off in extra_changes:
+                curr_cfg = chg_cfg_2
+            _write_cfg(root, d, "dev-01", curr_cfg)
+
+            if off in collected_offsets:
+                _write_device_day(root, d, devs[0])
+                _write_day_analysis(
+                    root,
+                    d,
+                    devs,
+                    risks=risks_map.get(off, []),
+                    parse_warnings=warns_map.get(off, []),
+                    backup_status={"dev-01": "changed" if (off == 0 or off in extra_changes) else "unchanged"},
+                )
+
+    def test_window_completeness_review_regressions_all_paths(self) -> None:
+        # 1) T-1, T collected, T+1..T+3 all missing -> insufficient_history (never no_temporal_overlap)
+        t_day = date(2026, 12, 20)
+        end_full = t_day + timedelta(days=4)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._seed_change_window_root(
+                root, t_day=t_day, end_day=end_full, collected_offsets={-1, 0, 4}
+            )
+            cc = self._query_all_three_paths(root, end_full, hybrid_unindexed_day=end_full)
+            self.assertEqual(cc["status"], "insufficient_history")
+            self.assertEqual(cc["insight_type"], "insufficient_history")
+            self.assertEqual(cc["reason"], "incomplete_observation_window")
+            self.assertEqual(cc["signal_strength"], SIGNAL_INFO)
+            self.assertEqual(cc["items"], [])
+            ev = cc["change_events"][0]
+            self.assertTrue(ev["window_complete"])
+            self.assertTrue(ev["prior_day_confirmed"])
+            self.assertEqual(ev["unconfirmed_days_in_window"], 3)
+            self.assertEqual(ev["evaluation_status"], "insufficient_history")
+
+        # 2) Partial window (T-1, T, T+2 ok; T+1, T+3 missing), no match -> insufficient_history
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._seed_change_window_root(
+                root, t_day=t_day, end_day=end_full, collected_offsets={-1, 0, 2, 4}
+            )
+            cc = self._query_all_three_paths(root, end_full, hybrid_unindexed_day=t_day + timedelta(days=2))
+            self.assertEqual(cc["status"], "insufficient_history")
+            self.assertEqual(cc["insight_type"], "insufficient_history")
+            self.assertEqual(cc["reason"], "incomplete_observation_window")
+            self.assertEqual(cc["items"], [])
+            self.assertEqual(cc["change_events"][0]["unconfirmed_days_in_window"], 2)
+
+        # 3) Current end day < T+3 (window still open), no match -> insufficient_history + window_complete=False
+        end_open = t_day + timedelta(days=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._seed_change_window_root(
+                root, t_day=t_day, end_day=end_open, collected_offsets={-1, 0, 1}
+            )
+            cc = self._query_all_three_paths(root, end_open, hybrid_unindexed_day=end_open)
+            self.assertEqual(cc["status"], "insufficient_history")
+            self.assertEqual(cc["insight_type"], "insufficient_history")
+            self.assertEqual(cc["reason"], "observation_window_incomplete")
+            self.assertEqual(cc["items"], [])
+            ev = cc["change_events"][0]
+            self.assertFalse(ev["window_complete"])
+            self.assertEqual(ev["observation_end"], end_open.isoformat())
+            self.assertEqual(ev["evaluation_status"], "insufficient_history")
+            self.assertEqual(ev["reason"], "observation_window_incomplete")
+
+        # 4) T-1..T+3 all fully evaluated with no new risk -> evaluated / no_temporal_overlap
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._seed_change_window_root(
+                root, t_day=t_day, end_day=end_full, collected_offsets={-1, 0, 1, 2, 3, 4}
+            )
+            cc = self._query_all_three_paths(root, end_full, hybrid_unindexed_day=t_day + timedelta(days=3))
+            self.assertEqual(cc["status"], "evaluated")
+            self.assertEqual(cc["insight_type"], "no_temporal_overlap")
+            self.assertIsNone(cc["reason"])
+            self.assertEqual(cc["signal_strength"], SIGNAL_INFO)
+            self.assertEqual(cc["items"], [])
+            ev = cc["change_events"][0]
+            self.assertTrue(ev["window_complete"])
+            self.assertTrue(ev["prior_day_confirmed"])
+            self.assertEqual(ev["unconfirmed_days_in_window"], 0)
+            self.assertEqual(ev["evaluation_status"], "evaluated")
+
+        # 5) Confirmed new risk on T+1 while T+2/T+3 not yet present -> keep temporal_overlap with window_complete=False
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._seed_change_window_root(
+                root,
+                t_day=t_day,
+                end_day=end_open,
+                collected_offsets={-1, 0, 1},
+                risks_by_offset={
+                    1: [{"device_id": "dev-01", "code": "alarm_cpu_high", "severity": "P2", "deduction": 5}]
+                },
+            )
+            cc = self._query_all_three_paths(root, end_open, hybrid_unindexed_day=end_open)
+            self.assertEqual(cc["status"], "evaluated")
+            self.assertEqual(cc["insight_type"], RELATION_TEMPORAL_OVERLAP)
+            self.assertEqual(cc["signal_strength"], SIGNAL_ATTENTION)
+            self.assertEqual(len(cc["items"]), 1)
+            item = cc["items"][0]
+            self.assertEqual(item["risk_code"], "alarm_cpu_high")
+            self.assertEqual(item["lag_days"], 1)
+            self.assertFalse(item["window_complete"])
+            self.assertEqual(item["observation_end"], end_open.isoformat())
+            self.assertFalse(cc["change_events"][0]["window_complete"])
+
+        # 6) Section-level unevaluated warning inside T..T+3 with no match -> insufficient_history
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._seed_change_window_root(
+                root,
+                t_day=t_day,
+                end_day=end_full,
+                collected_offsets={-1, 0, 1, 2, 3, 4},
+                warnings_by_offset={
+                    2: [{"device_id": "dev-01", "section": "alarms", "message": "告警未解析"}]
+                },
+            )
+            cc = self._query_all_three_paths(root, end_full, hybrid_unindexed_day=t_day + timedelta(days=2))
+            self.assertEqual(cc["status"], "insufficient_history")
+            self.assertEqual(cc["insight_type"], "insufficient_history")
+            self.assertEqual(cc["reason"], "incomplete_observation_window")
+            self.assertEqual(cc["items"], [])
+            self.assertEqual(cc["change_events"][0]["unconfirmed_days_in_window"], 1)
+
+        # Bonus) Mixed change days: one complete no-match + one still-open no-match -> top-level stays insufficient_history
+        end_mixed = t_day + timedelta(days=5)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._seed_change_window_root(
+                root,
+                t_day=t_day,
+                end_day=end_mixed,
+                collected_offsets={-1, 0, 1, 2, 3, 4, 5},
+                extra_change_offsets={4},
+            )
+            cc = self._query_all_three_paths(root, end_mixed, hybrid_unindexed_day=end_mixed)
+            self.assertEqual(cc["status"], "insufficient_history")
+            self.assertEqual(cc["insight_type"], "insufficient_history")
+            self.assertEqual(cc["reason"], "observation_window_incomplete")
+            self.assertEqual(cc["evaluated_change_days"], 1)
+            self.assertEqual(cc["unconfirmed_change_days"], 1)
 
 
 if __name__ == "__main__":

@@ -660,9 +660,13 @@ def analyze_config_risk_correlations(
                 (onset_day, code, port, onset_obs.severity or fallback_sev)
             )
 
-    def _day_collected(day: date) -> bool:
+    def _day_fully_evaluated(day: date) -> bool:
         ev = day_evaluations.get(day)
-        return ev is not None and device_id in ev.collected
+        return (
+            ev is not None
+            and device_id in ev.collected
+            and not ev.unread.get(device_id)
+        )
 
     items: list[dict[str, Any]] = []
     change_events: list[dict[str, Any]] = []
@@ -673,16 +677,14 @@ def analyze_config_risk_correlations(
         obs_end_raw = change_day + timedelta(days=observation_window_days)
         obs_end = min(obs_end_raw, end_day)
         window_complete = obs_end_raw <= end_day
+        prior_day_confirmed = _day_fully_evaluated(change_day - timedelta(days=1))
 
-        evaluable_pairs = 0
         unconfirmed_in_window = 0
         span_len = (obs_end - change_day).days + 1
         for offset in range(span_len):
             cand = change_day + timedelta(days=offset)
-            if not _day_collected(cand):
+            if not _day_fully_evaluated(cand):
                 unconfirmed_in_window += 1
-            if _day_collected(cand - timedelta(days=1)) and _day_collected(cand):
-                evaluable_pairs += 1
 
         matched_for_day: list[dict[str, Any]] = []
         for onset_day, code, port, severity in confirmed_onsets:
@@ -708,14 +710,26 @@ def analyze_config_risk_correlations(
                     }
                 )
 
-        if evaluable_pairs > 0 or matched_for_day:
+        if matched_for_day:
             ev_status = "evaluated"
             ev_reason: str | None = None
             evaluated_change_days += 1
-        else:
+        elif not prior_day_confirmed and unconfirmed_in_window == span_len:
             ev_status = INSIGHT_INSUFFICIENT_HISTORY
             ev_reason = "no_evaluable_observation_window"
             unconfirmed_change_days += 1
+        elif not window_complete:
+            ev_status = INSIGHT_INSUFFICIENT_HISTORY
+            ev_reason = "observation_window_incomplete"
+            unconfirmed_change_days += 1
+        elif not prior_day_confirmed or unconfirmed_in_window > 0:
+            ev_status = INSIGHT_INSUFFICIENT_HISTORY
+            ev_reason = "incomplete_observation_window"
+            unconfirmed_change_days += 1
+        else:
+            ev_status = "evaluated"
+            ev_reason = None
+            evaluated_change_days += 1
 
         change_events.append(
             {
@@ -723,7 +737,7 @@ def analyze_config_risk_correlations(
                 "domains": list(domains),
                 "observation_end": obs_end.isoformat(),
                 "window_complete": window_complete,
-                "prior_day_confirmed": _day_collected(change_day - timedelta(days=1)),
+                "prior_day_confirmed": prior_day_confirmed,
                 "evaluation_status": ev_status,
                 "reason": ev_reason,
                 "unconfirmed_days_in_window": unconfirmed_in_window,
@@ -746,9 +760,18 @@ def analyze_config_risk_correlations(
         reason_out: str | None = None
         insight_type = INSIGHT_TEMPORAL_OVERLAP
         signal_strength = SIGNAL_ATTENTION
-    elif evaluated_change_days == 0:
+    elif unconfirmed_change_days > 0:
         status = INSIGHT_INSUFFICIENT_HISTORY
-        reason_out = "no_evaluable_observation_window"
+        incomplete_reasons = {
+            str(ev["reason"])
+            for ev in change_events
+            if ev["evaluation_status"] == INSIGHT_INSUFFICIENT_HISTORY
+            and ev["reason"] is not None
+        }
+        if len(incomplete_reasons) == 1:
+            reason_out = next(iter(incomplete_reasons))
+        else:
+            reason_out = "incomplete_observation_window"
         insight_type = INSIGHT_INSUFFICIENT_HISTORY
         signal_strength = SIGNAL_INFO
     else:
