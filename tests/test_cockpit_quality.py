@@ -126,7 +126,7 @@ def _quality_day(root: Path, day: str = "2026-09-16") -> None:
 
 class TestQualityReadModel(unittest.TestCase):
     def test_schema_version_unchanged(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, "3")
+        self.assertEqual(SCHEMA_VERSION, "4")
 
     def test_clock_unreliable_on_device_day(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

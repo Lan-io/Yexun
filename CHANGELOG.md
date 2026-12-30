@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-282: 7-dimension parse quality evaluator and one-time SQLite v3→v4 migration (2026-12-30)
+
+- **Added** (`src/aion/quality/`, `src/aion/paths.py`): deterministic offline 7-dimension quality evaluator (`collection_success`, `command_success`, `output_completeness`, `parse_success`, `field_coverage`, `unknown_content`, `capability_coverage`) reusing LAN-280 `meta_<profile>.json`/`identity.json.field_sources` and LAN-281 `SectionDiag`, strictly separating `basic`/`standard`, pooling `(profile, vendor, model, software_version)` groups without guessing, degrading expired raw to `raw_expired`/`not_evaluated` and legacy pre-LAN-281 days to `diagnostics_missing`, and rejecting `parse_failed` default zeros and `inventory` fallbacks from coverage.
+- **Changed** (`src/aion/report/cli.py`, `src/aion/demo/sanitize.py`): generates atomic `reports/<day>/quality.json` sidecar inside `generate_daily_report()` with error isolation so sidecar failures never block formal reports; extends demo sanitizer with controlled-enum allowlists for `quality.json` passing `scan_for_leaks()`.
+- **Changed** (`src/aion/cockpit/index.py`, `src/aion/cockpit/cli.py`): sole Phase 8 SQLite `SCHEMA_VERSION` `"3" -> "4"` upgrade declaring `quality_day`, `quality_device`, and minimal reserved tables (`device_metrics`, `risk_facts`, `port_transitions`, left empty in LAN-282); reuses LAN-275 temp-DB + verify + WAL settle + atomic replace with historical quality backfill via existing `--all-days` / rebuild path and read-only DB isolation.
+- **Docs & Tests**: added `docs/quality-assessment.md` and `tests/test_lan282_quality_sqlite_v4.py` (all 7 dims, edge cases, v3→v4 migration, 4-stage fault injection, demo leak scan, 22-device benchmark median ~9.1 ms); updated `docs/conventions.md`, `PROGRESS.md`, and 6 schema-version assertions in existing cockpit tests.
+- **Boundary**: zero change to `risk_engine.py`, `analysis.json`, P0–P3/health semantics, SSH commands, existing `day_index`/`device_index` columns, or third-party dependencies; no new CLIs or production DB changes.
+
 ### LAN-281: SectionDiag protocol and three-vendor basic/standard parser diagnostics (2026-12-30)
 
 - **Added** (`src/aion/parsers/diagnostics.py`, `src/aion/parsers/_common.py`, `src/aion/paths.py`): stdlib-only `SectionDiag` contract (11 fields, 5 allowed statuses, hard list caps, controlled allowlists for `unknown_tokens` and `notes`, snake_case check on `fallback_fields`), `reconcile_section_diagnostics()` against LAN-280 `meta_<profile>.json`, and `parse_diagnostics_file()`.

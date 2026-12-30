@@ -38,12 +38,41 @@ from aion.paths import (
     reports_day_dir,
     summary_profile_file,
 )
+from aion.quality import evaluate_day, load_day_quality
 
-SCHEMA_VERSION = "3"
+SCHEMA_VERSION = "4"
 _DATE_DIR_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _PROFILES = ("basic", "standard")
 _SEV_RANK = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 _HIGH_RISK = frozenset({"P0", "P1", "P2"})
+_V4_REQUIRED_TABLES = frozenset(
+    {
+        "schema_meta",
+        "day_index",
+        "device_index",
+        "quality_day",
+        "quality_device",
+        "device_metrics",
+        "risk_facts",
+        "port_transitions",
+    }
+)
+_DAY_KEYED_V4_TABLES = (
+    "quality_day",
+    "quality_device",
+    "device_metrics",
+    "risk_facts",
+    "port_transitions",
+)
+_QUALITY_DIM_KEYS = (
+    "collection_success",
+    "command_success",
+    "output_completeness",
+    "parse_success",
+    "field_coverage",
+    "unknown_content",
+    "capability_coverage",
+)
 
 _INSPECTED_PROJECTION_KEYS = (
     "hostname",
@@ -113,6 +142,179 @@ CREATE TABLE IF NOT EXISTS device_index (
   parse_warning_count INTEGER DEFAULT 0,
   PRIMARY KEY (day, device_id)
 );
+
+CREATE TABLE IF NOT EXISTS quality_day (
+  day TEXT NOT NULL,
+  profile TEXT NOT NULL,
+  schema_version INTEGER NOT NULL DEFAULT 1,
+  evaluated_at TEXT NOT NULL,
+  device_count INTEGER NOT NULL DEFAULT 0,
+  collection_ok INTEGER NOT NULL DEFAULT 0,
+  collection_attempted INTEGER NOT NULL DEFAULT 0,
+  collection_rate REAL,
+  command_ok INTEGER NOT NULL DEFAULT 0,
+  command_applicable INTEGER NOT NULL DEFAULT 0,
+  command_excluded INTEGER NOT NULL DEFAULT 0,
+  command_rate REAL,
+  output_complete INTEGER NOT NULL DEFAULT 0,
+  output_verifiable INTEGER NOT NULL DEFAULT 0,
+  output_raw_expired INTEGER NOT NULL DEFAULT 0,
+  output_rate REAL,
+  output_status TEXT NOT NULL,
+  parse_accepted INTEGER NOT NULL DEFAULT 0,
+  parse_evaluated INTEGER NOT NULL DEFAULT 0,
+  parse_ok INTEGER NOT NULL DEFAULT 0,
+  parse_field_missing INTEGER NOT NULL DEFAULT 0,
+  parse_partial INTEGER NOT NULL DEFAULT 0,
+  parse_failed INTEGER NOT NULL DEFAULT 0,
+  parse_not_evaluated INTEGER NOT NULL DEFAULT 0,
+  parse_rate REAL,
+  field_present INTEGER NOT NULL DEFAULT 0,
+  field_applicable INTEGER NOT NULL DEFAULT 0,
+  field_rate REAL,
+  unknown_lines INTEGER NOT NULL DEFAULT 0,
+  candidate_lines INTEGER NOT NULL DEFAULT 0,
+  unknown_rate REAL,
+  unknown_tokens TEXT,
+  capability_evaluated INTEGER NOT NULL DEFAULT 0,
+  capability_applicable INTEGER NOT NULL DEFAULT 0,
+  capability_excluded INTEGER NOT NULL DEFAULT 0,
+  capability_rate REAL,
+  groups_json TEXT,
+  PRIMARY KEY (day, profile)
+);
+
+CREATE TABLE IF NOT EXISTS quality_device (
+  day TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  profile TEXT NOT NULL,
+  vendor TEXT NOT NULL DEFAULT 'unknown',
+  model TEXT NOT NULL DEFAULT 'unknown',
+  software_version TEXT NOT NULL DEFAULT 'unknown',
+  device_type TEXT NOT NULL DEFAULT 'unknown',
+  collection_ok INTEGER NOT NULL DEFAULT 0,
+  collection_attempted INTEGER NOT NULL DEFAULT 0,
+  collection_rate REAL,
+  collection_status TEXT NOT NULL,
+  command_ok INTEGER NOT NULL DEFAULT 0,
+  command_applicable INTEGER NOT NULL DEFAULT 0,
+  command_excluded INTEGER NOT NULL DEFAULT 0,
+  command_rate REAL,
+  command_status TEXT NOT NULL,
+  output_complete INTEGER NOT NULL DEFAULT 0,
+  output_verifiable INTEGER NOT NULL DEFAULT 0,
+  output_raw_expired INTEGER NOT NULL DEFAULT 0,
+  output_rate REAL,
+  output_status TEXT NOT NULL,
+  parse_accepted INTEGER NOT NULL DEFAULT 0,
+  parse_evaluated INTEGER NOT NULL DEFAULT 0,
+  parse_ok INTEGER NOT NULL DEFAULT 0,
+  parse_field_missing INTEGER NOT NULL DEFAULT 0,
+  parse_partial INTEGER NOT NULL DEFAULT 0,
+  parse_failed INTEGER NOT NULL DEFAULT 0,
+  parse_not_evaluated INTEGER NOT NULL DEFAULT 0,
+  parse_rate REAL,
+  parse_status TEXT NOT NULL,
+  field_present INTEGER NOT NULL DEFAULT 0,
+  field_applicable INTEGER NOT NULL DEFAULT 0,
+  field_rate REAL,
+  field_status TEXT NOT NULL,
+  unknown_lines INTEGER NOT NULL DEFAULT 0,
+  candidate_lines INTEGER NOT NULL DEFAULT 0,
+  unknown_rate REAL,
+  unknown_status TEXT NOT NULL,
+  unknown_tokens TEXT,
+  capability_evaluated INTEGER NOT NULL DEFAULT 0,
+  capability_applicable INTEGER NOT NULL DEFAULT 0,
+  capability_excluded INTEGER NOT NULL DEFAULT 0,
+  capability_rate REAL,
+  capability_status TEXT NOT NULL,
+  details_json TEXT,
+  PRIMARY KEY (day, device_id, profile)
+);
+
+CREATE INDEX IF NOT EXISTS idx_quality_device_dev
+  ON quality_device (device_id, profile, day);
+
+-- Reserved minimal schema for Phase 8 M8.2 (LAN-283 / LAN-285).
+-- Not populated by LAN-282; declared once here so v4 is the sole schema bump.
+CREATE TABLE IF NOT EXISTS device_metrics (
+  day TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  vendor TEXT,
+  model TEXT,
+  role TEXT,
+  basic_status TEXT,
+  standard_status TEXT,
+  risk_level TEXT,
+  device_score INTEGER,
+  cpu_percent REAL,
+  memory_percent REAL,
+  temp_max_c REAL,
+  temp_abnormal INTEGER,
+  uptime_minutes INTEGER,
+  if_total INTEGER,
+  if_up INTEGER,
+  if_down INTEGER,
+  if_admin_down INTEGER,
+  physical_total INTEGER,
+  physical_up INTEGER,
+  error_in_sum INTEGER,
+  error_out_sum INTEGER,
+  alarms_active INTEGER,
+  logs_24h INTEGER,
+  ntp_synchronized INTEGER,
+  backup_status TEXT,
+  backup_bytes INTEGER,
+  config_change_domains TEXT,
+  PRIMARY KEY (day, device_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_device_metrics_dev_day
+  ON device_metrics (device_id, day);
+
+-- Reserved minimal schema for Phase 8 M8.2 (LAN-283 / LAN-285).
+CREATE TABLE IF NOT EXISTS risk_facts (
+  day TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  code TEXT NOT NULL,
+  port TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL,
+  severity TEXT,
+  trend_status TEXT,
+  unconfirmed_reason TEXT,
+  consecutive_days INTEGER,
+  repeat_count INTEGER,
+  deduction INTEGER,
+  PRIMARY KEY (day, device_id, code, port)
+);
+
+CREATE INDEX IF NOT EXISTS idx_risk_facts_dev_code_day
+  ON risk_facts (device_id, code, day);
+
+-- Reserved minimal schema for Phase 8 M8.2 (LAN-284).
+CREATE TABLE IF NOT EXISTS port_transitions (
+  day TEXT NOT NULL,
+  prev_day TEXT,
+  device_id TEXT NOT NULL,
+  port TEXT NOT NULL,
+  transition_type TEXT NOT NULL,
+  is_physical INTEGER NOT NULL DEFAULT 0,
+  prev_state TEXT,
+  curr_state TEXT,
+  prev_in_errors INTEGER,
+  curr_in_errors INTEGER,
+  delta_in_errors INTEGER,
+  prev_out_errors INTEGER,
+  curr_out_errors INTEGER,
+  delta_out_errors INTEGER,
+  counter_reset INTEGER NOT NULL DEFAULT 0,
+  partial_port_capture INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, device_id, port, transition_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_port_transitions_dev_port_day
+  ON port_transitions (device_id, port, day);
 """
 
 
@@ -310,17 +512,7 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     ).fetchone()
     current_version = str(row[0]) if row and row[0] is not None else None
 
-    conn.executescript(_SCHEMA_SQL)
-
-    if current_version is None:
-        conn.execute(
-            "INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('version', ?)",
-            (SCHEMA_VERSION,),
-        )
-        conn.commit()
-        return
-
-    if current_version != SCHEMA_VERSION:
+    if current_version is not None and current_version != SCHEMA_VERSION:
         try:
             cur_int = int(current_version)
             target_int = int(SCHEMA_VERSION)
@@ -332,6 +524,18 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             raise sqlite3.DatabaseError(
                 f"cockpit index schema version {current_version!r} is newer than supported v{SCHEMA_VERSION}"
             )
+
+    conn.executescript(_SCHEMA_SQL)
+
+    if current_version is None:
+        conn.execute(
+            "INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('version', ?)",
+            (SCHEMA_VERSION,),
+        )
+        conn.commit()
+        return
+
+    if current_version != SCHEMA_VERSION:
         day_cols = {
             str(col[1])
             for col in conn.execute("PRAGMA table_info(day_index)").fetchall()
@@ -535,6 +739,13 @@ def _inspect_existing_index(path: Path) -> Literal["missing", "ok", "corrupt"]:
         }
         if not {"day_index", "device_index"}.issubset(tables):
             return "corrupt"
+        if "schema_meta" in tables:
+            ver_row = conn.execute(
+                "SELECT value FROM schema_meta WHERE key = 'version'"
+            ).fetchone()
+            if ver_row is not None and str(ver_row[0]) == SCHEMA_VERSION:
+                if not _V4_REQUIRED_TABLES.issubset(tables):
+                    return "corrupt"
         return "ok"
     except sqlite3.Error as err:
         if _is_transient_lock_error(err):
@@ -542,6 +753,27 @@ def _inspect_existing_index(path: Path) -> Literal["missing", "ok", "corrupt"]:
         if _is_confirmed_corruption(err):
             return "corrupt"
         raise
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _read_existing_schema_version(path: Path) -> int | None:
+    """Read ``schema_meta.version`` from an existing index strictly read-only."""
+    if not path.is_file():
+        return None
+    conn: sqlite3.Connection | None = None
+    try:
+        conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+        conn.execute("PRAGMA busy_timeout=5000;")
+        row = conn.execute(
+            "SELECT value FROM schema_meta WHERE key = 'version'"
+        ).fetchone()
+        if row is None or row[0] is None:
+            return None
+        return int(str(row[0]))
+    except (OSError, sqlite3.Error, ValueError):
+        return None
     finally:
         if conn is not None:
             conn.close()
@@ -697,6 +929,7 @@ def rebuild_day(
     *,
     root: Path,
     rebuilt_at: datetime | None = None,
+    program_root: Path | None = None,
 ) -> None:
     """Replace index rows for one calendar day. Missing folders do not raise."""
     day_key = day.isoformat()
@@ -879,6 +1112,271 @@ def rebuild_day(
             ),
         )
     conn.commit()
+    _write_day_quality_rows(
+        conn, day, root=root, stamp=stamp, program_root=program_root
+    )
+
+
+def _has_day_quality_inputs(day: date, root: Path) -> bool:
+    """Return True when ``data/<day>/`` contains summary files or device dirs."""
+    day_dir = data_day_dir(day, root)
+    if not day_dir.is_dir():
+        return False
+    try:
+        for entry in day_dir.iterdir():
+            if entry.name.startswith("."):
+                continue
+            if entry.is_dir():
+                return True
+            if entry.is_file() and entry.name in (
+                "summary_basic.json",
+                "summary_standard.json",
+                "summary.json",
+            ):
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def _write_day_quality_rows(
+    conn: sqlite3.Connection,
+    day: date,
+    *,
+    root: Path,
+    stamp: str,
+    program_root: Path | None = None,
+) -> None:
+    """Populate ``quality_day`` and ``quality_device`` for one day (LAN-282).
+
+    Prefers an existing valid ``reports/<day>/quality.json`` so demo roots and
+    days whose ``raw/`` later expired preserve their measured completeness.
+    Falls back to on-the-fly ``evaluate_day()`` when ``data/<day>/`` exists
+    without ``quality.json`` (e.g. historical backfill on v3->v4 upgrade).
+    Evaluator errors are isolated so they never block ``day_index`` /
+    ``device_index``; SQLite errors propagate so temp-DB atomic replace aborts.
+    """
+    day_key = day.isoformat()
+    conn.execute("DELETE FROM quality_device WHERE day = ?", (day_key,))
+    conn.execute("DELETE FROM quality_day WHERE day = ?", (day_key,))
+
+    payload: dict[str, Any] | None = None
+    try:
+        payload = load_day_quality(day, root=root)
+        if payload is None and _has_day_quality_inputs(day, root):
+            payload = evaluate_day(day, root=root, program_root=program_root)
+    except Exception as exc:  # noqa: BLE001 — quality failure must not break core index
+        print(
+            f"[warn] quality index skipped for {day_key}: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        conn.commit()
+        return
+
+    if payload is None:
+        conn.commit()
+        return
+
+    eval_stamp = str(payload.get("generated_at") or stamp)
+    q_schema_ver = int(payload.get("schema_version") or 1)
+    groups_by_profile: dict[str, list[dict[str, Any]]] = {p: [] for p in _PROFILES}
+    for grp in payload.get("groups") or ():
+        if isinstance(grp, dict) and grp.get("profile") in groups_by_profile:
+            groups_by_profile[str(grp["profile"])].append(grp)
+
+    profiles_map = payload.get("profiles") or {}
+    for profile in _PROFILES:
+        pblock = profiles_map.get(profile)
+        if not isinstance(pblock, dict):
+            continue
+        dims = pblock.get("dimensions")
+        if not isinstance(dims, dict):
+            continue
+        c1 = dims["collection_success"]
+        c2 = dims["command_success"]
+        c3 = dims["output_completeness"]
+        c4 = dims["parse_success"]
+        c5 = dims["field_coverage"]
+        c6 = dims["unknown_content"]
+        c7 = dims["capability_coverage"]
+        conn.execute(
+            """
+            INSERT INTO quality_day (
+              day, profile, schema_version, evaluated_at, device_count,
+              collection_ok, collection_attempted, collection_rate,
+              command_ok, command_applicable, command_excluded, command_rate,
+              output_complete, output_verifiable, output_raw_expired, output_rate, output_status,
+              parse_accepted, parse_evaluated, parse_ok, parse_field_missing,
+              parse_partial, parse_failed, parse_not_evaluated, parse_rate,
+              field_present, field_applicable, field_rate,
+              unknown_lines, candidate_lines, unknown_rate, unknown_tokens,
+              capability_evaluated, capability_applicable, capability_excluded, capability_rate,
+              groups_json
+            ) VALUES (
+              ?, ?, ?, ?, ?,
+              ?, ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, ?, ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, ?, ?,
+              ?
+            )
+            """,
+            (
+                day_key,
+                profile,
+                q_schema_ver,
+                eval_stamp,
+                int(pblock.get("device_count") or 0),
+                int(c1["numerator"]),
+                int(c1["denominator"]),
+                c1.get("rate"),
+                int(c2["numerator"]),
+                int(c2["denominator"]),
+                int(c2.get("excluded_count") or 0),
+                c2.get("rate"),
+                int(c3["numerator"]),
+                int(c3["denominator"]),
+                int(c3.get("raw_expired_count") or 0),
+                c3.get("rate"),
+                str(c3.get("status") or "not_evaluated"),
+                int(c4["numerator"]),
+                int(c4["denominator"]),
+                int(c4.get("ok_count") or 0),
+                int(c4.get("field_missing_count") or 0),
+                int(c4.get("parse_partial_count") or 0),
+                int(c4.get("parse_failed_count") or 0),
+                int(c4.get("not_evaluated_count") or 0),
+                c4.get("rate"),
+                int(c5["numerator"]),
+                int(c5["denominator"]),
+                c5.get("rate"),
+                int(c6["numerator"]),
+                int(c6["denominator"]),
+                c6.get("rate"),
+                json.dumps(c6.get("unknown_tokens") or [], ensure_ascii=False),
+                int(c7["numerator"]),
+                int(c7["denominator"]),
+                int(c7.get("excluded_count") or 0),
+                c7.get("rate"),
+                json.dumps(groups_by_profile[profile], ensure_ascii=False),
+            ),
+        )
+
+    for rec in payload.get("devices") or ():
+        if not isinstance(rec, dict):
+            continue
+        dev_id = str(rec.get("device_id") or "").strip()
+        profile = str(rec.get("profile") or "").strip()
+        if not dev_id or profile not in _PROFILES:
+            continue
+        dims = rec.get("dimensions")
+        if not isinstance(dims, dict):
+            continue
+        c1 = dims["collection_success"]
+        c2 = dims["command_success"]
+        c3 = dims["output_completeness"]
+        c4 = dims["parse_success"]
+        c5 = dims["field_coverage"]
+        c6 = dims["unknown_content"]
+        c7 = dims["capability_coverage"]
+        details = {
+            "excluded_reasons": {
+                k: dims[k]["excluded_reasons"]
+                for k in _QUALITY_DIM_KEYS
+                if dims[k].get("excluded_reasons")
+            },
+            "not_evaluated_reasons": {
+                k: dims[k]["not_evaluated_reason"]
+                for k in _QUALITY_DIM_KEYS
+                if dims[k].get("not_evaluated_reason")
+            },
+            "missing_fields": dims["field_coverage"].get("missing_fields") or [],
+            "inventory_fallback_fields": dims["field_coverage"].get("inventory_fallback_fields") or [],
+            "command_fallback_fields": dims["field_coverage"].get("command_fallback_fields") or [],
+            "partial_sections": dims["parse_success"].get("partial_sections") or [],
+            "failed_sections": dims["parse_success"].get("failed_sections") or [],
+            "uncovered_sections": dims["capability_coverage"].get("uncovered_sections") or [],
+            "unknown_tokens_by_section": dims["unknown_content"].get("unknown_tokens_by_section") or {},
+        }
+        conn.execute(
+            """
+            INSERT INTO quality_device (
+              day, device_id, profile, vendor, model, software_version, device_type,
+              collection_ok, collection_attempted, collection_rate, collection_status,
+              command_ok, command_applicable, command_excluded, command_rate, command_status,
+              output_complete, output_verifiable, output_raw_expired, output_rate, output_status,
+              parse_accepted, parse_evaluated, parse_ok, parse_field_missing,
+              parse_partial, parse_failed, parse_not_evaluated, parse_rate, parse_status,
+              field_present, field_applicable, field_rate, field_status,
+              unknown_lines, candidate_lines, unknown_rate, unknown_status, unknown_tokens,
+              capability_evaluated, capability_applicable, capability_excluded, capability_rate, capability_status,
+              details_json
+            ) VALUES (
+              ?, ?, ?, ?, ?, ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, ?, ?, ?,
+              ?, ?, ?, ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, ?, ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, ?, ?, ?,
+              ?, ?, ?, ?, ?,
+              ?
+            )
+            """,
+            (
+                day_key,
+                dev_id,
+                profile,
+                str(rec.get("vendor") or "unknown"),
+                str(rec.get("model") or "unknown"),
+                str(rec.get("software_version") or "unknown"),
+                str(rec.get("device_type") or "unknown"),
+                int(c1["numerator"]),
+                int(c1["denominator"]),
+                c1.get("rate"),
+                str(c1.get("status") or "not_evaluated"),
+                int(c2["numerator"]),
+                int(c2["denominator"]),
+                int(c2.get("excluded_count") or 0),
+                c2.get("rate"),
+                str(c2.get("status") or "not_evaluated"),
+                int(c3["numerator"]),
+                int(c3["denominator"]),
+                int(c3.get("raw_expired_count") or 0),
+                c3.get("rate"),
+                str(c3.get("status") or "not_evaluated"),
+                int(c4["numerator"]),
+                int(c4["denominator"]),
+                int(c4.get("ok_count") or 0),
+                int(c4.get("field_missing_count") or 0),
+                int(c4.get("parse_partial_count") or 0),
+                int(c4.get("parse_failed_count") or 0),
+                int(c4.get("not_evaluated_count") or 0),
+                c4.get("rate"),
+                str(c4.get("status") or "not_evaluated"),
+                int(c5["numerator"]),
+                int(c5["denominator"]),
+                c5.get("rate"),
+                str(c5.get("status") or "not_evaluated"),
+                int(c6["numerator"]),
+                int(c6["denominator"]),
+                c6.get("rate"),
+                str(c6.get("status") or "not_evaluated"),
+                json.dumps(c6.get("unknown_tokens") or [], ensure_ascii=False),
+                int(c7["numerator"]),
+                int(c7["denominator"]),
+                int(c7.get("excluded_count") or 0),
+                c7.get("rate"),
+                str(c7.get("status") or "not_evaluated"),
+                json.dumps(details, ensure_ascii=False),
+            ),
+        )
+    conn.commit()
 
 
 def _verify_schema_version(conn: sqlite3.Connection) -> None:
@@ -890,6 +1388,17 @@ def _verify_schema_version(conn: sqlite3.Connection) -> None:
         raise sqlite3.DatabaseError(
             f"unexpected cockpit index schema version: {found!r} != {SCHEMA_VERSION!r}"
         )
+    tables = {
+        str(r[0])
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+    missing = sorted(_V4_REQUIRED_TABLES - tables)
+    if missing:
+        raise sqlite3.DatabaseError(
+            f"cockpit index v{SCHEMA_VERSION} missing required tables: {', '.join(missing)}"
+        )
 
 
 def _rebuild_index_unlocked(
@@ -899,6 +1408,7 @@ def _rebuild_index_unlocked(
     all_days: bool = False,
     now: datetime | None = None,
     index_path: Path | None = None,
+    program_root: Path | None = None,
 ) -> RebuildResult:
     """Internal unlocked rebuild implementation. Caller must hold ``index_write_lock``."""
     if all_days and day is not None:
@@ -911,27 +1421,37 @@ def _rebuild_index_unlocked(
     tmp_conn: sqlite3.Connection | None = None
     recovered_all_days = False
 
-    def _build_all_days(conn: sqlite3.Connection, extra_day: date | None) -> list[date]:
+    def _build_all_days(
+        conn: sqlite3.Connection,
+        extra_day: date | None,
+        *,
+        prune_missing: bool = True,
+    ) -> list[date]:
         discovered = discover_days(root)
         target_days = (
             sorted(set(discovered) | {extra_day}) if extra_day is not None else discovered
         )
         for item in target_days:
-            rebuild_day(conn, item, root=root, rebuilt_at=stamp)
-        keep = {d.isoformat() for d in target_days}
-        if keep:
-            placeholders = ",".join("?" for _ in keep)
-            conn.execute(
-                f"DELETE FROM device_index WHERE day NOT IN ({placeholders})",
-                tuple(keep),
+            rebuild_day(
+                conn,
+                item,
+                root=root,
+                rebuilt_at=stamp,
+                program_root=program_root,
             )
-            conn.execute(
-                f"DELETE FROM day_index WHERE day NOT IN ({placeholders})",
-                tuple(keep),
-            )
-        else:
-            conn.execute("DELETE FROM device_index")
-            conn.execute("DELETE FROM day_index")
+        if prune_missing:
+            keep = {d.isoformat() for d in target_days}
+            if keep:
+                placeholders = ",".join("?" for _ in keep)
+                keep_tuple = tuple(keep)
+                for table in ("device_index", "day_index", *_DAY_KEYED_V4_TABLES):
+                    conn.execute(
+                        f"DELETE FROM {table} WHERE day NOT IN ({placeholders})",
+                        keep_tuple,
+                    )
+            else:
+                for table in ("device_index", "day_index", *_DAY_KEYED_V4_TABLES):
+                    conn.execute(f"DELETE FROM {table}")
         conn.commit()
         return target_days
 
@@ -941,7 +1461,7 @@ def _rebuild_index_unlocked(
             if state == "corrupt":
                 recovered_all_days = True
             tmp_conn = _open_temp_db(tmp_path)
-            days = _build_all_days(tmp_conn, target_extra)
+            days = _build_all_days(tmp_conn, target_extra, prune_missing=True)
             if state == "corrupt":
                 print(
                     f"[warn] cockpit index corrupted ({path}); rebuilding full history ({len(days)} day(s))",
@@ -951,9 +1471,16 @@ def _rebuild_index_unlocked(
             target = day or date.today()
             days = [target]
             tmp_conn = _open_temp_db(tmp_path)
-            rebuild_day(tmp_conn, target, root=root, rebuilt_at=stamp)
+            rebuild_day(
+                tmp_conn,
+                target,
+                root=root,
+                rebuilt_at=stamp,
+                program_root=program_root,
+            )
         else:
             target = day or date.today()
+            existing_ver = _read_existing_schema_version(path)
             try:
                 tmp_conn = _backup_db_to_temp(path, tmp_path)
             except sqlite3.Error as err:
@@ -963,14 +1490,50 @@ def _rebuild_index_unlocked(
                 tmp_path = _make_temp_db_path(path)
                 recovered_all_days = True
                 tmp_conn = _open_temp_db(tmp_path)
-                days = _build_all_days(tmp_conn, target)
+                days = _build_all_days(tmp_conn, target, prune_missing=True)
                 print(
                     f"[warn] cockpit index corrupted ({path}); rebuilding full history ({len(days)} day(s))",
                     file=sys.stderr,
                 )
             else:
-                days = [target]
-                rebuild_day(tmp_conn, target, root=root, rebuilt_at=stamp)
+                if existing_ver is not None and existing_ver < int(SCHEMA_VERSION):
+                    # Single-step schema upgrade (e.g. v3 -> v4): rebuild target
+                    # day and backfill historical quality rows for all surviving
+                    # on-disk days without clobbering existing day/device rows.
+                    existing_days = {
+                        str(row[0])
+                        for row in tmp_conn.execute("SELECT day FROM day_index").fetchall()
+                    }
+                    stamp_str = stamp.replace(microsecond=0).isoformat(sep=" ")
+                    discovered = discover_days(root)
+                    target_days = sorted(set(discovered) | {target})
+                    for item in target_days:
+                        if item == target or item.isoformat() not in existing_days:
+                            rebuild_day(
+                                tmp_conn,
+                                item,
+                                root=root,
+                                rebuilt_at=stamp,
+                                program_root=program_root,
+                            )
+                        else:
+                            _write_day_quality_rows(
+                                tmp_conn,
+                                item,
+                                root=root,
+                                stamp=stamp_str,
+                                program_root=program_root,
+                            )
+                    days = target_days
+                else:
+                    days = [target]
+                    rebuild_day(
+                        tmp_conn,
+                        target,
+                        root=root,
+                        rebuilt_at=stamp,
+                        program_root=program_root,
+                    )
 
         _verify_schema_version(tmp_conn)
         _settle_journal_for_readers(tmp_conn)
@@ -997,6 +1560,7 @@ def rebuild_index(
     now: datetime | None = None,
     index_path: Path | None = None,
     lock_timeout_s: float = DEFAULT_INDEX_LOCK_TIMEOUT_S,
+    program_root: Path | None = None,
 ) -> RebuildResult:
     """Build the cockpit index into a temp DB, settle to DELETE, and replace atomically.
 
@@ -1016,6 +1580,7 @@ def rebuild_index(
             all_days=all_days,
             now=now,
             index_path=path,
+            program_root=program_root,
         )
 
 
@@ -1119,26 +1684,33 @@ def _prune_index_days_unlocked(
     if not ghost_days and not clear_data_present:
         return []
 
+    existing_ver = _read_existing_schema_version(path)
     tmp_path = _make_temp_db_path(path)
     tmp_conn: sqlite3.Connection | None = None
     try:
         tmp_conn = _backup_db_to_temp(path, tmp_path)
         if ghost_days:
             placeholders = ",".join("?" for _ in ghost_days)
-            tmp_conn.execute(
-                f"DELETE FROM device_index WHERE day IN ({placeholders})",
-                tuple(ghost_days),
-            )
-            tmp_conn.execute(
-                f"DELETE FROM day_index WHERE day IN ({placeholders})",
-                tuple(ghost_days),
-            )
+            ghost_tuple = tuple(ghost_days)
+            for table in ("device_index", "day_index", *_DAY_KEYED_V4_TABLES):
+                tmp_conn.execute(
+                    f"DELETE FROM {table} WHERE day IN ({placeholders})",
+                    ghost_tuple,
+                )
         if clear_data_present:
             placeholders = ",".join("?" for _ in clear_data_present)
             tmp_conn.execute(
                 f"UPDATE day_index SET data_present = 0 WHERE day IN ({placeholders})",
                 tuple(clear_data_present),
             )
+        if existing_ver is not None and existing_ver < int(SCHEMA_VERSION):
+            stamp_str = datetime.now().replace(microsecond=0).isoformat(sep=" ")
+            for day_name in sorted(keep_days):
+                parsed = day_from_dirname(day_name)
+                if parsed is not None:
+                    _write_day_quality_rows(
+                        tmp_conn, parsed, root=root, stamp=stamp_str
+                    )
         tmp_conn.commit()
         _verify_schema_version(tmp_conn)
         _settle_journal_for_readers(tmp_conn)

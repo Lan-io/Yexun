@@ -587,7 +587,7 @@ class TestAnalysisSemanticsAndFallback(unittest.TestCase):
                 ver = conn.execute(
                     "SELECT value FROM schema_meta WHERE key = 'version'"
                 ).fetchone()[0]
-                self.assertEqual(ver, "3")
+                self.assertEqual(ver, "4")
 
                 days = [
                     row[0]

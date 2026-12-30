@@ -56,6 +56,22 @@ from aion.parsers.diagnostics import (
     MAX_UNKNOWN_TOKENS,
     is_safe_field_name,
 )
+from aion.quality.contracts import (
+    CONTROLLED_QUALITY_REASONS,
+    CONTROLLED_QUALITY_STATUSES,
+    is_safe_quality_identifier,
+)
+
+_QUALITY_ID_LIST_KEYS = frozenset(
+    {
+        "missing_fields",
+        "inventory_fallback_fields",
+        "command_fallback_fields",
+        "partial_sections",
+        "failed_sections",
+        "uncovered_sections",
+    }
+)
 
 
 def _is_section_diag_dict(obj: dict[str, Any]) -> bool:
@@ -65,6 +81,17 @@ def _is_section_diag_dict(obj: dict[str, Any]) -> bool:
         and isinstance(obj.get("status"), str)
         and "unknown_tokens" in obj
         and "fallback_fields" in obj
+    )
+
+
+def _is_quality_dim_dict(obj: dict[str, Any]) -> bool:
+    """True when ``obj`` matches a 7-dimension quality metric payload (LAN-282)."""
+    return (
+        isinstance(obj.get("status"), str)
+        and "numerator" in obj
+        and "denominator" in obj
+        and "excluded_reasons" in obj
+        and "not_evaluated_reason" in obj
     )
 
 _DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -409,6 +436,7 @@ def sanitize_json(obj: Any, plan: Plan, device_id: str | None = None) -> Any:
     if isinstance(obj, dict):
         own_id = obj.get("device_id") if isinstance(obj.get("device_id"), str) else device_id
         is_diag = _is_section_diag_dict(obj)
+        is_qdim = _is_quality_dim_dict(obj)
         out: dict[str, Any] = {}
         for key, value in obj.items():
             k = str(key)
@@ -434,6 +462,54 @@ def sanitize_json(obj: Any, plan: Plan, device_id: str | None = None) -> Any:
                     if isinstance(item, str) and is_safe_field_name(item)
                 ]
                 continue
+            if is_qdim:
+                if lower == "status":
+                    out[k] = (
+                        value
+                        if isinstance(value, str) and value in CONTROLLED_QUALITY_STATUSES
+                        else "not_evaluated"
+                    )
+                    continue
+                if lower == "not_evaluated_reason":
+                    out[k] = (
+                        value
+                        if isinstance(value, str) and value in CONTROLLED_QUALITY_REASONS
+                        else None
+                    )
+                    continue
+                if lower == "excluded_reasons" and isinstance(value, dict):
+                    out[k] = {
+                        rk: rv
+                        for rk, rv in value.items()
+                        if isinstance(rk, str)
+                        and rk in CONTROLLED_QUALITY_REASONS
+                        and type(rv) is int
+                        and rv >= 0
+                    }
+                    continue
+                if lower == "unknown_tokens" and isinstance(value, list):
+                    out[k] = [
+                        item
+                        for item in value
+                        if isinstance(item, str) and item in CONTROLLED_UNKNOWN_TOKENS
+                    ]
+                    continue
+                if lower == "unknown_tokens_by_section" and isinstance(value, dict):
+                    out[k] = {
+                        sec: [
+                            tok
+                            for tok in toks
+                            if isinstance(tok, str) and tok in CONTROLLED_UNKNOWN_TOKENS
+                        ]
+                        for sec, toks in value.items()
+                        if is_safe_field_name(sec) and isinstance(toks, list)
+                    }
+                    continue
+                if lower in _QUALITY_ID_LIST_KEYS and isinstance(value, list):
+                    out[k] = [
+                        item for item in value if is_safe_quality_identifier(item)
+                    ]
+                    continue
             if lower in _DROP_KEYS or lower.endswith("_path") or lower.endswith("_dir"):
                 continue
             if lower == "field_sources" and isinstance(value, dict):
@@ -493,11 +569,17 @@ def _collect(obj: Any, plan: Plan, device_id: str | None) -> None:
     if isinstance(obj, dict):
         own_id = obj.get("device_id") if isinstance(obj.get("device_id"), str) else device_id
         is_diag = _is_section_diag_dict(obj)
+        is_qdim = _is_quality_dim_dict(obj)
         for key, value in obj.items():
             lower = str(key).lower()
             if lower == "field_sources" and isinstance(value, dict):
                 continue
             if is_diag and lower in ("unknown_tokens", "notes", "fallback_fields"):
+                continue
+            if is_qdim and (
+                lower in ("status", "not_evaluated_reason", "excluded_reasons", "unknown_tokens", "unknown_tokens_by_section")
+                or lower in _QUALITY_ID_LIST_KEYS
+            ):
                 continue
             if lower in _HOST_KEYS and isinstance(value, str) and value.strip():
                 plan.host(value.strip(), own_id)
@@ -683,6 +765,9 @@ def build_demo_dataset(
         analysis = source / "reports" / day / "analysis.json"
         if analysis.is_file():
             sources.append((analysis, analysis.relative_to(source), None))
+        quality = source / "reports" / day / "quality.json"
+        if quality.is_file():
+            sources.append((quality, quality.relative_to(source), None))
     loaded: list[tuple[Path, Any, str | None]] = []
     for path, rel, device_id in sources:
         payload = _load_json(path)
