@@ -11,18 +11,12 @@ import re
 from datetime import date, timedelta
 from pathlib import Path
 
-from aion.analysis.backup_continuity import (
-    SENSITIVE_SNIPPET_PLACEHOLDER,
-    normalized_lines,
-    redact_snippet,
-)
+from aion.analysis.config_diff import GLOBAL_SECTION, HEADER_MAX, section_headers
 from aion.paths import backups_device_file
 
 LOOKBACK_DAYS = 31
 MAX_BYTES = 4 * 1024 * 1024
-HEADER_MAX = 120
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-GLOBAL_SECTION = "（全局）"
 
 
 def backup_text(root: Path, day: date, device_id: str) -> str | None:
@@ -52,26 +46,13 @@ def previous_backup(root: Path, day: date, device_id: str) -> tuple[date, str] |
     return latest_backup(root, day - timedelta(days=1), device_id)
 
 
-def section_headers(text: str) -> dict[int, str]:
-    """Stored line number -> the section header line it sits under (redacted, capped).
-
-    VRP / Comware / DPtech configs open a section with an unindented line followed by
-    indented lines (``interface X``, ``user-interface vty 0 4``, ``acl number 3001``) and
-    close it with ``#`` / ``!``. An unindented line with nothing indented under it
-    (``ip route-static …``) is a global command, not a header: it maps to ``GLOBAL_SECTION``.
-    """
-    rows = [(masked, no) for _canonical, masked, no in normalized_lines(text)]
-    out: dict[int, str] = {}
-    current = ""
-    for i, (masked, no) in enumerate(rows):
-        stripped = masked.strip()
-        if not masked[:1].isspace():
-            nxt = rows[i + 1][0] if i + 1 < len(rows) else ""
-            opens = nxt[:1].isspace() and nxt.strip() not in ("#", "!")
-            if stripped.startswith(("#", "!")) or not opens:
-                current = ""
-            else:
-                shown = redact_snippet(stripped)
-                current = "" if shown == SENSITIVE_SNIPPET_PLACEHOLDER else shown[:HEADER_MAX]
-        out[no] = current or GLOBAL_SECTION
-    return out
+__all__ = [
+    "GLOBAL_SECTION",
+    "HEADER_MAX",
+    "LOOKBACK_DAYS",
+    "MAX_BYTES",
+    "backup_text",
+    "latest_backup",
+    "previous_backup",
+    "section_headers",
+]

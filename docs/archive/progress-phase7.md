@@ -7,6 +7,7 @@ Earlier phases: [`progress-phase6.md`](progress-phase6.md).
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-265 | `4e06e6c` | #297 | Overview device-state card fills the side column when AI box is absent |
 | LAN-251 | `cc39e29` | #295 | New cockpit opens at `/deck`, old bookmarks redirect; `/old` & `/wall` removed in LAN-266 |
 | LAN-233 | `0dd31a9` | #294 | Q&A answers queries starting like an order; default-deny operation verbs cover review cases |
 | LAN-264 | `35b41bc` | #296 | Motion switch removed; motion always on unless OS requests reduced motion |

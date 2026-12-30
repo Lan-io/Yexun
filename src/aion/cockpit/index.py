@@ -22,6 +22,11 @@ from pathlib import Path
 from typing import Any, Literal
 
 from aion.analysis.alarm_text import normalize_ifname
+from aion.analysis.backup_continuity import list_backup_dates_before
+from aion.analysis.config_diff import (
+    compute_day_config_change_domains,
+    serialize_change_domains,
+)
 from aion.analysis.day_trends import RiskKey, risk_keys
 from aion.analysis.evaluation import (
     NIGHT_NO_REPORT,
@@ -1145,13 +1150,15 @@ def _write_day_device_metrics(
     risks_by_device: Mapping[str, list[dict[str, Any]]],
     inventory_by_id: Mapping[str, Mapping[str, Any]],
 ) -> dict[str, dict[str, Any]]:
-    """Populate SQLite v4 ``device_metrics`` for one calendar day (LAN-283).
+    """Populate SQLite v4 ``device_metrics`` for one calendar day (LAN-283 / LAN-285).
 
-    Only writes credible structured metrics from ``data/<day>/<id>/*.json`` and
-    ``reports/<day>/analysis.json``. Missing metrics stay ``NULL`` (never
-    fabricated as 0). ``device_score`` strictly reuses formal ``analysis.json``
-    / ``aion.health.device_score`` semantics. ``config_change_domains`` stays
-    ``NULL`` (reserved for LAN-285).
+    Only writes credible structured metrics from ``data/<day>/<id>/*.json``,
+    ``reports/<day>/analysis.json``, and safe normalized backup comparisons.
+    Missing or indeterminate values stay ``NULL`` (never fabricated as ``0`` or
+    ``[]``). ``device_score`` strictly reuses formal ``analysis.json`` /
+    ``aion.health.device_score`` semantics. ``config_change_domains`` stores
+    only sorted, deduplicated allowlisted domain tags (``[]`` when confirmed
+    unchanged, ``NULL`` when incomparable/unreadable); never raw config text.
 
     Returns ``{device_id: interfaces_dict}`` for loaded ``interfaces.json``
     files so ``_write_day_port_transitions`` reuses them without re-reading disk.
@@ -1161,6 +1168,7 @@ def _write_day_device_metrics(
 
     data_dir = data_day_dir(day, root)
     data_dev_dirs = _day_data_device_dirs(data_dir)
+    backup_dates = list_backup_dates_before(root, day)
 
     target_ids: set[str] = set()
     target_ids.update(data_dev_dirs)
@@ -1239,6 +1247,15 @@ def _write_day_device_metrics(
             ntp_bool = _as_bool(insp_obj.get("ntp_synchronized"))
         ntp_int = 1 if ntp_bool is True else (0 if ntp_bool is False else None)
 
+        change_domains = (
+            compute_day_config_change_domains(
+                root, day, dev_id, backup_dates=backup_dates
+            )
+            if _DEVICE_DIR_RE.fullmatch(dev_id)
+            else None
+        )
+        domains_json = serialize_change_domains(change_domains)
+
         rows_to_insert.append(
             (
                 day_key,
@@ -1268,7 +1285,7 @@ def _write_day_device_metrics(
                 ntp_int,
                 _as_text(insp_obj.get("backup_status")),
                 _as_int(backup.get("bytes")),
-                None,  # config_change_domains reserved for LAN-285
+                domains_json,
             )
         )
 

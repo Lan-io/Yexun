@@ -14,7 +14,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **M8.2 active (`LAN-284`)**: SQLite v4 `port_transitions` population inside existing `cockpit/index.py` rebuild, pure-stdlib port transition/flapping/error-growth engine (`aion.intelligence.ports`) with LAN-242 truncated-history guards, and read-only `GET /api/device/<id>/trend` `insights.ports` integration with disk fallback (PR open for review; `PENDING_PRODUCTION_DATA_WINDOW` — offline synthetic/fixture verification only; zero schema bump, zero SSH/risk/frontend changes).
+- **M8.2 active (`LAN-285`, converged scope)**: Config change-domain tags (`device_metrics.config_change_domains`, 9-domain allowlist, `[]` unchanged vs `NULL` incomparable) and 3-day temporal risk overlap (`insights.config_correlations` in `GET /api/device/<id>/trend` with disk/hybrid fallback, reusing `analyze_device_recurrence` + `evaluation`; in progress on branch `lan-285-config-change-correlations`; zero schema bump, no new route/module/frontend/risk/SSH changes; fault 3-state and peer comparison excluded).
+- **M8.2 merged pending prod window (`LAN-284`)**: `769e9bf` #315 (`port_transitions` & `insights.ports`) merged to `main`, remains `PENDING_PRODUCTION_DATA_WINDOW` until ≥ 7 consecutive days of live LAN-242 full port data accumulate on `aiom` with owner approval.
 - **M8.1 status**: Complete (`LAN-280` `aa319b3` #311, `LAN-281` `091acd1` #312, `LAN-282` `1b4aaaa` #313).
 - **M8.0 status**: Complete (`LAN-279` merged at `f0533c9` #310; `LAN-274` closed 2026-12-29 with `cloud` demo synced to `20261229-163224` at `f6f633a`).
 - **Phase 7 live production items**: `aiom` runs `f6f633a` (with `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User` active since 2026-12-28, `briefing-v3`, `logs-v3` retry temperature, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, and `LAN-213` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
@@ -24,6 +25,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-284 | `769e9bf` | #315 | Populate SQLite v4 `port_transitions`, add pure-stdlib port transition/flapping/error-growth insights (`aion.intelligence.ports`) with LAN-242 partial-capture guards, and integrate `insights.ports` in `GET /api/device/<id>/trend` (`PENDING_PRODUCTION_DATA_WINDOW`) |
 | LAN-283 | `3db0b625` | #314 | Populate SQLite v4 `device_metrics` & `risk_facts`, add 30/90d robust health trends (`aion.intelligence.trends`) and risk recurrence/flapping (`aion.intelligence.recurrence`), and expose SQLite-backed `GET /api/device/<id>/trend` auxiliary insights with disk fallback |
 | LAN-282 | `1b4aaaa` | #313 | Offline 7-dimension parse quality evaluator (`aion.quality`), atomic `reports/<day>/quality.json` sidecar, demo sanitizer allowlist, and one-time SQLite v3→v4 migration |
 | LAN-281 | `091acd1` | #312 | `SectionDiag` protocol, 6-parser diagnostics instrumentation, LAN-280 upstream reconciliation, atomic `parse_diagnostics_<profile>.json` sidecar, and demo sanitizer allowlist |
@@ -43,7 +45,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-267 | `ded7d67` | #299 | Fix `log_triage` `max_tokens` cutoffs (`logs-v3`: 7500/240/24000) and `fault_guide` false positives (`fault-guide-v2`, embedded identifier numbers) |
 | LAN-254 | `48ff892` | #265 | Briefing prompt `briefing-v2` orders whom to handle first and why, skips held risks |
 | LAN-266 | `4cc437e` | #298 | Remove legacy cockpit `/old`, presentation mode `/wall`, `NotoSerifSC` fonts, and dead legacy libs/tests; tighten `page_of` allowlist |
-| LAN-265 | `4e06e6c` | #297 | Overview device-state card fills the side column when AI box is absent |
 
 Keep at most ~20 rows. Move older rows to the archive.
 

@@ -23,6 +23,7 @@ from typing import Any
 
 from aion.analysis.backup_continuity import (
     list_backup_dates_before,
+    read_safe_backup_bytes,
     redact_change_summary,
 )
 from aion.analysis.config_diff import diff_config_text
@@ -30,7 +31,6 @@ from aion.cockpit.deck import DEVICE_ID_RE, dataset_info, load_inventory_full
 from aion.cockpit.index import is_valid_analysis
 from aion.cockpit.queries import get_schema_version, open_index_readonly
 from aion.paths import (
-    backups_device_file,
     cockpit_index_file,
     daily_analysis_file,
     is_demo_root,
@@ -520,29 +520,7 @@ def open_backup_file(root: Path, day: date, device_id: str) -> bytes | None:
     with ``aion.paths``; a symlink at the file or day folder, anything that resolves
     outside ``backups/<day>/``, and anything but a non-empty regular file is refused.
     """
-    if not DEVICE_ID_RE.fullmatch(device_id):
-        return None
-    candidate = backups_device_file(device_id, day, root)
-    try:
-        if candidate.is_symlink() or candidate.parent.is_symlink():
-            return None
-        backups_root = (root / "backups").resolve()
-        day_dir = candidate.parent.resolve()
-        target = candidate.resolve()
-        day_dir.relative_to(backups_root)
-        target.relative_to(day_dir)
-    except (OSError, ValueError):
-        return None
-    if target.name != f"{device_id}.cfg" or day_dir.name != day.isoformat():
-        return None
-    try:
-        with target.open("rb") as fh:
-            st = os.fstat(fh.fileno())
-            if not stat.S_ISREG(st.st_mode) or st.st_size <= 0:
-                return None
-            return fh.read()
-    except OSError:
-        return None
+    return read_safe_backup_bytes(root, day, device_id)
 
 
 

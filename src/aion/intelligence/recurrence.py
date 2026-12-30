@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Literal
 
+from aion.analysis.config_diff import parse_change_domains
 from aion.analysis.evaluation import (
     NIGHT_NO_REPORT,
     DayEvaluation,
@@ -41,6 +42,11 @@ STATE_RESOLVED = "resolved"
 STATE_UNCONFIRMED = "unconfirmed"
 
 DEFAULT_RECURRENCE_WINDOW_DAYS = 30
+CONFIG_CORRELATION_WINDOW_DAYS = 3
+RELATION_TEMPORAL_OVERLAP = "temporal_overlap"
+CONFIG_CORRELATION_DISCLAIMER = (
+    "时间关联不代表因果关系（temporal_overlap 仅为时间窗重叠，不构成因果结论）。"
+)
 # Fixed, conservative deterministic flapping rule: >= 3 distinct episodes in
 # the 30-day window (requires >= 2 confirmed-resolved recoveries + recurrences).
 FLAPPING_MIN_EPISODES = 3
@@ -50,6 +56,10 @@ INSIGHT_RISK_FLAPPING = "risk_flapping"
 INSIGHT_RISK_RECURRENT = "risk_recurrent"
 INSIGHT_RISK_PERSISTENT = "risk_persistent"
 INSIGHT_RISK_SINGLE_EPISODE = "risk_single_episode"
+INSIGHT_TEMPORAL_OVERLAP = "temporal_overlap"
+INSIGHT_NO_TEMPORAL_OVERLAP = "no_temporal_overlap"
+INSIGHT_NO_CONFIG_CHANGE = "no_config_change"
+INSIGHT_INSUFFICIENT_HISTORY = "insufficient_history"
 
 ObservationState = Literal["active", "resolved", "unconfirmed"]
 
@@ -419,5 +429,343 @@ def analyze_device_recurrence(
         "flapping_count": sum(1 for item in items if item["is_flapping"]),
         "flapping_rule": f"episodes_30d>={FLAPPING_MIN_EPISODES}",
         "source": src,
+        "items": items,
+    }
+
+
+def _parse_iso_day(raw: Any) -> date | None:
+    if isinstance(raw, date):
+        return raw
+    if isinstance(raw, str):
+        try:
+            return date.fromisoformat(raw.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _is_confirmed_absent_before_onset(
+    *,
+    device_id: str,
+    code: str,
+    port: str,
+    prev_day: date,
+    explicit_facts: Mapping[tuple[str, str, date], RiskDayObservation],
+    day_evaluations: Mapping[date, DayEvaluation | None],
+    prior_unread: set[str] | None,
+) -> bool:
+    """True only when ``prev_day`` has confirmed evidence that ``(code, port)`` was absent."""
+    prev_obs = explicit_facts.get((code, port, prev_day))
+    if prev_obs is not None:
+        return prev_obs.state == STATE_RESOLVED
+    prev_eval = day_evaluations.get(prev_day)
+    if prev_eval is None:
+        return False
+    return (
+        disappearance_reason(
+            prev_eval,
+            device_id,
+            code,
+            prior_unread=prior_unread,
+        )
+        is None
+    )
+
+
+def analyze_config_risk_correlations(
+    device_id: str,
+    *,
+    end_day: date,
+    window_days: int = DEFAULT_RECURRENCE_WINDOW_DAYS,
+    observation_window_days: int = CONFIG_CORRELATION_WINDOW_DAYS,
+    metric_rows: Sequence[Mapping[str, Any]],
+    facts_rows: Sequence[Mapping[str, Any]],
+    day_evaluations: Mapping[date, DayEvaluation | None],
+    recurrence_result: Mapping[str, Any] | None = None,
+    prior_unread_by_key: Mapping[tuple[str, str], set[str] | None] | None = None,
+    source: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Correlate config change days ``T`` with confirmed new risk onsets in ``[T, T+3]``.
+
+    Reuses ``analyze_device_recurrence`` episodes and ``aion.analysis.evaluation``
+    recovery checks rather than introducing a second risk state machine.
+    Outputs strictly Auxiliary Insights marked ``temporal_overlap`` with an
+    explicit non-causality disclaimer; never alters formal risk severities.
+    """
+    if window_days < 1:
+        raise ValueError(f"window_days must be >= 1, got {window_days}")
+    if observation_window_days < 0:
+        raise ValueError(
+            f"observation_window_days must be >= 0, got {observation_window_days}"
+        )
+
+    window_start = end_day - timedelta(days=window_days - 1)
+    src = dict(source) if source is not None else {"engine": "direct"}
+
+    change_domains_by_day: dict[date, list[str] | None] = {}
+    for row in metric_rows:
+        row_dev = str(row.get("device_id") or device_id).strip()
+        if row_dev != device_id:
+            continue
+        raw_day = row.get("day") if "day" in row else row.get("date")
+        day = _parse_iso_day(raw_day)
+        if day is None or day < window_start or day > end_day:
+            continue
+        change_domains_by_day[day] = parse_change_domains(
+            row.get("config_change_domains")
+        )
+
+    comparable_backup_days = sum(
+        1 for domains in change_domains_by_day.values() if domains is not None
+    )
+    change_days_sorted = sorted(
+        (day, domains)
+        for day, domains in change_domains_by_day.items()
+        if domains
+    )
+
+    base: dict[str, Any] = {
+        "window_days": window_days,
+        "window_start": window_start.isoformat(),
+        "window_end": end_day.isoformat(),
+        "observation_window_days": observation_window_days,
+        "relation_type": RELATION_TEMPORAL_OVERLAP,
+        "comparable_backup_days": comparable_backup_days,
+        "change_days": len(change_days_sorted),
+        "disclaimer": CONFIG_CORRELATION_DISCLAIMER,
+        "source": src,
+    }
+
+    if comparable_backup_days == 0:
+        return {
+            **base,
+            "status": INSIGHT_INSUFFICIENT_HISTORY,
+            "reason": "no_comparable_config_backups",
+            "evaluated_change_days": 0,
+            "unconfirmed_change_days": 0,
+            "correlation_count": 0,
+            "insight_type": INSIGHT_INSUFFICIENT_HISTORY,
+            "signal_strength": SIGNAL_INFO,
+            "change_events": [],
+            "items": [],
+        }
+
+    if not change_days_sorted:
+        return {
+            **base,
+            "status": "evaluated",
+            "reason": None,
+            "evaluated_change_days": 0,
+            "unconfirmed_change_days": 0,
+            "correlation_count": 0,
+            "insight_type": INSIGHT_NO_CONFIG_CHANGE,
+            "signal_strength": SIGNAL_INFO,
+            "change_events": [],
+            "items": [],
+        }
+
+    explicit_facts: dict[tuple[str, str, date], RiskDayObservation] = {}
+    for row in facts_rows:
+        row_dev = str(row.get("device_id") or device_id).strip()
+        if row_dev != device_id:
+            continue
+        day = _parse_iso_day(row.get("day"))
+        if day is None or day > end_day:
+            continue
+        code = str(row.get("code") or "").strip()
+        if not code:
+            continue
+        port = str(row.get("port") or "").strip()
+        raw_state = str(row.get("state") or "").strip().lower()
+        if raw_state == STATE_ACTIVE:
+            state: ObservationState = STATE_ACTIVE
+        elif raw_state == STATE_RESOLVED:
+            state = STATE_RESOLVED
+        else:
+            state = STATE_UNCONFIRMED
+        sev_raw = row.get("severity")
+        severity = (
+            str(sev_raw).strip()
+            if isinstance(sev_raw, str) and sev_raw.strip()
+            else None
+        )
+        reason_raw = row.get("unconfirmed_reason") or row.get("reason")
+        reason = (
+            str(reason_raw).strip()
+            if isinstance(reason_raw, str) and reason_raw.strip()
+            else None
+        )
+        explicit_facts[(code, port, day)] = RiskDayObservation(
+            day=day,
+            state=state,
+            severity=severity,
+            reason=reason,
+        )
+
+    rec = (
+        recurrence_result
+        if recurrence_result is not None
+        else analyze_device_recurrence(
+            device_id,
+            end_day=end_day,
+            window_days=window_days,
+            facts_rows=facts_rows,
+            day_evaluations=day_evaluations,
+            source=source,
+        )
+    )
+
+    confirmed_onsets: list[tuple[date, str, str, str | None]] = []
+    for item in rec.get("items") or ():
+        if not isinstance(item, Mapping):
+            continue
+        code = str(item.get("code") or "").strip()
+        if not code:
+            continue
+        port = str(item.get("port") or "").strip()
+        fallback_sev = (
+            str(item["latest_severity"]).strip()
+            if isinstance(item.get("latest_severity"), str)
+            and str(item["latest_severity"]).strip()
+            else None
+        )
+        prior_unread = (
+            prior_unread_by_key.get((code, port))
+            if prior_unread_by_key is not None
+            else None
+        )
+        for ep in item.get("episodes") or ():
+            if not isinstance(ep, Mapping):
+                continue
+            if ep.get("start_evidence") != "risk_active":
+                continue
+            onset_day = _parse_iso_day(ep.get("start_date"))
+            if onset_day is None or onset_day < window_start or onset_day > end_day:
+                continue
+            onset_obs = explicit_facts.get((code, port, onset_day))
+            if onset_obs is None or onset_obs.state != STATE_ACTIVE:
+                continue
+            prev_day = onset_day - timedelta(days=1)
+            if not _is_confirmed_absent_before_onset(
+                device_id=device_id,
+                code=code,
+                port=port,
+                prev_day=prev_day,
+                explicit_facts=explicit_facts,
+                day_evaluations=day_evaluations,
+                prior_unread=prior_unread,
+            ):
+                continue
+            confirmed_onsets.append(
+                (onset_day, code, port, onset_obs.severity or fallback_sev)
+            )
+
+    def _day_collected(day: date) -> bool:
+        ev = day_evaluations.get(day)
+        return ev is not None and device_id in ev.collected
+
+    items: list[dict[str, Any]] = []
+    change_events: list[dict[str, Any]] = []
+    evaluated_change_days = 0
+    unconfirmed_change_days = 0
+
+    for change_day, domains in change_days_sorted:
+        obs_end_raw = change_day + timedelta(days=observation_window_days)
+        obs_end = min(obs_end_raw, end_day)
+        window_complete = obs_end_raw <= end_day
+
+        evaluable_pairs = 0
+        unconfirmed_in_window = 0
+        span_len = (obs_end - change_day).days + 1
+        for offset in range(span_len):
+            cand = change_day + timedelta(days=offset)
+            if not _day_collected(cand):
+                unconfirmed_in_window += 1
+            if _day_collected(cand - timedelta(days=1)) and _day_collected(cand):
+                evaluable_pairs += 1
+
+        matched_for_day: list[dict[str, Any]] = []
+        for onset_day, code, port, severity in confirmed_onsets:
+            if change_day <= onset_day <= obs_end:
+                matched_for_day.append(
+                    {
+                        "change_date": change_day.isoformat(),
+                        "domains": list(domains),
+                        "risk_code": code,
+                        "port": port,
+                        "severity": severity,
+                        "onset_date": onset_day.isoformat(),
+                        "prior_absent_date": (onset_day - timedelta(days=1)).isoformat(),
+                        "lag_days": (onset_day - change_day).days,
+                        "relation_type": RELATION_TEMPORAL_OVERLAP,
+                        "observation_window_days": observation_window_days,
+                        "observation_end": obs_end.isoformat(),
+                        "window_complete": window_complete,
+                        "insight_type": INSIGHT_TEMPORAL_OVERLAP,
+                        "signal_strength": SIGNAL_ATTENTION,
+                        "disclaimer": CONFIG_CORRELATION_DISCLAIMER,
+                        "source": dict(src),
+                    }
+                )
+
+        if evaluable_pairs > 0 or matched_for_day:
+            ev_status = "evaluated"
+            ev_reason: str | None = None
+            evaluated_change_days += 1
+        else:
+            ev_status = INSIGHT_INSUFFICIENT_HISTORY
+            ev_reason = "no_evaluable_observation_window"
+            unconfirmed_change_days += 1
+
+        change_events.append(
+            {
+                "change_date": change_day.isoformat(),
+                "domains": list(domains),
+                "observation_end": obs_end.isoformat(),
+                "window_complete": window_complete,
+                "prior_day_confirmed": _day_collected(change_day - timedelta(days=1)),
+                "evaluation_status": ev_status,
+                "reason": ev_reason,
+                "unconfirmed_days_in_window": unconfirmed_in_window,
+                "matched_count": len(matched_for_day),
+            }
+        )
+        items.extend(matched_for_day)
+
+    items.sort(
+        key=lambda row: (
+            str(row["change_date"]),
+            int(row["lag_days"]),
+            str(row["risk_code"]),
+            str(row["port"]),
+        )
+    )
+
+    if items:
+        status = "evaluated"
+        reason_out: str | None = None
+        insight_type = INSIGHT_TEMPORAL_OVERLAP
+        signal_strength = SIGNAL_ATTENTION
+    elif evaluated_change_days == 0:
+        status = INSIGHT_INSUFFICIENT_HISTORY
+        reason_out = "no_evaluable_observation_window"
+        insight_type = INSIGHT_INSUFFICIENT_HISTORY
+        signal_strength = SIGNAL_INFO
+    else:
+        status = "evaluated"
+        reason_out = None
+        insight_type = INSIGHT_NO_TEMPORAL_OVERLAP
+        signal_strength = SIGNAL_INFO
+
+    return {
+        **base,
+        "status": status,
+        "reason": reason_out,
+        "evaluated_change_days": evaluated_change_days,
+        "unconfirmed_change_days": unconfirmed_change_days,
+        "correlation_count": len(items),
+        "insight_type": insight_type,
+        "signal_strength": signal_strength,
+        "change_events": change_events,
         "items": items,
     }
