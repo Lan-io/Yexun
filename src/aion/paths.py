@@ -92,6 +92,11 @@ def daily_analysis_file(day: date | None = None, root: Path | None = None) -> Pa
     return reports_day_dir(day, root) / "analysis.json"
 
 
+def daily_quality_file(day: date | None = None, root: Path | None = None) -> Path:
+    """reports/YYYY-MM-DD/quality.json (independent quality assessment sidecar)."""
+    return reports_day_dir(day, root) / "quality.json"
+
+
 def registration_xlsx_file(day: date | None = None, root: Path | None = None) -> Path:
     """reports/YYYY-MM-DD/registration.xlsx (device register)."""
     return reports_day_dir(day, root) / "registration.xlsx"

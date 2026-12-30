@@ -200,14 +200,23 @@ def _assert_healthy_v3_delete_db(tc: unittest.TestCase, path: Path) -> None:
         dev_cols = tuple(
             str(r[1]) for r in conn.execute("PRAGMA table_info(device_index)").fetchall()
         )
+        tables = {
+            str(r[0])
+            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
     finally:
         conn.close()
     tc.assertEqual(integrity, "ok")
     tc.assertEqual(mode, "delete")
     tc.assertEqual(ver, SCHEMA_VERSION)
-    tc.assertEqual(ver, "3")
+    tc.assertEqual(ver, "4")
     tc.assertEqual(day_cols, _EXPECTED_DAY_COLS)
     tc.assertEqual(dev_cols, _EXPECTED_DEVICE_COLS)
+    tc.assertTrue(
+        {"quality_day", "quality_device", "device_metrics", "risk_facts", "port_transitions"}.issubset(
+            tables
+        )
+    )
 
     # No residual SQLite sidecars or temporary DB files from completed operations.
     for suffix in ("-wal", "-shm", "-journal"):

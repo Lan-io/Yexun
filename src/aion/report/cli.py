@@ -19,6 +19,7 @@ from aion.paths import (
     daily_inspection_file,
     daily_inspection_html_file,
 )
+from aion.quality import write_day_quality
 from aion.report.branding import report_contact
 from aion.report.renderer import render_html, render_markdown
 from aion.storage import write_json
@@ -33,6 +34,7 @@ class ReportOutputs:
     analysis: Path
     html: Path
     markdown: Path | None = None
+    quality: Path | None = None
 
 
 def _parse_date(value: str) -> date:
@@ -122,7 +124,27 @@ def generate_daily_report(
     if write_markdown:
         md_path = daily_inspection_file(day, data_root)
         md_path.write_text(render_markdown(analysis, contact=contact), encoding="utf-8", newline="\n")
-    return ReportOutputs(analysis=analysis_path, html=html_path, markdown=md_path)
+    # LAN-282: independent quality sidecar; evaluation/write failures never block formal reports.
+    quality_path: Path | None = None
+    try:
+        quality_path, _quality = write_day_quality(
+            day,
+            root=data_root,
+            program_root=program_root,
+            generated_at=generated_at,
+        )
+    except Exception as exc:  # noqa: BLE001 — sidecar failure must not abort daily report
+        print(
+            f"[warn] quality.json sidecar skipped for {day.isoformat()}: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        quality_path = None
+    return ReportOutputs(
+        analysis=analysis_path,
+        html=html_path,
+        markdown=md_path,
+        quality=quality_path,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -149,6 +171,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[ok] html={outputs.html}")
     if outputs.markdown is not None:
         print(f"[ok] markdown={outputs.markdown} (debug)")
+    if outputs.quality is not None:
+        print(f"[ok] quality={outputs.quality} (sidecar)")
     return 0
 
 

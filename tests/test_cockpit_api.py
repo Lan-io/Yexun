@@ -208,7 +208,7 @@ def _day_counts(root: Path, day: date) -> dict:
 
 class TestCockpitReadModel(unittest.TestCase):
     def test_schema_version_unchanged(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, "3")
+        self.assertEqual(SCHEMA_VERSION, "4")
 
     def test_normal_day_status_mapping(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

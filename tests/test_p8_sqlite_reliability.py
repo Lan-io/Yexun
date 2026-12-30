@@ -1050,23 +1050,38 @@ class TestAuthDbConcurrentSessions(unittest.TestCase):
                 conn.close()
 
 
-class TestSchemaVersionStaysThree(unittest.TestCase):
-    """9. SCHEMA_VERSION and exact v3 columns never change across operations."""
+class TestSchemaVersionStaysFour(unittest.TestCase):
+    """9. SCHEMA_VERSION (v4 since LAN-282) and exact columns never regress across operations."""
 
-    def _assert_v3(self, path: Path) -> None:
+    _V4_TABLES = frozenset(
+        {
+            "quality_day",
+            "quality_device",
+            "device_metrics",
+            "risk_facts",
+            "port_transitions",
+        }
+    )
+
+    def _assert_v4(self, path: Path) -> None:
         conn = sqlite3.connect(str(path))
         try:
             ver = conn.execute("SELECT value FROM schema_meta WHERE key = 'version'").fetchone()[0]
-            self.assertEqual(ver, "3")
+            self.assertEqual(ver, "4")
             day_cols = tuple(str(r[1]) for r in conn.execute("PRAGMA table_info(day_index)").fetchall())
             dev_cols = tuple(str(r[1]) for r in conn.execute("PRAGMA table_info(device_index)").fetchall())
             self.assertEqual(day_cols, _EXPECTED_DAY_COLS)
             self.assertEqual(dev_cols, _EXPECTED_DEVICE_COLS)
+            tables = {
+                str(r[0])
+                for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            }
+            self.assertTrue(self._V4_TABLES.issubset(tables))
         finally:
             conn.close()
 
-    def test_schema_v3_preserved_through_all_lifecycle_ops(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, "3")
+    def test_schema_v4_preserved_through_all_lifecycle_ops(self) -> None:
+        self.assertEqual(SCHEMA_VERSION, "4")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _make_day(root, "2025-01-01")
@@ -1074,11 +1089,11 @@ class TestSchemaVersionStaysThree(unittest.TestCase):
             path = cockpit_index_file(root)
 
             rebuild_index(root, day=date(2026, 12, 19))
-            self._assert_v3(path)
+            self._assert_v4(path)
 
             path.write_bytes(b"corrupt")
             rebuild_index(root, day=date(2026, 12, 19))
-            self._assert_v3(path)
+            self._assert_v4(path)
 
             cleanup.run_cleanup(
                 root=root,
@@ -1086,9 +1101,9 @@ class TestSchemaVersionStaysThree(unittest.TestCase):
                 retention=dict(cleanup.DEFAULT_RETENTION_DAYS),
                 dry_run=False,
             )
-            self._assert_v3(path)
+            self._assert_v4(path)
             self.assertEqual(prune_index_days(root, date_ref=date(2026, 12, 20)), [])
-            self._assert_v3(path)
+            self._assert_v4(path)
 
     def test_ensure_schema_rejects_newer_version_without_downgrade(self) -> None:
         from aion.cockpit.index import _ensure_schema
@@ -1098,12 +1113,12 @@ class TestSchemaVersionStaysThree(unittest.TestCase):
             conn = sqlite3.connect(str(db))
             try:
                 _ensure_schema(conn)
-                conn.execute("UPDATE schema_meta SET value = '4' WHERE key = 'version'")
+                conn.execute("UPDATE schema_meta SET value = '5' WHERE key = 'version'")
                 conn.commit()
                 with self.assertRaises(sqlite3.DatabaseError):
                     _ensure_schema(conn)
                 ver = conn.execute("SELECT value FROM schema_meta WHERE key = 'version'").fetchone()[0]
-                self.assertEqual(ver, "4")
+                self.assertEqual(ver, "5")
             finally:
                 conn.close()
 

@@ -8,7 +8,7 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
-from aion.config import ConfigError, resolve_data_root
+from aion.config import PROJECT_ROOT, ConfigError, resolve_data_root
 from aion.cockpit.index import parse_iso_date, rebuild_index
 
 
@@ -71,12 +71,14 @@ def main(argv: list[str] | None = None) -> int:
         if not root.is_dir():
             print(f"[error] --root is not a directory: {root}", file=sys.stderr)
             return 2
+        program_root: Path | None = None
     else:
         try:
             root = resolve_data_root()
         except ConfigError as exc:
             print(f"[error] {exc}", file=sys.stderr)
             return 2
+        program_root = PROJECT_ROOT
 
     try:
         result = rebuild_index(
@@ -84,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
             day=args.date,
             all_days=bool(args.all_days),
             now=datetime.now(),
+            program_root=program_root,
         )
     except (OSError, sqlite3.Error, ValueError) as exc:
         print(f"[error] {exc}", file=sys.stderr)

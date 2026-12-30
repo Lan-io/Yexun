@@ -32,10 +32,11 @@ data/
     summary_basic.json      # 当天 basic --all 真源
     summary_standard.json   # 当天 standard --all 真源
     summary.json            # 仅本次 batch（兼容）
-  cockpit.sqlite            # 驾驶舱只读索引（派生，不提交；真源仍是按日目录）
+  cockpit.sqlite            # 驾驶舱只读索引（Schema v4，派生，不提交；真源仍是按日目录）
 reports/
   YYYY-MM-DD/
     analysis.json           # 当日分析真源
+    quality.json            # 7维采集与解析质量旁路（LAN-282，独立于 analysis.json）
     daily_inspection.html   # 正式日报
     daily_inspection.md     # 可选调试
     registration.xlsx       # 设备登记表（inventory 全量 + 当日巡检/健康/解析提示）
