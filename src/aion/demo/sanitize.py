@@ -49,6 +49,23 @@ from aion.analysis.backup_continuity import redact_change_summary
 from aion.demo.configs import write_fictional_backups
 from aion.demo import DEMO_MANIFEST
 from aion.inventory import INVENTORY_REL, LEGACY_INVENTORY_REL, inventory_file
+from aion.parsers.diagnostics import (
+    CONTROLLED_DIAG_NOTES,
+    CONTROLLED_UNKNOWN_TOKENS,
+    MAX_NOTES,
+    MAX_UNKNOWN_TOKENS,
+    is_safe_field_name,
+)
+
+
+def _is_section_diag_dict(obj: dict[str, Any]) -> bool:
+    """True when ``obj`` matches the ``SectionDiag`` serialized shape (LAN-281)."""
+    return (
+        isinstance(obj.get("section"), str)
+        and isinstance(obj.get("status"), str)
+        and "unknown_tokens" in obj
+        and "fallback_fields" in obj
+    )
 
 _DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -391,10 +408,32 @@ def _ipv6_sub(token: str, plan: Plan) -> str:
 def sanitize_json(obj: Any, plan: Plan, device_id: str | None = None) -> Any:
     if isinstance(obj, dict):
         own_id = obj.get("device_id") if isinstance(obj.get("device_id"), str) else device_id
+        is_diag = _is_section_diag_dict(obj)
         out: dict[str, Any] = {}
         for key, value in obj.items():
             k = str(key)
             lower = k.lower()
+            if is_diag and lower == "notes" and isinstance(value, list):
+                out[k] = [
+                    item
+                    for item in value
+                    if isinstance(item, str) and item in CONTROLLED_DIAG_NOTES
+                ][:MAX_NOTES]
+                continue
+            if is_diag and lower == "unknown_tokens" and isinstance(value, list):
+                out[k] = [
+                    item
+                    for item in value
+                    if isinstance(item, str) and item in CONTROLLED_UNKNOWN_TOKENS
+                ][:MAX_UNKNOWN_TOKENS]
+                continue
+            if is_diag and lower == "fallback_fields" and isinstance(value, list):
+                out[k] = [
+                    item
+                    for item in value
+                    if isinstance(item, str) and is_safe_field_name(item)
+                ]
+                continue
             if lower in _DROP_KEYS or lower.endswith("_path") or lower.endswith("_dir"):
                 continue
             if lower == "field_sources" and isinstance(value, dict):
@@ -453,9 +492,12 @@ def _collect(obj: Any, plan: Plan, device_id: str | None) -> None:
     """First pass: learn hostnames and serials so free text can be rewritten too."""
     if isinstance(obj, dict):
         own_id = obj.get("device_id") if isinstance(obj.get("device_id"), str) else device_id
+        is_diag = _is_section_diag_dict(obj)
         for key, value in obj.items():
             lower = str(key).lower()
             if lower == "field_sources" and isinstance(value, dict):
+                continue
+            if is_diag and lower in ("unknown_tokens", "notes", "fallback_fields"):
                 continue
             if lower in _HOST_KEYS and isinstance(value, str) and value.strip():
                 plan.host(value.strip(), own_id)

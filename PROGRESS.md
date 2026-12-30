@@ -14,7 +14,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **M8.1 active (`LAN-280`)**: Collect metadata enrichment (`section`/`sections`/`rejected`/`reject_status`/`truncated`/`duration_ms`/`raw_lines`, top-level `stage_error_kind`), unified CLI reject detection across Huawei/H3C/DPtech parsers & probes, `identity.json` `field_sources`, and demo sanitizer compatibility (PR open for review; zero change to command tables, parser business values, or risk rules).
+- **M8.1 active (`LAN-281`)**: Stdlib-only `SectionDiag` contract, 6-parser instrumentation (Huawei/H3C/DPtech × basic/standard), LAN-280 upstream reconciliation (`not_evaluated` vs `parse_failed`), atomic `parse_diagnostics_<profile>.json` sidecar with I/O isolation, and demo sanitizer controlled-enum allowlist (PR open for review; zero business output or command-table change).
 - **M8.0 status**: Complete (`LAN-279` merged at `f0533c9` #310; `LAN-274` closed 2026-12-29 with `cloud` demo synced to `20261229-163224` at `f6f633a`).
 - **Phase 7 live production items**: `aiom` runs `f6f633a` (with `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User` active since 2026-12-28, `briefing-v3`, `logs-v3` retry temperature, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, and `LAN-213` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
 - LAN-75 / 76 / 77 / 78 cancelled. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
@@ -23,6 +23,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-280 | `aa319b3` | #311 | Collect metadata enrichment (`section`/`sections`/`rejected`/`reject_status`/`truncated`/`duration_ms`/`raw_lines`, `stage_error_kind`), unified CLI reject detection, and `identity.json` `field_sources` |
 | LAN-279 | `f0533c9` | #310 | Unify resolved vs `unconfirmed` (`not_collected` / `not_evaluated`) semantics in `aion.analysis.evaluation` & `day_trends`, across HTML/MD reports, `RiskReports`, cockpit API/UI, AI briefing/Q&A, and legacy report read compatibility |
 | LAN-278 | `dfa9860` | #309 | Sanitize `tests/fixtures/` (IPv4/MAC/ESN/account/hostname/org hints), add synthetic H3C basic fixtures (`h3c_s10506`, `h3c_s5120ei`), and extend `test_lan184_host_config.py` privacy gate |
 | LAN-292 | `8d46e70` | #308 | Replace 3× `icacls.exe` calls in Windows `restrict_private()` with Win32 `SetNamedSecurityInfoW` (~47× faster for real `aiom` restore scale) and log `LAN-274` cloud-demo sync |
@@ -43,7 +44,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-233 | `0dd31a9` | #294 | Q&A answers queries starting like an order; default-deny operation verbs cover review cases |
 | LAN-264 | `35b41bc` | #296 | Motion switch removed; motion always on unless OS requests reduced motion |
 | LAN-263 | `6659e1d` | #293 | No 3D loaded where no graphics card can draw it; still picture clickable; backup missed count fixed |
-| LAN-262 | `0686a54` | #292 | Read-only API turn queue & single shared/font chunks; nginx 100/160 limits |
 
 Keep at most ~20 rows. Move older rows to the archive.
 

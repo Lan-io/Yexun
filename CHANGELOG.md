@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-281: SectionDiag protocol and three-vendor basic/standard parser diagnostics (2026-12-30)
+
+- **Added** (`src/aion/parsers/diagnostics.py`, `src/aion/parsers/_common.py`, `src/aion/paths.py`): stdlib-only `SectionDiag` contract (11 fields, 5 allowed statuses, hard list caps, controlled allowlists for `unknown_tokens` and `notes`, snake_case check on `fallback_fields`), `reconcile_section_diagnostics()` against LAN-280 `meta_<profile>.json`, and `parse_diagnostics_file()`.
+- **Changed** (`src/aion/parsers/{huawei,h3c,dptech}_{basic,standard}.py`, `src/aion/parsers/__init__.py`, `src/aion/vendors/*.py`, `src/aion/collect.py`): wired optional keyword-only `diagnostics: list[SectionDiag] | None = None` through all 6 parsers and plugins; writes atomic sidecar `data/<day>/<id>/parse_diagnostics_<profile>.json` with I/O isolation so sidecar write failures never affect business outputs.
+- **Changed** (`src/aion/demo/sanitize.py`): preserves only allowlisted `SectionDiag` `notes`, `unknown_tokens`, and safe `fallback_fields` while dropping any non-controlled entries and continuing to drop `notes` on inventory and all other objects.
+- **Docs & Tests**: added `docs/parse-diagnostics.md` and `tests/test_lan281_section_diagnostics.py`; updated `docs/profiles.md`, `docs/conventions.md`, `tests/test_demo_sanitize.py`, `PROGRESS.md`.
+- **Boundary**: zero change to SSH commands, command tables, returned business dicts, `standard_parse_baseline.json`, `risk_engine.py`, SQLite `SCHEMA_VERSION`, or dependencies; import boundaries and readonly guards untouched.
+
 ### LAN-280: Collect metadata enrichment, unified CLI reject & stage attribution (2026-12-30)
 
 - **Added** (`src/aion/collect.py`, `src/aion/ssh/client.py`, `src/aion/vendors/`, `src/aion/parsers/*_standard.py`): backward-compatible `meta_<profile>.json` / `meta.json` fields: top-level `stage_error_kind` (`ssh` / `parse` / `io` / `null`), and per-command `section`, `sections` (reusing `CollectCommand.section` and parser `inputs` without picking one section for multi-section commands like DPtech `environment`), `rejected`, `reject_status` (`confirmed_unsupported` vs `rejected_unconfirmed`), `truncated` (from actual cap / `max_more_pages`, never guessed by length), monotonic `duration_ms`, and `raw_lines` (integer count only).

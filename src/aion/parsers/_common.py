@@ -236,3 +236,40 @@ def alarms_payload(
 def section_inputs(inputs: Mapping[str, Sequence[str]] | None) -> dict[str, list[str]]:
     """Logical command names each parsed section reads (``meta.commands[].name``)."""
     return {key: list(names) for key, names in (inputs or {}).items()}
+
+
+_SEP_CHARS = frozenset("-=+*_ ")
+_BACKSPACE_GARBAGE_RE = re.compile(r"[\s\x08.]+")
+
+
+def is_separator_line(line: str) -> bool:
+    """True for horizontal rule / divider lines (e.g. ``------`` or ``- - - -``)."""
+    stripped = line.strip()
+    return len(stripped) >= 3 and set(stripped) <= _SEP_CHARS
+
+
+def count_timestamp_outcomes(
+    lines: Sequence[str],
+    parse_ts: Callable[[str], datetime | None],
+) -> tuple[int, int]:
+    """Return ``(valid_count, invalid_count)`` for candidate log/trap lines."""
+    valid = 0
+    invalid = 0
+    for line in lines:
+        if parse_ts(line) is not None:
+            valid += 1
+        else:
+            invalid += 1
+    return valid, invalid
+
+
+def has_no_info_notice(text: str, *, kind: str) -> bool:
+    """True when non-blank ``text`` is an explicit ``no <kind> information`` notice."""
+    if not text or not text.strip():
+        return False
+    return env_source(text, "_probe", kind=kind) is None
+
+
+def is_backspace_garbage(line: str) -> bool:
+    """True when a line carries raw backspace control chars or clear-line residue."""
+    return "\x08" in line or bool(_BACKSPACE_GARBAGE_RE.fullmatch(line))

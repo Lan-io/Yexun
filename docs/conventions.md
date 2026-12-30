@@ -26,6 +26,8 @@ data/
       <item>.json
       meta_basic.json       # basic 真源
       meta_standard.json    # standard 真源
+      parse_diagnostics_basic.json     # basic 解析分节诊断旁路（LAN-281）
+      parse_diagnostics_standard.json  # standard 解析分节诊断旁路（LAN-281）
       meta.json             # 仅本次采集（兼容，会被后一次覆盖）
     summary_basic.json      # 当天 basic --all 真源
     summary_standard.json   # 当天 standard --all 真源
@@ -155,6 +157,7 @@ python scripts/backup_platform_state.py backup --root <root> --output <archive> 
   `ssh`/`retention`/`paths.data_root`/`license.required` 关键类型非法，以及离线许可校验失败）
 - 批量结束写入 `data/YYYY-MM-DD/summary_<profile>.json`（真源），并同步一份 `summary.json`（最后一次 batch）
 - 单设备 meta 写入 `data/YYYY-MM-DD/<id>/meta_<profile>.json`（真源），并同步一份 `meta.json`（最后一次采集）；LAN-280 起顶层附带 `stage_error_kind`（`ssh` / `parse` / `io` / `null`），`commands[]` 附带 `section`、`sections`、`rejected`、`reject_status`（`confirmed_unsupported` / `rejected_unconfirmed` / `null`）、`truncated`、`duration_ms`、`raw_lines`，`identity.json` 附带 `field_sources`（`hostname` / `model` / `software_version` 的 `device` / `inventory` / `missing`）。新增字段均向后兼容且不含原始正文或新敏感信息，细则见 `docs/profiles.md`
+- 解析分节诊断旁路（LAN-281）单独原子写入 `data/YYYY-MM-DD/<id>/parse_diagnostics_<profile>.json`，只含受控枚举与整数计数，不改变业务 JSON 且写入失败不影响采集结果；契约与状态判定见 `docs/parse-diagnostics.md`
 - 兼容入口：`scripts/collect_basic.py` 转调统一入口（自动补 `--profile basic`）
 - 日报：`python scripts/generate_daily_report.py [--date YYYY-MM-DD]`，只读 `data/YYYY-MM-DD/`，写出
   `reports/YYYY-MM-DD/analysis.json` 与 `daily_inspection.html`（正式）；默认另写 `daily_inspection.md`（调试，可用

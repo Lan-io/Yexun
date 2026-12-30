@@ -51,6 +51,11 @@
 - `identity.json` 增加 `field_sources`（`hostname` / `model` / `software_version` 各自的 `"device"` / `"inventory"` / `"missing"` 来源标记），不改变现有字段值与优先级；`software_version` 不从 inventory 回退，且标准采集读当日 `identity.json` 时只信任 `"device"` 来源（旧文件无 `field_sources` 时保持兼容）。
 - 旧 `meta_*.json` / `identity.json` 缺少上述字段时，所有现有分析、驾驶舱与演示脱敏读取方安全降级，不回填历史数据。
 
+### 解析分节诊断旁路（LAN-281）
+
+- 六个解析器（Huawei / H3C / DPtech × `basic` / `standard`）在解析过程内生成受控枚举的 `SectionDiag` 记录，由 `collect.py` 对照 `meta_<profile>.json` 归因后原子写入 `data/YYYY-MM-DD/<device-id>/parse_diagnostics_<profile>.json`。
+- 上游未采集、命令失败、`confirmed_unsupported` 与 `rejected_unconfirmed` 均归为 `not_evaluated`，不伪装为 `parse_failed`；不改变现有业务 JSON 字段与返回值；细则见 `docs/parse-diagnostics.md`。
+
 ---
 
 ## basic（冻结）

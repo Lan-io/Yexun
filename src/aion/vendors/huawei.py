@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from aion.parsers.diagnostics import SectionDiag
 from aion.parsers.huawei_basic import parse_huawei_basic
 from aion.parsers.huawei_standard import (
     parse_huawei_standard,
@@ -53,15 +54,16 @@ class HuaweiPlugin:
         software: str | None = None,
         *,
         commands: Sequence[CollectCommand] | None = None,
+        diagnostics: list[SectionDiag] | None = None,
     ) -> dict[str, Any]:
         # The USG temperature command is chosen before collect runs. The parser
         # tells the two temperature layouts apart from the text itself.
         # ``commands`` is the planned table. This plugin does not read it.
         _ = model, software, commands
         if profile == "basic":
-            return parse_huawei_basic(raw_outputs)
+            return parse_huawei_basic(raw_outputs, diagnostics=diagnostics)
         if profile == "standard":
-            return parse_huawei_standard(raw_outputs)
+            return parse_huawei_standard(raw_outputs, diagnostics=diagnostics)
         return {}
 
     def skip_reason(self, profile: str, device_type: str | None = None) -> str | None:

@@ -19,11 +19,17 @@ from aion.inventory import (
     resolve_device_ssh_key,
     resolve_legacy_algorithms,
 )
+from aion.parsers.diagnostics import (
+    SectionDiag,
+    build_diagnostics_document,
+    reconcile_section_diagnostics,
+)
 from aion.paths import (
     backups_device_file,
     command_to_filename,
     data_day_dir,
     data_device_dir,
+    parse_diagnostics_file,
     raw_device_dir,
     summary_profile_file,
 )
@@ -701,11 +707,13 @@ def _parse_outputs(
     software: str | None = None,
     *,
     commands: Sequence[CollectCommand] | None = None,
+    diagnostics: list[SectionDiag] | None = None,
 ) -> dict[str, Any]:
     """Vendor parse dispatch via the plugin registry (R1).
 
     ``commands`` is the table this run planned to execute. It is not filtered
     by success. Plugins that do not read it ignore the argument.
+    ``diagnostics`` optionally collects per-section ``SectionDiag`` records.
     """
     plugin = get_plugin(vendor)
     if plugin is None:
@@ -716,6 +724,7 @@ def _parse_outputs(
         model=model,
         software=software,
         commands=commands,
+        diagnostics=diagnostics,
     )
 
 
@@ -729,18 +738,23 @@ def _write_parsed_outputs(
     collect_day: date,
     device_id: str,
     root: Path,
-) -> None:
+) -> dict[str, str] | None:
+    identity_field_sources: dict[str, str] | None = None
     if parsed:
         for key in spec.json_files:
             raw_payload = parsed.get(key, {}) or {}
-            payload = (
-                _enrich_identity_payload(raw_payload, device)
-                if key == "identity"
-                else raw_payload
-            )
+            if key == "identity":
+                payload = _enrich_identity_payload(raw_payload, device)
+                raw_sources = payload.get("field_sources")
+                if isinstance(raw_sources, dict):
+                    identity_field_sources = {
+                        str(k): str(v) for k, v in raw_sources.items()
+                    }
+            else:
+                payload = raw_payload
             write_json(data_dir / f"{key}.json", payload)
     if not spec.write_config_backup:
-        return
+        return identity_field_sources
     config_cmd = next(
         (r for r in cmd_results if r.name == "current_configuration"), None
     )
@@ -754,6 +768,7 @@ def _write_parsed_outputs(
     if config_cmd and config_cmd.ok and backup_file.is_file():
         config_info["backup_path"] = str(backup_file)
     write_json(data_dir / "config_backup.json", config_info)
+    return identity_field_sources
 
 
 def _collect_profile(
@@ -871,6 +886,7 @@ def _collect_profile(
         required_failed = [r for r in cmd_results if r.required and not r.ok]
         success = len(required_failed) == 0
 
+        raw_diags: list[SectionDiag] = []
         try:
             parsed = _parse_outputs(
                 name,
@@ -879,6 +895,7 @@ def _collect_profile(
                 model=device.get("model"),
                 software=software,
                 commands=commands,
+                diagnostics=raw_diags,
             )
         except Exception as exc:  # noqa: BLE001 — parse failures must not look like SSH failures
             raise _StageFailure(STAGE_ERROR_PARSE, exc) from exc
@@ -896,7 +913,7 @@ def _collect_profile(
                     )
 
         try:
-            _write_parsed_outputs(
+            identity_field_sources = _write_parsed_outputs(
                 spec,
                 parsed=parsed,
                 device=device,
@@ -932,6 +949,27 @@ def _collect_profile(
             _write_device_meta(data_dir, meta, name)
         except _LOCAL_IO_ERRORS as exc:
             raise _StageFailure(STAGE_ERROR_IO, exc) from exc
+
+        if raw_diags:
+            reconciled_diags = reconcile_section_diagnostics(
+                raw_diags,
+                meta["commands"],
+                identity_field_sources=identity_field_sources,
+            )
+            diag_doc = build_diagnostics_document(
+                device_id=device_id,
+                vendor=vendor,
+                profile=name,
+                collection_date=collect_day.isoformat(),
+                sections=reconciled_diags,
+            )
+            try:
+                write_json(
+                    parse_diagnostics_file(device_id, name, collect_day, root),
+                    diag_doc,
+                )
+            except _LOCAL_IO_ERRORS:
+                pass
 
         msg = "OK" if success else meta["error"]
         return CollectResult(

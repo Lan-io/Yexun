@@ -10,8 +10,11 @@ from aion.cli_reject import is_cli_rejected
 from aion.parsers._common import (
     DEFAULT_TZ,
     alarms_payload,
+    count_timestamp_outcomes,
     env_source,
     filter_recent_lines,
+    has_no_info_notice,
+    is_separator_line,
     kv_line as _kv_line,
     matching_lines,
     month_number,
@@ -19,6 +22,57 @@ from aion.parsers._common import (
     parse_tz_offset,
     resolve_reference,
     section_inputs,
+)
+from aion.parsers.diagnostics import (
+    DIAG_STATUS_FIELD_MISSING,
+    DIAG_STATUS_NOT_EVALUATED,
+    DIAG_STATUS_OK,
+    DIAG_STATUS_PARSE_FAILED,
+    DIAG_STATUS_PARSE_PARTIAL,
+    SectionDiag,
+    build_section_diag,
+)
+
+_HW_TS_LINE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}")
+_HW_STACK_HDR_RE = re.compile(
+    r"^(?:"
+    r"CSS\s+Enable\b|CSS\s+Merging-suppress\b|Chassis\s+Id\b|"
+    r"Stack\s+mode\b|Stack\s+topology\b|Stack\s+system\s+MAC\b|"
+    r"MAC\s+switch\s+delay\b|Stack\s+reserved\s+VLAN\b|"
+    r"Slot\s+of\s+the\s+active\b|Slot\s+Role\b|Member\b|"
+    r"Info\s*:|Note\s*:"
+    r")",
+    re.IGNORECASE,
+)
+_HW_PWR_HDR_RE = re.compile(
+    r"^(?:"
+    r"M\s*-\s*Master\b|Chassis\s+\d+|PowerID\b|No\s+Present\b|PowerNo\b|"
+    r"Power\s+monitor\s+cable\s+state\b|Plug\s*$|Unplug\s*$"
+    r")",
+    re.IGNORECASE,
+)
+_HW_FAN_HDR_RE = re.compile(
+    r"^(?:"
+    r"Chassis\s+\d+|FanID\b|Slot\s+FanID\b|Slotid\s*:|Present\s*:|"
+    r"Registered\s*:|Status\s*:|FanSpeed\s*:"
+    r")",
+    re.IGNORECASE,
+)
+_HW_FAN_SUB_RE = re.compile(r"^\d+\s+\d+\s*$")
+_HW_TEMP_HDR_RE = re.compile(
+    r"^(?:"
+    r"Chassis\s+\d+|SlotID\s*\d+|Base-Board\b|PCB\s+I2C\b|"
+    r"TMin\s+Tmax\b|Slot\s+Card\b|Resume\(C\)"
+    r")",
+    re.IGNORECASE,
+)
+_HW_BUF_HDR_RE = re.compile(
+    r"^(?:"
+    r"Logging\s+buffer\b|Trapping\s+buffer\b|Allowed\s+max\b|"
+    r"Actual\s+buffer\b|Channel\s+number\b|Dropped\s+messages\b|"
+    r"Overwritten\s+messages\b|Current\s+messages\b"
+    r")",
+    re.IGNORECASE,
 )
 
 _ENV_INPUTS = {
@@ -164,6 +218,7 @@ def parse_huawei_standard(
     raw_outputs: dict[str, str],
     *,
     now: datetime | None = None,
+    diagnostics: list[SectionDiag] | None = None,
 ) -> dict[str, Any]:
     """
     Parse standard-profile raw outputs into stack / environment / alarms / clock.
@@ -172,13 +227,19 @@ def parse_huawei_standard(
     Empty ``alarm_active`` is success with ``active_count=0``.
     ``now`` overrides the 24h filter reference (tests); otherwise device clock,
     then local time.
+    When ``diagnostics`` is provided, appends one ``SectionDiag`` per section
+    without altering the returned business payload.
     """
     outputs = raw_outputs or {}
-    stack = _parse_stack(outputs)
-    environment = _parse_environment(outputs)
-    clock = _parse_clock(outputs)
+    stack, stack_diag = _parse_stack_with_diag(outputs)
+    environment, env_diags = _parse_environment_with_diag(outputs)
+    clock, clock_diag, ntp_diag = _parse_clock_with_diag(outputs)
     ref = resolve_reference(now, clock.get("device_time"))
-    alarms = _parse_alarms(outputs, ref=ref)
+    alarms, alarm_diags = _parse_alarms_with_diag(outputs, ref=ref)
+    if diagnostics is not None:
+        diagnostics.extend(
+            (stack_diag, *env_diags, *alarm_diags, clock_diag, ntp_diag)
+        )
     return {
         "stack": stack,
         "environment": environment,
@@ -188,6 +249,11 @@ def parse_huawei_standard(
 
 
 def _parse_stack(outputs: dict[str, str]) -> dict[str, Any]:
+    stack, _diag = _parse_stack_with_diag(outputs)
+    return stack
+
+
+def _parse_stack_with_diag(outputs: dict[str, str]) -> tuple[dict[str, Any], SectionDiag]:
     css_text = _text(outputs, "css_status")
     stack_text = _text(outputs, "stack")
     css_members = _parse_css_members(css_text)
@@ -195,20 +261,97 @@ def _parse_stack(outputs: dict[str, str]) -> dict[str, Any]:
     css_on = bool(re.search(r"CSS\s+Enable\s+switch\s+On", css_text, re.I))
 
     if css_members or css_on:
-        return {
+        stack_result: dict[str, Any] = {
             "stack_type": "css",
             "members": css_members,
             "raw_source": "css_status",
         }
-    if stack_members:
-        return {
+    elif stack_members:
+        stack_result = {
             "stack_type": "stack",
             "members": stack_members,
             "raw_source": "stack",
         }
-    if css_text.strip() or stack_text.strip():
-        return {"stack_type": "none", "members": [], "raw_source": None}
-    return {"stack_type": None, "members": [], "raw_source": None}
+    elif css_text.strip() or stack_text.strip():
+        stack_result = {"stack_type": "none", "members": [], "raw_source": None}
+    else:
+        stack_result = {"stack_type": None, "members": [], "raw_source": None}
+
+    inputs = ("css_status", "stack")
+    css_usable = bool(css_text.strip()) and not is_cli_rejected(css_text)
+    stack_usable = bool(stack_text.strip()) and not is_cli_rejected(stack_text)
+    if not css_usable and not stack_usable:
+        any_rej = (
+            (bool(css_text.strip()) and is_cli_rejected(css_text))
+            or (bool(stack_text.strip()) and is_cli_rejected(stack_text))
+        )
+        return stack_result, build_section_diag(
+            section="stack",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=inputs,
+            notes=("cli_reject_in_raw",) if any_rej else (),
+        )
+
+    members = stack_result["members"]
+    chosen_text = (
+        css_text
+        if stack_result["raw_source"] == "css_status"
+        else stack_text
+        if stack_result["raw_source"] == "stack"
+        else (css_text if css_usable else stack_text)
+    )
+    unknown_lines = 0
+    for raw in chosen_text.splitlines():
+        line = raw.strip()
+        if (
+            not line
+            or is_separator_line(line)
+            or _HW_TS_LINE_RE.match(line)
+            or _HW_STACK_HDR_RE.match(line)
+            or _CSS_MEMBER_RE.match(line)
+            or _STACK_MEMBER_RE.match(line)
+        ):
+            continue
+        unknown_lines += 1
+
+    unknown_tokens: list[str] = []
+    notes_list: list[str] = []
+    parsed_lines = len(members)
+    candidate_lines = parsed_lines + unknown_lines
+    if unknown_lines > 0:
+        unknown_tokens.append("unrecognized_stack_line")
+        notes_list.append("unrecognized_lines_present")
+
+    standalone = bool(
+        re.search(r"CSS\s+Enable\s+switch\s+Off|not\s+enabled", chosen_text, re.I)
+    )
+    if members:
+        status = DIAG_STATUS_PARSE_PARTIAL if unknown_lines > 0 else DIAG_STATUS_OK
+    elif css_on:
+        status = DIAG_STATUS_PARSE_PARTIAL if unknown_lines > 0 else DIAG_STATUS_FIELD_MISSING
+        if unknown_lines == 0:
+            notes_list.append("optional_field_missing")
+    elif standalone:
+        status = DIAG_STATUS_FIELD_MISSING
+        notes_list.append("standalone_no_stack")
+    else:
+        status = DIAG_STATUS_PARSE_FAILED
+        candidate_lines = max(candidate_lines, 1)
+        unknown_lines = max(unknown_lines, 1)
+        unknown_tokens.append("unrecognized_stack_line")
+        notes_list.append("required_structure_missing")
+
+    return stack_result, build_section_diag(
+        section="stack",
+        status=status,
+        inputs=inputs,
+        candidate_lines=candidate_lines,
+        parsed_lines=parsed_lines,
+        unknown_lines=unknown_lines,
+        unknown_tokens=unknown_tokens,
+        parsed_count=len(members),
+        notes=notes_list,
+    )
 
 
 def _parse_css_members(text: str) -> list[dict[str, Any]]:
@@ -258,6 +401,13 @@ def _parse_istack_members(text: str) -> list[dict[str, Any]]:
 
 
 def _parse_environment(outputs: dict[str, str]) -> dict[str, Any]:
+    env, _diags = _parse_environment_with_diag(outputs)
+    return env
+
+
+def _parse_environment_with_diag(
+    outputs: dict[str, str],
+) -> tuple[dict[str, Any], tuple[SectionDiag, SectionDiag, SectionDiag]]:
     power_text = _text(outputs, "power")
     fan_text = _text(outputs, "fan")
     temp_text = _text(outputs, "temperature")
@@ -269,15 +419,229 @@ def _parse_environment(outputs: dict[str, str]) -> dict[str, Any]:
     fans["source"] = env_source(fan_text, "fan", kind="fan")
     env_inputs = dict(_ENV_INPUTS)
     env_inputs["temperature"] = temp_inputs
-    return {
-        "power": power,
-        "fans": fans,
-        "temperature": _parse_temperature(
-            chosen_text,
-            source=env_source(chosen_text, temp_source, kind="temperature"),
-        ),
-        "inputs": section_inputs(env_inputs),
-    }
+    temp = _parse_temperature(
+        chosen_text,
+        source=env_source(chosen_text, temp_source, kind="temperature"),
+    )
+
+    power_diag = _diag_huawei_power(power_text, power)
+    fan_diag = _diag_huawei_fans(fan_text, fans)
+    temp_diag = _diag_huawei_temperature(
+        temp_text,
+        chosen_text,
+        temp_source,
+        temp_inputs,
+        temp,
+    )
+    return (
+        {
+            "power": power,
+            "fans": fans,
+            "temperature": temp,
+            "inputs": section_inputs(env_inputs),
+        },
+        (power_diag, fan_diag, temp_diag),
+    )
+
+
+def _diag_huawei_power(text: str, parsed: dict[str, Any]) -> SectionDiag:
+    if not text.strip() or is_cli_rejected(text):
+        return build_section_diag(
+            section="power",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=_ENV_INPUTS["power"],
+            notes=("cli_reject_in_raw",) if text.strip() and is_cli_rejected(text) else (),
+        )
+    if has_no_info_notice(text, kind="power"):
+        return build_section_diag(
+            section="power",
+            status=DIAG_STATUS_FIELD_MISSING,
+            inputs=_ENV_INPUTS["power"],
+            parsed_count=0,
+            notes=("explicit_no_info",),
+        )
+    unknown_lines = 0
+    for raw in text.splitlines():
+        line = raw.strip()
+        if (
+            not line
+            or is_separator_line(line)
+            or _HW_TS_LINE_RE.match(line)
+            or _HW_PWR_HDR_RE.match(line)
+            or _PWR_RE.match(line)
+            or _USG_PWR_RE.match(line)
+            or _AC_PWR_RE.match(line)
+        ):
+            continue
+        unknown_lines += 1
+    count = int(parsed["count"])
+    parsed_lines = count
+    candidate_lines = parsed_lines + unknown_lines
+    unknown_tokens = ("unrecognized_power_line",) if unknown_lines > 0 else ()
+    notes_list = ["unrecognized_lines_present"] if unknown_lines > 0 else []
+    if count == 0:
+        status = DIAG_STATUS_PARSE_FAILED
+        candidate_lines = max(candidate_lines, 1)
+        unknown_lines = max(unknown_lines, 1)
+        unknown_tokens = ("unrecognized_power_line",)
+        notes_list.append("required_structure_missing")
+    elif unknown_lines > 0:
+        status = DIAG_STATUS_PARSE_PARTIAL
+    else:
+        status = DIAG_STATUS_OK
+    return build_section_diag(
+        section="power",
+        status=status,
+        inputs=_ENV_INPUTS["power"],
+        candidate_lines=candidate_lines,
+        parsed_lines=parsed_lines,
+        unknown_lines=unknown_lines,
+        unknown_tokens=unknown_tokens,
+        parsed_count=count,
+        notes=notes_list,
+    )
+
+
+def _diag_huawei_fans(text: str, parsed: dict[str, Any]) -> SectionDiag:
+    if not text.strip() or is_cli_rejected(text):
+        return build_section_diag(
+            section="fans",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=_ENV_INPUTS["fans"],
+            notes=("cli_reject_in_raw",) if text.strip() and is_cli_rejected(text) else (),
+        )
+    if has_no_info_notice(text, kind="fan"):
+        return build_section_diag(
+            section="fans",
+            status=DIAG_STATUS_FIELD_MISSING,
+            inputs=_ENV_INPUTS["fans"],
+            parsed_count=0,
+            notes=("explicit_no_info",),
+        )
+    unknown_lines = 0
+    for raw in text.splitlines():
+        line = raw.strip()
+        if (
+            not line
+            or is_separator_line(line)
+            or _HW_TS_LINE_RE.match(line)
+            or _HW_FAN_HDR_RE.match(line)
+            or _HW_FAN_SUB_RE.match(line)
+            or _FAN_RE.match(line)
+            or _FAN_SLOT_RE.match(line)
+            or _FAN_SENTENCE_RE.match(line)
+            or _FAN_PRESENT_RE.match(line)
+            or _FAN_BLOCK_STATUS_RE.match(line)
+            or _FAN_SPEED_RE.match(line)
+            or _FAN_SLOTID_RE.match(line)
+        ):
+            continue
+        unknown_lines += 1
+    count = int(parsed["count"])
+    parsed_lines = count
+    candidate_lines = parsed_lines + unknown_lines
+    unknown_tokens = ("unrecognized_fan_line",) if unknown_lines > 0 else ()
+    notes_list = ["unrecognized_lines_present"] if unknown_lines > 0 else []
+    if count == 0:
+        status = DIAG_STATUS_PARSE_FAILED
+        candidate_lines = max(candidate_lines, 1)
+        unknown_lines = max(unknown_lines, 1)
+        unknown_tokens = ("unrecognized_fan_line",)
+        notes_list.append("required_structure_missing")
+    elif unknown_lines > 0:
+        status = DIAG_STATUS_PARSE_PARTIAL
+    else:
+        status = DIAG_STATUS_OK
+    return build_section_diag(
+        section="fans",
+        status=status,
+        inputs=_ENV_INPUTS["fans"],
+        candidate_lines=candidate_lines,
+        parsed_lines=parsed_lines,
+        unknown_lines=unknown_lines,
+        unknown_tokens=unknown_tokens,
+        parsed_count=count,
+        notes=notes_list,
+    )
+
+
+def _diag_huawei_temperature(
+    temp_text: str,
+    chosen_text: str,
+    temp_source: str,
+    temp_inputs: tuple[str, ...],
+    parsed: dict[str, Any],
+) -> SectionDiag:
+    count = int(parsed["count"])
+    if temp_source == "health" and count > 0:
+        return build_section_diag(
+            section="temperature",
+            status=DIAG_STATUS_OK,
+            inputs=temp_inputs,
+            candidate_lines=count,
+            parsed_lines=count,
+            parsed_count=count,
+            fallback_fields=("temperature",),
+            notes=("fallback_source_used",),
+        )
+    if not temp_text.strip() or is_cli_rejected(temp_text):
+        return build_section_diag(
+            section="temperature",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=temp_inputs,
+            notes=("cli_reject_in_raw",) if temp_text.strip() and is_cli_rejected(temp_text) else (),
+        )
+    if has_no_info_notice(chosen_text, kind="temperature"):
+        return build_section_diag(
+            section="temperature",
+            status=DIAG_STATUS_FIELD_MISSING,
+            inputs=temp_inputs,
+            parsed_count=0,
+            notes=("explicit_no_info",),
+        )
+    unknown_lines = 0
+    for raw in chosen_text.splitlines():
+        line = raw.strip()
+        if (
+            not line
+            or is_separator_line(line)
+            or _HW_TS_LINE_RE.match(line)
+            or _HW_TEMP_HDR_RE.match(line)
+            or _USG_SLOT_RE.match(line)
+            or _USG_TEMP_RE.match(line)
+            or _AC_TEMP_RE.match(line)
+            or _TEMP_RE.match(line)
+            or "Current(C)" in line
+            or "Temperature.(C)" in line
+            or line.startswith("Slot")
+        ):
+            continue
+        unknown_lines += 1
+    parsed_lines = count
+    candidate_lines = parsed_lines + unknown_lines
+    unknown_tokens = ("unrecognized_temp_line",) if unknown_lines > 0 else ()
+    notes_list = ["unrecognized_lines_present"] if unknown_lines > 0 else []
+    if count == 0:
+        status = DIAG_STATUS_PARSE_FAILED
+        candidate_lines = max(candidate_lines, 1)
+        unknown_lines = max(unknown_lines, 1)
+        unknown_tokens = ("unrecognized_temp_line",)
+        notes_list.append("required_structure_missing")
+    elif unknown_lines > 0:
+        status = DIAG_STATUS_PARSE_PARTIAL
+    else:
+        status = DIAG_STATUS_OK
+    return build_section_diag(
+        section="temperature",
+        status=status,
+        inputs=temp_inputs,
+        candidate_lines=candidate_lines,
+        parsed_lines=parsed_lines,
+        unknown_lines=unknown_lines,
+        unknown_tokens=unknown_tokens,
+        parsed_count=count,
+        notes=notes_list,
+    )
 
 
 def _select_temperature(temp_text: str, health_text: str) -> tuple[str, str, tuple[str, ...]]:
@@ -538,6 +902,166 @@ def _parse_temperature(text: str, *, source: str | None) -> dict[str, Any]:
 
 
 def _parse_alarms(outputs: dict[str, str], *, ref: datetime) -> dict[str, Any]:
+    alarms, _diags = _parse_alarms_with_diag(outputs, ref=ref)
+    return alarms
+
+
+def _diag_huawei_buffer(
+    outputs: dict[str, str],
+    *,
+    section: str,
+    input_name: str,
+    matched_lines: list[str],
+    default_tz: Any,
+    invalid_ts_token: str,
+    unknown_line_token: str,
+) -> SectionDiag:
+    if input_name not in outputs:
+        return build_section_diag(
+            section=section,
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=(input_name,),
+            notes=("upstream_not_collected",),
+        )
+    text = _text(outputs, input_name)
+    if text.strip() and is_cli_rejected(text):
+        return build_section_diag(
+            section=section,
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=(input_name,),
+            notes=("cli_reject_in_raw",),
+        )
+    if not text.strip():
+        return build_section_diag(
+            section=section,
+            status=DIAG_STATUS_OK,
+            inputs=(input_name,),
+            parsed_count=0,
+            notes=("valid_empty_response",),
+        )
+    valid_ts, invalid_ts = count_timestamp_outcomes(
+        matched_lines,
+        lambda line: _parse_log_timestamp(line, default_tz),
+    )
+    unmatched_body = 0
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or is_separator_line(line) or _HW_BUF_HDR_RE.match(line):
+            continue
+        if _LOG_TS_RE.search(line):
+            continue
+        unmatched_body += 1
+
+    unknown_lines = invalid_ts + unmatched_body
+    candidate_lines = valid_ts + unknown_lines
+    unknown_tokens: list[str] = []
+    notes_list: list[str] = []
+    if invalid_ts > 0:
+        unknown_tokens.append(invalid_ts_token)
+        notes_list.append("partial_timestamp_parse" if valid_ts > 0 else "timestamps_unparseable")
+    if unmatched_body > 0:
+        unknown_tokens.append(unknown_line_token)
+        notes_list.append("unrecognized_lines_present")
+
+    if candidate_lines == 0:
+        status = DIAG_STATUS_OK
+        notes_list.append("valid_empty_response")
+    elif valid_ts == 0 and unmatched_body > 0 and invalid_ts == 0:
+        status = DIAG_STATUS_PARSE_FAILED
+        notes_list.append("required_structure_missing")
+    elif unknown_lines > 0:
+        status = DIAG_STATUS_PARSE_PARTIAL
+    else:
+        status = DIAG_STATUS_OK
+
+    return build_section_diag(
+        section=section,
+        status=status,
+        inputs=(input_name,),
+        candidate_lines=candidate_lines,
+        parsed_lines=valid_ts,
+        unknown_lines=unknown_lines,
+        unknown_tokens=unknown_tokens,
+        parsed_count=valid_ts,
+        notes=notes_list,
+    )
+
+
+def _diag_huawei_active_alarms(outputs: dict[str, str], active_lines: list[str]) -> SectionDiag:
+    if "alarm_active" not in outputs:
+        return build_section_diag(
+            section="alarms",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=_ALARM_INPUTS["alarms"],
+            notes=("upstream_not_collected",),
+        )
+    text = _text(outputs, "alarm_active")
+    if text.strip() and is_cli_rejected(text):
+        return build_section_diag(
+            section="alarms",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=_ALARM_INPUTS["alarms"],
+            notes=("cli_reject_in_raw",),
+        )
+    if not text.strip():
+        return build_section_diag(
+            section="alarms",
+            status=DIAG_STATUS_OK,
+            inputs=_ALARM_INPUTS["alarms"],
+            parsed_count=0,
+            notes=("valid_empty_response",),
+        )
+    if re.search(r"\bNO\s+alarm\b", text, re.I):
+        return build_section_diag(
+            section="alarms",
+            status=DIAG_STATUS_OK,
+            inputs=_ALARM_INPUTS["alarms"],
+            parsed_count=0,
+            notes=("explicit_no_alarm",),
+        )
+    structured_count = 0
+    unknown_lines = 0
+    unknown_tokens: list[str] = []
+    notes_list: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or set(line) <= set("-*="):
+            continue
+        if is_cli_rejected(line) or re.match(r"^[A-J](=/|[A-J/=])", line):
+            continue
+        if _ALARM_ROW_RE.match(line):
+            structured_count += 1
+            if _alarm_level(line) is None:
+                unknown_tokens.append("unrecognized_alarm_severity")
+        else:
+            unknown_lines += 1
+            unknown_tokens.append("unrecognized_alarm_line")
+            notes_list.append("unrecognized_lines_present")
+    candidate_lines = structured_count + unknown_lines
+    if unknown_lines > 0:
+        status = DIAG_STATUS_PARSE_PARTIAL
+    elif unknown_tokens:
+        status = DIAG_STATUS_PARSE_PARTIAL
+    else:
+        status = DIAG_STATUS_OK
+    return build_section_diag(
+        section="alarms",
+        status=status,
+        inputs=_ALARM_INPUTS["alarms"],
+        candidate_lines=candidate_lines,
+        parsed_lines=structured_count,
+        unknown_lines=unknown_lines,
+        unknown_tokens=unknown_tokens,
+        parsed_count=len(active_lines),
+        notes=notes_list,
+    )
+
+
+def _parse_alarms_with_diag(
+    outputs: dict[str, str],
+    *,
+    ref: datetime,
+) -> tuple[dict[str, Any], tuple[SectionDiag, SectionDiag, SectionDiag]]:
     active_lines = _active_alarm_lines(_text(outputs, "alarm_active"))
     trap_lines = matching_lines(_text(outputs, "trapbuffer"), _LOG_TS_RE)
     log_lines = matching_lines(_text(outputs, "logbuffer"), _LOG_TS_RE)
@@ -547,7 +1071,7 @@ def _parse_alarms(outputs: dict[str, str], *, ref: datetime) -> dict[str, Any]:
         lambda line: _parse_log_timestamp(line, default_tz),
         ref,
     )
-    return alarms_payload(
+    payload = alarms_payload(
         active_lines=active_lines,
         trap_count=len(trap_lines),
         log_lines=log_lines,
@@ -558,6 +1082,26 @@ def _parse_alarms(outputs: dict[str, str], *, ref: datetime) -> dict[str, Any]:
         events=recent.events,
         inputs=_ALARM_INPUTS,
     )
+    alarms_diag = _diag_huawei_active_alarms(outputs, active_lines)
+    traps_diag = _diag_huawei_buffer(
+        outputs,
+        section="traps",
+        input_name="trapbuffer",
+        matched_lines=trap_lines,
+        default_tz=default_tz,
+        invalid_ts_token="invalid_trap_timestamp",
+        unknown_line_token="unrecognized_trap_line",
+    )
+    logs_diag = _diag_huawei_buffer(
+        outputs,
+        section="logs",
+        input_name="logbuffer",
+        matched_lines=log_lines,
+        default_tz=default_tz,
+        invalid_ts_token="invalid_log_timestamp",
+        unknown_line_token="unrecognized_log_line",
+    )
+    return payload, (alarms_diag, traps_diag, logs_diag)
 
 
 def _alarm_level(line: str) -> str | None:
@@ -628,9 +1172,22 @@ def _parse_log_timestamp(line: str, default_tz: Any) -> datetime | None:
 
 
 def _parse_clock(outputs: dict[str, str]) -> dict[str, Any]:
+    clock, _clock_diag, _ntp_diag = _parse_clock_with_diag(outputs)
+    return clock
+
+
+def _parse_clock_with_diag(
+    outputs: dict[str, str],
+) -> tuple[dict[str, Any], SectionDiag, SectionDiag]:
     clock_text = _text(outputs, "clock")
     ntp_text = _text(outputs, "ntp")
     ntp_svc_text = _text(outputs, "ntp_service")
+    ntp_used_primary = bool(ntp_text.strip()) and not is_cli_rejected(ntp_text)
+    ntp_used_fallback = (
+        not ntp_used_primary
+        and bool(ntp_svc_text.strip())
+        and not is_cli_rejected(ntp_svc_text)
+    )
     ntp_used = ntp_text.strip() or ntp_svc_text.strip()
 
     device_time = None
@@ -667,10 +1224,87 @@ def _parse_clock(outputs: dict[str, str]) -> dict[str, Any]:
             bits.append(f"ref={ref}")
         detail = "; ".join(bits) if bits else ntp_used.strip().splitlines()[0][:200]
 
-    return {
+    clock_result = {
         "device_time": device_time,
         "timezone": timezone_name,
         "ntp_synchronized": synced,
         "ntp_detail": detail,
         "inputs": section_inputs(_CLOCK_INPUTS),
     }
+
+    if not clock_text.strip() or is_cli_rejected(clock_text):
+        clock_diag = build_section_diag(
+            section="clock",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=("clock",),
+            notes=("cli_reject_in_raw",) if clock_text.strip() and is_cli_rejected(clock_text) else (),
+        )
+    elif device_time is None:
+        clock_diag = build_section_diag(
+            section="clock",
+            status=DIAG_STATUS_PARSE_FAILED,
+            inputs=("clock",),
+            candidate_lines=1,
+            parsed_lines=0,
+            unknown_lines=1,
+            unknown_tokens=("unrecognized_clock_line",),
+            parsed_count=0,
+            notes=("required_structure_missing",),
+        )
+    elif timezone_name is None:
+        clock_diag = build_section_diag(
+            section="clock",
+            status=DIAG_STATUS_FIELD_MISSING,
+            inputs=("clock",),
+            candidate_lines=1,
+            parsed_lines=1,
+            parsed_count=1,
+            notes=("optional_field_missing",),
+        )
+    else:
+        clock_diag = build_section_diag(
+            section="clock",
+            status=DIAG_STATUS_OK,
+            inputs=("clock",),
+            candidate_lines=1,
+            parsed_lines=1,
+            parsed_count=1,
+        )
+
+    if not ntp_used_primary and not ntp_used_fallback:
+        any_rej = (
+            (bool(ntp_text.strip()) and is_cli_rejected(ntp_text))
+            or (bool(ntp_svc_text.strip()) and is_cli_rejected(ntp_svc_text))
+        )
+        ntp_diag = build_section_diag(
+            section="ntp",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=_CLOCK_INPUTS["ntp"],
+            notes=("cli_reject_in_raw",) if any_rej else (),
+        )
+    elif synced is None:
+        ntp_diag = build_section_diag(
+            section="ntp",
+            status=DIAG_STATUS_PARSE_FAILED,
+            inputs=_CLOCK_INPUTS["ntp"],
+            candidate_lines=1,
+            parsed_lines=0,
+            unknown_lines=1,
+            unknown_tokens=("unrecognized_ntp_state",),
+            parsed_count=0,
+            fallback_fields=("ntp",) if ntp_used_fallback else (),
+            notes=("required_structure_missing", *(["fallback_source_used"] if ntp_used_fallback else [])),
+        )
+    else:
+        ntp_diag = build_section_diag(
+            section="ntp",
+            status=DIAG_STATUS_OK,
+            inputs=_CLOCK_INPUTS["ntp"],
+            candidate_lines=1,
+            parsed_lines=1,
+            parsed_count=1,
+            fallback_fields=("ntp",) if ntp_used_fallback else (),
+            notes=("fallback_source_used",) if ntp_used_fallback else (),
+        )
+
+    return clock_result, clock_diag, ntp_diag

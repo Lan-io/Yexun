@@ -6,31 +6,68 @@ import re
 from typing import Any
 
 from aion.cli_reject import is_cli_rejected
+from aion.parsers._common import is_separator_line
 from aion.parsers._ports import physical_port_counts
+from aion.parsers.diagnostics import (
+    DIAG_STATUS_FIELD_MISSING,
+    DIAG_STATUS_NOT_EVALUATED,
+    DIAG_STATUS_OK,
+    DIAG_STATUS_PARSE_FAILED,
+    DIAG_STATUS_PARSE_PARTIAL,
+    SectionDiag,
+    build_section_diag,
+)
+
+_MANUINFO_HDR_RE = re.compile(r"^(?:Slot|Chassis|Subslot|MPU|LPU)\b", re.IGNORECASE)
 
 
-def parse_h3c_basic(raw_outputs: dict[str, str]) -> dict[str, Any]:
+def parse_h3c_basic(
+    raw_outputs: dict[str, str],
+    *,
+    diagnostics: list[SectionDiag] | None = None,
+) -> dict[str, Any]:
     """
     Parse raw command outputs into structured identity / resources / interfaces.
 
     Missing or unparseable fields become null; never raises on format mismatch.
+    When ``diagnostics`` is provided, appends one ``SectionDiag`` per section
+    without altering the returned business payload.
     """
     version_text = raw_outputs.get("version", "") or ""
     manuinfo_text = raw_outputs.get("device_manuinfo", "") or ""
     cpu_text = raw_outputs.get("cpu", "") or ""
     mem_text = raw_outputs.get("memory", "") or ""
     # Prefer whichever interface table actually returned data (CMW7 vs CMW5 syntax).
-    if_text = _pick_interface_text(
-        raw_outputs.get("interface_brief", "") or "",
-        raw_outputs.get("brief_interface", "") or "",
+    if_brief = raw_outputs.get("interface_brief", "") or ""
+    brief_if = raw_outputs.get("brief_interface", "") or ""
+    if_text = _pick_interface_text(if_brief, brief_if)
+    if_used_fallback = (
+        bool(brief_if.strip())
+        and not is_cli_rejected(brief_if)
+        and (not if_brief.strip() or is_cli_rejected(if_brief))
+        and if_text is brief_if
     )
 
-    identity = _parse_identity(version_text, manuinfo_text)
+    identity, id_diag = _parse_identity_with_diag(version_text, manuinfo_text)
+    cpu, cpu_diag = _parse_cpu_with_diag(cpu_text)
+    memory, mem_diag = _parse_memory_with_diag(mem_text)
+    interfaces, if_diag = _parse_interface_brief_with_diag(
+        if_text,
+        inputs=("interface_brief", "brief_interface"),
+        used_fallback=if_used_fallback,
+        any_rejected=(
+            (bool(if_brief.strip()) and is_cli_rejected(if_brief))
+            or (bool(brief_if.strip()) and is_cli_rejected(brief_if))
+        ),
+    )
+
+    if diagnostics is not None:
+        diagnostics.extend((id_diag, cpu_diag, mem_diag, if_diag))
+
     resources = {
-        "cpu": _parse_cpu(cpu_text),
-        "memory": _parse_memory(mem_text),
+        "cpu": cpu,
+        "memory": memory,
     }
-    interfaces = _parse_interface_brief(if_text)
 
     return {
         "identity": identity,
@@ -80,6 +117,11 @@ def _pick_interface_text(*candidates: str) -> str:
 
 
 def _parse_identity(version_text: str, manuinfo_text: str) -> dict[str, Any]:
+    identity, _diag = _parse_identity_with_diag(version_text, manuinfo_text)
+    return identity
+
+
+def _parse_identity_with_diag(version_text: str, manuinfo_text: str) -> tuple[dict[str, Any], SectionDiag]:
     identity: dict[str, Any] = {
         "hostname": None,
         "model": None,
@@ -89,6 +131,7 @@ def _parse_identity(version_text: str, manuinfo_text: str) -> dict[str, Any]:
         "serial_number": None,
         "serial_numbers": [],
     }
+    fallbacks: list[str] = []
 
     # H3C Comware Software, Version 7.1.070, Release 2612P06
     # Comware Software, Version 5.20, Release 2208
@@ -110,6 +153,7 @@ def _parse_identity(version_text: str, manuinfo_text: str) -> dict[str, Any]:
         )
         if m:
             identity["software_version"] = m.group(1).strip()
+            fallbacks.append("software_version")
 
     # Uptime: "H3C S10506 uptime is 10 weeks, 2 days, 3 hours, 4 minutes"
     # or "uptime is ..."
@@ -128,6 +172,7 @@ def _parse_identity(version_text: str, manuinfo_text: str) -> dict[str, Any]:
         m = re.search(r"uptime is\s+(.+)$", version_text, re.IGNORECASE | re.MULTILINE)
         if m:
             identity["uptime"] = m.group(1).strip()
+            fallbacks.append("uptime")
 
     # Model from version lines: "H3C S10506" / "Switch S10506"
     if not identity["model"]:
@@ -138,6 +183,7 @@ def _parse_identity(version_text: str, manuinfo_text: str) -> dict[str, Any]:
         )
         if m:
             identity["model"] = m.group(1).strip()
+            fallbacks.append("model")
 
     # Serial numbers from display device manuinfo
     # DEVICE_SERIAL_NUMBER : 210235A2J...
@@ -152,6 +198,7 @@ def _parse_identity(version_text: str, manuinfo_text: str) -> dict[str, Any]:
             cleaned = found.strip().rstrip(",")
             if cleaned and cleaned.upper() not in ("N/A", "NONE", "NULL") and cleaned not in serials:
                 serials.append(cleaned)
+    serial_from_manu = bool(serials)
 
     # Also try version text for serial
     for found in re.findall(
@@ -162,22 +209,116 @@ def _parse_identity(version_text: str, manuinfo_text: str) -> dict[str, Any]:
         cleaned = found.strip().rstrip(",")
         if cleaned and cleaned not in serials:
             serials.append(cleaned)
+    if serials and not serial_from_manu:
+        fallbacks.append("serial_number")
 
     identity["serial_numbers"] = serials
     if serials:
         identity["serial_number"] = serials[0]
 
-    return identity
+    # Diagnostics
+    ver_blank = not version_text.strip()
+    ver_rejected = not ver_blank and is_cli_rejected(version_text)
+    manu_blank = not manuinfo_text.strip()
+    manu_rejected = not manu_blank and is_cli_rejected(manuinfo_text)
+    inputs = ("version", "device_manuinfo")
+    field_count = sum(
+        1 for k in ("model", "software_version", "uptime", "serial_number") if identity.get(k)
+    )
+
+    if (ver_blank or ver_rejected) and (manu_blank or manu_rejected):
+        notes = ("cli_reject_in_raw",) if (ver_rejected or manu_rejected) else ()
+        return identity, build_section_diag(
+            section="identity",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=inputs,
+            notes=notes,
+        )
+
+    manu_matched = 0
+    manu_unknown = 0
+    if not manu_blank and not manu_rejected:
+        for raw in manuinfo_text.splitlines():
+            line = raw.strip()
+            if not line or is_separator_line(line) or _MANUINFO_HDR_RE.match(line):
+                continue
+            if ":" in line or "：" in line:
+                manu_matched += 1
+            else:
+                manu_unknown += 1
+
+    unknown_tokens: list[str] = []
+    notes_list: list[str] = []
+    if manu_unknown > 0:
+        unknown_tokens.append("unrecognized_identity_line")
+        notes_list.append("unrecognized_lines_present")
+    if fallbacks:
+        notes_list.append("fallback_source_used")
+
+    version_fields = sum(1 for k in ("model", "software_version", "uptime") if identity.get(k))
+    parsed_lines = version_fields + manu_matched
+    unknown_lines = manu_unknown
+    candidate_lines = parsed_lines + unknown_lines
+
+    if ver_blank or ver_rejected:
+        if ver_rejected:
+            notes_list.append("cli_reject_in_raw")
+        if manu_unknown > 0:
+            status = DIAG_STATUS_PARSE_PARTIAL
+        else:
+            status = DIAG_STATUS_FIELD_MISSING
+            notes_list.append("optional_field_missing")
+    elif not identity["software_version"]:
+        if not identity["model"] and not identity["uptime"]:
+            status = DIAG_STATUS_PARSE_FAILED
+            unknown_lines = max(unknown_lines, 1)
+            candidate_lines = max(candidate_lines, unknown_lines)
+            unknown_tokens.append("unrecognized_identity_line")
+            notes_list.append("required_structure_missing")
+        else:
+            status = DIAG_STATUS_PARSE_PARTIAL
+            notes_list.append("required_structure_missing")
+    elif unknown_lines > 0:
+        status = DIAG_STATUS_PARSE_PARTIAL
+    elif not identity["model"] or not identity["uptime"] or not identity["serial_number"]:
+        status = DIAG_STATUS_FIELD_MISSING
+        notes_list.append("optional_field_missing")
+    else:
+        status = DIAG_STATUS_OK
+
+    return identity, build_section_diag(
+        section="identity",
+        status=status,
+        inputs=inputs,
+        candidate_lines=candidate_lines,
+        parsed_lines=parsed_lines,
+        unknown_lines=unknown_lines,
+        unknown_tokens=unknown_tokens,
+        parsed_count=field_count,
+        fallback_fields=fallbacks,
+        notes=notes_list,
+    )
 
 
 def _parse_cpu(text: str) -> dict[str, Any]:
+    result, _diag = _parse_cpu_with_diag(text)
+    return result
+
+
+def _parse_cpu_with_diag(text: str) -> tuple[dict[str, Any], SectionDiag]:
     result: dict[str, Any] = {
         "system_cpu_usage_percent": None,
         "details": [],
         "raw_summary": None,
     }
-    if not text.strip():
-        return result
+    if not text.strip() or is_cli_rejected(text):
+        notes = ("cli_reject_in_raw",) if text.strip() and is_cli_rejected(text) else ()
+        return result, build_section_diag(
+            section="cpu",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=("cpu",),
+            notes=notes,
+        )
 
     # Prefer "N% in last 5 seconds" (Comware multi-slot style)
     five_sec = re.findall(
@@ -242,10 +383,35 @@ def _parse_cpu(text: str) -> dict[str, Any]:
         if len(result["details"]) >= 20:
             break
 
-    return result
+    if result["system_cpu_usage_percent"] is None:
+        return result, build_section_diag(
+            section="cpu",
+            status=DIAG_STATUS_PARSE_FAILED,
+            inputs=("cpu",),
+            candidate_lines=1,
+            parsed_lines=0,
+            unknown_lines=1,
+            unknown_tokens=("unrecognized_cpu_line",),
+            parsed_count=0,
+            notes=("required_structure_missing",),
+        )
+    matched = max(1, len(result["details"]), len(five_sec))
+    return result, build_section_diag(
+        section="cpu",
+        status=DIAG_STATUS_OK,
+        inputs=("cpu",),
+        candidate_lines=matched,
+        parsed_lines=matched,
+        parsed_count=1,
+    )
 
 
 def _parse_memory(text: str) -> dict[str, Any]:
+    result, _diag = _parse_memory_with_diag(text)
+    return result
+
+
+def _parse_memory_with_diag(text: str) -> tuple[dict[str, Any], SectionDiag]:
     result: dict[str, Any] = {
         "memory_using_percent": None,
         "total": None,
@@ -254,8 +420,16 @@ def _parse_memory(text: str) -> dict[str, Any]:
         "raw_summary": None,
         "slots": [],
     }
-    if not text.strip():
-        return result
+    if not text.strip() or is_cli_rejected(text):
+        notes = ("cli_reject_in_raw",) if text.strip() and is_cli_rejected(text) else ()
+        return result, build_section_diag(
+            section="memory",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=("memory",),
+            notes=notes,
+        )
+
+    fallbacks: list[str] = []
 
     # Comware 7 multi-slot style (KB):
     #   Mem:  Total  Used  Free  Shared  Buffers  Cached  FreeRatio
@@ -296,7 +470,14 @@ def _parse_memory(text: str) -> dict[str, Any]:
             f"slots={len(mem_rows)} max_using={result['memory_using_percent']}% "
             f"total={sum_total}KB used={sum_used}KB"
         )
-        return result
+        return result, build_section_diag(
+            section="memory",
+            status=DIAG_STATUS_OK,
+            inputs=("memory",),
+            candidate_lines=len(mem_rows),
+            parsed_lines=len(mem_rows),
+            parsed_count=len(mem_rows),
+        )
 
     # FreeRatio / Used Rate style (single value)
     for pat in (
@@ -333,6 +514,7 @@ def _parse_memory(text: str) -> dict[str, Any]:
                     # from them instead of guessing whether the last column is a
                     # free or a used ratio ("> 50 means free" inverted a busy box).
                     result["memory_using_percent"] = round(used * 100.0 / total, 2)
+                    fallbacks.append("memory_using_percent")
                 elif "freeratio" in text.lower():
                     result["memory_using_percent"] = round(100.0 - last_pct, 2)
                 else:
@@ -375,13 +557,59 @@ def _parse_memory(text: str) -> dict[str, Any]:
             used_n = float(re.match(r"[\d.]+", str(result["used"])).group(0))  # type: ignore[union-attr]
             if total_n > 0:
                 result["memory_using_percent"] = round(used_n / total_n * 100.0, 2)
+                fallbacks.append("memory_using_percent")
         except (AttributeError, ValueError, ZeroDivisionError):
             pass
 
-    return result
+    notes_list = ["fallback_source_used"] if fallbacks else []
+    if result["memory_using_percent"] is None:
+        return result, build_section_diag(
+            section="memory",
+            status=DIAG_STATUS_PARSE_FAILED,
+            inputs=("memory",),
+            candidate_lines=1,
+            parsed_lines=0,
+            unknown_lines=1,
+            unknown_tokens=("unrecognized_memory_line",),
+            parsed_count=0,
+            notes=("required_structure_missing",),
+        )
+    if result["total"] is None or result["used"] is None:
+        notes_list.append("optional_field_missing")
+        return result, build_section_diag(
+            section="memory",
+            status=DIAG_STATUS_FIELD_MISSING,
+            inputs=("memory",),
+            candidate_lines=1,
+            parsed_lines=1,
+            parsed_count=1,
+            fallback_fields=fallbacks,
+            notes=notes_list,
+        )
+    return result, build_section_diag(
+        section="memory",
+        status=DIAG_STATUS_OK,
+        inputs=("memory",),
+        candidate_lines=1,
+        parsed_lines=1,
+        parsed_count=1,
+        fallback_fields=fallbacks,
+        notes=notes_list,
+    )
 
 
 def _parse_interface_brief(text: str) -> dict[str, Any]:
+    result, _diag = _parse_interface_brief_with_diag(text)
+    return result
+
+
+def _parse_interface_brief_with_diag(
+    text: str,
+    *,
+    inputs: tuple[str, ...] = ("interface_brief", "brief_interface"),
+    used_fallback: bool = False,
+    any_rejected: bool = False,
+) -> tuple[dict[str, Any], SectionDiag]:
     result: dict[str, Any] = {
         "total": 0,
         "up": 0,
@@ -395,7 +623,13 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
         "interfaces_sample": [],
     }
     if not text.strip() or is_cli_rejected(text):
-        return result
+        notes = ("cli_reject_in_raw",) if (any_rejected or (text.strip() and is_cli_rejected(text))) else ()
+        return result, build_section_diag(
+            section="interfaces",
+            status=DIAG_STATUS_NOT_EVALUATED,
+            inputs=inputs,
+            notes=notes,
+        )
 
     lines = text.splitlines()
     data_lines: list[str] = []
@@ -433,6 +667,13 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
 
     up = down = admin_down = other = 0
     sample: list[dict[str, Any]] = []
+    parsed_lines = 0
+    unknown_lines = 0
+    unknown_tokens: list[str] = []
+    notes_list: list[str] = []
+    fallbacks = ("interfaces",) if used_fallback else ()
+    if used_fallback:
+        notes_list.append("fallback_source_used")
 
     for line in data_lines:
         parts = line.split()
@@ -468,6 +709,18 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
             other += 1
             state = "other"
 
+        if not is_separator_line(line):
+            if len(parts) < 2:
+                unknown_lines += 1
+                unknown_tokens.append("unrecognized_interface_row")
+                notes_list.append("unrecognized_lines_present")
+            elif state == "other":
+                unknown_lines += 1
+                unknown_tokens.append("unknown_interface_state")
+                notes_list.append("unrecognized_lines_present")
+            else:
+                parsed_lines += 1
+
         sample.append({"name": name, "state": state, "line": line})
 
     total = up + down + admin_down + other
@@ -482,4 +735,26 @@ def _parse_interface_brief(text: str) -> dict[str, Any]:
             "interfaces_sample": sample,
         }
     )
-    return result
+    candidate_lines = parsed_lines + unknown_lines
+    if total == 0:
+        status = DIAG_STATUS_PARSE_FAILED
+        candidate_lines = max(candidate_lines, 1)
+        unknown_lines = max(unknown_lines, 1)
+        unknown_tokens.append("unrecognized_interface_row")
+        notes_list.append("required_structure_missing")
+    elif unknown_lines > 0:
+        status = DIAG_STATUS_PARSE_PARTIAL
+    else:
+        status = DIAG_STATUS_OK
+    return result, build_section_diag(
+        section="interfaces",
+        status=status,
+        inputs=inputs,
+        candidate_lines=candidate_lines,
+        parsed_lines=parsed_lines,
+        unknown_lines=unknown_lines,
+        unknown_tokens=unknown_tokens,
+        parsed_count=total,
+        fallback_fields=fallbacks,
+        notes=notes_list,
+    )

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from aion.parsers.diagnostics import SectionDiag
 from aion.parsers.dptech_basic import parse_dptech_basic
 from aion.parsers.dptech_standard import (
     parse_dptech_standard,
@@ -66,15 +67,16 @@ class DPtechPlugin:
         software: str | None = None,
         *,
         commands: Sequence[CollectCommand] | None = None,
+        diagnostics: list[SectionDiag] | None = None,
     ) -> dict[str, Any]:
         # No DPtech series chain is registered. The arguments are accepted so
         # collect can pass the inventory model, recorded software, and planned
         # command table to every plugin. This plugin does not read them.
         _ = model, software, commands
         if profile == "basic":
-            return parse_dptech_basic(raw_outputs)
+            return parse_dptech_basic(raw_outputs, diagnostics=diagnostics)
         if profile == "standard":
-            return parse_dptech_standard(raw_outputs)
+            return parse_dptech_standard(raw_outputs, diagnostics=diagnostics)
         return {}
 
     def skip_reason(self, profile: str, device_type: str | None = None) -> str | None:
