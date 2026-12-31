@@ -847,6 +847,15 @@ p.hold-run {
   color: var(--ink);
 }
 
+@media (min-width: 2200px) {
+  .risks {
+    grid-template-columns: minmax(400px, 28%) minmax(0, 1fr);
+  }
+  .risk-stage header p,
+  .risk-where {
+    max-width: var(--measure);
+  }
+}
 @media (max-width: 1240px) {
   .risks {
     grid-template-columns: 340px minmax(0, 1fr);

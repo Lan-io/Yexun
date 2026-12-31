@@ -1001,8 +1001,64 @@
   cursor: pointer;
   touch-action: pan-y;
 }
+[data-narrow] .matrix-cells {
+  pointer-events: none;
+}
 .matrix-cells svg {
   display: block;
+  pointer-events: none;
+}
+.matrix-hits {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.matrix-hit {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+}
+.matrix-hit[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.matrix-pick {
+  margin: 8px 14px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink);
+}
+/* Phone: the 30-night cells cannot be 24px and still fit. A device, then a night, on a fingertip. */
+.matrix-hand {
+  margin: 8px 14px 0;
+}
+.matrix-hand-devices,
+.matrix-finger {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.matrix-hand-devices + .matrix-finger {
+  margin-top: 8px;
+}
+.matrix-hand button {
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: transparent;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.matrix-hand button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 .matrix-night {
   animation: appear 0.4s backwards;
@@ -1227,6 +1283,34 @@
     height: 42px;
     font-size: 36px;
     line-height: 42px;
+  }
+}
+/* From here the page is already wider than 1920. Keep the 1640px type and stage:
+   a short 32:9 picture must not grow them again just because the width matches 5K2K.
+   Reading lines stay a measure; the 30-night cells are capped in Matrix.tsx. */
+@media (min-width: 2200px) {
+  .lead p,
+  .focus header p,
+  .ai-text {
+    max-width: var(--measure);
+  }
+  .board > .matrix {
+    grid-column: span 12;
+  }
+  /* The card is the drawing. A wider card with a 960px plot inside leaves an empty band. */
+  .board > .runs {
+    grid-column: span 12;
+    max-width: 960px;
+    justify-self: start;
+  }
+}
+/* The 30-night cells stop at 32px, so the matrix card stays about that wide.
+   The run card stays on the 960px cap above; spare columns are page ground, not an empty card. */
+@media (min-width: 3300px) {
+  .board > .matrix {
+    grid-column: span 8;
+    max-width: 1220px;
+    justify-self: start;
   }
 }
 @media (max-width: 1340px) {
