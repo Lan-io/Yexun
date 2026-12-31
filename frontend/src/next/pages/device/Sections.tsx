@@ -23,8 +23,10 @@ import {
   type PortRow,
 } from "../../lib/device";
 import { portKey, portState, PORT_TEXT, type PortState } from "../../lib/panel";
+import { deviceCopyText } from "../../lib/loop";
 import { HOME } from "../../lib/sections";
 import { faultText } from "../../lib/wording";
+import { CopyButton } from "../../parts/CopyButton";
 import { Severity } from "../../parts/Severity";
 import { Table, type Column } from "../../parts/Table";
 import { useNext } from "../../state";
@@ -418,7 +420,13 @@ function Identity({ device, identity, from }: { device: DevicePayload; identity:
   ];
   const tags = card.tags.join("、");
   const asset: [string, ReactNode][] = [
-    ["设备编号", <span className="mono">{card.device_id}</span>],
+    [
+      "设备编号",
+      <span className="id-copy mono">
+        {card.device_id}
+        <CopyButton text={deviceCopyText(card.device_id)} label={`复制设备编号 ${card.device_id}`} />
+      </span>,
+    ],
     ["管理地址", <span className="mono">{say(card.management_ip)}</span>],
     ["站点", say(card.site)],
     ["类型和角色", `${typeLabel(card.device_type)}，${roleLabel(card.role)}`],

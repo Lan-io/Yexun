@@ -216,7 +216,7 @@
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
-.risk h1:focus {
+.risk h1:focus:not(:focus-visible) {
   outline: 0;
 }
 .risk-stage header p {
@@ -234,7 +234,10 @@
 .risk-acts {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+  max-width: 100%;
 }
 .risk-acts .btn {
   height: 32px;

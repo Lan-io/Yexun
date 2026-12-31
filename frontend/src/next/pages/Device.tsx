@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, useResource } from "../../api/client";
 import type { DevicePayload, DeviceTrendPayload, RiskNightsPayload, TimelinePayload } from "../../api/types";
@@ -7,6 +7,7 @@ import { gapsOf, lastCollected, membersOf, portFaults } from "../lib/device";
 import { kindName, vendorName } from "../lib/find";
 import { bandsOf, riskBand, type Night } from "../lib/nights";
 import { buildOverview, type FleetRow, type Overview } from "../lib/overview";
+import { showFocus } from "../lib/keys";
 import { HOME } from "../lib/sections";
 import { Empty, Loading, Missing } from "../parts/Notes";
 import { useEdgeLight } from "../parts/useEdgeLight";
@@ -101,7 +102,11 @@ function Page({ device, view, open, onOpen }: { device: DevicePayload; view: Ove
     [at, points, nights, setDate],
   );
   const page = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   useEdgeLight(page);
+  useEffect(() => {
+    if (document.activeElement === document.body) showFocus(title.current);
+  }, []);
   const lost = (timeline.error ?? trend.error) as Error | null;
   const name = card.hostname ?? id;
   return (
@@ -110,7 +115,7 @@ function Page({ device, view, open, onOpen }: { device: DevicePayload; view: Ove
         head={
           <header>
             <div>
-              <h1>
+              <h1 ref={title} tabIndex={-1}>
                 {name} <span>({card.management_ip ?? "—"})</span>
               </h1>
               <p>{[[vendorName(card.vendor), card.model].filter(Boolean).join(" "), kindName(card), members?.badge].filter(Boolean).join("，")}</p>

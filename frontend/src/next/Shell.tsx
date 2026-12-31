@@ -14,13 +14,23 @@ import { DawnMark, Mark } from "./parts/Mark";
 import { Empty, Loading, Missing } from "./parts/Notes";
 import { useDismiss } from "./parts/useDismiss";
 import { useScrollPlace } from "./parts/useScrollPlace";
+import { shortcutBlocked, shortcutState } from "./lib/keys";
 import { useNext } from "./state";
 
 /** On a phone these four sit in the bottom bar; the rest is under 更多. */
 const BAR: SectionKey[] = ["overview", "risks", "collect", "backups"];
 
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const hear = () => setOn(media.matches);
+    hear();
+    media.addEventListener("change", hear);
+    return () => media.removeEventListener("change", hear);
+  }, [query]);
+  return on;
+}
 
 /** A narrow bar of icons, the bar of the night on top, and the page. */
 export function Shell() {
@@ -35,6 +45,9 @@ export function Shell() {
   };
   const other = visible(OTHER, access.admin);
   const name = [...MAIN, ...OTHER].find((section) => section.key === current)?.name;
+  const room = useMedia("(min-width: 1024px)");
+  const [preferNames, setPreferNames] = useState<boolean | null>(null);
+  const named = preferNames ?? room;
 
   // Several device pages may be open side by side: each tab says which device it is.
   const deviceId = /^\/device\/([^/]+)/.exec(pathname.slice(HOME.length))?.[1];
@@ -49,8 +62,7 @@ export function Shell() {
   const { older, newer } = useMemo(() => neighbours(days, date ?? ""), [days, date]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
-      if (event.target instanceof Element && event.target.closest("[role=dialog]")) return;
+      if (shortcutBlocked(shortcutState(event))) return;
       const to = event.key === "[" ? older : event.key === "]" ? newer : null;
       if (to) setDate(to);
     };
@@ -66,23 +78,29 @@ export function Shell() {
   const board = home || arch || device || current === "risks" || ["holds", "history", "collect", "backups", "ask", "accounts"].includes(current ?? "");
   const personal = <Personal theme={theme} onTheme={toggleTheme} />;
   return (
-    <div className="app">
+    <div className="app" data-rail={named ? "named" : "icons"}>
       <a className="skip" href="#sheet">
         跳到正文
       </a>
-      <aside className="rail">
+      <aside className="rail" data-named={named || undefined}>
         <Brand />
         <nav className="menu" aria-label="主导航">
           {MAIN.map((section) => (
-            <Entry key={section.key} section={section} current={current} tip />
+            <Entry key={section.key} section={section} current={current} tip={!named} />
           ))}
         </nav>
         <nav className="menu" aria-label="其他">
           {other.map((section) => (
-            <Entry key={section.key} section={section} current={current} tip />
+            <Entry key={section.key} section={section} current={current} tip={!named} />
           ))}
         </nav>
-        <Account>{personal}</Account>
+        <div className="rail-foot">
+          <button type="button" className="rail-fold" aria-pressed={named} aria-label={named ? "收起导航文字" : "显示导航文字"} onClick={() => setPreferNames(!named)}>
+            {named ? "收起" : "文字"}
+          </button>
+          <Help named={named} />
+          <Account>{personal}</Account>
+        </div>
       </aside>
       <div className="stage">
         <TopBar name={name} home={device} />
@@ -111,6 +129,7 @@ export function Shell() {
             <Entry key={section.key} section={section} current={current} />
           ))}
           <hr />
+          <Help menu />
           {personal}
         </More>
       </nav>
@@ -124,6 +143,46 @@ function Brand() {
     <Link className="brand" to={link(HOME)} aria-label="夜巡，回到总览">
       <Mark />
     </Link>
+  );
+}
+
+/** The legend and the shortcut sheet. In the rail, and again under 更多 on a phone. Not another page. */
+function Help({ menu = false, named = false }: { menu?: boolean; named?: boolean }) {
+  const { pathname } = useLocation();
+  const box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (box.current?.open) box.current.open = false;
+  }, [pathname]);
+  return (
+    <details
+      className={menu ? "menu-help" : "rail-help"}
+      ref={box}
+      onToggle={(event) => {
+        const node = event.currentTarget;
+        if (node.open) node.setAttribute("data-popup", "");
+        else node.removeAttribute("data-popup");
+      }}
+    >
+      <summary>{menu || named ? "图例与快捷键" : "说明"}</summary>
+      <div className={menu ? "menu-sheet" : "rail-sheet"}>
+        <h2>图例</h2>
+        <ul aria-label="图例">
+          <li>橙灯只表示昨夜待处理。</li>
+          <li>斜线表示已挂起。等级仍是 P0–P3。</li>
+        </ul>
+        <h2>快捷键</h2>
+        <ul aria-label="快捷键">
+          <li>
+            <kbd>[</kbd> <kbd>]</kbd> 上一夜、下一夜
+          </li>
+          <li>总览矩阵：方向键、Home、End。Enter 先选中，再按一次打开设备。</li>
+          <li>历史图表：方向键选择日期，Enter 打开这一夜。</li>
+          <li>
+            历史列表：<kbd>j</kbd> <kbd>k</kbd> 上下移动，Enter 打开。
+          </li>
+        </ul>
+      </div>
+    </details>
   );
 }
 

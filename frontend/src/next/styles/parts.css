@@ -894,6 +894,19 @@ button.chassis-note:is([aria-pressed="true"], :hover) {
   flex-wrap: wrap;
   gap: 6px;
 }
+.risk-lines li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.risk-jump {
+  padding: 3px 6px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .risk-lines button {
   display: flex;
   align-items: center;

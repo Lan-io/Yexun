@@ -95,7 +95,7 @@ function Body({
       <RiskList book={book} shown={shown} current={item?.id ?? null} chosen={at !== null} filter={filter} onFilter={onFilter} />
       {item ? (
         // A hold starts today, so it can only be set on the newest night.
-        <Detail key={`${item.id} ${date}`} item={item} view={view} onHold={access.admin && date === latest ? setAsk : null} />
+        <Detail key={`${item.id} ${date}`} item={item} view={view} landed={at !== null} onHold={access.admin && date === latest ? setAsk : null} />
       ) : (
         <Absent key={`${at} ${date}`} at={at ?? ""} fleet={fleet} lost={book.unconfirmed.find((risk) => risk.id === at)} />
       )}

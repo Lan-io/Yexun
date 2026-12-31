@@ -1,7 +1,9 @@
+import { Link } from "react-router";
 import type { DevicePayload } from "../../../api/types";
 import { isHot } from "../../lib/board";
 import { monthDay } from "../../lib/dates";
 import { missingRiskPorts, portsCut, quietNote, unparsedView } from "../../lib/device";
+import { riskDetailPath } from "../../lib/loop";
 import type { Night } from "../../lib/nights";
 import { holdText, rank, replacedText, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
 import { Missing } from "../../parts/Notes";
@@ -92,7 +94,9 @@ function Problem({
   word: string;
   onPick: (key: string) => void;
 }) {
+  const { link } = useNext();
   const { hold } = line;
+  const code = line.row.code;
   const age = line.fresh && !line.held ? `${word}新增` : line.days !== null ? `已持续 ${line.days} 夜` : "";
   const added = line.addedPorts > 0 ? `${word}新增 ${line.addedPorts} 个端口` : line.held ? "" : replacedText(line);
   const missing = cut ? missingRiskPorts(device, line.row.ports?.length ? line.row.ports : line.row.port ? [line.row.port] : []) : [];
@@ -127,6 +131,11 @@ function Problem({
       {hold && (hold.state === "active" || line.due) && (
         <p className="problems-hold">
           {line.due ? "挂起已到期" : "已挂起"}：{holdText(hold)}
+        </p>
+      )}
+      {code && (
+        <p className="problems-jump">
+          <Link to={link(riskDetailPath(line.row.device_id, code))}>风险详情</Link>
         </p>
       )}
       {open && (impact || recommendation) && (

@@ -5,7 +5,7 @@ import { isHot } from "../../lib/board";
 import { facts } from "../../lib/device";
 import type { RiskLine } from "../../lib/overview";
 import { buildPanel, type Part } from "../../lib/panel";
-import { HOME } from "../../lib/sections";
+import { backupDevicePath } from "../../lib/loop";
 import { PartIcon } from "../../parts/PartIcon";
 import { useNext } from "../../state";
 
@@ -29,7 +29,7 @@ export function Hardware({ device, lines, points, ghost }: { device: DevicePaylo
     return !ELSEWHERE.has(name) && (!kind || !known.has(kind) || fact.text === "未评估");
   });
   return (
-    <section className="pane hardware">
+    <section className="pane hardware" id="hardware">
       <h2>硬件与配置</h2>
       {units.map((unit) => (
         <div key={unit.key} className="hardware-unit">
@@ -60,7 +60,7 @@ export function Hardware({ device, lines, points, ghost }: { device: DevicePaylo
             <dt>{name}</dt>
             <dd data-bad={fact.bad || undefined}>
               {name === "配置备份" ? (
-                <Link to={link(`${HOME}/backups`)} title={fact.more}>
+                <Link to={link(backupDevicePath(device.card.device_id, device.date))} title={fact.more}>
                   {fact.text}
                 </Link>
               ) : (

@@ -1,9 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, useResource } from "../../api/client";
 import type { TimelinePayload } from "../../api/types";
 import { monthDay } from "../lib/dates";
 import { EXTRA, filesOf, heldLevels, historyNights, periodText, rateFloor, recordsOf, type HistoryNight } from "../lib/history";
+import { historyShortcut, shortcutState, showFocus } from "../lib/keys";
+import { deviceDetailPath, deviceParam } from "../lib/loop";
 import { buildOverview } from "../lib/overview";
 import { HOME } from "../lib/sections";
 import { durationText } from "../lib/units";
@@ -20,8 +22,13 @@ const FIRST = 10;
 
 /** LAN-247: four figures on one date axis, and a line per night with its two files. */
 export function History() {
-  const { date, firstDay, fleet, latest, setHistoryDays, word } = useNext();
+  const { date, firstDay, fleet, latest, link, setHistoryDays, word } = useNext();
   const [params, setParams] = useSearchParams();
+  const deviceId = deviceParam(params.get("device"));
+  const named = deviceId ? fleet.data?.devices.find((card) => card.device_id === deviceId) : undefined;
+  const jump = useRef<HTMLAnchorElement>(null);
+  const askedDevice = useRef("");
+  const restore = useRef(false);
   const span = params.get("days") === "90" ? 90 : 30;
   const loaded = useResource<TimelinePayload>(date ? api.timeline(date, span) : null);
   // The figures of another night or span never stand under this heading.
@@ -62,12 +69,28 @@ export function History() {
   const held = useMemo(() => (fleet.data && date === latest ? heldLevels(buildOverview(fleet.data, word).rows) : NONE), [fleet.data, date, latest, word]);
   const page = useRef<HTMLDivElement>(null);
   useEdgeLight(page);
+  useEffect(() => {
+    if (!deviceId || !jump.current || askedDevice.current === deviceId) return;
+    askedDevice.current = deviceId;
+    showFocus(jump.current);
+  }, [deviceId, named]);
   const failed = loaded.error ? loaded : fleet.error ? fleet : null;
   return (
     <div className="board history" data-dense={span > 30 || undefined} style={{ "--n": span } as CSSProperties} ref={page}>
       <h1 className="sr">近 {span} 夜</h1>
+      {deviceId && (
+        <p className="history-device">
+          {named ? (
+            <Link className="btn small" ref={jump} to={link(deviceDetailPath(deviceId))}>
+              查看 {named.hostname || deviceId}
+            </Link>
+          ) : (
+            <span>清单里没有设备 {deviceId}</span>
+          )}
+        </p>
+      )}
       {!failed && nights ? (
-        <Nights key={`${date}/${span}`} nights={nights} held={held} onOpen={open} spans={<Spans span={span} onChoose={choose} />} />
+        <Nights key={`${date}/${span}`} nights={nights} held={held} onOpen={open} restore={restore} spans={<Spans span={span} onChoose={choose} />} />
       ) : (
         <section className="pane history-none">
           <Spans span={span} onChoose={choose} />
@@ -93,7 +116,7 @@ function Spans({ span, onChoose }: { span: number; onChoose: (days: number) => v
 }
 
 /** Everything of the nights. A night pointed at in one of the figures is read in all of them. */
-function Nights({ nights, held, onOpen, spans }: { nights: readonly HistoryNight[]; held: readonly number[]; onOpen: (day: string) => void; spans: ReactNode }) {
+function Nights({ nights, held, onOpen, restore, spans }: { nights: readonly HistoryNight[]; held: readonly number[]; onOpen: (day: string) => void; restore: { current: boolean }; spans: ReactNode }) {
   const last = nights.length - 1;
   const [at, setAt] = useState<number | null>(null);
   const pick = useMemo<NightPick>(
@@ -109,16 +132,35 @@ function Nights({ nights, held, onOpen, spans }: { nights: readonly HistoryNight
   );
   return (
     <>
-      <Figures nights={nights} held={held} pick={pick} spans={spans} />
+      <Figures nights={nights} held={held} pick={pick} restore={restore} spans={spans} />
       <Records nights={nights} />
       <Extras nights={nights} at={at ?? last} />
     </>
   );
 }
 
-function Figures({ nights, held, pick, spans }: { nights: readonly HistoryNight[]; held: readonly number[]; pick: NightPick; spans: ReactNode }) {
+function Figures({ nights, held, pick, restore, spans }: { nights: readonly HistoryNight[]; held: readonly number[]; pick: NightPick; restore: { current: boolean }; spans: ReactNode }) {
   const { end } = useNext();
   const { at } = pick;
+  const chart = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!restore.current) return;
+    restore.current = false;
+    showFocus(chart.current);
+  });
+  const onKeyDown = (event: ReactKey<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    const action = historyShortcut(shortcutState(event.nativeEvent), "cell", at ?? -1, nights.length, event.key);
+    if (action.kind !== "cell") return;
+    event.preventDefault();
+    if (action.open) {
+      const night = nights[action.index];
+      if (night && action.index !== nights.length - 1 && !night.before) restore.current = true;
+      pick.onOpen(action.index);
+      return;
+    }
+    pick.onPoint(action.index);
+  };
   const last = nights.length - 1;
   const shown = nights[at ?? last];
   const named = at !== null && at !== last ? at : null;
@@ -133,7 +175,15 @@ function Figures({ nights, held, pick, spans }: { nights: readonly HistoryNight[
   const room = Math.ceil(nights.length / 5);
   const ticks = [0, Math.floor(nights.length / 2), last];
   return (
-    <div className="history-area">
+    <div
+      className="history-area"
+      ref={chart}
+      tabIndex={0}
+      role="group"
+      aria-keyshortcuts="ArrowLeft ArrowRight Home End Enter"
+      aria-label={`近 ${nights.length} 夜。方向键选择日期，Home 和 End 到两端，Enter 打开这一夜。`}
+      onKeyDown={onKeyDown}
+    >
       <section className="pane history-rate">
         <div className="history-row">
           <Reading name="健康设备率" value={shown.rate} unit="%" note={periodText(nights)} />
@@ -299,7 +349,7 @@ function Records({ nights }: { nights: readonly HistoryNight[] }) {
       key: "date",
       head: "日期",
       cell: (night) => (
-        <Link className="record-date" to={`${HOME}${night.date === latest ? "" : `?date=${night.date}`}`} title="打开这一夜的总览">
+        <Link className="record-date" data-date={night.date} to={`${HOME}${night.date === latest ? "" : `?date=${night.date}`}`} title="打开这一夜的总览">
           {monthDay(night.date)}
         </Link>
       ),
@@ -317,10 +367,38 @@ function Records({ nights }: { nights: readonly HistoryNight[] }) {
     },
   ];
   const rest = records.length > FIRST && !all;
+  const shown = rest ? records.slice(0, FIRST) : records;
+  const box = useRef<HTMLElement>(null);
+  const cursor = useRef(-1);
+  const [current, setCurrent] = useState<string | null>(null);
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "j" && event.key !== "k") return;
+      const target = event.target;
+      if (target instanceof Element && target.closest(".history-area")) return;
+      if (target instanceof Element && target.closest("a, button, summary") && !target.closest(".history-records")) return;
+      const links = [...(box.current?.querySelectorAll<HTMLAnchorElement>("a.record-date") ?? [])];
+      let index = cursor.current;
+      if (target instanceof Element) {
+        const at = links.findIndex((item) => item === target || item.contains(target));
+        if (at >= 0) index = at;
+      }
+      const action = historyShortcut(shortcutState(event), "list", index, links.length, event.key);
+      if (action.kind !== "list") return;
+      event.preventDefault();
+      cursor.current = action.index;
+      const row = links[action.index];
+      setCurrent(row?.dataset.date ?? null);
+      showFocus(row ?? null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
-    <section className="pane history-records">
+    <section className="pane history-records" ref={box} aria-keyshortcuts="j k">
       <h2>每夜记录</h2>
-      <Table caption="每夜记录" columns={columns} rows={rest ? records.slice(0, FIRST) : records} rowKey={(night) => night.date} />
+      <p className="history-keys">图表上方向键选择日期，Enter 打开。此表 j / k 上下移动，Enter 打开这一夜。</p>
+      <Table caption="每夜记录" columns={columns} rows={shown} rowKey={(night) => night.date} current={current} />
       {rest && (
         <p className="record-more">
           <button type="button" className="btn" onClick={() => setAll(true)}>

@@ -12,6 +12,8 @@ import { vendorName } from "../../lib/find";
 import { rank, type FleetRow, type Overview, type RiskLine } from "../../lib/overview";
 import { buildPanel, type Part } from "../../lib/panel";
 import { ageOf, basisFacts, evidence, type RiskItem } from "../../lib/risks";
+import { showFocus } from "../../lib/keys";
+import { deviceDetailPath, hardwarePath, historyDevicePath } from "../../lib/loop";
 import { HOME } from "../../lib/sections";
 import { Chassis } from "../../parts/Chassis";
 import { CopyButton } from "../../parts/CopyButton";
@@ -25,7 +27,7 @@ import { useFront } from "../../parts/useFront";
 import { useNext } from "../../state";
 
 /** One risk: the device with this fault on it, its nights, what it means, what it was judged by and the guidance. */
-export function Detail({ item, view, onHold }: { item: RiskItem; view: Overview; onHold: ((ask: HoldAsk) => void) | null }) {
+export function Detail({ item, view, onHold, landed = false }: { item: RiskItem; view: Overview; onHold: ((ask: HoldAsk) => void) | null; landed?: boolean }) {
   const { word } = useNext();
   const { row, line } = item;
   const nights = useRiskNights(item.deviceId, item.code);
@@ -41,6 +43,7 @@ export function Detail({ item, view, onHold }: { item: RiskItem; view: Overview;
       title={item.text}
       place={<Place name={item.name} ip={item.ip} device={device} />}
       deviceId={item.deviceId}
+      landed={landed}
       hold={onHold && line && <HoldButton line={line} place={`${item.name}（${item.ip}）`} small onAsk={onHold} />}
       stage={
         <>
@@ -177,6 +180,7 @@ function Frame({
   title,
   place,
   deviceId,
+  landed = false,
   hold,
   stage,
   children,
@@ -185,6 +189,8 @@ function Frame({
   title: string;
   place: ReactNode;
   deviceId: string | null;
+  /** Opened from an address, not the first row beside the list. */
+  landed?: boolean;
   hold?: ReactNode;
   stage: ReactNode;
   children?: ReactNode;
@@ -195,8 +201,9 @@ function Frame({
   useEffect(() => {
     // Chosen further down the list: the risk starts at its top. On a phone the list is gone by now.
     if (box.current && box.current.getBoundingClientRect().top < 0) box.current.scrollIntoView({ block: "start" });
-    if (document.activeElement === document.body && window.matchMedia("(max-width: 900px)").matches) head.current?.focus({ preventScroll: true });
-  }, []);
+    const phone = window.matchMedia("(max-width: 900px)").matches;
+    if ((landed || phone) && document.activeElement === document.body) showFocus(head.current);
+  }, [landed]);
   return (
     <article className="risk" ref={box}>
       <Link className="btn small risk-back" to={link(`${HOME}/risks`)}>
@@ -215,7 +222,17 @@ function Frame({
           <div className="risk-acts">
             {hold}
             {deviceId && (
-              <Link className="btn small main" to={link(`${HOME}/device/${encodeURIComponent(deviceId)}`)}>
+              <Link className="btn small" to={link(historyDevicePath(deviceId))}>
+                历史
+              </Link>
+            )}
+            {deviceId && (
+              <Link className="btn small" to={link(hardwarePath(deviceId))}>
+                硬件
+              </Link>
+            )}
+            {deviceId && (
+              <Link className="btn small main" to={link(deviceDetailPath(deviceId))}>
                 查看设备
               </Link>
             )}

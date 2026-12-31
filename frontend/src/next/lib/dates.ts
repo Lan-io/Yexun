@@ -80,21 +80,33 @@ export function neighbours(days: readonly DayWithData[], ymd: string): { older: 
 /** Whole days from one date to a later one; negative when it is past. */
 export const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
-/** Another night on the same page, ``null`` for the newest: the span chosen there stays, what belongs to one night goes. */
+/** Another night on the same page, ``null`` for the newest: the span and the device id stay, what belongs to one night goes. */
 export function otherNight(search: string, day: string | null): string {
+  const prev = new URLSearchParams(search);
   const next = new URLSearchParams();
   if (day) next.set("date", day);
-  const span = new URLSearchParams(search).get("days");
+  const span = prev.get("days");
   if (span) next.set("days", span);
+  const device = prev.get("device");
+  if (device) next.set("device", device);
   const text = next.toString();
   return text && `?${text}`;
 }
 
-/** Address inside the cockpit keeping the selected night, plus 90-night span only for the history page. */
+/**
+ * Address inside the cockpit keeping the selected night, plus 90-night span only for the history page.
+ * A query or hash already on ``path`` (a device id, a backup diff, the hardware section) stays.
+ */
 export function cockpitLink(path: string, asked: string | null, latest: string | null, historyDays: 30 | 90): string {
-  const next = new URLSearchParams();
+  const hashAt = path.indexOf("#");
+  const hash = hashAt < 0 ? "" : path.slice(hashAt);
+  const before = hashAt < 0 ? path : path.slice(0, hashAt);
+  const cut = before.indexOf("?");
+  const base = cut < 0 ? before : before.slice(0, cut);
+  const next = new URLSearchParams(cut < 0 ? "" : before.slice(cut + 1));
   if (asked && asked !== latest) next.set("date", asked);
-  if (historyDays === 90 && /\/history$/.test(path)) next.set("days", "90");
+  else next.delete("date");
+  if (historyDays === 90 && /\/history$/.test(base)) next.set("days", "90");
   const text = next.toString();
-  return text ? `${path}?${text}` : path;
+  return (text ? `${base}?${text}` : base) + hash;
 }
