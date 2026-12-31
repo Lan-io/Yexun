@@ -84,7 +84,7 @@ export function QualityPanel({
           <span className="qual-tag">not_evaluated</span>
         </header>
         <p className="quiet">
-          {qualityReasonLabel(quality?.reason ?? "quality_missing")}（{quality?.reason ?? "quality_missing"}），不按成功或失败计入。
+          {qualityReasonLabel(quality?.reason ?? "quality_missing")} ({quality?.reason ?? "quality_missing"})，不按成功或失败计入。
         </p>
         {freshness.length > 0 && <FreshnessBar items={freshness} />}
       </section>
@@ -97,7 +97,7 @@ export function QualityPanel({
     <section className="pane qual-pane" aria-label="采集与解析质量">
       <header className="qual-head">
         <div>
-          <h2>{mode === "full" ? "采集与解析质量（七维指标）" : "七维解析质量概览"}</h2>
+          <h2>{mode === "full" ? "采集与解析质量 (七维指标)" : "七维解析质量概览"}</h2>
         </div>
         <div className="qual-controls">
           <div className="segments" role="group" aria-label="按巡检类型查看质量指标">
@@ -109,7 +109,7 @@ export function QualityPanel({
           </div>
           {mode === "compact" && (
             <Link className="btn small" to={link(`${HOME}/collect`)}>
-              完整能力矩阵
+              完整能力明细
             </Link>
           )}
         </div>
@@ -134,14 +134,14 @@ export function QualityPanel({
           })}
         </ul>
       ) : (
-        <p className="quiet">{PROFILE_LABEL[profile]} 无质量记录（not_evaluated）。</p>
+        <p className="quiet">{PROFILE_LABEL[profile]} 无质量记录 (not_evaluated)。</p>
       )}
 
       {mode === "full" && (
         <>
           <details className="qual-fold" open>
             <summary>
-              设备能力覆盖与解析矩阵（{PROFILE_LABEL[profile]}，{matrixRows.length} 台）
+              设备能力覆盖与解析明细 ({PROFILE_LABEL[profile]}，{matrixRows.length} 台)
             </summary>
             {matrixRows.length > 0 ? (
               <CapabilityTable rows={matrixRows} link={link} />
@@ -152,7 +152,7 @@ export function QualityPanel({
 
           {groupRows.length > 0 && (
             <details className="qual-fold">
-              <summary>按机型 / 版本分组汇总（{groupRows.length} 组，池化口径）</summary>
+              <summary>按机型 / 版本分组汇总 ({groupRows.length} 组，合并口径)</summary>
               <Table
                 caption="机型与版本分组质量汇总"
                 columns={[
@@ -216,7 +216,7 @@ export function QualityPanel({
                   cell: (row) => (
                     <Link to={link(`${HOME}/device/${encodeURIComponent(row.deviceId)}`)}>
                       {row.hostname}
-                      {row.ip ? `（${row.ip}）` : ""}
+                      {row.ip ? ` (${row.ip})` : ""}
                     </Link>
                   ),
                 },
@@ -235,7 +235,7 @@ export function QualityPanel({
                   right: true,
                   cell: (row) => `${formatQualityRate(row.parse)} (${formatQualityRatio(row.parse)})`,
                 },
-                { key: "why", head: "原因与状态", label: "原因与状态", cell: (row) => row.notes.join("；") || "—" },
+                { key: "why", head: "原因与状态", label: "原因与状态", cell: (row) => row.notes.join(" · ") || "—" },
               ]}
               rows={compactIssues}
               rowKey={(row) => `${row.profile}:${row.deviceId}`}
@@ -251,7 +251,7 @@ export function QualityPanel({
 
 function FreshnessBar({ items }: { items: readonly { label: string; value: string; muted?: boolean }[] }) {
   return (
-    <dl className="qual-fresh" aria-label="数据新鲜度">
+    <dl className="qual-fresh" aria-label="数据时效">
       {items.map((item) => (
         <div key={item.label} data-muted={item.muted || undefined}>
           <dt>{item.label}</dt>
@@ -333,8 +333,8 @@ function CapabilityTable({ rows, link }: { rows: readonly CapabilityMatrixRow[];
       key: "notes",
       head: "状态与不可评估原因",
       label: "说明",
-      cell: (row) => (row.notes.length ? row.notes.join("；") : "—"),
+      cell: (row) => (row.notes.length ? row.notes.join(" · ") : "—"),
     },
   ];
-  return <Table caption="设备能力覆盖与解析质量矩阵" columns={columns} rows={rows} rowKey={(row) => row.deviceId} />;
+  return <Table caption="设备能力覆盖与解析明细" columns={columns} rows={rows} rowKey={(row) => row.deviceId} />;
 }

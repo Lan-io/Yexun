@@ -4,9 +4,9 @@ import type { DeviceInsights } from "../../api/types";
 import { codeLabel } from "../../lib/status";
 import { monthDay } from "../lib/dates";
 import {
-  CORRELATION_DISCLAIMER_FALLBACK,
   configCorrelationsForCode,
   domainLabel,
+  formatDisclaimer,
   formatTrendSummary,
   HEALTH_METRIC_ORDER,
   insightReasonLabel,
@@ -51,28 +51,28 @@ export function DeviceInsightsPanel({
 
   if (error) {
     return (
-      <section className="pane ins-pane" aria-label="辅助洞察">
-        <Missing what="辅助洞察" error={error} onRetry={onRetry} />
+      <section className="pane ins-pane" aria-label="趋势与历史参考">
+        <Missing what="趋势与历史参考" error={error} onRetry={onRetry} />
       </section>
     );
   }
   if (loading && !insights) {
     return (
-      <section className="pane ins-pane" aria-label="辅助洞察">
-        <Loading what="辅助洞察" />
+      <section className="pane ins-pane" aria-label="趋势与历史参考">
+        <Loading what="趋势与历史参考" />
       </section>
     );
   }
   if (!insights) {
     return (
-      <section className="pane ins-pane" aria-label="辅助洞察">
+      <section className="pane ins-pane" aria-label="趋势与历史参考">
         <header className="ins-head">
-          <h2>辅助洞察</h2>
+          <h2>趋势与历史参考</h2>
           <span className="ins-pill" data-signal="info">
             insufficient_history
           </span>
         </header>
-        <p className="quiet">暂无该设备的辅助洞察数据，不生成趋势或关联结论。</p>
+        <p className="quiet">暂无该设备的历史参考数据，不生成趋势或关联判断。</p>
       </section>
     );
   }
@@ -84,10 +84,10 @@ export function DeviceInsightsPanel({
   const shownTimeline = showAllTimeline ? timeline : timeline.slice(-6).reverse();
 
   return (
-    <section className="pane ins-pane" aria-label="辅助洞察">
+    <section className="pane ins-pane" aria-label="趋势与历史参考">
       <header className="ins-head">
         <div>
-          <h2>辅助洞察</h2>
+          <h2>趋势与历史参考</h2>
           <p className="quiet">仅作趋势与历史参考，不改变正式 P0–P3 风险等级、健康设备率或设备分。</p>
         </div>
         <div className="segments" role="group" aria-label="健康趋势时间窗口">
@@ -103,7 +103,7 @@ export function DeviceInsightsPanel({
       <div className="ins-grid">
         {/* 1. Health trends */}
         <div className="ins-block" aria-label="设备健康趋势">
-          <h3>设备健康趋势（{windowKey === "30d" ? "30 天" : "90 天"}）</h3>
+          <h3>设备健康趋势 ({windowKey === "30d" ? "30 天" : "90 天"})</h3>
           {metrics.length > 0 ? (
             <ul className="ins-list">
               {metrics.map((metric) => {
@@ -123,17 +123,17 @@ export function DeviceInsightsPanel({
               })}
             </ul>
           ) : (
-            <p className="quiet">暂无健康趋势样本（insufficient_history）。</p>
+            <p className="quiet">暂无健康趋势样本 (insufficient_history)。</p>
           )}
         </div>
 
         {/* 2. Risk recurrence & flapping */}
         <div className="ins-block" aria-label="风险持续与复发">
           <div className="ins-block-head">
-            <h3>风险持续与复发（近 {recurrence?.window_days ?? 30} 天）</h3>
+            <h3>风险持续与复发 (近 {recurrence?.window_days ?? 30} 天)</h3>
             {recurrence && recurrence.flapping_count > 0 && (
               <span className="ins-pill" data-signal="attention">
-                关注 · 抖动 {recurrence.flapping_count} 项
+                关注 · 闪断 {recurrence.flapping_count} 项
               </span>
             )}
           </div>
@@ -154,24 +154,24 @@ export function DeviceInsightsPanel({
                     </div>
                     <p className="ins-row-meta">
                       活跃 {item.active_days} 天 · 发作 {item.episodes_30d} 次 · 当前连续 {item.streak_days} 天
-                      {item.unverified_gap_days > 0 ? ` · 未确认间隔 ${item.unverified_gap_days} 天` : ""}
+                      {item.unverified_gap_days > 0 ? ` · 未确认间断 ${item.unverified_gap_days} 天` : ""}
                     </p>
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="quiet">近 {recurrence?.window_days ?? 30} 天无风险复发或抖动记录。</p>
+            <p className="quiet">近 {recurrence?.window_days ?? 30} 天无风险复发或闪断记录。</p>
           )}
         </div>
 
         {/* 3. Port state transitions & error growth */}
         <div className="ins-block" aria-label="端口变化与错包增长">
           <div className="ins-block-head">
-            <h3>端口变化与错包增长（近 {ports?.window_days ?? 30} 天）</h3>
+            <h3>端口变化与错包增长 (近 {ports?.window_days ?? 30} 天)</h3>
             {ports && ports.partial_capture_days > 0 && (
               <span className="ins-pill" data-signal="info">
-                含 {ports.partial_capture_days} 天部分采集（仅比交集）
+                含 {ports.partial_capture_days} 天部分采集 (仅比交集)
               </span>
             )}
           </div>
@@ -189,12 +189,12 @@ export function DeviceInsightsPanel({
                   .join("、")}
               />
               <PortSubLine
-                title="反复抖动端口"
+                title="频繁闪断端口"
                 status={ports.flapping_ports.status}
                 reason={ports.flapping_ports.reason}
                 signal={ports.flapping_ports.signal_strength}
                 count={ports.flapping_ports.count}
-                emptyText={`无抖动端口（规则 ${ports.flapping_ports.flapping_rule}）`}
+                emptyText={`无闪断端口 (规则 ${ports.flapping_ports.flapping_rule})`}
                 detail={ports.flapping_ports.items
                   .map((row) => `${row.port} (${row.transition_count} 次)`)
                   .join("、")}
@@ -215,7 +215,7 @@ export function DeviceInsightsPanel({
               />
               {timeline.length > 0 && (
                 <div className="ins-timeline">
-                  <p className="ins-row-meta">近期端口变化事件（共 {timeline.length} 条）</p>
+                  <p className="ins-row-meta">近期端口变化事件 (共 {timeline.length} 条)</p>
                   <ul>
                     {shownTimeline.map((ev, idx) => (
                       <li key={`${ev.date}:${ev.port}:${ev.transition_type}:${idx}`}>
@@ -243,14 +243,14 @@ export function DeviceInsightsPanel({
               )}
             </div>
           ) : (
-            <p className="quiet">暂无端口历史数据（insufficient_data）。</p>
+            <p className="quiet">暂无端口历史数据 (insufficient_data)。</p>
           )}
         </div>
 
         {/* 4. Config change domains & 3-day temporal correlation */}
-        <div className="ins-block" aria-label="配置变更域与风险时间关联">
+        <div className="ins-block" aria-label="配置变更范围与风险时间关联">
           <div className="ins-block-head">
-            <h3>配置变更与风险时间关联（T..T+{corr?.observation_window_days ?? 3}）</h3>
+            <h3>配置变更与风险时间关联 (T..T+{corr?.observation_window_days ?? 3})</h3>
             {corr && (
               <span className="ins-pill" data-signal={signalTone(corr.signal_strength)}>
                 {signalLabel(corr.signal_strength)} · {insightTypeLabel(corr.insight_type)}
@@ -261,7 +261,7 @@ export function DeviceInsightsPanel({
             <div className="ins-sublist">
               {corr.status === "insufficient_history" ? (
                 <p className="quiet">
-                  历史样本不足（insufficient_history）：{insightReasonLabel(corr.reason) || corr.reason || "观察窗不完整"}。
+                  历史样本偏少 (insufficient_history)：{insightReasonLabel(corr.reason) || corr.reason || "观察窗不完整"}。
                 </p>
               ) : corr.items.length > 0 ? (
                 <ul className="ins-list">
@@ -273,14 +273,14 @@ export function DeviceInsightsPanel({
                     >
                       <div className="ins-row-top">
                         <b>
-                          {monthDay(item.change_date)} 变更 → {monthDay(item.onset_date)} 新增{" "}
+                          {monthDay(item.change_date)} 变更 -&gt; {monthDay(item.onset_date)} 新增{" "}
                           {codeLabel(item.risk_code)}
                           {item.port ? ` (${item.port})` : ""}
                         </b>
                         <span className="mono quiet">+{item.lag_days} 天</span>
                       </div>
                       <p className="ins-row-meta">
-                        变更域：{item.domains.map(domainLabel).join("、")}
+                        变更范围：{item.domains.map(domainLabel).join("、")}
                         {!item.window_complete ? " · T+3 观察窗尚未结束" : ""}
                       </p>
                     </li>
@@ -295,22 +295,22 @@ export function DeviceInsightsPanel({
               )}
 
               {corr.change_events.length > 0 && (
-                <ul className="ins-events" aria-label="配置变更域记录">
+                <ul className="ins-events" aria-label="配置变更范围记录">
                   {corr.change_events.slice(-5).map((ev) => (
                     <li key={ev.change_date}>
                       <span className="mono">{monthDay(ev.change_date)}</span>
                       <span>{ev.domains.map(domainLabel).join("、")}</span>
                       {ev.evaluation_status === "insufficient_history" && (
-                        <span className="quiet">（{insightReasonLabel(ev.reason) || "观察窗未完整"}）</span>
+                        <span className="quiet">({insightReasonLabel(ev.reason) || "观察窗未完整"})</span>
                       )}
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="ins-disclaimer">{corr.disclaimer || CORRELATION_DISCLAIMER_FALLBACK}</p>
+              <p className="ins-disclaimer">{formatDisclaimer(corr.disclaimer)}</p>
             </div>
           ) : (
-            <p className="quiet">暂无配置变更关联数据（insufficient_history）。</p>
+            <p className="quiet">暂无配置变更关联数据 (insufficient_history)。</p>
           )}
         </div>
       </div>
@@ -351,7 +351,7 @@ function PortSubLine({
       </div>
       <p className="ins-row-meta">
         {unavailable
-          ? `${insightReasonLabel(reason) || reason || status}（${status}）`
+          ? `${insightReasonLabel(reason) || reason || status} (${status})`
           : count > 0
             ? detail
             : emptyText}
@@ -386,28 +386,28 @@ export function RiskInsightsPanel({
 
   if (error) {
     return (
-      <section className="pane ins-pane" aria-label="辅助洞察">
-        <Missing what="风险辅助洞察" error={error} onRetry={onRetry} />
+      <section className="pane ins-pane" aria-label="风险历史与关联参考">
+        <Missing what="风险历史与关联参考" error={error} onRetry={onRetry} />
       </section>
     );
   }
   if (loading && !insights) {
     return (
-      <section className="pane ins-pane" aria-label="辅助洞察">
-        <Loading what="风险辅助洞察" />
+      <section className="pane ins-pane" aria-label="风险历史与关联参考">
+        <Loading what="风险历史与关联参考" />
       </section>
     );
   }
   if (!insights) {
     return (
-      <section className="pane ins-pane" aria-label="辅助洞察">
+      <section className="pane ins-pane" aria-label="风险历史与关联参考">
         <header className="ins-head">
-          <h2>辅助洞察</h2>
+          <h2>风险历史与关联参考</h2>
           <span className="ins-pill" data-signal="info">
             insufficient_history
           </span>
         </header>
-        <p className="quiet">暂无该设备的历史辅助洞察数据。</p>
+        <p className="quiet">暂无该设备的历史参考数据。</p>
       </section>
     );
   }
@@ -421,11 +421,11 @@ export function RiskInsightsPanel({
     (ports?.error_growing_ports.count ?? 0) > 0;
 
   return (
-    <section className="pane ins-pane" aria-label="风险辅助洞察">
+    <section className="pane ins-pane" aria-label="风险历史与关联参考">
       <header className="ins-head">
         <div>
-          <h2>辅助洞察</h2>
-          <p className="quiet">辅助信号（info / attention），不改变正式 P0–P3 风险等级与排序。</p>
+          <h2>风险历史与关联参考</h2>
+          <p className="quiet">参考信号 (info / attention)，不改变正式 P0–P3 风险等级与排序。</p>
         </div>
         <Link className="btn small" to={link(`/deck/device/${encodeURIComponent(deviceId)}`)}>
           设备完整趋势
@@ -434,7 +434,7 @@ export function RiskInsightsPanel({
 
       <div className="ins-risk-grid">
         <div className="ins-block">
-          <h3>复发与抖动（近 {insights.risk_recurrence?.window_days ?? 30} 天）</h3>
+          <h3>复发与闪断 (近 {insights.risk_recurrence?.window_days ?? 30} 天)</h3>
           {recurrenceItems.length > 0 ? (
             <ul className="ins-list">
               {recurrenceItems.map((item) => {
@@ -449,20 +449,20 @@ export function RiskInsightsPanel({
                     </div>
                     <p className="ins-row-meta">
                       活跃 {item.active_days} 天 · 30 日发作 {item.episodes_30d} 次 · 当前连续 {item.streak_days} 天
-                      {item.unverified_gap_days > 0 ? ` · 未确认间隔 ${item.unverified_gap_days} 天` : ""}
+                      {item.unverified_gap_days > 0 ? ` · 未确认间断 ${item.unverified_gap_days} 天` : ""}
                     </p>
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="quiet">近 30 天未检出该风险的复发或抖动记录。</p>
+            <p className="quiet">近 30 天未检出该风险的复发或闪断记录。</p>
           )}
         </div>
 
         <div className="ins-block">
           <div className="ins-block-head">
-            <h3>配置变更时间关联（T..T+{corr?.observation_window_days ?? 3}）</h3>
+            <h3>配置变更时间关联 (T..T+{corr?.observation_window_days ?? 3})</h3>
             {corr && (
               <span className="ins-pill" data-signal={signalTone(corrItems.length > 0 ? "attention" : "info")}>
                 {corrItems.length > 0
@@ -479,30 +479,30 @@ export function RiskInsightsPanel({
                     <li key={`${item.change_date}:${item.onset_date}:${idx}`} className="ins-row" data-signal="attention">
                       <div className="ins-row-top">
                         <b>
-                          {monthDay(item.change_date)} 变更 → {monthDay(item.onset_date)} 新增（+{item.lag_days} 天）
+                          {monthDay(item.change_date)} 变更 -&gt; {monthDay(item.onset_date)} 新增 (+{item.lag_days} 天)
                         </b>
                       </div>
-                      <p className="ins-row-meta">变更域：{item.domains.map(domainLabel).join("、")}</p>
+                      <p className="ins-row-meta">变更范围：{item.domains.map(domainLabel).join("、")}</p>
                     </li>
                   ))}
                 </ul>
               ) : corr.status === "insufficient_history" ? (
                 <p className="quiet">
-                  历史样本不足（insufficient_history）：{insightReasonLabel(corr.reason) || corr.reason}。
+                  历史样本偏少 (insufficient_history)：{insightReasonLabel(corr.reason) || corr.reason}。
                 </p>
               ) : (
                 <p className="quiet">该风险在近 {corr.window_days} 天内未与设备配置变更出现 T..T+{corr.observation_window_days} 时间窗重叠。</p>
               )}
-              <p className="ins-disclaimer">{corr.disclaimer || CORRELATION_DISCLAIMER_FALLBACK}</p>
+              <p className="ins-disclaimer">{formatDisclaimer(corr.disclaimer)}</p>
             </>
           ) : (
-            <p className="quiet">暂无配置关联样本（insufficient_history）。</p>
+            <p className="quiet">暂无配置关联样本 (insufficient_history)。</p>
           )}
         </div>
 
         {showPorts && ports && (
           <div className="ins-block">
-            <h3>关联端口历史（近 {ports.window_days} 天）</h3>
+            <h3>关联端口历史 (近 {ports.window_days} 天)</h3>
             <div className="ins-sublist">
               <PortSubLine
                 title="新增 Down"
@@ -514,12 +514,12 @@ export function RiskInsightsPanel({
                 detail={ports.newly_down_ports.items.map((r) => r.port).join("、")}
               />
               <PortSubLine
-                title="端口抖动"
+                title="端口闪断"
                 status={ports.flapping_ports.status}
                 reason={ports.flapping_ports.reason}
                 signal={ports.flapping_ports.signal_strength}
                 count={ports.flapping_ports.count}
-                emptyText="无端口抖动"
+                emptyText="无端口闪断"
                 detail={ports.flapping_ports.items.map((r) => `${r.port}(${r.transition_count}次)`).join("、")}
               />
               <PortSubLine

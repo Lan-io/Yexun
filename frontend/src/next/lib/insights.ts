@@ -14,7 +14,12 @@ import type {
 } from "../../api/types";
 
 export const CORRELATION_DISCLAIMER_FALLBACK =
-  "时间关联不代表因果关系（temporal_overlap 仅为时间窗重叠，不构成因果结论）。";
+  "时间关联不代表因果关系 (temporal_overlap 仅为时间窗重叠，不构成因果关系)。";
+
+export function formatDisclaimer(text: string | null | undefined): string {
+  if (!text) return CORRELATION_DISCLAIMER_FALLBACK;
+  return text.replace(/（/g, "(").replace(/）/g, ")").replace(/结论/g, "关系");
+}
 
 export const HEALTH_METRIC_ORDER: readonly string[] = [
   "device_score",
@@ -38,21 +43,21 @@ const SIGNAL_LABELS: Record<InsightSignalStrength, string> = {
 const INSIGHT_TYPE_LABELS: Record<string, string> = {
   sustained_drift_up: "持续上升",
   sustained_drift_down: "持续下降",
-  spike_only: "单日尖峰",
+  spike_only: "单日突升",
   stable: "平稳",
-  insufficient_history: "历史样本不足（insufficient_history）",
-  risk_flapping: "反复抖动",
+  insufficient_history: "历史样本偏少 (insufficient_history)",
+  risk_flapping: "频繁闪断",
   risk_recurrent: "多次复发",
   risk_persistent: "持续未恢复",
   risk_single_episode: "单次出现",
   port_newly_down: "新增 Down",
-  port_flapping: "端口抖动",
+  port_flapping: "端口闪断",
   port_error_growth: "错包增长",
   port_transition: "端口状态变化",
   port_counter_reset: "错包计数清零",
   port_no_anomaly: "无异常变化",
-  counter_unavailable: "单口错包计数不可用（counter_unavailable）",
-  insufficient_data: "样本不足（insufficient_data）",
+  counter_unavailable: "单口错包计数不可用 (counter_unavailable)",
+  insufficient_data: "样本偏少 (insufficient_data)",
   temporal_overlap: "配置变更时间窗重叠",
   no_temporal_overlap: "无时间窗重叠",
   no_config_change: "近 30 日无配置变更",
@@ -65,7 +70,7 @@ const DOMAIN_LABELS: Record<string, string> = {
   ntp: "NTP 时钟",
   routing: "路由协议",
   snmp: "SNMP 监控",
-  stp: "生成树 STP",
+  stp: "STP 环路保护",
   vlan: "VLAN 划分",
   other: "其他配置",
 };
@@ -75,14 +80,14 @@ const REASON_LABELS: Record<string, string> = {
   observation_window_incomplete: "变更后 T..T+3 观察窗尚未走完",
   incomplete_observation_window: "T-1..T+3 存在缺采或未评估日期",
   no_evaluable_observation_window: "观察窗内无可评估日期",
-  fewer_than_two_valid_basic_days: "有效基础巡检不足 2 天",
+  fewer_than_two_valid_basic_days: "有效基础巡检少于 2 天",
   no_comparable_per_port_counter_pair: "缺少同端口同方向的跨日错包对",
   per_port_counters_unavailable: "当前厂商/命令未提供单口错包计数",
 };
 
 const TRANSITION_LABELS: Record<string, string> = {
-  up_to_down: "Up → Down",
-  down_to_up: "Down → Up",
+  up_to_down: "Up -> Down",
+  down_to_up: "Down -> Up",
   state_change: "状态变化",
   new_port: "新增接口",
   missing_port: "接口消失",
@@ -123,7 +128,7 @@ export function transitionLabel(kind: string): string {
 export function formatTrendSummary(win: HealthTrendWindow | null | undefined): string {
   if (!win) return "无趋势数据";
   if (win.status === "insufficient_history") {
-    return `历史样本不足（insufficient_history，有效 ${win.valid_days}/${win.min_required_days} 天）`;
+    return `历史样本偏少 (insufficient_history，有效 ${win.valid_days}/${win.min_required_days} 天)`;
   }
   const unit = win.unit === "score" ? " 分" : win.unit;
   const parts: string[] = [];
@@ -136,7 +141,7 @@ export function formatTrendSummary(win: HealthTrendWindow | null | undefined): s
     parts.push(`τ ${win.kendall_tau.toFixed(2)}`);
   }
   if (win.spike_days > 0) {
-    parts.push(`尖峰 ${win.spike_days} 天`);
+    parts.push(`突升 ${win.spike_days} 天`);
   }
   return parts.join(" · ") || "平稳";
 }

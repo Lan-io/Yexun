@@ -15,8 +15,8 @@ import type {
 export const QUALITY_PROFILES: readonly QualityProfileKey[] = ["basic", "standard"];
 
 export const PROFILE_LABEL: Record<QualityProfileKey, string> = {
-  basic: "基础巡检（basic）",
-  standard: "标准巡检（standard）",
+  basic: "基础巡检 (basic)",
+  standard: "标准巡检 (standard)",
 };
 
 export const QUALITY_DIMS: readonly { key: QualityDimKey; name: string; lowerIsBetter?: boolean }[] = [
@@ -35,12 +35,12 @@ const REASON_LABELS: Record<string, string> = {
   disabled: "设备已停用",
   profile_not_applicable: "该类型不适用此巡检",
   no_collection_evidence: "无采集记录",
-  meta_corrupt: "元数据文件损坏",
+  meta_corrupt: "采集概要文件损坏",
   confirmed_unsupported: "已确认机型不支持",
   no_command_records: "无命令记录",
-  meta_missing: "缺少采集元数据",
+  meta_missing: "缺少采集概要文件",
   all_commands_excluded: "全部命令已排除",
-  raw_expired: "原始输出已过期（raw_expired）",
+  raw_expired: "原始输出已过期 (raw_expired)",
   no_successful_commands: "无成功命令",
   meta_bytes_missing: "缺少字节数记录",
   command_name_missing: "缺少命令名",
@@ -48,20 +48,20 @@ const REASON_LABELS: Record<string, string> = {
   size_mismatch: "原始文件大小不一致",
   truncated: "输出被截断",
   command_failed: "命令执行失败",
-  diagnostics_missing: "缺少解析诊断（diagnostics_missing）",
-  diagnostics_corrupt: "解析诊断文件损坏",
+  diagnostics_missing: "缺少解析详情 (diagnostics_missing)",
+  diagnostics_corrupt: "解析详情文件损坏",
   all_sections_not_evaluated: "全部分节未评估",
   section_not_evaluated: "分节未评估",
   upstream_not_collected: "上游未采集或失败",
   not_collected: "未采集",
-  rejected_unconfirmed: "命令被拒（待确认）",
+  rejected_unconfirmed: "命令被拒 (待确认)",
   blank_output: "空输出",
   no_alarm_command_for_vendor: "该厂商无活跃告警命令",
   other_not_evaluated: "其他未评估原因",
-  field_contract_unavailable: "缺少字段契约",
+  field_contract_unavailable: "缺少字段定义",
   no_evaluated_sections: "无已评估分节",
   no_candidate_lines: "无候选解析行",
-  capability_contract_unavailable: "缺少能力契约",
+  capability_contract_unavailable: "缺少能力定义",
   all_capabilities_excluded: "全部能力已排除",
   quality_missing: "当日无质量评估数据",
 };
@@ -129,17 +129,17 @@ export function qualityDimNote(dim: QualityDimension | null | undefined): string
   const notes: string[] = [];
   if (dim.status !== "evaluated") {
     const why = qualityReasonLabel(dim.not_evaluated_reason);
-    notes.push(why || "未评估（not_evaluated）");
+    notes.push(why || "未评估 (not_evaluated)");
   }
   if ((dim.raw_expired_count ?? 0) > 0 && dim.not_evaluated_reason !== "raw_expired") {
-    notes.push(`原始输出过期 ${dim.raw_expired_count} 台（raw_expired）`);
+    notes.push(`原始输出过期 ${dim.raw_expired_count} 台 (raw_expired)`);
   }
   if ((dim.excluded_count ?? 0) > 0) {
     const reasons = Object.entries(dim.excluded_reasons ?? {})
       .filter(([, count]) => count > 0)
       .map(([key, count]) => `${qualityReasonLabel(key)} ${count}`)
       .join("，");
-    notes.push(reasons ? `排除 ${dim.excluded_count}（${reasons}）` : `排除 ${dim.excluded_count}`);
+    notes.push(reasons ? `排除 ${dim.excluded_count} (${reasons})` : `排除 ${dim.excluded_count}`);
   }
   if ((dim.parse_partial_count ?? 0) > 0 || (dim.parse_failed_count ?? 0) > 0) {
     const parts = [
@@ -152,7 +152,7 @@ export function qualityDimNote(dim: QualityDimension | null | undefined): string
   if (dim.unknown_tokens && dim.unknown_tokens.length > 0) {
     notes.push(`未识别标记：${dim.unknown_tokens.slice(0, 4).join("、")}`);
   }
-  return notes.join("；");
+  return notes.join(" · ");
 }
 
 export interface FreshnessItem {
@@ -180,10 +180,10 @@ export function freshnessItems(payload: QualityPayload): FreshnessItem[] {
     ? f.raw_present
       ? "当日 raw/ 仍在本地"
       : anyExpired
-        ? "raw/ 已过期（raw_expired）"
+        ? "raw/ 已过期 (raw_expired)"
         : "无本地 raw/"
     : anyExpired
-      ? "raw/ 已过期（raw_expired）"
+      ? "raw/ 已过期 (raw_expired)"
       : "—";
 
   return [

@@ -1220,14 +1220,14 @@ def test_lan288_quality_insights_etag_and_historical_polling(window: Any) -> Non
         page = look.open(PAGES["collect"])
         qual = page.locator(".qual-pane")
         expect(qual).to_be_visible()
-        expect(qual).to_contain_text("采集与解析质量（七维指标）")
+        expect(qual).to_contain_text("采集与解析质量 (七维指标)")
         expect(qual).to_contain_text("采集成功")
         expect(qual).to_contain_text("能力覆盖")
         expect(qual.locator(".qual-fresh")).to_be_visible()
-        expect(qual).to_contain_text("设备能力覆盖与解析矩阵")
+        expect(qual).to_contain_text("设备能力覆盖与解析明细")
         # Switch between standard and basic profiles without errors.
-        qual.get_by_role("button", name="基础巡检（basic）").click()
-        expect(qual).to_contain_text("基础巡检（basic）")
+        qual.get_by_role("button", name="基础巡检 (basic)").click()
+        expect(qual).to_contain_text("基础巡检 (basic)")
         assert page.evaluate(STICKING_OUT) == []
         assert page.evaluate(FAINT) == []
 
@@ -1243,7 +1243,7 @@ def test_lan288_quality_insights_etag_and_historical_polling(window: Any) -> Non
         ins_risk = page.locator(".ins-pane")
         if ins_risk.count() > 0:
             expect(ins_risk.first).to_be_visible()
-            expect(ins_risk.first).to_contain_text("辅助洞察")
+            expect(ins_risk.first).to_contain_text("风险历史与关联参考")
             expect(ins_risk.first).to_contain_text("时间关联不代表因果关系")
         assert page.evaluate(STICKING_OUT) == []
         assert page.evaluate(FAINT) == []
@@ -1258,7 +1258,7 @@ def test_lan288_quality_insights_etag_and_historical_polling(window: Any) -> Non
         expect(ins_dev).to_contain_text("配置变更与风险时间关联")
         expect(ins_dev).to_contain_text("时间关联不代表因果关系")
         ins_dev.get_by_role("button", name="近 90 天").click()
-        expect(ins_dev).to_contain_text("设备健康趋势（90 天）")
+        expect(ins_dev).to_contain_text("设备健康趋势 (90 天)")
         assert page.evaluate(STICKING_OUT) == []
         assert page.evaluate(FAINT) == []
 
