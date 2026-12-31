@@ -636,6 +636,38 @@ class TestEtagConditionalRequests(unittest.TestCase):
                 httpd.shutdown()
                 httpd.server_close()
 
+    def test_quality_survives_raw_permission_error_under_aionweb(self) -> None:
+        """Production aiom denies aionweb access to raw/; /api/quality must degrade raw_present to None."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            orig_is_dir = Path.is_dir
+
+            def deny_raw(self_path: Path) -> bool:
+                if "raw" in self_path.parts:
+                    raise PermissionError("Access is denied: raw/")
+                return orig_is_dir(self_path)
+
+            with mock.patch.object(Path, "is_dir", deny_raw):
+                resp = dispatch(root, "GET", f"/api/quality?date={DAY_ISO}", today=DAY, now=NOW)
+                self.assertEqual(resp.status, 200)
+                payload = json.loads(resp.body)
+                self.assertTrue(payload["available"])
+                self.assertIsNone(payload["freshness"]["raw_present"])
+                etag = _headers_map(resp)["etag"]
+                self.assertTrue(etag.startswith('W/"'))
+
+                reval = dispatch(
+                    root,
+                    "GET",
+                    f"/api/quality?date={DAY_ISO}",
+                    if_none_match=etag,
+                    today=DAY,
+                    now=NOW,
+                )
+                self.assertEqual(reval.status, 304)
+                self.assertEqual(reval.body, b"")
+
 
 if __name__ == "__main__":
     unittest.main()

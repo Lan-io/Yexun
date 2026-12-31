@@ -14,18 +14,18 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **M8.3 active (`LAN-288`)**: read-only API weak ETag / `304` with multi-source dependency invalidation and auth-before-304, historical-date smart polling, `GET /api/quality`, and 7-dim quality + M8.2 auxiliary insights integration into Collect / Risks / Device, on `lan-288-etag-polling-insights`. No SSH, `risk_engine.py`, SQLite schema, third-party dependency, or production change. Production 24h observation stays an independent owner-approved follow-up.
-- **M8.3 merged (`LAN-287`, `LAN-286`)**: `/deck` troubleshooting loop (`4e4a189` #318) and ultrawide/matrix touch (`385d838` #317).
+- **M8.3 status**: Complete (`LAN-286` `385d838` #317, `LAN-287` `4e4a189` #318, `LAN-288` `e542a01` #319); hotfix for `aionweb` `raw/` ACL isolation in `/api/quality` on `fix-lan-288-quality-raw-acl`. Production 24h observation stays an independent owner-approved follow-up.
 - **M8.2 merged pending prod window (`LAN-284`)**: `769e9bf` #315 (`port_transitions` & `insights.ports`) merged to `main`, remains `PENDING_PRODUCTION_DATA_WINDOW` until ≥ 7 consecutive days of live LAN-242 full port data accumulate on `aiom` with owner approval.
 - **M8.1 status**: Complete (`LAN-280` `aa319b3` #311, `LAN-281` `091acd1` #312, `LAN-282` `1b4aaaa` #313).
 - **M8.0 status**: Complete (`LAN-279` merged at `f0533c9` #310; `LAN-274` closed 2026-12-29 with `cloud` demo synced to `20261229-163224` at `f6f633a`).
-- **Phase 7 live production items**: `aiom` runs `f6f633a` (with `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User` active since 2026-12-28, `briefing-v3`, `logs-v3` retry temperature, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, and `LAN-213` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
+- **Live production (`aiom`)**: runs `e542a01` (SQLite v4 rebuilt across 140 days on 2026-12-31, `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User`, `briefing-v3`, `logs-v3` retry temperature, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, and `LAN-213` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
 - LAN-75 / 76 / 77 / 78 cancelled. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-288 | `e542a01` | #319 | Read-only API weak ETag / `304`, bounded LRU `ConditionalCache`, historical smart polling, `GET /api/quality`, and 7-dim quality + M8.2 insights UI |
 | LAN-287 | `4e4a189` | #318 | `/deck` troubleshooting loop, history keyboard navigation, shortcut guard, and collapsible rail labels |
 | LAN-286 | `385d838` | #317 | Ultrawide column and overview matrix keyboard/touch; no API, risk, or production change |
 | LAN-285 | `34c71d2` | #316 | Config change-domain tags and 3-day temporal risk overlap on `GET /api/device/<id>/trend`, with SQLite / hybrid / disk fallback and no schema bump |
@@ -109,6 +109,7 @@ These hold until an explicit owner decision changes them.
 - Fleet health is the healthy-device rate (`aion.health`); never sum deductions across devices again.
 - Cloud demo port 22 is ufw `LIMIT` (6 new connections / 30 s): reuse one SSH connection (ControlMaster), as `publish_demo.py` does.
 - aiom program root is read-only for aiomsvc: a new data-root folder (e.g. `assist/`) needs its `(OI)(CI)M` grant in `setup_aiomsvc.ps1`, or the task fails with `PermissionError`.
+- `aionweb` has no ACL on `raw/`: cockpit read-only API and ETag code must catch `OSError`/`PermissionError` on any `raw/` check (`Path.is_dir()` raises `PermissionError` on Windows).
 - The cockpit resolves its data root once at start-up: after switching `current`, restart `aion-cockpit`.
 - ZeroTier to aiom down: jump via gw to aiom's office IP with `HostKeyAlias=<aiom ZeroTier IP>` (strict check); `publish_demo.py --aiom-host` takes the alias.
 

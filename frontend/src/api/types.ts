@@ -735,7 +735,7 @@ export interface QualityFreshness {
   analysis_generated_at: string | null;
   basic_finished_at: string | null;
   standard_finished_at: string | null;
-  raw_present: boolean;
+  raw_present: boolean | null;
 }
 
 export interface QualityPayload {

@@ -2047,6 +2047,14 @@ def assemble_timeline(
 # -------------------------------------------------------------------- quality
 
 
+def _safe_raw_present(root: Path, day: date) -> bool | None:
+    """Return whether ``raw/<day>`` exists, or ``None`` if ACL-isolated (e.g. ``aionweb`` on Windows)."""
+    try:
+        return (root / "raw" / day.isoformat()).is_dir()
+    except OSError:
+        return None
+
+
 def _quality_freshness(
     root: Path, day: date, *, quality_generated_at: str | None
 ) -> dict[str, Any]:
@@ -2058,7 +2066,7 @@ def _quality_freshness(
         "analysis_generated_at": analysis.get("generated_at") if isinstance(analysis, dict) else None,
         "basic_finished_at": basic.get("finished_at") if isinstance(basic.get("finished_at"), str) else None,
         "standard_finished_at": standard.get("finished_at") if isinstance(standard.get("finished_at"), str) else None,
-        "raw_present": (root / "raw" / day.isoformat()).is_dir(),
+        "raw_present": _safe_raw_present(root, day),
     }
 
 
