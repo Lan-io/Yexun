@@ -1,8 +1,11 @@
 /* LAN-255: a narrow bar of icons, the top bar, the page, the phone bar. */
 .app {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-columns: var(--rail-w, 60px) minmax(0, 1fr);
   min-height: 100vh;
+}
+.app[data-rail="named"] {
+  --rail-w: 132px;
 }
 .skip {
   position: fixed;
@@ -117,9 +120,115 @@
   opacity: 1;
   transform: translate(0, -50%);
 }
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-top: auto;
+  gap: 8px;
+}
+.rail[data-named] {
+  align-items: stretch;
+}
+.rail[data-named] .menu {
+  padding: 0 8px;
+}
+.rail[data-named] .menu a {
+  grid-auto-flow: column;
+  justify-content: start;
+  width: auto;
+  gap: 8px;
+  padding: 0 10px;
+  color: #c8c8c7;
+}
+.rail[data-named] .brand,
+.rail[data-named] .account {
+  align-self: center;
+}
+.rail-fold {
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #d5d5d4;
+  font-size: 12px;
+  line-height: 18px;
+}
+.rail[data-named] .rail-fold,
+.rail[data-named] .rail-help {
+  align-self: stretch;
+  margin-inline: 8px;
+}
+.rail-help,
+.menu-help {
+  position: relative;
+}
+.rail-help summary,
+.menu-help summary {
+  cursor: pointer;
+  list-style: none;
+}
+.rail-help summary::-webkit-details-marker,
+.menu-help summary::-webkit-details-marker {
+  display: none;
+}
+.rail-help summary {
+  padding: 6px 4px;
+  border-radius: 8px;
+  color: #d5d5d4;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+.rail-sheet,
+.menu-sheet {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.rail-sheet {
+  position: absolute;
+  left: calc(100% + 10px);
+  bottom: 0;
+  z-index: 12;
+  width: 260px;
+  max-height: min(70vh, 420px);
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: #202020;
+  color: #f4f4f3;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 24px 60px rgba(0, 0, 0, 0.7);
+  text-align: left;
+}
+.rail-sheet h2,
+.menu-sheet h2 {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.rail-sheet ul,
+.menu-sheet ul {
+  display: grid;
+  gap: 4px;
+}
+.rail-sheet kbd,
+.menu-sheet kbd {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.menu-help summary {
+  padding: 8px 10px;
+}
+.menu-sheet {
+  padding: 0 10px 8px;
+  color: var(--moon);
+}
 .account {
   position: relative;
-  margin-top: auto;
 }
 .account > button {
   position: relative;

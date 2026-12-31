@@ -6,6 +6,7 @@ import { NOTED } from "../../lib/chassis";
 import { kindName, vendorName } from "../../lib/find";
 import type { Night } from "../../lib/nights";
 import { missedText, readingsOf, remarksOf, type FleetRow, type Overview, type Reading, type RiskLine } from "../../lib/overview";
+import { riskDetailPath } from "../../lib/loop";
 import { HOME } from "../../lib/sections";
 import { Chassis } from "../../parts/Chassis";
 import { HoldButton, type HoldAsk } from "../../parts/HoldDialog";
@@ -61,6 +62,11 @@ export function Focus({
         </div>
         <div>
           {onHold && line && <HoldButton small line={line} place={`${row.name}（${card.management_ip ?? "—"}）`} onAsk={onHold} />}
+          {line?.row.code && (
+            <Link className="btn small" to={link(riskDetailPath(line.row.device_id, line.row.code))}>
+              风险详情
+            </Link>
+          )}
           <Link className="btn small" to={link(`${HOME}/device/${encodeURIComponent(row.id)}`)}>
             设备详情
           </Link>

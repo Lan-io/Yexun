@@ -1,7 +1,7 @@
 # Progress — Yexun（夜巡）
 
 **Last Updated**: 2026-12-31
-**Current Phase**: Phase 8 — Data observability, operational intelligence & production hardening (M8.0 & M8.1 complete, M8.2 in progress; Phase 7 core complete, LAN-198 parked in Backlog). Phase 6 closed 2026-12-13.
+**Current Phase**: Phase 8 — Data observability, operational intelligence & production hardening (M8.0–M8.2 complete, M8.3 in progress; Phase 7 core complete, LAN-198 parked in Backlog). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6](docs/archive/progress-phase6.md) ·
@@ -14,7 +14,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **M8.2 active (`LAN-286`)**: Ultrawide `/deck` column (21:9 and 32:9, height included) and touch-to-select on the overview history matrix, on `lan-286-ultrawide-touch`. No API, risk, or production change. Stop after this PR; do not start LAN-287 or LAN-288.
+- **M8.3 active (`LAN-287`)**: `/deck` troubleshooting loop, history keyboard, shortcut guard, and tablet rail labels, on `lan-287-deck-loop`. No API, risk, or production change. LAN-288 is not started.
+- **M8.2 done (`LAN-286`)**: ultrawide `/deck` and overview matrix keyboard/touch, merged at `385d838` #317.
 - **M8.2 merged pending prod window (`LAN-284`)**: `769e9bf` #315 (`port_transitions` & `insights.ports`) merged to `main`, remains `PENDING_PRODUCTION_DATA_WINDOW` until ≥ 7 consecutive days of live LAN-242 full port data accumulate on `aiom` with owner approval.
 - **M8.1 status**: Complete (`LAN-280` `aa319b3` #311, `LAN-281` `091acd1` #312, `LAN-282` `1b4aaaa` #313).
 - **M8.0 status**: Complete (`LAN-279` merged at `f0533c9` #310; `LAN-274` closed 2026-12-29 with `cloud` demo synced to `20261229-163224` at `f6f633a`).
@@ -25,6 +26,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-286 | `385d838` | #317 | Ultrawide column and overview matrix keyboard/touch; no API, risk, or production change |
 | LAN-285 | `34c71d2` | #316 | Config change-domain tags and 3-day temporal risk overlap on `GET /api/device/<id>/trend`, with SQLite / hybrid / disk fallback and no schema bump |
 | LAN-284 | `769e9bf` | #315 | Populate SQLite v4 `port_transitions`, add pure-stdlib port transition/flapping/error-growth insights (`aion.intelligence.ports`) with LAN-242 partial-capture guards, and integrate `insights.ports` in `GET /api/device/<id>/trend` (`PENDING_PRODUCTION_DATA_WINDOW`) |
 | LAN-283 | `3db0b625` | #314 | Populate SQLite v4 `device_metrics` & `risk_facts`, add 30/90d robust health trends (`aion.intelligence.trends`) and risk recurrence/flapping (`aion.intelligence.recurrence`), and expose SQLite-backed `GET /api/device/<id>/trend` auxiliary insights with disk fallback |
@@ -44,7 +46,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-269 | `b0c9b1d` | #301 | Public repo audit: update README/SVGs, scrub privacy residuals, fix issue template label, align GitHub ruleset and Linear project `Yexun` |
 | LAN-268 | `eb62a14` | #300 | Fix cockpit review consistency issues (D1–D7, O1, §7 nav risk count): port counts, interface filter scope, warnings, durations, 90-night nav |
 | LAN-267 | `ded7d67` | #299 | Fix `log_triage` `max_tokens` cutoffs (`logs-v3`: 7500/240/24000) and `fault_guide` false positives (`fault-guide-v2`, embedded identifier numbers) |
-| LAN-254 | `48ff892` | #265 | Briefing prompt `briefing-v2` orders whom to handle first and why, skips held risks |
 
 Keep at most ~20 rows. Move older rows to the archive.
 

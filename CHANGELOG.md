@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-287: Connect the cockpit troubleshooting loop (2026-12-31)
+
+- **Added** (`frontend/src/next/`): a device problem opens the existing risk page; that page links to history and hardware with the same device id; history keeps `?device=` and links to that device; the device page copies the id; the backup link uses `diff=<id>@<date>`.
+- **Added**: history charts take arrows, Home, End and Enter; the night list takes j/k and does not navigate by itself. Shortcuts do nothing in an input, textarea, or contenteditable, in a dialog or popup, with Ctrl/Alt/Meta, or during IME composition.
+- **Changed** (`Shell.tsx`): from 1024px the side navigation shows the page name and can collapse; below that, down to the phone bar, an explicit control shows the names. A legend and shortcut sheet sits in the shell, not a new page.
+- **Boundary**: no API, schema, collection, risk grades, Todo order, orange-light meaning, hold rules, permissions, production, dependency, or branch-protection change. `browsers` stays optional.
+- **Tests**: `npm test` twice and `npm run build`; Playwright new cases twice, plus the existing ultrawide and overview-matrix keyboard checks.
+
 ### LAN-286: 4K, 21:9/32:9 layout and touch on the history matrix (2026-12-31)
 
 - **Changed** (`frontend/src/next/styles/`): from 2200px the page column is the full stage, then grows at 40% of further viewport growth up to 3920px, so 2199/2200/2201 do not jump down. 3440×1440, 3840×1600, 5120×2160, 5120×1440 and 16:9 3840×2160 stay wider than 1920 without a page zoom. Type and `--night-w` stay on the 1640px rule. Reading lines cap at 72ch. Overview night cells cap at 32px; from 3300px the matrix card stays about that wide. From 2200px the inspection-run card itself stays within 960px, so the bars are not stretched and the card has no empty side. History charts use the page column. 1440 and 1920 rules are unchanged. Dark colours are unchanged.

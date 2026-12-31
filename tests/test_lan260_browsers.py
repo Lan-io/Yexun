@@ -895,3 +895,318 @@ def test_the_run_drawing_stays_dense_on_a_wide_panel(window: Any) -> None:
     assert found["uw32"]["panel"] <= found["uw21"]["panel"] + 1, found
     assert found["uw32"]["plot"] <= found["uw21"]["plot"] + 1, found
     assert found["uw32"]["bar"] <= found["uw21"]["bar"] + 0.5, found
+
+
+# ---------------------------------------------------------------- LAN-287 troubleshooting loop
+
+LAN287_SHOTS = Path(os.environ["AION_BROWSER_SHOTS"]) if os.environ.get("AION_BROWSER_SHOTS") else None
+LAN287_SIZES = (
+    ("phone", 390, 844),
+    ("tablet-portrait", 768, 1024),
+    ("tablet-landscape", 1024, 768),
+    ("tablet-wide", 1180, 820),
+    ("desktop", 1440, 900),
+    ("screen", 1920, 1080),
+)
+HOLD_BUTTON = re.compile(r"挂起$")
+
+
+def _lan287_shot(page: Any, name: str) -> None:
+    if LAN287_SHOTS is None:
+        return
+    LAN287_SHOTS.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=LAN287_SHOTS / f"lan287-{name}.png")
+
+
+def _key_open(page: Any, locator: Any) -> None:
+    """Focus a control and press Enter. The pointer is not used."""
+    locator.focus()
+    expect(locator).to_be_focused()
+    expect(locator).to_be_visible()
+    page.keyboard.press("Enter")
+
+
+def _focus_visible(page: Any, selector: str) -> None:
+    expect(page.locator(selector)).to_be_focused()
+    assert page.evaluate(
+        """(selector) => {
+          const el = document.querySelector(selector);
+          if (!el || document.activeElement !== el) return false;
+          const box = el.getBoundingClientRect();
+          return box.width > 0 && box.height > 0 && el.matches(":focus-visible");
+        }""",
+        selector,
+    )
+
+
+def _open_overview_risk(page: Any, look: Look) -> tuple[str, int]:
+    """Keyboard from the overview problem into its risk page. Returns the device id and how many hold buttons an admin sees."""
+    link = page.get_by_role("link", name="风险详情").first
+    expect(link).to_be_visible()
+    href = link.get_attribute("href") or ""
+    found = re.search(r"/risks/([^/?#]+)/", href)
+    assert found, href
+    device = found.group(1)
+    _key_open(page, link)
+    expect(page).to_have_url(re.compile(rf"/deck/risks/{re.escape(device)}/"))
+    look.settled()
+    holds = page.get_by_role("button", name=HOLD_BUTTON).count()
+    # P0–P2 on the newest night is the only case the existing hold control is offered.
+    if re.search(r"P[0-2]", page.locator(".risk h1").inner_text()):
+        assert holds > 0
+    return device, holds
+
+
+def test_lan287_keyboard_loop_keeps_the_device(window: Any) -> None:
+    """Overview, that device's risk, its history, then its detail. Keys only. A reader cannot hold it."""
+    with window(ADMIN, "desktop") as look:
+        page = look.open(PAGES["overview"])
+        day = page.locator(".day-now").inner_text()
+        page.keyboard.press("[")
+        expect(page.locator(".day-now")).not_to_have_text(day, timeout=15_000)
+        look.settled()
+        page.keyboard.press("]")
+        expect(page.locator(".day-now")).to_have_text(day, timeout=15_000)
+        look.settled()
+
+        device, holds = _open_overview_risk(page, look)
+        _focus_visible(page, ".risk h1")
+        _lan287_shot(page, "risk")
+        risk_at = page.url.removeprefix(look.site)
+        hardware = page.locator(".risk-acts").get_by_role("link", name="硬件")
+        hardware_href = hardware.get_attribute("href") or ""
+        assert device in hardware_href and "#hardware" in hardware_href
+        _key_open(page, hardware)
+        expect(page).to_have_url(re.compile(rf"/deck/device/{re.escape(device)}(?:\?[^#]*)?#hardware$"))
+        look.settled()
+        heading = page.locator("#hardware h2")
+        expect(heading).to_be_in_viewport()
+        expect(heading).to_be_focused()
+        page.go_back()
+        look.settled()
+        expect(page).to_have_url(re.compile(rf"/deck/risks/{re.escape(device)}/"))
+        _key_open(page, page.locator(".risk-acts").get_by_role("link", name="历史"))
+        expect(page).to_have_url(re.compile(rf"/deck/history\?.*device={re.escape(device)}(?:&|$)"))
+        look.settled()
+        _focus_visible(page, ".history-device a")
+        _lan287_shot(page, "history")
+        page.keyboard.press("Enter")
+        expect(page).to_have_url(re.compile(rf"/deck/device/{re.escape(device)}(?:$|\?)"))
+        look.settled()
+        _focus_visible(page, ".device-page h1")
+        _lan287_shot(page, "device")
+        look.had_no_errors()
+
+    with window(READER, "desktop") as look:
+        page = look.open(risk_at)
+        reader_holds = page.get_by_role("button", name=HOLD_BUTTON).count()
+        assert reader_holds == 0, (holds, reader_holds)
+        expect(page.locator(".risk-acts").get_by_role("link", name="历史")).to_be_visible()
+        look.had_no_errors()
+
+
+def test_lan287_history_keys_do_not_change_the_route(window: Any) -> None:
+    """Arrows select a night. j and k move the list. Neither leaves the history page."""
+    with window(ADMIN, "desktop") as look:
+        page = look.open(PAGES["history"])
+        expect(page.locator(".history-keys")).to_contain_text("j / k")
+        chart = page.locator(".history-area")
+        chart.focus()
+        expect(chart).to_be_focused()
+        stayed = page.url
+        for key in ("Home", "End", "ArrowLeft", "ArrowRight"):
+            page.keyboard.press(key)
+            expect(page).to_have_url(stayed)
+            expect(chart).to_be_focused()
+        expect(page.locator(".history-area .history-bars [data-at]").first).to_be_attached()
+        page.keyboard.press("End")
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("Enter")
+        expect(page).to_have_url(re.compile(r"[?&]date="))
+        look.settled()
+        _focus_visible(page, ".history-area")
+        parked = page.url
+
+        first = page.locator("a.record-date").nth(0)
+        second = page.locator("a.record-date").nth(1)
+        first.focus()
+        page.keyboard.press("j")
+        expect(second).to_be_focused()
+        expect(page.locator(".history-records tr[data-current]")).to_have_count(1)
+        expect(page).to_have_url(parked)
+        page.keyboard.press("k")
+        expect(first).to_be_focused()
+        expect(page).to_have_url(parked)
+        _lan287_shot(page, "history-keys")
+        look.had_no_errors()
+
+
+def test_lan287_shortcuts_leave_typing_and_dialogs_alone(window: Any) -> None:
+    """j and k type into fields. A composition, a dialog and Ctrl do not move the history list."""
+    with window(ADMIN, "desktop") as look:
+        page = look.open(PAGES["history"])
+        stayed = page.url
+        first = page.locator("a.record-date").nth(0)
+        second = page.locator("a.record-date").nth(1)
+        first.focus()
+        page.keyboard.press("j")
+        expect(second).to_be_focused()
+
+        page.keyboard.press("Control+k")
+        field = page.get_by_role("combobox", name=re.compile("查找"))
+        expect(field).to_be_focused()
+        page.keyboard.type("jk")
+        expect(field).to_have_value("jk")
+        expect(page).to_have_url(stayed)
+        expect(second).not_to_be_focused()
+        page.keyboard.press("Escape")
+
+        page.evaluate(
+            """() => {
+              const box = document.createElement("div");
+              box.contentEditable = "true";
+              box.dataset.ime = "1";
+              box.textContent = "";
+              document.body.append(box);
+              box.focus();
+            }"""
+        )
+        editable = page.locator("[data-ime]")
+        page.keyboard.type("jk")
+        expect(editable).to_have_text("jk")
+        expect(page).to_have_url(stayed)
+        expect(editable).to_be_focused()
+
+        second.focus()
+        moved = page.evaluate("() => document.activeElement?.getAttribute('data-date')")
+        page.evaluate(
+            """() => {
+              window.dispatchEvent(new KeyboardEvent("keydown", {
+                key: "j", code: "KeyJ", isComposing: true, bubbles: true, cancelable: true,
+              }));
+            }"""
+        )
+        assert page.evaluate("() => document.activeElement?.getAttribute('data-date')") == moved
+        expect(page).to_have_url(stayed)
+        page.keyboard.press("Control+j")
+        assert page.evaluate("() => document.activeElement?.getAttribute('data-date')") == moved
+        expect(page).to_have_url(stayed)
+
+        page.keyboard.press("Control+k")
+        expect(field).to_be_focused()
+        page.keyboard.press("Escape")
+
+        page.evaluate(
+            """() => {
+              const area = document.createElement("textarea");
+              area.dataset.scratch = "1";
+              document.body.append(area);
+              area.focus();
+            }"""
+        )
+        area = page.locator("[data-scratch]")
+        page.keyboard.type("jk")
+        page.keyboard.insert_text("中文")
+        expect(area).to_have_value("jk中文")
+        expect(area).to_be_focused()
+        expect(page).to_have_url(stayed)
+
+        page.locator(".day-now").focus()
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog", name="选择日期")
+        expect(dialog).to_be_visible()
+        page.keyboard.press("j")
+        page.keyboard.press("k")
+        expect(dialog).to_be_visible()
+        expect(page).to_have_url(stayed)
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        look.had_no_errors()
+
+
+def test_lan287_copy_hardware_and_backup_keep_the_device(window: Any) -> None:
+    """The device page copies its id. Hardware and the backup link open that same device."""
+    with window(ADMIN, "desktop") as look:
+        page = look.open(PAGES["device"])
+        # Chromium and Edge can grant the clipboard. Firefox and WebKit reject the permission name.
+        readable = True
+        try:
+            page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        except sync_api.Error:
+            readable = False
+        _key_open(page, page.get_by_role("button", name=re.compile("身份与资产")))
+        copy = page.get_by_role("button", name="复制设备编号 dev-01")
+        _key_open(page, copy)
+        expect(copy.locator("[role=status]")).to_have_text("已复制")
+        if readable:
+            assert page.evaluate("navigator.clipboard.readText()") == "dev-01"
+        problem = page.locator(".problems-jump a")
+        if problem.count() > 0:
+            assert "dev-01" in (problem.first.get_attribute("href") or "")
+        backup = page.locator("#hardware a")
+        expect(backup).to_be_visible()
+        href = backup.get_attribute("href") or ""
+        assert "dev-01" in href
+        assert "diff=" in href
+        name = (page.locator(".device-page h1").inner_text().split("(")[0] or "").strip()
+        _key_open(page, backup)
+        expect(page).to_have_url(re.compile(r"/deck/backups\?"))
+        assert "dev-01" in page.url
+        look.settled()
+        expect(page.locator("main")).to_contain_text(name or "dev-01")
+        _lan287_shot(page, "backup")
+        page.goto(look.site + "/deck/device/dev-01#hardware")
+        look.settled()
+        direct = page.locator("#hardware h2")
+        expect(direct).to_be_in_viewport()
+        expect(direct).to_be_focused()
+        look.had_no_errors()
+
+
+def test_lan287_rail_labels_and_pages_fit(window: Any) -> None:
+    """Names on a wide tablet, an explicit control when they do not fit, and no sideways overflow."""
+    with window(ADMIN, "desktop") as look:
+        page = look.open(PAGES["overview"])
+        page.set_viewport_size({"width": 1024, "height": 768})
+        nav = page.get_by_role("navigation", name="主导航")
+        expect(nav.get_by_role("link", name="总览")).to_be_visible()
+        expect(page.locator(".menu a[aria-current='page']")).to_have_count(1)
+        summary = page.locator(".rail-help summary")
+        _key_open(page, summary)
+        sheet = page.locator(".rail-sheet")
+        expect(sheet).to_be_visible()
+        expect(sheet).to_contain_text("橙灯只表示昨夜待处理")
+        expect(sheet).to_contain_text("j")
+        expect(sheet).to_contain_text("k")
+        _key_open(page, summary)
+        expect(sheet).to_be_hidden()
+
+        page.set_viewport_size({"width": 1000, "height": 800})
+        fold = page.get_by_role("button", name="显示导航文字")
+        expect(fold).to_be_visible()
+        _key_open(page, fold)
+        expect(nav).to_contain_text("总览")
+        _key_open(page, page.get_by_role("button", name="收起导航文字"))
+        assert nav.get_by_role("link").first.inner_text().strip() == ""
+
+        page.set_viewport_size({"width": 390, "height": 844})
+        _key_open(page, page.get_by_role("button", name="更多"))
+        expect(page.locator(".menu-help summary")).to_have_text("图例与快捷键")
+        page.keyboard.press("Escape")
+
+        page.reload()
+        look.settled()
+        page.emulate_media(reduced_motion="reduce")
+        assert page.evaluate(MOVING) == 0
+
+        for name, width, height in LAN287_SIZES:
+            page.set_viewport_size({"width": width, "height": height})
+            for key in ("overview", "device", "risks", "history", "backups"):
+                look.open(PAGES[key])
+                stuck = page.evaluate(STICKING_OUT)
+                faint = page.evaluate(FAINT)
+                assert stuck == [], (name, key, stuck)
+                assert faint == [], (name, key, faint)
+            if name in ("phone", "tablet-landscape", "desktop", "screen"):
+                _lan287_shot(page, f"fit-{name}")
+        look.had_no_errors()

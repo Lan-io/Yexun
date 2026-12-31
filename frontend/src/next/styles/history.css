@@ -228,6 +228,24 @@
   color: var(--ink);
 }
 
+.history-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.history-keys {
+  margin: 0 0 10px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.history-area:focus-visible .history-bars [data-at] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.history-records tr[data-current] {
+  background: var(--hover);
+}
 .board > .history-records {
   grid-column: span 14;
   padding: 14px 18px 16px;
