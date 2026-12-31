@@ -253,20 +253,21 @@ def _summary_problem(payload: dict[str, Any], profile: str, day: str) -> str | N
     skipped = _int_field(payload, "skipped_count")
     not_attempted = _int_field(payload, "not_attempted_count")
     counts = (eligible, attempted, succeeded, failed, skipped, not_attempted)
-    if any(item is None for item in counts):
+    if any(item is None or item < 0 for item in counts):
         return "summary_counts"
     assert eligible is not None and attempted is not None
     assert succeeded is not None and failed is not None
     assert skipped is not None and not_attempted is not None
     if attempted != eligible or not_attempted != 0:
         return "summary_partial"
-    if succeeded + failed + skipped != attempted:
+    if succeeded + failed != attempted:
         return "summary_counts"
     devices = payload.get("devices")
-    if not isinstance(devices, list) or len(devices) != attempted:
+    if not isinstance(devices, list) or len(devices) != attempted + skipped:
         return "summary_devices"
     ok_rows = 0
     fail_rows = 0
+    skipped_rows = 0
     for row in devices:
         if not isinstance(row, dict):
             return "summary_devices"
@@ -276,10 +277,10 @@ def _summary_problem(payload: dict[str, Any], profile: str, day: str) -> str | N
         elif status == "fail":
             fail_rows += 1
         elif status == "skipped":
-            continue
+            skipped_rows += 1
         else:
             return "summary_devices"
-    if ok_rows != succeeded or fail_rows != failed:
+    if ok_rows != succeeded or fail_rows != failed or skipped_rows != skipped:
         return "summary_devices"
     if _parse_ts(payload.get("started_at")) is None:
         return "summary_timestamps"
