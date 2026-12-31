@@ -3,6 +3,7 @@ import type { GateMode } from "../lib/access";
 import type { QaFailure } from "../lib/ask";
 import { Behind } from "../lib/behind";
 import { idleHeader } from "../lib/idle";
+import { ConditionalCache, type FetchOutcome, type LoadResult } from "../lib/polling";
 
 export class ApiError extends Error {
   constructor(
@@ -14,25 +15,41 @@ export class ApiError extends Error {
   }
 }
 
-// Read-only API on 127.0.0.1. A session cache keeps navigation instant; the auto
-// refresh below clears it so an open page left on for days picks up
-// the next night's data without a reload.
-const cache = new Map<string, Promise<unknown>>();
+// Read-only API on 127.0.0.1. An in-memory conditional cache keeps navigation instant
+// and sends If-None-Match on refresh so unchanged responses return 304 without re-parsing
+// or bumping the real data update timestamp (LAN-288).
+const cache = new ConditionalCache();
 
-// LAN-172: periodic refresh. The data changes about once a night (registration at
-// 04:15 rebuilds the index). While the page is visible, every REFRESH_MS the cache is
-// dropped and every mounted resource refetches in place; a page that comes back into
-// view after REFRESH_MS refreshes at once. A refresh never blanks the page or shows a
-// loader, and a failed refresh keeps the last good data (a 401 still goes to the gate).
+// LAN-172 / LAN-288: periodic refresh. The data changes about once a night (registration at
+// 04:15 rebuilds the index). While the page is visible on a mutable date, every REFRESH_MS
+// mounted resources revalidate in place via If-None-Match; immutable historical dates skip
+// periodic polling. A refresh never blanks the page or shows a loader, and a failed refresh
+// keeps the last good data (a 401 still goes to the gate).
 export const REFRESH_MS = 5 * 60 * 1000;
 const RETRY_MS = 60_000;
-let refreshGeneration = 0;
+
+interface RefreshState {
+  periodic: number;
+  force: number;
+}
+
+let refreshState: RefreshState = { periodic: 0, force: 0 };
 const refreshListeners = new Set<() => void>();
 
-export function refreshAll(): void {
-  cache.clear();
-  refreshGeneration += 1;
+function notifyRefresh(): void {
   for (const listener of refreshListeners) listener();
+}
+
+/** Periodic background tick: skipped by resources pinned to immutable historical dates. */
+export function refreshPeriodic(): void {
+  refreshState = { periodic: refreshState.periodic + 1, force: refreshState.force };
+  notifyRefresh();
+}
+
+/** Explicit invalidation (e.g. after a hold write or assist run finish): revalidates all mounted resources. */
+export function refreshAll(): void {
+  refreshState = { periodic: refreshState.periodic + 1, force: refreshState.force + 1 };
+  notifyRefresh();
 }
 
 function subscribeRefresh(listener: () => void): () => void {
@@ -42,8 +59,8 @@ function subscribeRefresh(listener: () => void): () => void {
   };
 }
 
-function getRefreshGeneration(): number {
-  return refreshGeneration;
+function getRefreshState(): RefreshState {
+  return refreshState;
 }
 
 const behind = new Behind();
@@ -53,15 +70,19 @@ export function useBehind(): number | null {
   return useSyncExternalStore(behind.subscribe, behind.since, behind.since);
 }
 
-/** Mount once (DeckProvider). Ticks only while the document is visible; after a failure every minute until it works. */
-export function useAutoRefresh(intervalMs: number = REFRESH_MS): void {
+/**
+ * Mount once (NextProvider). Ticks only while the document is visible and ``enabled`` is true
+ * (paused on clearly immutable historical dates); after a failure retries every minute until it works.
+ */
+export function useAutoRefresh(intervalMs: number = REFRESH_MS, enabled: boolean = true): void {
   useEffect(() => {
+    if (!enabled) return;
     let last = Date.now();
     const tick = () => {
       if (document.visibilityState !== "visible") return;
       if (Date.now() - last < (behind.since() === null ? intervalMs : Math.min(intervalMs, RETRY_MS))) return;
       last = Date.now();
-      refreshAll();
+      refreshPeriodic();
     };
     const back = () => {
       if (behind.since() === null) return;
@@ -77,7 +98,7 @@ export function useAutoRefresh(intervalMs: number = REFRESH_MS): void {
       window.removeEventListener("online", back);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [intervalMs]);
+  }, [intervalMs, enabled]);
 }
 
 // How people sign in, from the header nginx adds to /api/days: "1" = shared gate code,
@@ -111,32 +132,40 @@ function toSignIn(): void {
   window.location.assign(`${import.meta.env.BASE_URL}_gate/?to=${window.location.pathname}${window.location.search}`);
 }
 
-export function fetchJson<T>(url: string): Promise<T> {
-  const hit = cache.get(url);
-  if (hit) return hit as Promise<T>;
-  const request = fetch(url, { headers: { Accept: "application/json", ...idleHeader() } }).then(async (res) => {
-    const body = await res.json().catch(() => null);
-    if (!res.ok) {
-      cache.delete(url);
-      const code = body && typeof body.error === "string" ? body.error : "http_error";
-      // Behind the access gate (aiom / cloud demo), nginx answers 401 {"error":"unauthorized"}
-      // once the session ends (docs/accounts.md) or the code is changed. Go back to the gate page
-      // instead of showing a data error. The local cockpit API never returns 401.
-      if (res.status === 401 && code === "unauthorized") {
-        toSignIn();
-      }
-      const message = body && typeof body.message === "string" ? body.message : res.statusText;
-      throw new ApiError(res.status, code, message);
-    }
-    if (url === api.days()) {
-      const gate = res.headers.get("x-aion-gate")?.trim();
-      setGateMode(gate === "accounts" || gate === "1" ? gate : "");
-    }
-    return body as T;
+async function rawFetchJson<T>(url: string, ifNoneMatch: string | null): Promise<FetchOutcome<T>> {
+  const res = await fetch(url, {
+    cache: "no-store",
+    headers: { Accept: "application/json", ...(ifNoneMatch ? { "If-None-Match": ifNoneMatch } : {}), ...idleHeader() },
   });
-  request.catch(() => cache.delete(url));
-  cache.set(url, request);
-  return request;
+  if (url === api.days() && (res.ok || res.status === 304)) {
+    const gate = res.headers.get("x-aion-gate")?.trim();
+    setGateMode(gate === "accounts" || gate === "1" ? gate : "");
+  }
+  const etag = res.headers.get("etag");
+  if (res.status === 304) {
+    return { status: 304, etag };
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const code = body && typeof body.error === "string" ? body.error : "http_error";
+    // Behind the access gate (aiom / cloud demo), nginx answers 401 {"error":"unauthorized"}
+    // once the session ends (docs/accounts.md) or the code is changed. Go back to the gate page
+    // instead of showing a data error. The local cockpit API never returns 401.
+    if (res.status === 401 && code === "unauthorized") {
+      toSignIn();
+    }
+    const message = body && typeof body.message === "string" ? body.message : res.statusText;
+    throw new ApiError(res.status, code, message);
+  }
+  return { status: 200, data: body as T, etag };
+}
+
+export function fetchJsonWithMeta<T>(url: string, revalidate: boolean = false): Promise<LoadResult<T>> {
+  return cache.load<T>(url, rawFetchJson, { revalidate });
+}
+
+export function fetchJson<T>(url: string): Promise<T> {
+  return fetchJsonWithMeta<T>(url, false).then((res) => res.data);
 }
 
 export class QaError extends Error {
@@ -179,51 +208,118 @@ export interface Resource<T> {
   data: T | null;
   error: ApiError | Error | null;
   loading: boolean;
+  /** Epoch ms when the displayed data last actually updated (not bumped by 304). */
+  updatedAt: number | null;
   retry: () => void;
 }
 
-export function useResource<T>(url: string | null): Resource<T> {
+export interface ResourceOptions {
+  /** When false, periodic background ticks skip this URL (manual retry / refreshAll still work). */
+  poll?: boolean;
+}
+
+export function useResource<T>(url: string | null, options: ResourceOptions = {}): Resource<T> {
+  const { poll = true } = options;
   const [nonce, setNonce] = useState(0);
-  const generation = useSyncExternalStore(subscribeRefresh, getRefreshGeneration, getRefreshGeneration);
-  // The url and refresh generation of the last successful load.
-  const loadedRef = useRef<{ url: string | null; generation: number; at: number }>({ url: null, generation: -1, at: 0 });
-  const [state, setState] = useState<{ data: T | null; error: ApiError | Error | null; loading: boolean }>({
+  const refresh = useSyncExternalStore(subscribeRefresh, getRefreshState, getRefreshState);
+  // The url, refresh generations, and real data update time of the last successful load.
+  const loadedRef = useRef<{ url: string | null; periodic: number; force: number; nonce: number; at: number }>({
+    url: null,
+    periodic: -1,
+    force: -1,
+    nonce: -1,
+    at: 0,
+  });
+  const seqRef = useRef(0);
+  const [state, setState] = useState<{
+    data: T | null;
+    error: ApiError | Error | null;
+    loading: boolean;
+    updatedAt: number | null;
+  }>({
     data: null,
     error: null,
     loading: !!url,
+    updatedAt: null,
   });
 
   const retry = useCallback(() => {
-    if (url) cache.delete(url);
+    if (url) cache.drop(url);
     setNonce((n) => n + 1);
   }, [url]);
 
   useEffect(() => {
     if (!url) {
-      setState({ data: null, error: null, loading: false });
+      seqRef.current += 1;
+      setState((prev) =>
+        prev.data === null && prev.error === null && !prev.loading && prev.updatedAt === null
+          ? prev
+          : { data: null, error: null, loading: false, updatedAt: null },
+      );
       return;
     }
+
+    const sameUrl = loadedRef.current.url === url;
+    const onlyPeriodic =
+      sameUrl &&
+      loadedRef.current.force === refresh.force &&
+      loadedRef.current.nonce === nonce &&
+      loadedRef.current.periodic !== refresh.periodic;
+
+    // Immutable historical resource: skip periodic background polling completely.
+    if (onlyPeriodic && !poll) {
+      loadedRef.current.periodic = refresh.periodic;
+      return;
+    }
+
+    const revalidate =
+      sameUrl &&
+      (loadedRef.current.periodic !== refresh.periodic ||
+        loadedRef.current.force !== refresh.force ||
+        loadedRef.current.nonce !== nonce);
+    const silent = sameUrl && loadedRef.current.nonce === nonce && revalidate;
+
     let alive = true;
-    // Same url already shown, only the refresh generation moved: refetch silently.
-    const silent = loadedRef.current.url === url && loadedRef.current.generation !== generation;
-    if (!silent) setState((prev) => ({ data: prev.data, error: null, loading: true }));
-    fetchJson<T>(url).then(
-      (data) => {
-        if (!alive) return;
-        loadedRef.current = { url, generation, at: Date.now() };
+    const reqSeq = (seqRef.current += 1);
+    if (!silent) {
+      setState((prev) => ({ data: prev.data, error: null, loading: true, updatedAt: prev.updatedAt }));
+    }
+
+    fetchJsonWithMeta<T>(url, revalidate).then(
+      (result) => {
+        if (!alive || seqRef.current !== reqSeq) return;
+        // On 304, result.updatedAt is the original 200 timestamp (never bumped by 304).
+        loadedRef.current = {
+          url,
+          periodic: refresh.periodic,
+          force: refresh.force,
+          nonce,
+          at: result.updatedAt,
+        };
         behind.drop(loadedRef);
-        setState({ data, error: null, loading: false });
+        setState((prev) => {
+          if (
+            prev.data === result.data &&
+            prev.error === null &&
+            !prev.loading &&
+            prev.updatedAt === result.updatedAt
+          ) {
+            return prev;
+          }
+          return { data: result.data, error: null, loading: false, updatedAt: result.updatedAt };
+        });
       },
       (error: Error) => {
-        if (!alive) return;
+        if (!alive || seqRef.current !== reqSeq) return;
         if (silent) return behind.add(loadedRef, loadedRef.current.at);
-        setState({ data: null, error, loading: false });
+        setState({ data: null, error, loading: false, updatedAt: null });
       },
     );
+
     return () => {
       alive = false;
     };
-  }, [url, nonce, generation]);
+  }, [url, nonce, refresh.periodic, refresh.force, poll]);
 
   // Another address, or another page: what was old is no longer shown.
   useEffect(() => () => behind.drop(loadedRef), [url]);
@@ -240,6 +336,7 @@ export const api = {
   days: () => `${BASE}api/days`,
   me: () => `${BASE}api/auth/me`,
   fleet: (date: string) => `${BASE}api/fleet?date=${encodeURIComponent(date)}`,
+  quality: (date: string) => `${BASE}api/quality?date=${encodeURIComponent(date)}`,
   timeline: (date: string, days: number) =>
     `${BASE}api/timeline?date=${encodeURIComponent(date)}&days=${days}`,
   device: (id: string, date: string) =>

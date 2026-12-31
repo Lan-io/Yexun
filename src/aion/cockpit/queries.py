@@ -289,6 +289,68 @@ def load_latest_valid_basic_day_before(
         return None
 
 
+def load_quality_day(
+    conn: sqlite3.Connection, day: str
+) -> list[dict[str, Any]] | None:
+    """Read SQLite v4 ``quality_day`` rows for one day (both profiles)."""
+    if get_schema_version(conn) < 4:
+        return None
+    try:
+        rows = conn.execute(
+            """
+            SELECT day, profile, schema_version, evaluated_at, device_count,
+                   collection_ok, collection_attempted, collection_rate,
+                   command_ok, command_applicable, command_excluded, command_rate,
+                   output_complete, output_verifiable, output_raw_expired,
+                   output_rate, output_status,
+                   parse_accepted, parse_evaluated, parse_ok, parse_field_missing,
+                   parse_partial, parse_failed, parse_not_evaluated, parse_rate,
+                   field_present, field_applicable, field_rate,
+                   unknown_lines, candidate_lines, unknown_rate, unknown_tokens,
+                   capability_evaluated, capability_applicable, capability_excluded,
+                   capability_rate, groups_json
+            FROM quality_day
+            WHERE day = ?
+            ORDER BY profile
+            """,
+            (day,),
+        ).fetchall()
+        return [_row_to_dict(row) or {} for row in rows]
+    except sqlite3.Error:
+        return None
+
+
+def load_quality_devices(
+    conn: sqlite3.Connection, day: str
+) -> list[dict[str, Any]] | None:
+    """Read SQLite v4 ``quality_device`` rows for one day."""
+    if get_schema_version(conn) < 4:
+        return None
+    try:
+        rows = conn.execute(
+            """
+            SELECT day, device_id, profile, vendor, model, software_version, device_type,
+                   collection_ok, collection_attempted, collection_rate, collection_status,
+                   command_ok, command_applicable, command_excluded, command_rate, command_status,
+                   output_complete, output_verifiable, output_raw_expired,
+                   output_rate, output_status,
+                   parse_accepted, parse_evaluated, parse_ok, parse_field_missing,
+                   parse_partial, parse_failed, parse_not_evaluated, parse_rate, parse_status,
+                   field_present, field_applicable, field_rate, field_status,
+                   unknown_lines, candidate_lines, unknown_rate, unknown_status, unknown_tokens,
+                   capability_evaluated, capability_applicable, capability_excluded,
+                   capability_rate, capability_status, details_json
+            FROM quality_device
+            WHERE day = ?
+            ORDER BY device_id, profile
+            """,
+            (day,),
+        ).fetchall()
+        return [_row_to_dict(row) or {} for row in rows]
+    except sqlite3.Error:
+        return None
+
+
 def device_known_in_index(conn: sqlite3.Connection, device_id: str) -> bool:
     """Return True if ``device_id`` appears in ``device_index`` or ``device_metrics``."""
     try:

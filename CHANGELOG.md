@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-288: Read-only API ETag, historical smart polling, and quality / auxiliary insights UI (2026-12-31)
+
+- **Added** (`src/aion/cockpit/etag.py`, `src/aion/cockpit/api.py`, `src/aion/cockpit/deck.py`, `src/aion/cockpit/queries.py`): read-only `GET /api/quality?date=YYYY-MM-DD` (reads `reports/<day>/quality.json` with SQLite v4 `quality_day`/`quality_device` fallback and explicit `quality_missing` empty state); weak ETag (`W/"..."`) + `If-None-Match` (`304 Not Modified`) with multi-source dependency fingerprinting across read-only JSON endpoints (`/api/pipeline` excluded due to live clock dependency), auth-before-304 ordering, per-user ETag scoping, and `Cache-Control: private, no-store` + `Vary: Cookie, Authorization, X-Aion-User`.
+- **Changed** (`frontend/src/lib/polling.ts`, `frontend/src/api/client.ts`, `frontend/src/next/state.tsx`): in-memory `ConditionalCache` sending `If-None-Match` on revalidation, preserving existing data and real `updatedAt` on `304`, coalescing concurrent same-URL fetches, guarding against stale rapid-switch overwrites, and pausing periodic background polling on clearly immutable historical dates.
+- **Added** (`frontend/src/next/lib/quality.ts`, `insights.ts`, `parts/QualityPanel.tsx`, `parts/InsightsPanel.tsx`, `Collect.tsx`, `Device.tsx`, `risks/Unparsed.tsx`, `risks/Detail.tsx`, `styles/parts.css`): integrated LAN-282 7-dimension quality, data freshness, and device capability coverage matrix into Collect and Risks (`解析提示`), and LAN-283/284/285 health trends, risk recurrence/flapping, port transitions/error growth, and config-change temporal correlations (with explicit non-causality disclaimer and `insufficient_history`/`counter_unavailable`/`not_evaluated`/`raw_expired` empty states) into Device and Risks without altering P0–P3, Todo order, or the sole orange `--lamp`.
+- **Boundary**: zero changes to SSH collection, `risk_engine.py`, SQLite v4 schema, third-party dependencies, production hosts/tasks, or branch protection; production 24h observation remains an independent owner-approved follow-up.
+- **Tests**: added `tests/test_lan288_etag_quality.py`, `frontend/tests/lan288.test.mjs`, and nginx/browser cases in `tests/test_lan218_web_stack.py` & `tests/test_lan260_browsers.py`; verified `pytest`, `pyright`, `lint_markdown.py`, `npm test`, `npm run build`, demo leak scan, and Playwright Chromium.
+
 ### LAN-287: Connect the cockpit troubleshooting loop (2026-12-31)
 
 - **Added** (`frontend/src/next/`): a device problem opens the existing risk page; that page links to history and hardware with the same device id; history keeps `?device=` and links to that device; the device page copies the id; the backup link uses `diff=<id>@<date>`.

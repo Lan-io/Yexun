@@ -10,6 +10,7 @@ import { buildOverview, type FleetRow, type Overview } from "../lib/overview";
 import { showFocus } from "../lib/keys";
 import { HOME } from "../lib/sections";
 import { Empty, Loading, Missing } from "../parts/Notes";
+import { DeviceInsightsPanel } from "../parts/InsightsPanel";
 import { useEdgeLight } from "../parts/useEdgeLight";
 import type { NightPick } from "../parts/useNightPick";
 import { useNext } from "../state";
@@ -22,8 +23,8 @@ import { MoreTiles, Tiles } from "./device/Tiles";
 /** LAN-245: everything the cockpit knows about one device on one night. */
 export function Device() {
   const { id = "" } = useParams();
-  const { date, fleet, word } = useNext();
-  const loaded = useResource<DevicePayload>(date ? api.device(id, date) : null);
+  const { date, fleet, immutableDate, word } = useNext();
+  const loaded = useResource<DevicePayload>(date ? api.device(id, date) : null, { poll: !immutableDate });
   // The drawer stays as it was put while walking through the nights, also from device to device.
   const [open, setOpen] = useState<string | null>(null);
   const view = useMemo(() => (fleet.data ? buildOverview(fleet.data, word) : null), [fleet.data, word]);
@@ -54,12 +55,13 @@ function Unknown({ id }: { id: string }) {
 const AXIS: Night[] = [];
 
 function Page({ device, view, open, onOpen }: { device: DevicePayload; view: Overview; open: string | null; onOpen: (next: string) => void }) {
-  const { end, firstDay, setDate, word } = useNext();
+  const { end, firstDay, immutableDate, setDate, word } = useNext();
   const { card, date } = device;
   const id = card.device_id;
-  const trend = useResource<DeviceTrendPayload>(api.deviceTrend(id, date, 30));
-  const timeline = useResource<TimelinePayload>(api.timeline(date, 30));
-  const risks = useResource<RiskNightsPayload>(api.deviceRisks(id, date, 30));
+  const poll = { poll: !immutableDate };
+  const trend = useResource<DeviceTrendPayload>(api.deviceTrend(id, date, 30), poll);
+  const timeline = useResource<TimelinePayload>(api.timeline(date, 30), poll);
+  const risks = useResource<RiskNightsPayload>(api.deviceRisks(id, date, 30), poll);
 
   const row = view.rows.find((item) => item.id === id);
   const lines = row?.lines ?? [];
@@ -78,7 +80,7 @@ function Page({ device, view, open, onOpen }: { device: DevicePayload; view: Ove
   // Nothing at all from the device: its shape and identity do not change overnight, so the last night shows them with its date.
   const gaps = gapsOf(device);
   const ghost = gaps.ports && gaps.parts;
-  const before = useResource<DevicePayload>((ghost || !device.identity) && last ? api.device(id, last) : null);
+  const before = useResource<DevicePayload>((ghost || !device.identity) && last ? api.device(id, last) : null, { poll: false });
   const members = membersOf(device);
   const faults = useMemo(() => portFaults(row), [row]);
 
@@ -157,6 +159,13 @@ function Page({ device, view, open, onOpen }: { device: DevicePayload; view: Ove
         </section>
       )}
       <Tiles device={device} nights={nights} points={points} lost={{ curves: trend.error !== null, nights: timeline.error !== null }} held={row?.group === "held"} end={end} hot={hot} pick={pick} />
+      <DeviceInsightsPanel
+        deviceId={id}
+        insights={trend.data?.end === date && trend.data.device_id === id ? trend.data.insights : null}
+        loading={trend.loading}
+        error={trend.error}
+        onRetry={trend.retry}
+      />
       <Alarms device={device} />
       <Sections device={device} before={before.data} members={members} levelOf={faults.level} more={<MoreTiles points={points} pick={pick} />} open={open} onOpen={onOpen} />
     </div>

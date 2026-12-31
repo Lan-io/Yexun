@@ -1210,3 +1210,91 @@ def test_lan287_rail_labels_and_pages_fit(window: Any) -> None:
             if name in ("phone", "tablet-landscape", "desktop", "screen"):
                 _lan287_shot(page, f"fit-{name}")
         look.had_no_errors()
+
+
+def test_lan288_quality_insights_etag_and_historical_polling(window: Any) -> None:
+    """LAN-288: 7-dim quality on Collect/Risks, M8.2 insights on Device/Risks, ETag 304, and historical date view."""
+    with window(ADMIN, "desktop") as look:
+        look.page.emulate_media(reduced_motion="reduce")
+        # 1. Collect page shows 7-dim quality panel, freshness, and device capability matrix.
+        page = look.open(PAGES["collect"])
+        qual = page.locator(".qual-pane")
+        expect(qual).to_be_visible()
+        expect(qual).to_contain_text("采集与解析质量（七维指标）")
+        expect(qual).to_contain_text("采集成功")
+        expect(qual).to_contain_text("能力覆盖")
+        expect(qual.locator(".qual-fresh")).to_be_visible()
+        expect(qual).to_contain_text("设备能力覆盖与解析矩阵")
+        # Switch between standard and basic profiles without errors.
+        qual.get_by_role("button", name="基础巡检（basic）").click()
+        expect(qual).to_contain_text("基础巡检（basic）")
+        assert page.evaluate(STICKING_OUT) == []
+        assert page.evaluate(FAINT) == []
+
+        # 2. Risks Parse tab shows 7-dim quality overview + non-evaluated gaps.
+        look.open("/deck/risks/parse")
+        expect(page.locator(".qual-pane")).to_be_visible()
+        expect(page.locator(".qual-pane")).to_contain_text("七维解析质量概览")
+        assert page.evaluate(STICKING_OUT) == []
+        assert page.evaluate(FAINT) == []
+
+        # 3. Risks Detail shows compact auxiliary insights (with non-causality disclaimer).
+        look.open(PAGES["risks"])
+        ins_risk = page.locator(".ins-pane")
+        if ins_risk.count() > 0:
+            expect(ins_risk.first).to_be_visible()
+            expect(ins_risk.first).to_contain_text("辅助洞察")
+            expect(ins_risk.first).to_contain_text("时间关联不代表因果关系")
+        assert page.evaluate(STICKING_OUT) == []
+        assert page.evaluate(FAINT) == []
+
+        # 4. Device page shows M8.2 auxiliary insights (30d/90d toggle, recurrence, ports, config correlations).
+        look.open(PAGES["device"])
+        ins_dev = page.locator(".ins-pane")
+        expect(ins_dev).to_be_visible()
+        expect(ins_dev).to_contain_text("设备健康趋势")
+        expect(ins_dev).to_contain_text("风险持续与复发")
+        expect(ins_dev).to_contain_text("端口变化与错包增长")
+        expect(ins_dev).to_contain_text("配置变更与风险时间关联")
+        expect(ins_dev).to_contain_text("时间关联不代表因果关系")
+        ins_dev.get_by_role("button", name="近 90 天").click()
+        expect(ins_dev).to_contain_text("设备健康趋势（90 天）")
+        assert page.evaluate(STICKING_OUT) == []
+        assert page.evaluate(FAINT) == []
+
+        # 5. Conditional ETag / 304 works in real browser session (200 -> 304 with same ETag).
+        etag_check = page.evaluate(
+            """async () => {
+              const r1 = await fetch('/api/days', { cache: 'no-store' });
+              const etag = r1.headers.get('etag');
+              const cc = r1.headers.get('cache-control');
+              const r2 = await fetch('/api/days', { cache: 'no-store', headers: { 'If-None-Match': etag || '' } });
+              return { s1: r1.status, s2: r2.status, etag, cc };
+            }"""
+        )
+        assert etag_check["s1"] == 200
+        assert etag_check["s2"] == 304
+        assert str(etag_check["etag"]).startswith('W/"')
+        assert etag_check["cc"] == "private, no-store"
+
+        # 6. Historical date view loads cleanly without stale overwrite on rapid date switching.
+        older = (TODAY - timedelta(days=3)).isoformat()
+        oldest = (TODAY - timedelta(days=6)).isoformat()
+        look.open(f"/deck/collect?date={older}")
+        expect(page.locator(".qual-pane")).to_be_visible()
+        look.open(f"/deck/collect?date={oldest}")
+        expect(page.locator(".qual-pane")).to_be_visible()
+
+        # Check light theme & phone width contrast/overflow on Collect and Device.
+        page.evaluate("document.documentElement.dataset.theme = 'light'")
+        for target in (PAGES["collect"], PAGES["device"], "/deck/risks/parse"):
+            look.open(target)
+            assert page.evaluate(STICKING_OUT) == [], ("light", target)
+            assert page.evaluate(FAINT) == [], ("light", target)
+        page.evaluate("delete document.documentElement.dataset.theme")
+        page.set_viewport_size({"width": 390, "height": 844})
+        for target in (PAGES["collect"], PAGES["device"], "/deck/risks/parse"):
+            look.open(target)
+            assert page.evaluate(STICKING_OUT) == [], ("phone", target)
+            assert page.evaluate(FAINT) == [], ("phone", target)
+        look.had_no_errors()

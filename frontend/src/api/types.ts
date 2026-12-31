@@ -440,6 +440,315 @@ export interface DeviceTrendPayload {
   device_id: string;
   end: string;
   points: TrendPoint[];
+  /** LAN-283/284/285: deterministic Auxiliary Insights (never changes P0–P3). */
+  insights?: DeviceInsights;
+}
+
+export type InsightSignalStrength = "info" | "attention";
+
+export interface HealthTrendWindow {
+  metric: string;
+  unit: string;
+  slope_unit: string;
+  window_days: number;
+  window_start: string;
+  window_end: string;
+  valid_days: number;
+  missing_days: number;
+  min_required_days: number;
+  latest: number | null;
+  latest_date: string | null;
+  status: "evaluated" | "insufficient_history";
+  insight_type: "sustained_drift_up" | "sustained_drift_down" | "spike_only" | "stable" | "insufficient_history" | string;
+  signal_strength: InsightSignalStrength;
+  median: number | null;
+  mad: number | null;
+  theil_sen_slope: number | null;
+  estimated_change: number | null;
+  kendall_tau: number | null;
+  spike_days: number;
+  spike_dates: string[];
+}
+
+export interface HealthTrendMetric {
+  metric: string;
+  unit: string;
+  concern_direction: "up" | "down";
+  windows: Record<string, HealthTrendWindow>;
+}
+
+export interface RiskRecurrenceItem {
+  device_id: string;
+  code: string;
+  port: string;
+  window_days: number;
+  window_start: string;
+  window_end: string;
+  active_days: number;
+  episodes_30d: number;
+  episodes_in_window: number;
+  streak_days: number;
+  streak_span_days: number;
+  unverified_gap_days: number;
+  is_flapping: boolean;
+  flapping_rule: string;
+  current_state: "active" | "resolved" | "unconfirmed" | string;
+  latest_severity: string | null;
+  first_active_date: string | null;
+  last_active_date: string | null;
+  insight_type: "risk_flapping" | "risk_recurrent" | "risk_persistent" | "risk_single_episode" | string;
+  signal_strength: InsightSignalStrength;
+}
+
+export interface RiskRecurrencePayload {
+  window_days: number;
+  window_start: string;
+  window_end: string;
+  total_risks: number;
+  flapping_count: number;
+  flapping_rule: string;
+  items: RiskRecurrenceItem[];
+}
+
+export interface PortNewlyDownItem {
+  port: string;
+  date: string;
+  prev_day: string | null;
+  prev_state: string;
+  curr_state: string;
+  is_physical: boolean;
+  partial_port_capture: boolean;
+  insight_type: string;
+  signal_strength: InsightSignalStrength;
+}
+
+export interface PortFlappingItem {
+  port: string;
+  transition_count: number;
+  up_to_down_count: number;
+  down_to_up_count: number;
+  first_transition_date: string;
+  last_transition_date: string;
+  latest_state: string;
+  has_partial_capture: boolean;
+  flapping_rule: string;
+  insight_type: string;
+  signal_strength: InsightSignalStrength;
+}
+
+export interface PortErrorGrowthItem {
+  port: string;
+  growth_days: number;
+  total_delta_in_errors: number;
+  total_delta_out_errors: number;
+  latest_in_errors: number | null;
+  latest_out_errors: number | null;
+  first_growth_date: string;
+  last_growth_date: string;
+  counter_reset_count: number;
+  has_partial_capture: boolean;
+  insight_type: string;
+  signal_strength: InsightSignalStrength;
+}
+
+export interface PortTimelineItem {
+  device_id: string;
+  port: string;
+  date: string;
+  prev_day: string | null;
+  transition_type: string;
+  is_physical: boolean;
+  prev_state: string | null;
+  curr_state: string | null;
+  partial_port_capture: boolean;
+  delta_in_errors: number | null;
+  delta_out_errors: number | null;
+  counter_reset: boolean;
+  insight_type: string;
+  signal_strength: InsightSignalStrength;
+}
+
+export interface PortInsightsPayload {
+  device_id: string;
+  window_days: number;
+  window_start: string;
+  window_end: string;
+  valid_basic_days: number | null;
+  latest_valid_day: string | null;
+  partial_capture_days: number;
+  flapping_rule: string;
+  newly_down_ports: {
+    status: "evaluated" | "insufficient_data" | string;
+    reason: string | null;
+    as_of_date: string | null;
+    count: number;
+    insight_type: string;
+    signal_strength: InsightSignalStrength;
+    items: PortNewlyDownItem[];
+  };
+  flapping_ports: {
+    status: "evaluated" | "insufficient_data" | string;
+    reason: string | null;
+    flapping_rule: string;
+    count: number;
+    insight_type: string;
+    signal_strength: InsightSignalStrength;
+    items: PortFlappingItem[];
+  };
+  error_growing_ports: {
+    status: "evaluated" | "insufficient_data" | "counter_unavailable" | string;
+    reason: string | null;
+    count: number;
+    counter_reset_events: number;
+    insight_type: string;
+    signal_strength: InsightSignalStrength;
+    items: PortErrorGrowthItem[];
+  };
+  timeline: PortTimelineItem[];
+}
+
+export interface ConfigChangeEvent {
+  change_date: string;
+  domains: string[];
+  observation_end: string;
+  window_complete: boolean;
+  prior_day_confirmed: boolean;
+  evaluation_status: "evaluated" | "insufficient_history" | string;
+  reason: string | null;
+  unconfirmed_days_in_window: number;
+  matched_count: number;
+}
+
+export interface ConfigCorrelationItem {
+  change_date: string;
+  domains: string[];
+  risk_code: string;
+  port: string;
+  severity: string | null;
+  onset_date: string;
+  prior_absent_date: string;
+  lag_days: number;
+  relation_type: string;
+  observation_window_days: number;
+  observation_end: string;
+  window_complete: boolean;
+  insight_type: string;
+  signal_strength: InsightSignalStrength;
+  disclaimer: string;
+}
+
+export interface ConfigCorrelationsPayload {
+  window_days: number;
+  window_start: string;
+  window_end: string;
+  observation_window_days: number;
+  relation_type: string;
+  comparable_backup_days: number;
+  change_days: number;
+  status: "evaluated" | "insufficient_history" | string;
+  reason: string | null;
+  evaluated_change_days: number;
+  unconfirmed_change_days: number;
+  correlation_count: number;
+  insight_type: "temporal_overlap" | "no_temporal_overlap" | "no_config_change" | "insufficient_history" | string;
+  signal_strength: InsightSignalStrength;
+  disclaimer: string;
+  change_events: ConfigChangeEvent[];
+  items: ConfigCorrelationItem[];
+}
+
+export interface DeviceInsights {
+  kind: "auxiliary_insights" | string;
+  disclaimer: string;
+  source?: { engine?: string };
+  windows?: Record<string, { days: number; start: string; end: string }>;
+  health_trends: Record<string, HealthTrendMetric>;
+  risk_recurrence: RiskRecurrencePayload;
+  ports: PortInsightsPayload;
+  config_correlations: ConfigCorrelationsPayload;
+}
+
+// GET /api/quality?date=YYYY-MM-DD (LAN-282 / LAN-288)
+export type QualityProfileKey = "basic" | "standard";
+export type QualityDimKey =
+  | "collection_success"
+  | "command_success"
+  | "output_completeness"
+  | "parse_success"
+  | "field_coverage"
+  | "unknown_content"
+  | "capability_coverage";
+
+export interface QualityDimension {
+  status: "evaluated" | "not_evaluated" | string;
+  numerator: number;
+  denominator: number;
+  rate: number | null;
+  excluded_count?: number;
+  excluded_reasons?: Record<string, number>;
+  not_evaluated_reason?: string | null;
+  raw_expired_count?: number;
+  ok_count?: number;
+  field_missing_count?: number;
+  parse_partial_count?: number;
+  parse_failed_count?: number;
+  not_evaluated_count?: number;
+  partial_sections?: string[];
+  failed_sections?: string[];
+  missing_fields?: string[];
+  inventory_fallback_fields?: string[];
+  command_fallback_fields?: string[];
+  candidate_line_count?: number;
+  unknown_line_count?: number;
+  unknown_line_rate?: number | null;
+  unknown_tokens?: string[];
+  unknown_tokens_by_section?: Record<string, string[]>;
+  uncovered_sections?: string[];
+}
+
+export interface QualityProfileBlock {
+  device_count: number;
+  dimensions: Record<QualityDimKey, QualityDimension>;
+}
+
+export interface QualityGroupRow {
+  profile: QualityProfileKey;
+  vendor: string;
+  model: string;
+  software_version: string;
+  device_count: number;
+  dimensions: Record<QualityDimKey, QualityDimension>;
+}
+
+export interface QualityDeviceRow {
+  device_id: string;
+  profile: QualityProfileKey;
+  vendor: string;
+  model: string;
+  software_version: string;
+  device_type: string;
+  dimensions: Record<QualityDimKey, QualityDimension>;
+}
+
+export interface QualityFreshness {
+  quality_generated_at: string | null;
+  analysis_generated_at: string | null;
+  basic_finished_at: string | null;
+  standard_finished_at: string | null;
+  raw_present: boolean;
+}
+
+export interface QualityPayload {
+  schema_version: number;
+  date: string;
+  available: boolean;
+  reason: string | null;
+  generated_at: string | null;
+  source?: { engine?: string };
+  freshness?: QualityFreshness;
+  profiles: Record<QualityProfileKey, QualityProfileBlock> | null;
+  groups: QualityGroupRow[];
+  devices: QualityDeviceRow[];
 }
 
 /** LAN-253: GET /api/device/{id}/risks. */

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { api, useResource } from "../../api/client";
-import type { AssistPayload, FleetPayload, PipelinePayload, TimelinePayload } from "../../api/types";
+import type { AssistPayload, FleetPayload, PipelinePayload, QualityPayload, TimelinePayload } from "../../api/types";
 import { pipelineSummary, stageDue } from "../../lib/pipeline";
 import type { StepKey } from "../lib/arch";
 import {
@@ -28,6 +28,7 @@ import { newcomers } from "../lib/nights";
 import { HOME } from "../lib/sections";
 import { clock, durationText, sizeText } from "../lib/units";
 import { Loading, Missing, reasonOf } from "../parts/Notes";
+import { QualityPanel } from "../parts/QualityPanel";
 import { StepIcon } from "../parts/StepIcon";
 import { Table, type Column } from "../parts/Table";
 import { useAssistRun } from "../parts/useAssistRun";
@@ -45,10 +46,12 @@ export function Collect() {
 const headline = (pipeline: PipelinePayload) => pipelineSummary(pipeline).headline.replace("无数据：", "");
 
 function Night({ fleet }: { fleet: FleetPayload }) {
-  const { access, batchError, demo, lastNight, link, pipeline, retryBatch, word } = useNext();
+  const { access, batchError, demo, immutableDate, lastNight, link, pipeline, retryBatch, word } = useNext();
   const date = fleet.date;
-  const assist = useResource<AssistPayload>(api.assist(date));
-  const timeline = useResource<TimelinePayload>(api.timeline(date, 30));
+  const poll = { poll: !immutableDate };
+  const assist = useResource<AssistPayload>(api.assist(date), poll);
+  const timeline = useResource<TimelinePayload>(api.timeline(date, 30), poll);
+  const quality = useResource<QualityPayload>(api.quality(date), poll);
   const { run } = useAssistRun(access.admin && access.me !== null && lastNight);
   const rows = useMemo(() => {
     const unborn = newcomers(timeline.data?.end === date ? timeline.data : null);
@@ -160,6 +163,14 @@ function Night({ fleet }: { fleet: FleetPayload }) {
           </details>
         </>
       )}
+      <QualityPanel
+        quality={quality.data?.date === date ? quality.data : null}
+        error={quality.error}
+        loading={quality.loading}
+        onRetry={quality.retry}
+        fleet={fleet}
+        mode="full"
+      />
     </div>
   );
 }

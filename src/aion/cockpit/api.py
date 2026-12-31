@@ -19,6 +19,7 @@ import mimetypes
 import posixpath
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -42,9 +43,11 @@ from aion.cockpit.deck import (
     assemble_device_dossier,
     assemble_device_trend,
     assemble_fleet,
+    assemble_quality,
     assemble_timeline,
     list_available_days,
 )
+from aion.cockpit.etag import compute_api_etag, etag_matches
 from aion.cockpit.index import parse_iso_date
 from aion.cockpit.pipeline import assemble_pipeline
 from aion.cockpit.read_model import clamp_history_days, load_inventory_meta
@@ -84,6 +87,10 @@ _SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": "default-src 'self'",
 }
+# Authenticated JSON responses must never be stored in shared or persistent browser caches;
+# conditional revalidation uses explicit client If-None-Match against in-memory state (LAN-288).
+_API_CACHE_CONTROL = "private, no-store"
+_API_VARY = "Cookie, Authorization, X-Aion-User"
 FRONTEND_DIST_REL = Path("frontend") / "dist"
 _FORBIDDEN_STATIC_ROOTS = frozenset(
     {"raw", "data", "backups", "reports", "logs", "temp"}
@@ -531,6 +538,9 @@ def _dispatch_api(
     if path == "/api/fleet":
         return _json_body(assemble_fleet(root, day, program_root=program_root))
 
+    if path == "/api/quality":
+        return _json_body(assemble_quality(root, day, program_root=program_root))
+
     if path == "/api/backups/baseline":
         # LAN-194: deterministic baseline rules on the newest stored backup per device.
         return _json_body(assemble_baseline(root, day, program_root=program_root))
@@ -600,6 +610,26 @@ def _dispatch_api(
     return _error(404, "not_found", "path not found", path=path)
 
 
+def _with_api_headers(
+    response: ApiResponse, *, etag: str | None = None
+) -> ApiResponse:
+    headers: list[tuple[str, str]] = list(response.extra_headers)
+    existing = {k.lower() for k, _ in headers}
+    if etag is not None and response.status in (200, 304) and "etag" not in existing:
+        headers.append(("ETag", etag))
+    if "cache-control" not in existing:
+        headers.append(("Cache-Control", _API_CACHE_CONTROL))
+    if "vary" not in existing:
+        headers.append(("Vary", _API_VARY))
+    return ApiResponse(
+        status=response.status,
+        body=response.body,
+        content_type=response.content_type,
+        extra_headers=tuple(headers),
+        audit=response.audit,
+    )
+
+
 def dispatch(
     root: Path,
     method: str,
@@ -608,7 +638,15 @@ def dispatch(
     today: date | None = None,
     now: datetime | None = None,
     program_root: Path | None = None,
+    if_none_match: str | None = None,
+    user: str | None = None,
+    auth_checker: Callable[[], ApiResponse | None] | None = None,
 ) -> ApiResponse:
+    if auth_checker is not None:
+        denied = auth_checker()
+        if denied is not None:
+            return _with_api_headers(denied)
+
     now = now or datetime.now()
     today = today or now.date()
     program_root = program_root or root
@@ -622,8 +660,27 @@ def dispatch(
     query = parse_qs(parsed.query, keep_blank_values=True)
 
     if path == "/api" or path.startswith("/api/"):
-        return _dispatch_api(
+        clean_user = service_user(user)
+        user_scope = "" if clean_user == "-" else clean_user
+        etag = compute_api_etag(
+            root,
+            path,
+            query,
+            today=today,
+            program_root=program_root,
+            user_scope=user_scope,
+        )
+        if etag is not None and etag_matches(if_none_match, etag):
+            return _with_api_headers(
+                ApiResponse(status=304, body=b"", content_type=""),
+                etag=etag,
+            )
+        response = _dispatch_api(
             root, path, query, today=today, now=now, program_root=program_root
+        )
+        return _with_api_headers(
+            response,
+            etag=etag if response.status == 200 else None,
         )
 
     if path == "/export/backup" or path.startswith(_BACKUP_EXPORT_PREFIX):
@@ -663,7 +720,10 @@ def dispatch(
 
 
 def make_handler(
-    root: Path, program_root: Path | None = None
+    root: Path,
+    program_root: Path | None = None,
+    *,
+    auth_checker: Callable[[Any], ApiResponse | None] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     resolved_root = root.resolve()
     resolved_program = (program_root or root).resolve()
@@ -677,23 +737,45 @@ def make_handler(
             return
 
         def _answer(self, method: str) -> None:
+            if_none_match = self.headers.get("If-None-Match")
+            raw_user = service_user(self.headers.get("X-Aion-User"))
+            user_scope = "" if raw_user == "-" else raw_user
+            auth_fn = auth_checker
+            checker: Callable[[], ApiResponse | None] | None = (
+                (lambda fn=auth_fn: fn(self.headers))
+                if auth_fn is not None
+                else None
+            )
+
             def work() -> ApiResponse:
-                return dispatch(resolved_root, method, self.path, program_root=resolved_program)
+                return dispatch(
+                    resolved_root,
+                    method,
+                    self.path,
+                    program_root=resolved_program,
+                    if_none_match=if_none_match,
+                    user=user_scope,
+                    auth_checker=checker,
+                )
 
             # Files and downloads are read and sent as they are; only what is worked out takes its turn.
-            response = turns.run(self.path, work) if method == "GET" and self.path.startswith("/api/") else work()
+            turn_key = (self.path, if_none_match or "", user_scope)
+            response = turns.run(turn_key, work) if method == "GET" and self.path.startswith("/api/") else work()
             self.connection.settimeout(WRITE_TIMEOUT_S)
             self._write(response)
 
         def _write(self, response: ApiResponse) -> None:
             self.send_response(response.status)
-            self.send_header("Content-Type", response.content_type)
-            self.send_header("Content-Length", str(len(response.body)))
+            if response.status != 304:
+                self.send_header("Content-Type", response.content_type)
+                self.send_header("Content-Length", str(len(response.body)))
             for key, value in _SECURITY_HEADERS.items():
                 self.send_header(key, value)
             for key, value in response.extra_headers:
                 self.send_header(key, value)
             self.end_headers()
+            if response.status == 304:
+                return
             if _export_request(self.path):
                 # Headers already left through sendall. The body is counted from send's
                 # return value. 「已传输」 is that count, not the file size and not a TCP ack.
