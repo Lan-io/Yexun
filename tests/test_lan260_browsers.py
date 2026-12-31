@@ -976,6 +976,15 @@ def test_lan287_keyboard_loop_keeps_the_device(window: Any) -> None:
         hardware = page.locator(".risk-acts").get_by_role("link", name="硬件")
         hardware_href = hardware.get_attribute("href") or ""
         assert device in hardware_href and "#hardware" in hardware_href
+        _key_open(page, hardware)
+        expect(page).to_have_url(re.compile(rf"/deck/device/{re.escape(device)}(?:\?[^#]*)?#hardware$"))
+        look.settled()
+        heading = page.locator("#hardware h2")
+        expect(heading).to_be_in_viewport()
+        expect(heading).to_be_focused()
+        page.go_back()
+        look.settled()
+        expect(page).to_have_url(re.compile(rf"/deck/risks/{re.escape(device)}/"))
         _key_open(page, page.locator(".risk-acts").get_by_role("link", name="历史"))
         expect(page).to_have_url(re.compile(rf"/deck/history\?.*device={re.escape(device)}(?:&|$)"))
         look.settled()
@@ -1146,11 +1155,11 @@ def test_lan287_copy_hardware_and_backup_keep_the_device(window: Any) -> None:
         look.settled()
         expect(page.locator("main")).to_contain_text(name or "dev-01")
         _lan287_shot(page, "backup")
-        hardware = page.locator("#hardware")
         page.goto(look.site + "/deck/device/dev-01#hardware")
         look.settled()
-        expect(hardware).to_be_visible()
-        assert page.evaluate("() => document.querySelector('#hardware')?.id") == "hardware"
+        direct = page.locator("#hardware h2")
+        expect(direct).to_be_in_viewport()
+        expect(direct).to_be_focused()
         look.had_no_errors()
 
 
