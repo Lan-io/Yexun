@@ -1119,10 +1119,12 @@ def test_lan287_copy_hardware_and_backup_keep_the_device(window: Any) -> None:
     """The device page copies its id. Hardware and the backup link open that same device."""
     with window(ADMIN, "desktop") as look:
         page = look.open(PAGES["device"])
-        # Firefox has no clipboard permission to grant. Chromium and Edge do, and the read checks the id.
-        readable = page.context.browser is not None and page.context.browser.browser_type.name != "firefox"
-        if readable:
+        # Chromium and Edge can grant the clipboard. Firefox and WebKit reject the permission name.
+        readable = True
+        try:
             page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        except sync_api.Error:
+            readable = False
         _key_open(page, page.get_by_role("button", name=re.compile("身份与资产")))
         copy = page.get_by_role("button", name="复制设备编号 dev-01")
         _key_open(page, copy)
