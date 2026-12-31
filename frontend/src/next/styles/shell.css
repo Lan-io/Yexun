@@ -206,6 +206,11 @@
 .stage {
   padding: 0 14px 14px 0;
 }
+/* Wide screens keep one column, centered, instead of stretching every panel to the bezel. */
+.stage > main {
+  width: min(100%, var(--wide));
+  margin-inline: auto;
+}
 /* The rail stays dark: on a light ground the page keeps clear of it. */
 @media (min-width: 901px) {
   :root[data-theme="light"] .stage {

@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-286: 4K, 21:9/32:9 layout and touch on the history matrix (2026-12-31)
+
+- **Changed** (`frontend/src/next/styles/`): from 2200px the page column is `clamp(1880px, 76vw, 3920px)` and centered, so 3440×1440, 3840×1600, 5120×2160, 5120×1440 and 16:9 3840×2160 are wider than 1920 without a page zoom or a full-bleed stretch. Type and `--night-w` stay on the 1640px rule, so a 5120×1440 screen does not enlarge them. Reading lines cap at 72ch. Overview night cells cap at 32px; from 3300px the matrix card stays about that wide and the run takes the rest. History charts use the page column. 1440 and 1920 rules are unchanged. Dark colours are unchanged.
+- **Changed** (`Matrix.tsx`, `lib/matrixTap.ts`): touch and keyboard select one device's night and show the device, date and status; the same cell again opens the device page. A night with no sample says 没有数据, not 正常. The selected cell is a pressed button outside `aria-hidden`. A mouse click, the device-name button and the Axis slider keep their old behaviour.
+- **Tests**: `frontend/tests/matrixTap.test.mjs` imports the shipped rule. `tests/test_lan260_browsers.py` keeps one suite: six base viewports for every page, and the four ultrawide sizes on overview, device, risks and history (proportion, WCAG AA, touch, keyboard).
+- **Boundary**: no backend, schema, collection, risk, production, dependency, or branch-protection change. LAN-287 and LAN-288 are not in this diff. Whether `browsers` should be a required check is discussed in the PR only.
+
 ### LAN-285: Config change domain tags & 3-day temporal risk correlations (converged scope, 2026-12-30)
 
 - **Added** (`src/aion/analysis/backup_continuity.py`, `src/aion/analysis/config_diff.py`): extracted `probe_and_read_safe_backup_bytes()` / `read_safe_backup_bytes()` / `load_backup_pair_text()` (reused by `cockpit.backups.open_backup_file()`, failing closed on symlinks, `> 4 MiB`, unreadable, or binary NUL files) and indentation-aware `section_headers()` / `GLOBAL_SECTION` (re-exported by `assist.configs` to preserve `cockpit`/`intelligence` layering); added `classify_config_change_domains()`, `serialize_change_domains()`, `parse_change_domains()`, and `compute_day_config_change_domains()` over allowlisted `aaa`/`acl`/`interface`/`ntp`/`other`/`routing`/`snmp`/`stp`/`vlan` with `[]` (confirmed unchanged) vs `NULL` (incomparable/unreadable) semantics and zero-secret leakage.

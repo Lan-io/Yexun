@@ -45,7 +45,13 @@ from aion.demo.sample import build_sample_dataset  # noqa: E402
 OUT = Path(os.environ.get("AION_BROWSER_OUT") or REPO / "temp" / "browsers")
 TODAY = datetime.now(timezone(timedelta(hours=8))).date()  # Taipei, wherever the runner is
 WIDTHS = {"desktop": (1440, 900), "phone": (390, 844)}
-SIZES = {**WIDTHS, "screen": (1920, 1080), "tablet": (768, 1024)}
+# Six base viewports. WIDTHS stays the pair the older tests cross with every page; qhd and uhd join the
+# single sweep below, so the six are covered without a new page × size × theme matrix.
+SIZES = {**WIDTHS, "screen": (1920, 1080), "tablet": (768, 1024), "qhd": (2560, 1440), "uhd": (3840, 2160)}
+# 21:9 and 32:9. A 16:9 4K pass (uhd) does not stand in for these.
+ULTRA = {"uw21": (3440, 1440), "uw4k": (3840, 1600), "uw5k": (5120, 2160), "uw32": (5120, 1440)}
+SIZES = {**SIZES, **ULTRA}
+WIDE_PAGES = ("overview", "device", "risks", "history")
 ADMIN, READER, ASKER = "boss", "ann", "bob"
 PAGES = {
     "overview": "/deck",
@@ -273,7 +279,11 @@ def test_a_page_opens_and_fits(window: Any, name: str, width: str) -> None:
         look.had_no_errors()
 
 
-@pytest.mark.parametrize(("theme", "size"), [("light", "desktop"), ("dark", "screen"), ("dark", "tablet")], ids=["light", "screen", "tablet"])
+@pytest.mark.parametrize(
+    ("theme", "size"),
+    [("light", "desktop"), ("dark", "screen"), ("dark", "tablet"), ("dark", "qhd"), ("dark", "uhd")],
+    ids=["light", "screen", "tablet", "qhd", "uhd"],
+)
 def test_every_page_fits_and_can_be_read(window: Any, theme: str, size: str) -> None:
     """The light look, a large screen and a tablet: one window goes through all pages, to stay quick."""
     with window(ADMIN, size) as look:
@@ -566,3 +576,183 @@ def test_a_reader_gets_no_file_by_its_address(window: Any) -> None:
             answer = page.goto(address)
             assert answer is not None and answer.status == 403, address
         assert files == []
+
+
+# ---------------------------------------------------------------- LAN-286 wide screens and a finger on the matrix
+
+# How the open page uses the width. ``line`` is the longest text block, ``panel`` the widest pane,
+# ``cell`` one history mark (overview matrix, history bars, or a 30-night strip).
+LAYOUT = """() => {
+  const main = document.querySelector("main");
+  const box = main.getBoundingClientRect();
+  const wide = document.documentElement.clientWidth;
+  const text = [...document.querySelectorAll("main p, main h1, main h2, main li")]
+    .filter((e) => e.closest(".sr, svg") === null && e.offsetParent)
+    .map((e) => e.clientWidth);
+  const panels = [...document.querySelectorAll("main .pane")].map((e) => e.getBoundingClientRect().width);
+  const mark = document.querySelector(".matrix-cells .cell, .history-bars > span, .nights i");
+  const num = document.querySelector("main .num");
+  return {
+    main: box.width,
+    unused: Math.max(0, wide - box.width),
+    line: text.length ? Math.max(...text) : 0,
+    panel: panels.length ? Math.max(...panels) : 0,
+    cell: mark ? mark.getBoundingClientRect().width : 0,
+    font: num ? parseFloat(getComputedStyle(num).fontSize) : parseFloat(getComputedStyle(document.body).fontSize),
+    zoom: String(getComputedStyle(document.documentElement).zoom || 1),
+  };
+}"""
+
+SHOTS = Path(os.environ["AION_WIDE_SHOTS"]) if os.environ.get("AION_WIDE_SHOTS") else None
+
+
+def _shot(page: Any, size: str, name: str) -> None:
+    if SHOTS is None:
+        return
+    # 21:9 and 32:9 of the four pages, plus the 1440 / 1920 overview, are the pictures a person checks.
+    if size in ("uw21", "uw32") or (name == "overview" and size in ("desktop", "screen")):
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=SHOTS / f"{size}-{name}.png")
+
+
+def test_wide_screens_use_the_width_without_scaling_the_page(window: Any) -> None:
+    """LAN-286: 21:9, 32:9 and ordinary 4K. The 16:9 4K size is in the list and is not the only one."""
+    base: dict[str, dict[str, float]] = {}
+    with window(ADMIN, "screen") as look:
+        look.page.emulate_media(reduced_motion="reduce")
+        for name in WIDE_PAGES:
+            page = look.open(PAGES[name])
+            assert page.evaluate(STICKING_OUT) == []
+            assert page.evaluate(FAINT) == []
+            base[name] = page.evaluate(LAYOUT)
+            _shot(page, "screen", name)
+        look.had_no_errors()
+    with window(ADMIN, "desktop") as look:
+        look.page.emulate_media(reduced_motion="reduce")
+        for name in WIDE_PAGES:
+            page = look.open(PAGES[name])
+            assert page.evaluate(STICKING_OUT) == []
+            _shot(page, "desktop", name)
+        look.had_no_errors()
+
+    tall: dict[str, dict[str, float]] = {}
+    short: dict[str, dict[str, float]] = {}
+    for size in ("uhd", *ULTRA):
+        with window(ADMIN, size) as look:
+            look.page.emulate_media(reduced_motion="reduce")
+            found = {}
+            for name in WIDE_PAGES:
+                page = look.open(PAGES[name])
+                wrong = page.evaluate(STICKING_OUT) + page.evaluate(FAINT)
+                if wrong:
+                    found[name] = wrong
+                now = page.evaluate(LAYOUT)
+                _shot(page, size, name)
+                before = base[name]
+                assert now["main"] > before["main"], (size, name, now["main"], before["main"])
+                assert now["unused"] <= now["main"], (size, name, now["unused"], now["main"])
+                assert now["zoom"] in ("1", "normal")
+                for part in ("line", "panel", "cell"):
+                    assert now[part] > 0, (size, name, part)
+                    assert now[part] / SIZES[size][0] < before[part] / SIZES["screen"][0], (size, name, part, now[part], before[part])
+                if size == "uw5k":
+                    tall[name] = now
+                if size == "uw32":
+                    short[name] = now
+            assert found == {}
+            look.had_no_errors()
+    for name in WIDE_PAGES:
+        assert short[name]["font"] <= tall[name]["font"] + 0.2, name
+        assert short[name]["cell"] <= tall[name]["cell"] + 0.5, name
+
+
+def test_a_finger_selects_a_night_before_the_device(window: Any) -> None:
+    """LAN-286: touch does not need a hover. The selected night is in the accessibility tree."""
+    with window(ADMIN, "phone") as look:
+        page = look.open(PAGES["overview"])
+        page.locator(".matrix").scroll_into_view_if_needed()
+        nights = page.locator(".matrix-hit")
+        expect(nights.first).to_be_visible()
+        data = page.locator('.matrix-hit:not([aria-label*="没有数据"])')
+        empty = page.locator('.matrix-hit[aria-label*="没有数据"]')
+        expect(data.first).to_be_visible()
+        expect(empty.first).to_be_visible()
+        first, second = data.nth(0), data.nth(1)
+        label = first.get_attribute("aria-label") or ""
+        other = second.get_attribute("aria-label") or ""
+        assert label and other and label != other
+
+        first.tap()
+        expect(page).not_to_have_url(re.compile(r"/deck/device/"))
+        summary = page.locator(".matrix-pick")
+        expect(summary).to_have_text(label)
+        chosen = page.locator(".matrix-hits").get_by_role("button", pressed=True)
+        expect(chosen).to_have_count(1)
+        expect(chosen).to_have_accessible_name(re.compile(re.escape(label)))
+        assert chosen.evaluate("el => el.closest('[aria-hidden=\"true\"]') === null")
+
+        second.tap()
+        expect(page).not_to_have_url(re.compile(r"/deck/device/"))
+        expect(summary).to_have_text(other)
+        expect(page.locator(".matrix-hits").get_by_role("button", pressed=True)).to_have_accessible_name(re.compile(re.escape(other)))
+
+        blank = empty.first
+        blank_label = blank.get_attribute("aria-label") or ""
+        blank.tap()
+        expect(summary).to_have_text(blank_label)
+        text = summary.inner_text()
+        assert "没有数据" in text
+        assert "正常" not in text
+
+        blank.tap()
+        expect(page).to_have_url(re.compile(r"/deck/device/dev-\d+"))
+        look.had_no_errors()
+
+
+def test_the_axis_and_a_device_name_still_answer_the_keyboard(window: Any) -> None:
+    """The date slider still moves and opens from the keys. A device name still opens in one press."""
+    with window(ADMIN, "desktop") as look:
+        page = look.open(PAGES["overview"])
+        axis = page.get_by_role("slider", name=re.compile("近 30 夜"))
+        axis.focus()
+        last = axis.get_attribute("aria-valuemax")
+        page.keyboard.press("ArrowLeft")
+        expect(axis).not_to_have_attribute("aria-valuenow", last)
+        page.keyboard.press("Home")
+        expect(axis).to_have_attribute("aria-valuenow", "0")
+        page.keyboard.press("End")
+        expect(axis).to_have_attribute("aria-valuenow", last)
+        page.keyboard.press("ArrowRight")
+        expect(axis).to_have_attribute("aria-valuenow", last)
+        opened = False
+        for _ in range(int(last or "0")):
+            page.keyboard.press("ArrowLeft")
+            said = axis.get_attribute("aria-valuetext") or ""
+            if "没有" not in said and axis.get_attribute("aria-valuenow") != last:
+                opened = True
+                break
+        assert opened
+        before = page.locator(".day-now").inner_text()
+        page.keyboard.press("Enter")
+        expect(page.locator(".day-now")).not_to_have_text(before, timeout=15_000)
+        look.settled()
+        axis = page.get_by_role("slider", name=re.compile("近 30 夜"))
+        axis.focus()
+        last = axis.get_attribute("aria-valuemax")
+        for _ in range(int(last or "0")):
+            page.keyboard.press("ArrowLeft")
+            said = axis.get_attribute("aria-valuetext") or ""
+            if "没有" not in said and axis.get_attribute("aria-valuenow") != last:
+                break
+        before = page.locator(".day-now").inner_text()
+        page.keyboard.press(" ")
+        expect(page.locator(".day-now")).not_to_have_text(before, timeout=15_000)
+        look.settled()
+
+        names = page.locator(".matrix-rows li button")
+        expect(names.nth(1)).to_be_visible()
+        name = names.nth(1).evaluate("el => el.childNodes[0].textContent.trim()")
+        names.nth(1).click()
+        expect(page).not_to_have_url(re.compile(r"/deck/device/"))
+        expect(page.locator(".focus h2")).to_contain_text(name)
+        look.had_no_errors()

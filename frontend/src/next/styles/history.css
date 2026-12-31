@@ -292,6 +292,12 @@
   }
 }
 
+@media (min-width: 2200px) {
+  /* The page column already limits the chart. A second cap left an empty band beside it. */
+  .history-reading span {
+    max-width: var(--measure);
+  }
+}
 @media (max-width: 1240px) {
   .history {
     --name: 170px;

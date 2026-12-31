@@ -120,6 +120,10 @@
   /* 30-night band: column and gap. */
   --night-w: 9px;
   --night-gap: 2px;
+
+  /* Page column. 100% until a wide screen sets a bound; type stays on the rules below. */
+  --wide: 100%;
+  --measure: 72ch;
 }
 
 :root[data-theme="light"] {
@@ -185,6 +189,14 @@
   :root {
     --night-w: 14px;
     --night-gap: 3px;
+  }
+}
+/* 21:9 and 32:9 share width, not height. The column grows slower than the viewport.
+   Type and --night-w stay on the 1640px rule: a 5120×1440 screen does not enlarge
+   them just because it is as wide as 5120×2160. No page zoom. */
+@media (min-width: 2200px) {
+  :root {
+    --wide: clamp(1880px, 76vw, 3920px);
   }
 }
 @media (max-width: 1420px) {

@@ -1,10 +1,14 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type PointerEvent, type ReactNode } from "react";
+import { useNavigate } from "react-router";
 import { monthDay } from "../../lib/dates";
+import { activateMatrixCell, describeMatrixCell, type MatrixCellFact, type MatrixPick } from "../../lib/matrixTap";
 import { nightText, type Night } from "../../lib/nights";
 import { nightCaption, type FleetRow, type NightBlocks } from "../../lib/overview";
+import { HOME } from "../../lib/sections";
 import { Tip, useTip } from "../../parts/Tip";
 import { useSize } from "../../parts/useSize";
 import { useNightPick, type NightPick } from "../../parts/useNightPick";
+import { useNext } from "../../state";
 
 /** What the cell of the last night says beyond its level: still to be handled, or on hold. */
 type Mark = "hot" | "held" | undefined;
@@ -12,6 +16,8 @@ const markOf = (row: FleetRow, last: boolean): Mark => (last ? (row.group === "h
 
 const NARROW = 560;
 const NAMES = 184;
+/** A night cell stays a square-ish mark. Past this, extra panel width is not turned into a longer brick. */
+const STEP_CAP = 32;
 /** Room for the longest name in full, up to a third of the panel. */
 const nameRoom = (rows: readonly FleetRow[], width: number): number =>
   Math.min(Math.max(NAMES, ...rows.map((row) => row.name.length * 7.2 + 16)), width * 0.34);
@@ -44,15 +50,37 @@ export function Matrix({
   onDevice: (id: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const pointing = useRef<"mouse" | "hit">("mouse");
+  const navigate = useNavigate();
+  const { link } = useNext();
   const [width] = useSize(box);
   const [over, setOver] = useState<number | null>(null);
+  const [selection, setSelection] = useState<MatrixPick | null>(null);
   const [tip, show] = useTip();
   const narrow = width < NARROW;
   const left = narrow ? 0 : nameRoom(rows, width);
-  const step = (width - left) / Math.max(1, dates.length);
+  const rawStep = (width - left) / Math.max(1, dates.length);
+  const step = Math.min(rawStep, STEP_CAP);
   const line = narrow ? 34 : Math.max(19, Math.min(22, step * 0.86));
   const cell = narrow ? 15 : line - 3;
   const { at, onPoint } = pick;
+  const factOf = (row: FleetRow, i: number): MatrixCellFact => {
+    const night = nights.get(row.id)?.[i] ?? null;
+    return {
+      deviceId: row.id,
+      deviceName: row.name,
+      dateLabel: i === dates.length - 1 ? end : monthDay(dates[i]),
+      nightIndex: i,
+      night: night === "absent" ? null : night,
+      held: markOf(row, i === dates.length - 1) === "held",
+    };
+  };
+  const selectedRow = selection ? rows.find((row) => row.id === selection.deviceId) : undefined;
+  const selected =
+    selectedRow && selection !== null && selection.nightIndex >= 0 && selection.nightIndex < dates.length
+      ? describeMatrixCell(factOf(selectedRow, selection.nightIndex))
+      : null;
+  const selectedPick = selected ? selection : null;
 
   const cellAt = (event: PointerEvent): [row: number, night: number] => {
     const area = event.currentTarget.getBoundingClientRect();
@@ -65,16 +93,28 @@ export function Matrix({
     if (event.pointerType === "touch") return;
     const [j, i] = cellAt(event);
     const row = rows[j];
-    const night = nights.get(row.id)?.[i];
+    const described = describeMatrixCell(factOf(row, i));
     setOver(j);
     onPoint(i);
-    show(event, row.name, `${i === dates.length - 1 ? end : monthDay(dates[i])}，${night ? nightText(night) : "没有数据"}${markOf(row, i === dates.length - 1) === "held" ? "，已挂起" : ""}`);
+    show(event, described.device, `${described.date}，${described.status}${factOf(row, i).held ? "，已挂起" : ""}`);
   };
   const onLeave = (event: PointerEvent) => {
     if (event.pointerType === "touch") return;
     setOver(null);
     onPoint(null);
     show(null);
+  };
+  const openNight = (row: FleetRow, i: number, how: "touch" | "key" | "mouse") => {
+    // A mouse click still opens the device on the board in one press. Touch and the keyboard
+    // select the night first; the same cell again opens the device page.
+    if (how === "mouse") {
+      onDevice(row.id);
+      return;
+    }
+    const result = activateMatrixCell(selectedPick, factOf(row, i));
+    setSelection(result.pick);
+    onPoint(i);
+    if (result.openDevice) navigate(link(`${HOME}/device/${encodeURIComponent(row.id)}`));
   };
   return (
     <section className="pane matrix" aria-label="近 30 夜">
@@ -106,20 +146,60 @@ export function Matrix({
                   </li>
                 ))}
               </ul>
-              <div
-                className="matrix-cells"
-                aria-hidden="true"
-                style={{ left, width: width - left }}
-                onPointerMove={onMove}
-                onPointerLeave={onLeave}
-                onClick={(event) => onDevice(rows[cellAt(event as unknown as PointerEvent)[0]].id)}
-              >
+              <div className="matrix-cells" style={{ left, width: step * dates.length }}>
                 <Cells rows={rows} nights={nights} count={dates.length} step={step} line={line} cell={cell} top={narrow ? 17 : 1.5} over={over} />
+                <div className="matrix-hits" onPointerMove={onMove} onPointerLeave={onLeave}>
+                  {rows.map((row, j) =>
+                    dates.map((date, i) => {
+                      const described = describeMatrixCell(factOf(row, i));
+                      const pressed = selectedPick?.deviceId === row.id && selectedPick.nightIndex === i;
+                      return (
+                        <button
+                          key={`${row.id}/${date}`}
+                          type="button"
+                          className="matrix-hit"
+                          tabIndex={pressed ? 0 : -1}
+                          aria-pressed={pressed || undefined}
+                          aria-label={described.summary}
+                          style={{
+                            left: i * step,
+                            top: j * line + (narrow ? 17 : 0),
+                            width: step,
+                            height: narrow ? line - 17 : line,
+                          }}
+                          onPointerUp={(event) => {
+                            if (event.pointerType === "mouse" && event.button !== 0) return;
+                            pointing.current = "hit";
+                            openNight(row, i, event.pointerType === "touch" ? "touch" : "mouse");
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Enter" && event.key !== " ") return;
+                            event.preventDefault();
+                            pointing.current = "hit";
+                            openNight(row, i, "key");
+                          }}
+                          onClick={() => {
+                            if (pointing.current === "hit") {
+                              pointing.current = "mouse";
+                              return;
+                            }
+                            openNight(row, i, "touch");
+                          }}
+                        />
+                      );
+                    }),
+                  )}
+                </div>
               </div>
             </div>
           </>
         )}
       </div>
+      {selected && (
+        <p className="matrix-pick" role="status">
+          {selected.summary}
+        </p>
+      )}
       <Tip tip={tip} />
       <Legend word={word} />
     </section>
@@ -154,7 +234,7 @@ const Cells = memo(function Cells({
   const wide = step - gap;
   const round = Math.min(2.5, cell * 0.2);
   return (
-    <svg width={step * count} height={rows.length * line}>
+    <svg width={step * count} height={rows.length * line} aria-hidden="true">
       <defs>
         <Stripes />
       </defs>

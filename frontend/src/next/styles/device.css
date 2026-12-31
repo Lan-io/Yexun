@@ -675,6 +675,18 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
+@media (min-width: 2200px) {
+  .device-stage header p,
+  .problems h2 {
+    max-width: var(--measure);
+  }
+  /* The drawing stays a machine, not a banner stretched across the stage. */
+  .device-front .chassis-front {
+    right: auto;
+    width: min(100%, 960px);
+    left: max(0px, calc(50% - 480px));
+  }
+}
 @media (max-width: 1240px) {
   .board > :is(.device-stage, .device-side) {
     grid-column: span 24;
