@@ -1001,6 +1001,9 @@
   cursor: pointer;
   touch-action: pan-y;
 }
+[data-narrow] .matrix-cells {
+  pointer-events: none;
+}
 .matrix-cells svg {
   display: block;
   pointer-events: none;
@@ -1025,6 +1028,37 @@
   font-size: 13px;
   line-height: 18px;
   color: var(--ink);
+}
+/* Phone: the 30-night cells cannot be 24px and still fit. A device, then a night, on a fingertip. */
+.matrix-hand {
+  margin: 8px 14px 0;
+}
+.matrix-hand-devices,
+.matrix-finger {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.matrix-hand-devices + .matrix-finger {
+  margin-top: 8px;
+}
+.matrix-hand button {
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: transparent;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.matrix-hand button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 .matrix-night {
   animation: appear 0.4s backwards;
@@ -1265,6 +1299,12 @@
   }
   .board > .runs {
     grid-column: span 12;
+  }
+  /* Spare columns stay on the card. The bars and the four steps do not grow with them. */
+  .runs-plot,
+  .board > .runs .steps {
+    width: min(100%, 960px);
+    align-self: flex-start;
   }
 }
 /* The 30-night cells stop at 32px, so a still wider panel would leave a dead band beside them.

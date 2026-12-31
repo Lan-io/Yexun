@@ -666,15 +666,28 @@ def test_wide_screens_use_the_width_without_scaling_the_page(window: Any) -> Non
         assert short[name]["cell"] <= tall[name]["cell"] + 0.5, name
 
 
+def _night_keys(page: Any) -> Any:
+    """The control a finger uses on a phone: one device's nights, each a real button."""
+    return page.locator(".matrix-finger button")
+
+
 def test_a_finger_selects_a_night_before_the_device(window: Any) -> None:
-    """LAN-286: touch does not need a hover. The selected night is in the accessibility tree."""
+    """LAN-286: on a 390px phone the night control is at least 24px, then select / switch / no-data / open."""
     with window(ADMIN, "phone") as look:
         page = look.open(PAGES["overview"])
         page.locator(".matrix").scroll_into_view_if_needed()
-        nights = page.locator(".matrix-hit")
+        nights = _night_keys(page)
         expect(nights.first).to_be_visible()
-        data = page.locator('.matrix-hit:not([aria-label*="没有数据"])')
-        empty = page.locator('.matrix-hit[aria-label*="没有数据"]')
+        for target in nights.all():
+            box = target.bounding_box()
+            assert box is not None and box["width"] >= 24 and box["height"] >= 24, box
+        devices = page.locator(".matrix-hand-devices button")
+        expect(devices.first).to_be_visible()
+        for target in devices.all():
+            box = target.bounding_box()
+            assert box is not None and box["width"] >= 24 and box["height"] >= 24, box
+        data = page.locator('.matrix-finger button:not([aria-label*="没有数据"])')
+        empty = page.locator('.matrix-finger button[aria-label*="没有数据"]')
         expect(data.first).to_be_visible()
         expect(empty.first).to_be_visible()
         first, second = data.nth(0), data.nth(1)
@@ -686,7 +699,7 @@ def test_a_finger_selects_a_night_before_the_device(window: Any) -> None:
         expect(page).not_to_have_url(re.compile(r"/deck/device/"))
         summary = page.locator(".matrix-pick")
         expect(summary).to_have_text(label)
-        chosen = page.locator(".matrix-hits").get_by_role("button", pressed=True)
+        chosen = page.locator(".matrix-finger").get_by_role("button", pressed=True)
         expect(chosen).to_have_count(1)
         expect(chosen).to_have_accessible_name(re.compile(re.escape(label)))
         assert chosen.evaluate("el => el.closest('[aria-hidden=\"true\"]') === null")
@@ -694,7 +707,7 @@ def test_a_finger_selects_a_night_before_the_device(window: Any) -> None:
         second.tap()
         expect(page).not_to_have_url(re.compile(r"/deck/device/"))
         expect(summary).to_have_text(other)
-        expect(page.locator(".matrix-hits").get_by_role("button", pressed=True)).to_have_accessible_name(re.compile(re.escape(other)))
+        expect(page.locator(".matrix-finger").get_by_role("button", pressed=True)).to_have_accessible_name(re.compile(re.escape(other)))
 
         blank = empty.first
         blank_label = blank.get_attribute("aria-label") or ""
@@ -756,3 +769,99 @@ def test_the_axis_and_a_device_name_still_answer_the_keyboard(window: Any) -> No
         expect(page).not_to_have_url(re.compile(r"/deck/device/"))
         expect(page.locator(".focus h2")).to_contain_text(name)
         look.had_no_errors()
+
+
+def test_a_keyboard_reaches_a_matrix_cell_before_anything_is_chosen(window: Any) -> None:
+    """Nothing is selected. Tab-order has one cell. First key selects; the same cell again opens the device."""
+    with window(ADMIN, "desktop") as look:
+        page = look.open(PAGES["overview"])
+        hits = page.locator(".matrix-hits")
+        expect(hits.get_by_role("button", pressed=True)).to_have_count(0)
+        cell = hits.locator(".matrix-hit[tabindex='0']")
+        expect(cell).to_have_count(1)
+        cell.focus()
+        label = cell.get_attribute("aria-label") or ""
+        assert label
+        page.keyboard.press("Enter")
+        expect(page).not_to_have_url(re.compile(r"/deck/device/"))
+        summary = page.locator(".matrix-pick")
+        expect(summary).to_have_text(label)
+        chosen = hits.get_by_role("button", pressed=True)
+        expect(chosen).to_have_count(1)
+        expect(chosen).to_have_accessible_name(re.compile(re.escape(label)))
+        assert chosen.evaluate("el => el.closest('[aria-hidden=\"true\"]') === null")
+
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("Enter")
+        expect(page).not_to_have_url(re.compile(r"/deck/device/"))
+        moved = hits.locator(".matrix-hit:focus").get_attribute("aria-label") or ""
+        assert moved and moved != label
+        expect(summary).to_have_text(moved)
+
+        blank = ""
+        for _ in range(40):
+            said = hits.locator(".matrix-hit:focus").get_attribute("aria-label") or ""
+            if "没有数据" in said:
+                blank = said
+                break
+            page.keyboard.press("ArrowLeft")
+        assert blank
+        page.keyboard.press("Enter")
+        expect(page).not_to_have_url(re.compile(r"/deck/device/"))
+        expect(summary).to_have_text(blank)
+        text = summary.inner_text()
+        assert "没有数据" in text
+        assert "正常" not in text
+
+        page.keyboard.press("End")
+        page.keyboard.press("Enter")
+        expect(summary).to_have_text(label)
+        expect(page).not_to_have_url(re.compile(r"/deck/device/"))
+        page.keyboard.press("Enter")
+        expect(page).to_have_url(re.compile(r"/deck/device/dev-\d+"))
+        look.had_no_errors()
+
+
+def test_the_page_column_does_not_shrink_at_the_wide_rule(window: Any) -> None:
+    """2199 is the full stage. Crossing 2200 must not drop the column the way the old 1880px floor did."""
+    with window(ADMIN, "desktop") as look:
+        page = look.open(PAGES["overview"])
+        widths: list[float] = []
+        for across in (2199, 2200, 2201):
+            page.set_viewport_size({"width": across, "height": 900})
+            page.locator("main").wait_for()
+            widths.append(float(page.evaluate("document.querySelector('main').getBoundingClientRect().width")))
+        assert widths[1] + 1 >= widths[0], widths
+        assert widths[2] + 1 >= widths[1], widths
+        look.had_no_errors()
+
+
+RUN_DRAWING = """() => {
+  const plot = document.querySelector(".runs-plot");
+  const panel = document.querySelector("main .runs");
+  const bar = document.querySelector(".runs-plot rect.grow");
+  if (!plot || !panel || !bar) return null;
+  // The bar's box is the width it was drawn at. scaleY(0) at the start of the rise hides the client rect.
+  return {
+    plot: plot.getBoundingClientRect().width,
+    panel: panel.getBoundingClientRect().width,
+    bar: Number(bar.getAttribute("width")),
+  };
+}"""
+
+
+def test_the_run_drawing_stays_dense_on_a_wide_panel(window: Any) -> None:
+    """3440 and 5120 overview: bars sit in a capped drawing box, not the leftover columns."""
+    found: dict[str, dict[str, float]] = {}
+    for size in ("uw21", "uw32"):
+        with window(ADMIN, size) as look:
+            page = look.open(PAGES["overview"])
+            box = page.evaluate(RUN_DRAWING)
+            assert box, size
+            found[size] = box
+            assert box["plot"] <= 961, (size, box)
+            assert box["plot"] <= box["panel"] - 200, (size, box)
+            assert box["bar"] > 2, (size, box)
+            look.had_no_errors()
+    assert found["uw32"]["plot"] <= found["uw21"]["plot"] + 1, found
+    assert found["uw32"]["bar"] <= found["uw21"]["bar"] + 0.5, found

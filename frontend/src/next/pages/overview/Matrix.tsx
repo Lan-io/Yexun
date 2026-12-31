@@ -56,6 +56,10 @@ export function Matrix({
   const [width] = useSize(box);
   const [over, setOver] = useState<number | null>(null);
   const [selection, setSelection] = useState<MatrixPick | null>(null);
+  /** The one cell in the tab order. Null until the keyboard moves; the latest night of the first row starts. */
+  const [cursor, setCursor] = useState<{ row: number; night: number } | null>(null);
+  /** Phone: which device the large night keys belong to. The tiny cells are not the touch path. */
+  const [hand, setHand] = useState<string | null>(null);
   const [tip, show] = useTip();
   const narrow = width < NARROW;
   const left = narrow ? 0 : nameRoom(rows, width);
@@ -81,6 +85,8 @@ export function Matrix({
       ? describeMatrixCell(factOf(selectedRow, selection.nightIndex))
       : null;
   const selectedPick = selected ? selection : null;
+  const focusAt = cursor ?? { row: 0, night: Math.max(0, dates.length - 1) };
+  const handRow = rows.find((row) => row.id === hand) ?? rows[0];
 
   const cellAt = (event: PointerEvent): [row: number, night: number] => {
     const area = event.currentTarget.getBoundingClientRect();
@@ -111,10 +117,33 @@ export function Matrix({
       onDevice(row.id);
       return;
     }
+    const at = rows.findIndex((item) => item.id === row.id);
+    if (at >= 0) setCursor({ row: at, night: i });
     const result = activateMatrixCell(selectedPick, factOf(row, i));
     setSelection(result.pick);
     onPoint(i);
     if (result.openDevice) navigate(link(`${HOME}/device/${encodeURIComponent(row.id)}`));
+  };
+  const onHitKey = (event: KeyboardEvent<HTMLButtonElement>, j: number, i: number) => {
+    const last = dates.length - 1;
+    const go = (row: number, night: number) => {
+      event.preventDefault();
+      const nextRow = Math.max(0, Math.min(rows.length - 1, row));
+      const nextNight = Math.max(0, Math.min(last, night));
+      setCursor({ row: nextRow, night: nextNight });
+      const hit = event.currentTarget.parentElement?.querySelector(`[data-row="${nextRow}"][data-night="${nextNight}"]`);
+      if (hit instanceof HTMLButtonElement) hit.focus();
+    };
+    if (event.key === "ArrowLeft") return go(j, i - 1);
+    if (event.key === "ArrowRight") return go(j, i + 1);
+    if (event.key === "ArrowUp") return go(j - 1, i);
+    if (event.key === "ArrowDown") return go(j + 1, i);
+    if (event.key === "Home") return go(j, 0);
+    if (event.key === "End") return go(j, last);
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    pointing.current = "hit";
+    openNight(rows[j], i, "key");
   };
   return (
     <section className="pane matrix" aria-label="近 30 夜">
@@ -148,53 +177,70 @@ export function Matrix({
               </ul>
               <div className="matrix-cells" style={{ left, width: step * dates.length }}>
                 <Cells rows={rows} nights={nights} count={dates.length} step={step} line={line} cell={cell} top={narrow ? 17 : 1.5} over={over} />
-                <div className="matrix-hits" onPointerMove={onMove} onPointerLeave={onLeave}>
-                  {rows.map((row, j) =>
-                    dates.map((date, i) => {
-                      const described = describeMatrixCell(factOf(row, i));
-                      const pressed = selectedPick?.deviceId === row.id && selectedPick.nightIndex === i;
-                      return (
-                        <button
-                          key={`${row.id}/${date}`}
-                          type="button"
-                          className="matrix-hit"
-                          tabIndex={pressed ? 0 : -1}
-                          aria-pressed={pressed || undefined}
-                          aria-label={described.summary}
-                          style={{
-                            left: i * step,
-                            top: j * line + (narrow ? 17 : 0),
-                            width: step,
-                            height: narrow ? line - 17 : line,
-                          }}
-                          onPointerUp={(event) => {
-                            if (event.pointerType === "mouse" && event.button !== 0) return;
-                            pointing.current = "hit";
-                            openNight(row, i, event.pointerType === "touch" ? "touch" : "mouse");
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key !== "Enter" && event.key !== " ") return;
-                            event.preventDefault();
-                            pointing.current = "hit";
-                            openNight(row, i, "key");
-                          }}
-                          onClick={() => {
-                            if (pointing.current === "hit") {
-                              pointing.current = "mouse";
-                              return;
-                            }
-                            openNight(row, i, "touch");
-                          }}
-                        />
-                      );
-                    }),
-                  )}
-                </div>
+                {!narrow && (
+                  <div className="matrix-hits" onPointerMove={onMove} onPointerLeave={onLeave}>
+                    {rows.map((row, j) =>
+                      dates.map((date, i) => {
+                        const described = describeMatrixCell(factOf(row, i));
+                        const pressed = selectedPick?.deviceId === row.id && selectedPick.nightIndex === i;
+                        return (
+                          <button
+                            key={`${row.id}/${date}`}
+                            type="button"
+                            className="matrix-hit"
+                            data-row={j}
+                            data-night={i}
+                            tabIndex={j === focusAt.row && i === focusAt.night ? 0 : -1}
+                            aria-pressed={pressed || undefined}
+                            aria-label={described.summary}
+                            style={{ left: i * step, top: j * line, width: step, height: line }}
+                            onPointerUp={(event) => {
+                              if (event.pointerType === "mouse" && event.button !== 0) return;
+                              pointing.current = "hit";
+                              openNight(row, i, event.pointerType === "touch" ? "touch" : "mouse");
+                            }}
+                            onKeyDown={(event) => onHitKey(event, j, i)}
+                            onClick={() => {
+                              if (pointing.current === "hit") {
+                                pointing.current = "mouse";
+                                return;
+                              }
+                              openNight(row, i, "touch");
+                            }}
+                          />
+                        );
+                      }),
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </>
         )}
       </div>
+      {narrow && width > 0 && handRow && (
+        <div className="matrix-hand">
+          <div className="matrix-hand-devices" role="group" aria-label="选择设备">
+            {rows.map((row) => (
+              <button key={row.id} type="button" aria-pressed={row.id === handRow.id || undefined} onClick={() => setHand(row.id)}>
+                {row.name}
+              </button>
+            ))}
+          </div>
+          <div className="matrix-finger" role="group" aria-label="选择一夜">
+            {dates.map((date, i) => {
+              const described = describeMatrixCell(factOf(handRow, i));
+              const pressed = selectedPick?.deviceId === handRow.id && selectedPick.nightIndex === i;
+              const text = i === dates.length - 1 ? end : date.split("-").slice(1).map(Number).join("/");
+              return (
+                <button key={date} type="button" aria-pressed={pressed || undefined} aria-label={described.summary} onClick={() => openNight(handRow, i, "touch")}>
+                  {text}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {selected && (
         <p className="matrix-pick" role="status">
           {selected.summary}

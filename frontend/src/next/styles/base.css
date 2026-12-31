@@ -196,7 +196,9 @@
    them just because it is as wide as 5120×2160. No page zoom. */
 @media (min-width: 2200px) {
   :root {
-    --wide: clamp(1880px, 76vw, 3920px);
+    /* 100% of the stage at the threshold, then 40% of further growth, never a step down.
+       Faster than that, the 30-night marks on a device card outgrow their share of the viewport. */
+    --wide: min(3920px, calc(100% - 0.60 * (100vw - 2200px)));
   }
 }
 @media (max-width: 1420px) {
