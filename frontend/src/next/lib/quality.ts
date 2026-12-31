@@ -177,11 +177,13 @@ export function freshnessItems(payload: QualityPayload): FreshnessItem[] {
     (basicOut?.raw_expired_count ?? 0) > 0 ||
     (stdOut?.raw_expired_count ?? 0) > 0;
   const rawLabel = f
-    ? f.raw_present
+    ? f.raw_present === true
       ? "当日 raw/ 仍在本地"
       : anyExpired
         ? "raw/ 已过期 (raw_expired)"
-        : "无本地 raw/"
+        : f.raw_present === null
+          ? "只读服务不读 raw/"
+          : "无本地 raw/"
     : anyExpired
       ? "raw/ 已过期 (raw_expired)"
       : "—";
@@ -191,7 +193,7 @@ export function freshnessItems(payload: QualityPayload): FreshnessItem[] {
     { label: "拂晓简报", value: shortStamp(f?.analysis_generated_at), muted: !f?.analysis_generated_at },
     { label: "基础巡检", value: shortStamp(f?.basic_finished_at), muted: !f?.basic_finished_at },
     { label: "标准巡检", value: shortStamp(f?.standard_finished_at), muted: !f?.standard_finished_at },
-    { label: "原始输出", value: rawLabel, muted: !f?.raw_present },
+    { label: "原始输出", value: rawLabel, muted: f?.raw_present !== true },
   ];
 }
 

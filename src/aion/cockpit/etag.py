@@ -149,7 +149,12 @@ class _Hasher:
         hash_small: bool = False,
     ) -> list[str]:
         """Feed sorted entries (and their stat metadata) of a directory."""
-        if not folder.is_dir():
+        try:
+            is_dir = folder.is_dir()
+        except OSError:
+            self.field(label, "unreadable")
+            return []
+        if not is_dir:
             self.field(label, "missing")
             return []
         names: list[tuple[str, Any]] = []

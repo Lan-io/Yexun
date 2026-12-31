@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-288 hotfix: Guard `raw/` `PermissionError` in `/api/quality` under `aionweb` (2026-12-31)
+
+- **Fixed** (`src/aion/cockpit/deck.py`, `src/aion/cockpit/etag.py`): catch `OSError` / `PermissionError` when checking `raw/<day>` existence in `_quality_freshness()` (returning `raw_present: None` instead of crashing `GET /api/quality` under `aiom`'s ACL-isolated `aionweb` account) and in `etag.py` `dir_entries()`.
+- **Changed** (`frontend/src/api/types.ts`, `frontend/src/next/lib/quality.ts`, `frontend/dist/`): type `QualityFreshness.raw_present` as `boolean | null` and render `"只读服务不读 raw/"` when `raw_present === null` and no `raw_expired` dimension is present (stays within `NotoSansSC-Interface.woff2`).
+- **Tests**: added `PermissionError` regression tests in `tests/test_lan288_etag_quality.py` and `frontend/tests/lan288.test.mjs`; synced `PROGRESS.md`.
+
 ### LAN-288: Read-only API ETag, historical smart polling, and quality / auxiliary insights UI (2026-12-31)
 
 - **Added** (`src/aion/cockpit/etag.py`, `src/aion/cockpit/api.py`, `src/aion/cockpit/deck.py`, `src/aion/cockpit/queries.py`): read-only `GET /api/quality?date=YYYY-MM-DD` (reads `reports/<day>/quality.json` with SQLite v4 `quality_day`/`quality_device` fallback and explicit `quality_missing` empty state); weak ETag (`W/"..."`) + `If-None-Match` (`304 Not Modified`) with multi-source dependency fingerprinting across read-only JSON endpoints (`/api/pipeline` excluded due to live clock dependency), auth-before-304 ordering, per-user ETag scoping, and `Cache-Control: private, no-store` + `Vary: Cookie, Authorization, X-Aion-User`.

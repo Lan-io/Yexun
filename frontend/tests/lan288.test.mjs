@@ -380,6 +380,23 @@ test("LAN-288: 7-dim quality never disguises not_evaluated or raw_expired as 0% 
 
   const fresh = freshnessItems(payload);
   assert.match(fresh.find((item) => item.label === "原始输出")?.value ?? "", /raw_expired/);
+  // When aionweb cannot stat raw/ (raw_present === null) and outputs are evaluated, show isolated read-only label.
+  const isolatedPayload = {
+    ...payload,
+    freshness: { ...payload.freshness, raw_present: null },
+    profiles: {
+      basic: {
+        ...payload.profiles.basic,
+        dimensions: { ...payload.profiles.basic.dimensions, output_completeness: evaluated },
+      },
+      standard: {
+        ...payload.profiles.standard,
+        dimensions: { ...payload.profiles.standard.dimensions, output_completeness: evaluated },
+      },
+    },
+  };
+  const isolatedFresh = freshnessItems(isolatedPayload);
+  assert.equal(isolatedFresh.find((item) => item.label === "原始输出")?.value, "只读服务不读 raw/");
   // Basic and standard stay strictly separated.
   const basicMatrix = capabilityMatrixRows(payload, "basic", [{ device_id: "dev-01", hostname: "CORE-1", management_ip: "192.0.2.1" }]);
   const stdMatrix = capabilityMatrixRows(payload, "standard", [{ device_id: "dev-01", hostname: "CORE-1", management_ip: "192.0.2.1" }]);
