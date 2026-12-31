@@ -44,13 +44,17 @@ from aion.intelligence.ports import (
     snapshots_have_comparable_counters,
 )
 from aion.intelligence.recurrence import (
+    CONFIG_CORRELATION_DISCLAIMER,
+    CONFIG_CORRELATION_WINDOW_DAYS,
     DEFAULT_RECURRENCE_WINDOW_DAYS,
     FLAPPING_MIN_EPISODES,
     PERSISTENT_MIN_STREAK_DAYS,
+    RELATION_TEMPORAL_OVERLAP,
     STATE_ACTIVE,
     STATE_RESOLVED,
     STATE_UNCONFIRMED,
     RiskDayObservation,
+    analyze_config_risk_correlations,
     analyze_device_recurrence,
     analyze_risk_series,
 )
@@ -68,6 +72,8 @@ from aion.intelligence.trends import (
 )
 
 __all__ = [
+    "CONFIG_CORRELATION_DISCLAIMER",
+    "CONFIG_CORRELATION_WINDOW_DAYS",
     "COUNTER_SOURCE_HUAWEI_BRIEF",
     "COUNTER_SOURCE_STRUCTURED",
     "DEFAULT_PORT_WINDOW_DAYS",
@@ -87,6 +93,7 @@ __all__ = [
     "PortDaySnapshot",
     "PortObservation",
     "PortTransitionRecord",
+    "RELATION_TEMPORAL_OVERLAP",
     "RiskDayObservation",
     "SIGNAL_ATTENTION",
     "SIGNAL_INFO",
@@ -102,6 +109,7 @@ __all__ = [
     "TRANSITION_STATE_CHANGE",
     "TRANSITION_UP_TO_DOWN",
     "TREND_METRIC_SPECS",
+    "analyze_config_risk_correlations",
     "analyze_device_port_history",
     "analyze_device_recurrence",
     "analyze_risk_series",

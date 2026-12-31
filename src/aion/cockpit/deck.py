@@ -16,9 +16,17 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from aion.analysis.backup_continuity import list_backup_dates_before
+from aion.analysis.config_diff import (
+    compute_day_config_change_domains,
+    serialize_change_domains,
+)
 from aion.analysis.day_trends import risk_keys
 from aion.analysis.evaluation import (
+    NIGHT_NO_REPORT,
+    REASON_NOT_EVALUATED,
     DayEvaluation,
+    disappearance_reason,
     extract_day_evaluation,
     warning_unread_sections,
 )
@@ -50,10 +58,12 @@ from aion.cockpit.read_model import (
 from aion.cockpit.risk_nights import RiskReports
 from aion.health import analysis_fleet_health, device_score as calc_device_score
 from aion.intelligence import (
+    CONFIG_CORRELATION_WINDOW_DAYS,
     DEFAULT_PORT_WINDOW_DAYS,
     DEFAULT_RECURRENCE_WINDOW_DAYS,
     DEFAULT_WINDOWS,
     PortDaySnapshot,
+    analyze_config_risk_correlations,
     analyze_device_port_history,
     analyze_device_recurrence,
     classify_counter_availability,
@@ -164,8 +174,8 @@ _TIME_RE = re.compile(r"(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2}):(\d{2})")
 DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 DEVICE_TREND_DEFAULT_DAYS = 30
 _INSIGHTS_DISCLAIMER = (
-    "辅助历史洞察（Auxiliary Insights），仅供趋势、复发与端口历史参考，"
-    "不改变正式 P0-P3 风险等级、健康设备率或设备分。"
+    "辅助历史洞察（Auxiliary Insights），仅供趋势、复发、端口历史与配置变更时间关联参考，"
+    "时间关联不代表因果关系，不改变正式 P0-P3 风险等级、健康设备率或设备分。"
 )
 _METRICS_DATA_DIR_COLUMNS = (
     "cpu_percent",
@@ -792,6 +802,9 @@ def _disk_device_day_metrics(
     device_id: str,
     day: date,
     analysis: dict[str, Any] | None,
+    *,
+    compute_config_domains: bool = False,
+    backup_dates: list[date] | None = None,
 ) -> tuple[bool, dict[str, Any], dict[str, Any]]:
     """Read one day's point fields and metric row for ``device_id`` directly from disk."""
     base = data_device_dir(device_id, day, root)
@@ -846,41 +859,175 @@ def _disk_device_day_metrics(
         "logs_24h": _int(alarms.get("recent_log_last_24h_count")),
         "backup_bytes": _int(backup.get("bytes")),
     }
+    domains_json: str | None = None
+    if compute_config_domains and DEVICE_ID_RE.fullmatch(device_id):
+        domains_json = serialize_change_domains(
+            compute_day_config_change_domains(
+                root, day, device_id, backup_dates=backup_dates
+            )
+        )
+
     metric_row = {
         "day": day.isoformat(),
         "cpu_percent": cpu_metric,
         "memory_percent": mem_metric,
         "temp_max_c": temp_max,
         "device_score": score,
+        "config_change_domains": domains_json,
     }
     return present, point, metric_row
 
 
-def _disk_active_risk_facts(
-    day: date, device_id: str, analysis: dict[str, Any] | None
+def _advance_disk_risk_facts(
+    day: date,
+    device_id: str,
+    analysis: dict[str, Any] | None,
+    open_risks: dict[tuple[str, str], tuple[str | None, set[str] | None]],
 ) -> list[dict[str, Any]]:
-    if analysis is None:
-        return []
+    """Advance single-device risk facts chronologically on disk fallback.
+
+    Mirrors ``cockpit.index._write_day_risk_facts`` (including ``prior_unread``
+    and dual-source checks) so disk fallback matches SQLite v4 ``risk_facts``
+    for ``config_correlations`` new-onset checks.
+    """
     day_iso = day.isoformat()
     out: list[dict[str, Any]] = []
-    for row in _list(analysis.get("risks")):
-        if not isinstance(row, dict) or row.get("device_id") != device_id:
-            continue
-        sev = row.get("severity")
-        for dev_id, code, port_key in risk_keys(row):
-            if dev_id != device_id:
-                continue
+    if analysis is None:
+        for (code, port_key), (prev_sev, _prev_unread) in sorted(open_risks.items()):
             out.append(
                 {
                     "day": day_iso,
                     "device_id": device_id,
                     "code": code,
                     "port": port_key,
-                    "state": "active",
-                    "severity": str(sev) if isinstance(sev, str) else None,
-                    "repeat_count": _int(row.get("repeat_count")),
+                    "state": "unconfirmed",
+                    "severity": prev_sev,
+                    "unconfirmed_reason": NIGHT_NO_REPORT,
                 }
             )
+        return out
+
+    today_eval = extract_day_evaluation(analysis)
+    trend_obj = _obj(analysis.get("trend"))
+    trend_avail = trend_obj.get("available") is True
+    trend_has_unconfirmed = trend_avail and isinstance(trend_obj.get("unconfirmed"), list)
+    trend_resolved: dict[tuple[str, str], dict[str, Any]] = {}
+    trend_unconfirmed: dict[tuple[str, str], dict[str, Any]] = {}
+    if trend_avail:
+        for row in _list(trend_obj.get("resolved")):
+            if isinstance(row, dict) and row.get("device_id") == device_id:
+                for dev_id, code, port_key in risk_keys(row):
+                    if dev_id == device_id:
+                        trend_resolved[(code, port_key)] = row
+        if trend_has_unconfirmed:
+            for row in _list(trend_obj.get("unconfirmed")):
+                if isinstance(row, dict) and row.get("device_id") == device_id:
+                    for dev_id, code, port_key in risk_keys(row):
+                        if dev_id == device_id:
+                            trend_unconfirmed[(code, port_key)] = row
+
+    active_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in _list(analysis.get("risks")):
+        if not isinstance(row, dict) or row.get("device_id") != device_id:
+            continue
+        sev = row.get("severity")
+        sev_str = str(sev) if isinstance(sev, str) and sev.strip() else None
+        rep = _int(row.get("repeat_count"))
+        for dev_id, code, port_key in risk_keys(row):
+            if dev_id != device_id:
+                continue
+            key = (code, port_key)
+            existing = active_by_key.get(key)
+            if existing is None:
+                active_by_key[key] = {"severity": sev_str, "repeat_count": rep}
+            else:
+                existing["severity"] = _worst_sev(existing["severity"], sev_str)
+                if rep is not None and (
+                    existing["repeat_count"] is None or rep > existing["repeat_count"]
+                ):
+                    existing["repeat_count"] = rep
+
+    unread_today = set(today_eval.unread.get(device_id, set()))
+    for (code, port_key), info in sorted(active_by_key.items()):
+        out.append(
+            {
+                "day": day_iso,
+                "device_id": device_id,
+                "code": code,
+                "port": port_key,
+                "state": "active",
+                "severity": info["severity"],
+                "repeat_count": info["repeat_count"],
+            }
+        )
+        open_risks[(code, port_key)] = (info["severity"], set(unread_today))
+
+    disappeared = (
+        set(open_risks) | set(trend_resolved) | set(trend_unconfirmed)
+    ) - set(active_by_key)
+    for code, port_key in sorted(disappeared):
+        prev_open = open_risks.get((code, port_key))
+        prior_unread = (
+            set(prev_open[1]) if prev_open is not None and prev_open[1] is not None else None
+        )
+        if trend_has_unconfirmed and (code, port_key) in trend_unconfirmed:
+            t_row = trend_unconfirmed[(code, port_key)]
+            raw_reason = t_row.get("reason")
+            reason = (
+                str(raw_reason).strip()
+                if isinstance(raw_reason, str) and raw_reason.strip()
+                else (
+                    disappearance_reason(
+                        today_eval, device_id, code, prior_unread=prior_unread
+                    )
+                    or REASON_NOT_EVALUATED
+                )
+            )
+            state = "unconfirmed"
+            unconfirmed_reason: str | None = reason
+        elif trend_has_unconfirmed and (code, port_key) in trend_resolved:
+            state = "resolved"
+            unconfirmed_reason = None
+        else:
+            reason_opt = disappearance_reason(
+                today_eval, device_id, code, prior_unread=prior_unread
+            )
+            if reason_opt is None:
+                state = "resolved"
+                unconfirmed_reason = None
+            else:
+                state = "unconfirmed"
+                unconfirmed_reason = reason_opt
+        sev = (
+            (prev_open[0] if prev_open is not None else None)
+            or (
+                str(trend_unconfirmed[(code, port_key)]["severity"])
+                if (code, port_key) in trend_unconfirmed
+                and isinstance(trend_unconfirmed[(code, port_key)].get("severity"), str)
+                else None
+            )
+            or (
+                str(trend_resolved[(code, port_key)]["severity"])
+                if (code, port_key) in trend_resolved
+                and isinstance(trend_resolved[(code, port_key)].get("severity"), str)
+                else None
+            )
+        )
+        out.append(
+            {
+                "day": day_iso,
+                "device_id": device_id,
+                "code": code,
+                "port": port_key,
+                "state": state,
+                "severity": sev,
+                "unconfirmed_reason": unconfirmed_reason,
+            }
+        )
+        if state == "resolved":
+            open_risks.pop((code, port_key), None)
+        elif (code, port_key) not in open_risks:
+            open_risks[(code, port_key)] = (sev, None)
     return out
 
 
@@ -1171,6 +1318,7 @@ def _build_insights_payload(
     metrics_source: dict[str, Any],
     recurrence_source: dict[str, Any],
     ports_source: dict[str, Any],
+    correlations_source: dict[str, Any],
 ) -> dict[str, Any]:
     windows_meta = {
         f"{w}d": {
@@ -1206,6 +1354,17 @@ def _build_insights_payload(
         counter_unavailable_reason=port_counter_reason,
         source=ports_source,
     )
+    config_correlations = analyze_config_risk_correlations(
+        device_id,
+        end_day=end,
+        window_days=DEFAULT_RECURRENCE_WINDOW_DAYS,
+        observation_window_days=CONFIG_CORRELATION_WINDOW_DAYS,
+        metric_rows=metric_rows,
+        facts_rows=fact_rows,
+        day_evaluations=day_evaluations,
+        recurrence_result=risk_recurrence,
+        source=correlations_source,
+    )
     return {
         "kind": "auxiliary_insights",
         "disclaimer": _INSIGHTS_DISCLAIMER,
@@ -1214,11 +1373,13 @@ def _build_insights_payload(
             "metrics": metrics_source,
             "recurrence": recurrence_source,
             "ports": ports_source,
+            "correlations": correlations_source,
         },
         "windows": windows_meta,
         "health_trends": health_trends,
         "risk_recurrence": risk_recurrence,
         "ports": port_insights,
+        "config_correlations": config_correlations,
     }
 
 
@@ -1237,10 +1398,12 @@ def _assemble_device_trend_from_disk(
     span_set = set(span)
     start_90 = end - timedelta(days=max(DEFAULT_WINDOWS) - 1)
     start_30 = end - timedelta(days=DEFAULT_RECURRENCE_WINDOW_DAYS - 1)
+    corr_eval_start = start_30 - timedelta(days=1)
     query_start = min(span[0], start_90)
 
     disk_days = _date_dirs(root / "data") | _date_dirs(root / "reports")
     data_days = _date_dirs(root / "data")
+    backup_dates_all = list_backup_dates_before(root, end + timedelta(days=1))
     analysis_cache: dict[date, dict[str, Any] | None] = {}
     basic_status_cache: dict[date, dict[str, str | None]] = {}
 
@@ -1254,6 +1417,7 @@ def _assemble_device_trend_from_disk(
     points_by_day: dict[date, dict[str, Any]] = {}
     metric_rows: list[dict[str, Any]] = []
     fact_rows: list[dict[str, Any]] = []
+    open_risks_disk: dict[tuple[str, str], tuple[str | None, set[str] | None]] = {}
     day_evaluations: dict[date, DayEvaluation | None] = {}
 
     # Seed previous valid basic port snapshot strictly before start_30 for full parity with SQLite.
@@ -1279,13 +1443,24 @@ def _assemble_device_trend_from_disk(
 
         if exists_on_disk:
             present, point, m_row = _disk_device_day_metrics(
-                root, device_id, day, analysis
+                root,
+                device_id,
+                day,
+                analysis,
+                compute_config_domains=(day >= start_30),
+                backup_dates=backup_dates_all,
             )
             if present or m_row["device_score"] is not None:
                 known = True
             if any(
                 m_row[k] is not None
-                for k in ("cpu_percent", "memory_percent", "temp_max_c", "device_score")
+                for k in (
+                    "cpu_percent",
+                    "memory_percent",
+                    "temp_max_c",
+                    "device_score",
+                    "config_change_domains",
+                )
             ):
                 metric_rows.append(m_row)
             if day in span_set:
@@ -1305,38 +1480,38 @@ def _assemble_device_trend_from_disk(
                 "backup_bytes": None,
             }
 
-        if day >= start_30:
+        step_facts = _advance_disk_risk_facts(day, device_id, analysis, open_risks_disk)
+        if day >= corr_eval_start:
             day_evaluations[day] = (
                 extract_day_evaluation(analysis) if analysis is not None else None
             )
-            if analysis is not None:
-                fact_rows.extend(_disk_active_risk_facts(day, device_id, analysis))
-            if day_iso in data_days:
-                if day not in basic_status_cache:
-                    basic_status_cache[day] = basic_statuses_for_day(root, day)
-                curr_snap = load_device_port_snapshot(
-                    root,
-                    day,
-                    device_id,
-                    basic_status=basic_status_cache[day].get(device_id),
-                )
-                if curr_snap is not None:
-                    known = True
-                    valid_port_days_30.append(day_iso)
-                    if snapshot_has_physical_counters(curr_snap):
-                        any_physical_counter = True
-                    if prev_port_snap is not None:
-                        port_rows.extend(
-                            rec.as_dict()
-                            for rec in compute_port_transitions(
-                                prev_port_snap, curr_snap
-                            )
-                        )
-                        if snapshots_have_comparable_counters(
+            fact_rows.extend(step_facts)
+        if day >= start_30 and day_iso in data_days:
+            if day not in basic_status_cache:
+                basic_status_cache[day] = basic_statuses_for_day(root, day)
+            curr_snap = load_device_port_snapshot(
+                root,
+                day,
+                device_id,
+                basic_status=basic_status_cache[day].get(device_id),
+            )
+            if curr_snap is not None:
+                known = True
+                valid_port_days_30.append(day_iso)
+                if snapshot_has_physical_counters(curr_snap):
+                    any_physical_counter = True
+                if prev_port_snap is not None:
+                    port_rows.extend(
+                        rec.as_dict()
+                        for rec in compute_port_transitions(
                             prev_port_snap, curr_snap
-                        ):
-                            has_comparable_counter_pair = True
-                    prev_port_snap = curr_snap
+                        )
+                    )
+                    if snapshots_have_comparable_counters(
+                        prev_port_snap, curr_snap
+                    ):
+                        has_comparable_counter_pair = True
+                prev_port_snap = curr_snap
 
     if not known:
         return None
@@ -1379,6 +1554,10 @@ def _assemble_device_trend_from_disk(
         "engine": "disk_fallback",
         "files": ["data/<day>/<device_id>/interfaces.json"],
     }
+    correlations_source = {
+        "engine": "disk_fallback",
+        "files": ["backups/<day>/<device_id>.cfg", "reports/<day>/analysis.json"],
+    }
     return {
         "device_id": device_id,
         "end": end.isoformat(),
@@ -1401,6 +1580,7 @@ def _assemble_device_trend_from_disk(
             metrics_source=metrics_source,
             recurrence_source=recurrence_source,
             ports_source=ports_source,
+            correlations_source=correlations_source,
         ),
     }
 
@@ -1441,10 +1621,12 @@ def assemble_device_trend(
     span = _span(end, days)
     start_90 = end - timedelta(days=max(DEFAULT_WINDOWS) - 1)
     start_30 = end - timedelta(days=DEFAULT_RECURRENCE_WINDOW_DAYS - 1)
+    corr_eval_start = start_30 - timedelta(days=1)
     query_start = min(span[0], start_90)
     query_start_iso = query_start.isoformat()
     end_iso = end.isoformat()
     start_30_iso = start_30.isoformat()
+    corr_eval_start_iso = corr_eval_start.isoformat()
 
     try:
         day_rows = load_day_index_range(conn, query_start_iso, end_iso)
@@ -1452,7 +1634,9 @@ def assemble_device_trend(
         metric_rows_db = load_device_metrics_range(
             conn, device_id, query_start_iso, end_iso
         )
-        fact_rows_db = load_risk_facts_range(conn, device_id, start_30_iso, end_iso)
+        fact_rows_db = load_risk_facts_range(
+            conn, device_id, corr_eval_start_iso, end_iso
+        )
         port_rows_db = load_port_transitions_range(
             conn, device_id, start_30_iso, end_iso
         )
@@ -1498,19 +1682,32 @@ def assemble_device_trend(
     port_rows: list[dict[str, Any]] = list(port_rows_db)
     unindexed_points: dict[str, dict[str, Any]] = {}
     unindexed_evals: dict[date, DayEvaluation | None] = {}
+    unindexed_analyses: dict[date, dict[str, Any] | None] = {}
     unindexed_valid_port_days: set[str] = set()
     snapshot_cache: dict[str, PortDaySnapshot | None] = {}
     basic_status_cache: dict[date, dict[str, str | None]] = {}
     known = known_in_db
 
     if unindexed_isos:
+        backup_dates_all = (
+            list_backup_dates_before(root, end + timedelta(days=1))
+            if any(d >= start_30_iso for d in unindexed_isos)
+            else None
+        )
         for d_iso in sorted(unindexed_isos):
             try:
                 u_day = date.fromisoformat(d_iso)
             except ValueError:
                 continue
             analysis = load_analysis(root, u_day)
-            present, pt, m_row = _disk_device_day_metrics(root, device_id, u_day, analysis)
+            present, pt, m_row = _disk_device_day_metrics(
+                root,
+                device_id,
+                u_day,
+                analysis,
+                compute_config_domains=(u_day >= start_30),
+                backup_dates=backup_dates_all,
+            )
             if present or m_row["device_score"] is not None:
                 known = True
             summary = assemble_day(
@@ -1535,42 +1732,47 @@ def assemble_device_trend(
             unindexed_points[d_iso] = pt
             if any(
                 m_row[k] is not None
-                for k in ("cpu_percent", "memory_percent", "temp_max_c", "device_score")
+                for k in (
+                    "cpu_percent",
+                    "memory_percent",
+                    "temp_max_c",
+                    "device_score",
+                    "config_change_domains",
+                )
             ):
                 metrics_by_day[d_iso] = m_row
-            if u_day >= start_30:
+            if u_day >= corr_eval_start:
+                unindexed_analyses[u_day] = analysis
                 unindexed_evals[u_day] = (
                     extract_day_evaluation(analysis) if analysis is not None else None
                 )
-                if analysis is not None:
-                    fact_rows.extend(_disk_active_risk_facts(u_day, device_id, analysis))
-                if d_iso in data_days:
-                    if u_day not in basic_status_cache:
-                        basic_status_cache[u_day] = basic_statuses_for_day(root, u_day)
-                    curr_snap = load_device_port_snapshot(
+            if u_day >= start_30 and d_iso in data_days:
+                if u_day not in basic_status_cache:
+                    basic_status_cache[u_day] = basic_statuses_for_day(root, u_day)
+                curr_snap = load_device_port_snapshot(
+                    root,
+                    u_day,
+                    device_id,
+                    basic_status=basic_status_cache[u_day].get(device_id),
+                )
+                snapshot_cache[d_iso] = curr_snap
+                if curr_snap is not None:
+                    known = True
+                    unindexed_valid_port_days.add(d_iso)
+                    prev_snap = find_previous_port_snapshot(
                         root,
                         u_day,
                         device_id,
-                        basic_status=basic_status_cache[u_day].get(device_id),
+                        basic_status_cache=basic_status_cache,
                     )
-                    snapshot_cache[d_iso] = curr_snap
-                    if curr_snap is not None:
-                        known = True
-                        unindexed_valid_port_days.add(d_iso)
-                        prev_snap = find_previous_port_snapshot(
-                            root,
-                            u_day,
-                            device_id,
-                            basic_status_cache=basic_status_cache,
-                        )
-                        if prev_snap is not None:
-                            snapshot_cache[prev_snap.day.isoformat()] = prev_snap
-                            port_rows.extend(
-                                rec.as_dict()
-                                for rec in compute_port_transitions(
-                                    prev_snap, curr_snap
-                                )
+                    if prev_snap is not None:
+                        snapshot_cache[prev_snap.day.isoformat()] = prev_snap
+                        port_rows.extend(
+                            rec.as_dict()
+                            for rec in compute_port_transitions(
+                                prev_snap, curr_snap
                             )
+                        )
 
     if not known:
         return None
@@ -1594,8 +1796,8 @@ def assemble_device_trend(
             )
 
     day_evaluations: dict[date, DayEvaluation | None] = {}
-    for offset in range(DEFAULT_RECURRENCE_WINDOW_DAYS):
-        day = start_30 + timedelta(days=offset)
+    for offset in range(DEFAULT_RECURRENCE_WINDOW_DAYS + 1):
+        day = corr_eval_start + timedelta(days=offset)
         day_iso = day.isoformat()
         if day in unindexed_evals:
             day_evaluations[day] = unindexed_evals[day]
@@ -1606,6 +1808,42 @@ def assemble_device_trend(
                 dev_rows.get(day_iso),
                 metrics_by_day.get(day_iso),
             )
+
+    if unindexed_analyses:
+        db_facts_by_day: dict[str, list[dict[str, Any]]] = {}
+        for row in fact_rows_db:
+            db_facts_by_day.setdefault(str(row.get("day") or ""), []).append(row)
+        open_risks_hybrid: dict[tuple[str, str], tuple[str | None, set[str] | None]] = {}
+        for offset in range(DEFAULT_RECURRENCE_WINDOW_DAYS + 1):
+            day = corr_eval_start + timedelta(days=offset)
+            day_iso = day.isoformat()
+            if day in unindexed_analyses:
+                fact_rows.extend(
+                    _advance_disk_risk_facts(
+                        day, device_id, unindexed_analyses[day], open_risks_hybrid
+                    )
+                )
+                continue
+            ev_day = day_evaluations.get(day)
+            unread_day = set(ev_day.unread.get(device_id, set())) if ev_day is not None else None
+            for row in db_facts_by_day.get(day_iso, ()):
+                code = str(row.get("code") or "").strip()
+                if not code:
+                    continue
+                port_key = str(row.get("port") or "").strip()
+                state = str(row.get("state") or "").strip().lower()
+                sev_raw = row.get("severity")
+                sev_val = str(sev_raw).strip() if isinstance(sev_raw, str) and sev_raw.strip() else None
+                key = (code, port_key)
+                if state == "active":
+                    open_risks_hybrid[key] = (
+                        sev_val,
+                        set(unread_day) if unread_day is not None else None,
+                    )
+                elif state == "resolved":
+                    open_risks_hybrid.pop(key, None)
+                elif key not in open_risks_hybrid:
+                    open_risks_hybrid[key] = (sev_val, None)
 
     valid_basic_days_30 = sorted(
         {
@@ -1684,6 +1922,10 @@ def assemble_device_trend(
         "engine": engine,
         "tables": ["port_transitions", "device_metrics"],
     }
+    correlations_source: dict[str, Any] = {
+        "engine": engine,
+        "tables": ["device_metrics", "risk_facts", "day_index", "device_index"],
+    }
     if unindexed_isos:
         metrics_source["fallback_days"] = sorted(unindexed_isos)
         recurrence_source["fallback_days"] = sorted(
@@ -1691,6 +1933,9 @@ def assemble_device_trend(
         )
         ports_source["fallback_days"] = sorted(
             d for d in unindexed_isos if d >= start_30_iso
+        )
+        correlations_source["fallback_days"] = sorted(
+            d for d in unindexed_isos if d >= corr_eval_start_iso
         )
 
     all_metric_rows = [metrics_by_day[k] for k in sorted(metrics_by_day)]
@@ -1716,6 +1961,7 @@ def assemble_device_trend(
             metrics_source=metrics_source,
             recurrence_source=recurrence_source,
             ports_source=ports_source,
+            correlations_source=correlations_source,
         ),
     }
 

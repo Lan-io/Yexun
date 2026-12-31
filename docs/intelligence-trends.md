@@ -1,4 +1,4 @@
-# Device Health Trends & Risk Recurrence Auxiliary Insights (LAN-283)
+# Device Health Trends, Risk Recurrence & Config Correlations (LAN-283 / LAN-285)
 
 `aion.intelligence` provides deterministic, pure-stdlib **Auxiliary Insights** built on top of the SQLite v4 tables (`device_metrics`, `risk_facts`) pre-declared by LAN-282.
 
@@ -10,12 +10,12 @@ It never modifies `SCHEMA_VERSION` (`"4"`), `risk_engine.py`, `analysis.json`, P
 
 Populated inside the existing `rebuild_day()` / `--all-days` / v3→v4 backfill pipeline (reusing `index_write_lock`, temp-DB atomic replace, and DELETE journal settle):
 
-- **`device_metrics`** `(day, device_id)`: structured telemetry from `data/<day>/<id>/*.json` and `reports/<day>/analysis.json`. Missing or invalid values remain SQL `NULL` (never coerced to `0`). `device_score` reuses `inspected[].device_score` or `aion.health.device_score()` for pre-LAN-159 reports, staying `NULL` when no analysis covers the device. `config_change_domains` stays `NULL` (reserved for LAN-285).
+- **`device_metrics`** `(day, device_id)`: structured telemetry from `data/<day>/<id>/*.json` and `reports/<day>/analysis.json`. Missing or invalid values remain SQL `NULL` (never coerced to `0`). `device_score` reuses `inspected[].device_score` or `aion.health.device_score()` for pre-LAN-159 reports, staying `NULL` when no analysis covers the device. `config_change_domains` is populated by LAN-285 (sorted unique JSON array of allowed domain tags, `[]` when confirmed unchanged, `NULL` when incomparable or unreadable).
 - **`risk_facts`** `(day, device_id, code, port)`: normalized by `aion.analysis.day_trends.risk_keys()` (`port` via `normalize_ifname()`, `""` for non-port risks) and evaluated chronologically with `aion.analysis.evaluation.disappearance_reason()`.
   - `state = "active"`: present in `analysis.json.risks[]`.
   - `state = "resolved"`: previously open risk absent on a day with full collection (`basic_status == "ok"` and `standard_status == "ok"`) and valid section evaluation (including dual-source exemption and `env_power_fault` dedup guard).
   - `state = "unconfirmed"`: previously open risk absent on a day with missing report (`no_report`), incomplete collection (`not_collected`), or unevaluated dependency (`not_evaluated`).
-- `port_transitions` remains empty (reserved for LAN-284). Single-day incremental rebuilds and `--all-days` full-history rebuilds produce identical rows and are idempotent on repeated execution.
+- `port_transitions` is populated by LAN-284 (see `docs/intelligence-ports.md`). Single-day incremental rebuilds and `--all-days` full-history rebuilds produce identical rows and are idempotent on repeated execution.
 
 ---
 
@@ -57,10 +57,34 @@ Identifies each risk event by `(device_id, code, port)` over a 30-day calendar w
 
 ---
 
-## 4. Read-Only Query API & Reproducible Benchmark
+## 4. Config Change Domains & Risk Temporal Correlations (LAN-285)
 
-- `GET /api/device/<id>/trend` preserves existing `device_id`, `end`, and `points[]` compatibility while adding read-only `insights` (`health_trends`, `risk_recurrence`, window bounds, and non-path provenance `source`).
-- Uses SQLite v4 indexed range queries when available (`engine = "sqlite_v4"`), supplements unindexed disk days if present (`"sqlite_v4_with_disk_fallback"`), and falls back to disk JSON when SQLite is absent, older than v4, or unreadable (`"disk_fallback"`).
+Scope note: LAN-285 was converged to config change-domain tagging and 3-day temporal correlation only (fault pre/during/post comparison and peer comparison are excluded from this ticket).
+
+### 4.1 Config Change Domain Tagging (`device_metrics.config_change_domains`)
+
+- **Reuse & layering**: symlink/containment-checked backup reading (`probe_and_read_safe_backup_bytes`, `read_safe_backup_bytes`, `load_backup_pair_text`) lives in `aion.analysis.backup_continuity` and is reused by `cockpit.backups.open_backup_file()`. Indentation-aware section-header tracking (`section_headers`, `GLOBAL_SECTION`) lives in `aion.analysis.config_diff` and is re-exported by `aion.assist.configs` so `cockpit` and `intelligence` never depend on `assist`.
+- **Allowed domain labels** (sorted, deduplicated JSON array via `serialize_change_domains()`): `aaa`, `acl`, `interface`, `ntp`, `other`, `routing`, `snmp`, `stp`, `vlan`.
+- **Classification basis**: compares the current backup against the newest earlier valid backup using the exact same `normalized_lines()` + `SequenceMatcher` logic as `diff_config_text()` (so clock lines, banners, and ciphertext rotation do not appear as changes). Negation prefixes (`undo` / `no`) are stripped before ordered feature matching; generic subcommands such as `description` inherit their enclosing section header (including 1-space-indented VRP/Comware blocks), and `interface Vlanif*` / `interface Vlan-interface*` headers classify as `interface`. Never guesses by hostname, vendor, or management IP.
+- **Tri-state semantics**:
+  - Confirmed unchanged (valid backup pair, zero normalized diff ops): `"[]"`.
+  - Confirmed changed: sorted unique allowed labels (e.g. `'["acl","routing"]'`).
+  - Missing current backup, missing previous valid backup, 0-byte file, symlink (including newest older backup), oversized (`> 4 MiB`), unreadable, or binary (`NUL` byte): SQL `NULL` (never coerced to `"[]"`).
+- **Zero-secret boundary**: masked changed lines are inspected strictly in memory and immediately discarded. Config bodies, full diffs, passwords, keys, and SNMP communities never enter SQLite, logs, or API responses.
+
+### 4.2 Temporal Correlation (`insights.config_correlations`)
+
+- **Observation window**: for each config change day `T` in `[end - 29, end]`, inspects `[T, min(T + 3, end)]` (`lag_days` in `0..3`, reporting `observation_end` and `window_complete`).
+- **Confirmed new-onset rule**: reuses `analyze_device_recurrence()` episodes and `aion.analysis.evaluation.disappearance_reason()`. A risk event `(device_id, code, port)` on day `R` matches only when `R` is an episode's `start_date` (`start_evidence == "risk_active"`), `R` has an explicit `active` fact, and `R - 1` has confirmed absence (`resolved` fact or `disappearance_reason(...) is None`). Pre-existing continuing risks and episodes resuming across unconfirmed gaps (`no_report` / `not_collected` / `not_evaluated`) are excluded.
+- **`insufficient_history`**: returned when no day in the 30-day window has comparable config backups (`no_comparable_config_backups`), or when no confirmed overlap was found and any change day lacks a complete, fully evaluated `T - 1` through `T + 3` window: `no_evaluable_observation_window` (no collected/evaluated day in `T - 1..obs_end`), `observation_window_incomplete` (`end < T + 3`), or `incomplete_observation_window` (missing, uncollected, or section-unevaluated day in `T - 1..T + 3`). Confirmed `temporal_overlap` matches are preserved even when `window_complete` is `false`.
+- **Output semantics**: every match emits `change_date`, `domains`, `risk_code`, `port`, `severity`, `onset_date`, `prior_absent_date`, `lag_days`, `relation_type = "temporal_overlap"`, `insight_type = "temporal_overlap"`, `signal_strength = "attention"`, and the explicit disclaimer `"时间关联不代表因果关系（temporal_overlap 仅为时间窗重叠，不构成因果结论）。"`. Non-overlapping / no-change / insufficient-history states emit `signal_strength = "info"`.
+
+---
+
+## 5. Read-Only Query API & Reproducible Benchmark
+
+- `GET /api/device/<id>/trend` preserves existing `device_id`, `end`, and `points[]` compatibility while adding read-only `insights` (`health_trends`, `risk_recurrence`, `ports`, `config_correlations`, window bounds, and non-path provenance `source`).
+- Uses SQLite v4 indexed range queries when available (`engine = "sqlite_v4"`), supplements unindexed disk days if present (`"sqlite_v4_with_disk_fallback"`, tracking hybrid risk state across indexed/unindexed boundaries), and falls back to disk JSON when SQLite is absent, older than v4, or unreadable (`"disk_fallback"`).
 - Reproducible benchmark (90 days × 25 synthetic devices):
 
 ```text

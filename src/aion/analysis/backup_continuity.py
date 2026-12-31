@@ -12,12 +12,18 @@ add/remove still counts as changed.
 from __future__ import annotations
 
 import difflib
+import os
 import re
+import stat
+from collections.abc import Sequence
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 from aion.paths import backups_device_file
+
+DEFAULT_MAX_BACKUP_BYTES = 4 * 1024 * 1024
+_DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 STATUS_MISSING = "missing_today"
 STATUS_PRESENT = "present"
@@ -186,6 +192,129 @@ def _read_cfg_text(path: Path) -> str | None:
         return None
     text = raw.decode("utf-8", errors="replace")
     return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def probe_and_read_safe_backup_bytes(
+    root: Path,
+    day: date,
+    device_id: str,
+    *,
+    max_bytes: int | None = None,
+) -> tuple[str, bytes | None]:
+    """Safely read ``backups/<day>/<device_id>.cfg`` with path containment checks.
+
+    Returns ``("ok", data)``, ``("missing", None)`` (file absent or 0-byte empty),
+    or ``("invalid", None)`` (bad id, symlink at file/day dir, path escape,
+    non-regular file, unreadable ``OSError``, or size exceeding ``max_bytes``).
+    """
+    if not _DEVICE_ID_RE.fullmatch(device_id):
+        return "invalid", None
+    candidate = backups_device_file(device_id, day, root)
+    try:
+        if candidate.is_symlink() or candidate.parent.is_symlink():
+            return "invalid", None
+        lstat_res = os.lstat(candidate)
+    except FileNotFoundError:
+        return "missing", None
+    except OSError:
+        return "invalid", None
+    if stat.S_ISLNK(lstat_res.st_mode) or not stat.S_ISREG(lstat_res.st_mode):
+        return "invalid", None
+    if lstat_res.st_size <= 0:
+        return "missing", None
+    if max_bytes is not None and lstat_res.st_size > max_bytes:
+        return "invalid", None
+    try:
+        backups_root = (root / "backups").resolve()
+        day_dir = candidate.parent.resolve()
+        target = candidate.resolve()
+        day_dir.relative_to(backups_root)
+        target.relative_to(day_dir)
+    except (OSError, ValueError):
+        return "invalid", None
+    if target.name != f"{device_id}.cfg" or day_dir.name != day.isoformat():
+        return "invalid", None
+    try:
+        with target.open("rb") as fh:
+            st = os.fstat(fh.fileno())
+            if not stat.S_ISREG(st.st_mode):
+                return "invalid", None
+            if st.st_size <= 0:
+                return "missing", None
+            if max_bytes is not None and st.st_size > max_bytes:
+                return "invalid", None
+            data = fh.read(max_bytes + 1) if max_bytes is not None else fh.read()
+    except OSError:
+        return "invalid", None
+    if not data:
+        return "missing", None
+    if max_bytes is not None and len(data) > max_bytes:
+        return "invalid", None
+    return "ok", data
+
+
+def read_safe_backup_bytes(
+    root: Path,
+    day: date,
+    device_id: str,
+    *,
+    max_bytes: int | None = None,
+) -> bytes | None:
+    """Bytes of ``backups/<day>/<device_id>.cfg`` if safely readable, else ``None``."""
+    status, data = probe_and_read_safe_backup_bytes(
+        root, day, device_id, max_bytes=max_bytes
+    )
+    return data if status == "ok" else None
+
+
+def _decode_cfg_bytes(raw: bytes) -> str | None:
+    if b"\x00" in raw:
+        return None
+    text = raw.decode("utf-8", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def load_backup_pair_text(
+    root: Path,
+    day: date,
+    device_id: str,
+    *,
+    backup_dates: Sequence[date] | None = None,
+    max_bytes: int = DEFAULT_MAX_BACKUP_BYTES,
+) -> tuple[date, str, str] | None:
+    """Load ``(prev_day, prev_text, curr_text)`` for safe offline comparison.
+
+    Fails closed (returns ``None``) if the current backup is missing/empty/invalid,
+    contains NUL bytes, has no earlier valid backup, or if the newest older backup
+    entry exists but is invalid (symlink, unreadable, oversized, or binary).
+    """
+    curr_status, curr_bytes = probe_and_read_safe_backup_bytes(
+        root, day, device_id, max_bytes=max_bytes
+    )
+    if curr_status != "ok" or curr_bytes is None:
+        return None
+    curr_text = _decode_cfg_bytes(curr_bytes)
+    if curr_text is None:
+        return None
+
+    candidates = (
+        sorted((d for d in backup_dates if d < day), reverse=True)
+        if backup_dates is not None
+        else list_backup_dates_before(root, day)
+    )
+    for prev_day in candidates:
+        prev_status, prev_bytes = probe_and_read_safe_backup_bytes(
+            root, prev_day, device_id, max_bytes=max_bytes
+        )
+        if prev_status == "missing":
+            continue
+        if prev_status != "ok" or prev_bytes is None:
+            return None
+        prev_text = _decode_cfg_bytes(prev_bytes)
+        if prev_text is None:
+            return None
+        return prev_day, prev_text, curr_text
+    return None
 
 
 def find_previous_cfg(
