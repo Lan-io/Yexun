@@ -671,29 +671,58 @@ def _night_keys(page: Any) -> Any:
     return page.locator(".matrix-finger button")
 
 
+def _fits_a_finger(button: Any) -> None:
+    box = button.bounding_box()
+    assert box is not None and box["width"] >= 44 and box["height"] >= 44, box
+
+
 def test_a_finger_selects_a_night_before_the_device(window: Any) -> None:
-    """LAN-286: on a 390px phone the night control is at least 24px, then select / switch / no-data / open."""
+    """LAN-286: on a 390px phone every night and device control is at least 44px, then select / switch / no-data / open."""
     with window(ADMIN, "phone") as look:
         page = look.open(PAGES["overview"])
         page.locator(".matrix").scroll_into_view_if_needed()
         nights = _night_keys(page)
         expect(nights.first).to_be_visible()
         for target in nights.all():
-            box = target.bounding_box()
-            assert box is not None and box["width"] >= 24 and box["height"] >= 24, box
+            _fits_a_finger(target)
         devices = page.locator(".matrix-hand-devices button")
-        expect(devices.first).to_be_visible()
+        expect(devices.nth(1)).to_be_visible()
         for target in devices.all():
-            box = target.bounding_box()
-            assert box is not None and box["width"] >= 24 and box["height"] >= 24, box
+            _fits_a_finger(target)
+
+        # Switch device first, once. The night that follows belongs to that device, and is not tapped again.
+        chosen_device = devices.nth(1)
+        device_name = chosen_device.inner_text().strip()
+        chosen_device.tap()
+        expect(chosen_device).to_have_attribute("aria-pressed", "true")
+        expect(devices.nth(0)).not_to_have_attribute("aria-pressed", "true")
+        followed_nights = _night_keys(page)
+        expect(followed_nights.first).to_be_visible()
+        for target in followed_nights.all():
+            _fits_a_finger(target)
+        picked = followed_nights.first
+        moved_label = picked.get_attribute("aria-label") or ""
+        assert moved_label.startswith(f"{device_name}，"), moved_label
+        picked.tap()
+        expect(page).not_to_have_url(re.compile(r"/deck/device/"))
+        expect(page.locator(".matrix-pick")).to_have_text(moved_label)
+        followed = page.locator(".matrix-finger").get_by_role("button", pressed=True)
+        expect(followed).to_have_count(1)
+        expect(followed).to_have_accessible_name(re.compile(re.escape(moved_label)))
+
+        # The first device still owns the select / switch / empty / open path.
+        devices.nth(0).tap()
+        expect(devices.nth(0)).to_have_attribute("aria-pressed", "true")
+        expect(chosen_device).not_to_have_attribute("aria-pressed", "true")
         data = page.locator('.matrix-finger button:not([aria-label*="没有数据"])')
         empty = page.locator('.matrix-finger button[aria-label*="没有数据"]')
         expect(data.first).to_be_visible()
         expect(empty.first).to_be_visible()
         first, second = data.nth(0), data.nth(1)
         label = first.get_attribute("aria-label") or ""
-        other = second.get_attribute("aria-label") or ""
-        assert label and other and label != other
+        next_night = second.get_attribute("aria-label") or ""
+        assert label.startswith(f"{devices.nth(0).inner_text().strip()}，"), label
+        assert next_night and label != next_night
 
         first.tap()
         expect(page).not_to_have_url(re.compile(r"/deck/device/"))
@@ -706,8 +735,8 @@ def test_a_finger_selects_a_night_before_the_device(window: Any) -> None:
 
         second.tap()
         expect(page).not_to_have_url(re.compile(r"/deck/device/"))
-        expect(summary).to_have_text(other)
-        expect(page.locator(".matrix-finger").get_by_role("button", pressed=True)).to_have_accessible_name(re.compile(re.escape(other)))
+        expect(summary).to_have_text(next_night)
+        expect(page.locator(".matrix-finger").get_by_role("button", pressed=True)).to_have_accessible_name(re.compile(re.escape(next_night)))
 
         blank = empty.first
         blank_label = blank.get_attribute("aria-label") or ""
@@ -851,7 +880,7 @@ RUN_DRAWING = """() => {
 
 
 def test_the_run_drawing_stays_dense_on_a_wide_panel(window: Any) -> None:
-    """3440 and 5120 overview: bars sit in a capped drawing box, not the leftover columns."""
+    """3440 and 5120 overview: the run card is the 960px drawing, not a wide card with an empty side."""
     found: dict[str, dict[str, float]] = {}
     for size in ("uw21", "uw32"):
         with window(ADMIN, size) as look:
@@ -859,9 +888,10 @@ def test_the_run_drawing_stays_dense_on_a_wide_panel(window: Any) -> None:
             box = page.evaluate(RUN_DRAWING)
             assert box, size
             found[size] = box
-            assert box["plot"] <= 961, (size, box)
-            assert box["plot"] <= box["panel"] - 200, (size, box)
+            assert box["panel"] <= 961, (size, box)
+            assert abs(box["plot"] - box["panel"]) <= 2, (size, box)
             assert box["bar"] > 2, (size, box)
             look.had_no_errors()
+    assert found["uw32"]["panel"] <= found["uw21"]["panel"] + 1, found
     assert found["uw32"]["plot"] <= found["uw21"]["plot"] + 1, found
     assert found["uw32"]["bar"] <= found["uw21"]["bar"] + 0.5, found

@@ -1297,26 +1297,20 @@
   .board > .matrix {
     grid-column: span 12;
   }
+  /* The card is the drawing. A wider card with a 960px plot inside leaves an empty band. */
   .board > .runs {
     grid-column: span 12;
-  }
-  /* Spare columns stay on the card. The bars and the four steps do not grow with them. */
-  .runs-plot,
-  .board > .runs .steps {
-    width: min(100%, 960px);
-    align-self: flex-start;
+    max-width: 960px;
+    justify-self: start;
   }
 }
-/* The 30-night cells stop at 32px, so a still wider panel would leave a dead band beside them.
-   Hand that width to the run, and keep the matrix card about as wide as the capped grid. */
+/* The 30-night cells stop at 32px, so the matrix card stays about that wide.
+   The run card stays on the 960px cap above; spare columns are page ground, not an empty card. */
 @media (min-width: 3300px) {
   .board > .matrix {
     grid-column: span 8;
     max-width: 1220px;
     justify-self: start;
-  }
-  .board > .runs {
-    grid-column: span 16;
   }
 }
 @media (max-width: 1340px) {
