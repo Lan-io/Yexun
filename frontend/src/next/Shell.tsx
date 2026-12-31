@@ -150,8 +150,12 @@ function Brand() {
 function Help({ menu = false, named = false }: { menu?: boolean; named?: boolean }) {
   const { pathname } = useLocation();
   const box = useRef<HTMLDetailsElement>(null);
+  // The words stay out of the document until the sheet is open. Firefox and Edge
+  // otherwise fetch their font files on the first page, past the shared request limit.
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     if (box.current?.open) box.current.open = false;
+    setOpen(false);
   }, [pathname]);
   return (
     <details
@@ -159,29 +163,32 @@ function Help({ menu = false, named = false }: { menu?: boolean; named?: boolean
       ref={box}
       onToggle={(event) => {
         const node = event.currentTarget;
+        setOpen(node.open);
         if (node.open) node.setAttribute("data-popup", "");
         else node.removeAttribute("data-popup");
       }}
     >
       <summary>{menu || named ? "图例与快捷键" : "说明"}</summary>
-      <div className={menu ? "menu-sheet" : "rail-sheet"}>
-        <h2>图例</h2>
-        <ul aria-label="图例">
-          <li>橙灯只表示昨夜待处理。</li>
-          <li>斜线表示已挂起。等级仍是 P0–P3。</li>
-        </ul>
-        <h2>快捷键</h2>
-        <ul aria-label="快捷键">
-          <li>
-            <kbd>[</kbd> <kbd>]</kbd> 上一夜、下一夜
-          </li>
-          <li>总览矩阵：方向键、Home、End。Enter 先选中，再按一次打开设备。</li>
-          <li>历史图表：方向键选择日期，Enter 打开这一夜。</li>
-          <li>
-            历史列表：<kbd>j</kbd> <kbd>k</kbd> 上下移动，Enter 打开。
-          </li>
-        </ul>
-      </div>
+      {open && (
+        <div className={menu ? "menu-sheet" : "rail-sheet"}>
+          <h2>图例</h2>
+          <ul aria-label="图例">
+            <li>橙灯只表示昨夜待处理。</li>
+            <li>斜线表示已挂起。等级仍是 P0–P3。</li>
+          </ul>
+          <h2>快捷键</h2>
+          <ul aria-label="快捷键">
+            <li>
+              <kbd>[</kbd> <kbd>]</kbd> 上一夜、下一夜
+            </li>
+            <li>总览矩阵：方向键、Home、End。Enter 先选中，再按一次打开设备。</li>
+            <li>历史图表：方向键选择日期，Enter 打开这一夜。</li>
+            <li>
+              历史列表：<kbd>j</kbd> <kbd>k</kbd> 上下移动，Enter 打开。
+            </li>
+          </ul>
+        </div>
+      )}
     </details>
   );
 }

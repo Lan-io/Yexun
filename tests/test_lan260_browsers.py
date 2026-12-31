@@ -1119,12 +1119,16 @@ def test_lan287_copy_hardware_and_backup_keep_the_device(window: Any) -> None:
     """The device page copies its id. Hardware and the backup link open that same device."""
     with window(ADMIN, "desktop") as look:
         page = look.open(PAGES["device"])
-        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        # Firefox has no clipboard permission to grant. Chromium and Edge do, and the read checks the id.
+        readable = page.context.browser is not None and page.context.browser.browser_type.name != "firefox"
+        if readable:
+            page.context.grant_permissions(["clipboard-read", "clipboard-write"])
         _key_open(page, page.get_by_role("button", name=re.compile("身份与资产")))
         copy = page.get_by_role("button", name="复制设备编号 dev-01")
         _key_open(page, copy)
         expect(copy.locator("[role=status]")).to_have_text("已复制")
-        assert page.evaluate("navigator.clipboard.readText()") == "dev-01"
+        if readable:
+            assert page.evaluate("navigator.clipboard.readText()") == "dev-01"
         problem = page.locator(".problems-jump a")
         if problem.count() > 0:
             assert "dev-01" in (problem.first.get_attribute("href") or "")
