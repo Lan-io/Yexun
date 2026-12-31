@@ -599,3 +599,41 @@ class TestRealCockpitDownloads:
         # Control: many of these spellings do reach a file, for the account that may have it.
         reached = [path for path in _spelled() if MARK in str(boss.call("GET", path)[1])]
         assert len(reached) >= len(DOWNLOADS) * 4, reached
+
+    def test_lan288_etag_requires_auth_before_304_behind_nginx(self, stack: Callable[[str], int]) -> None:
+        """LAN-288: behind real nginx + accounts auth, unauthenticated If-None-Match gets 401, never 304."""
+        port = stack("accounts")
+        boss = Visitor(port).login("boss")
+        ann = Visitor(port).login("ann")
+
+        # Signed-in request receives weak ETag and private/no-store policy.
+        code1, body1, headers1 = boss.call("GET", "/api/days", Accept_Encoding="gzip")
+        assert code1 == 200 and isinstance(body1, (dict, str))
+        etag = headers1.get("ETag")
+        assert etag and etag.startswith('W/"'), dict(headers1)
+        assert headers1.get("Cache-Control") == "private, no-store", dict(headers1)
+
+        # Authenticated conditional request hits 304 through nginx (even with gzip enabled).
+        code2, body2, headers2 = boss.call(
+            "GET", "/api/days", If_None_Match=etag, Accept_Encoding="gzip"
+        )
+        assert code2 == 304 and body2 == "", (code2, body2)
+        assert headers2.get("ETag") == etag
+        assert headers2.get("Cache-Control") == "private, no-store"
+
+        # Unauthenticated visitor reusing the valid ETag MUST get 401, never 304.
+        anon = Visitor(port)
+        code_anon, body_anon, _ = anon.call("GET", "/api/days", If_None_Match=etag)
+        assert (code_anon, body_anon) == (401, {"error": "unauthorized"})
+
+        # After logout, the revoked session cookie + valid ETag MUST get 401, never 304.
+        assert boss.call("POST", "/_gate/logout")[0] == 303
+        code_after, body_after, _ = boss.call("GET", "/api/days", If_None_Match=etag)
+        assert (code_after, body_after) == (401, {"error": "unauthorized"})
+
+        # Non-admin requesting admin-only /api/auth/accounts with If-None-Match gets 403, never 304.
+        code_forb, body_forb, headers_forb = ann.call(
+            "GET", "/api/auth/accounts", If_None_Match="*"
+        )
+        assert (code_forb, body_forb) == (403, {"error": "forbidden"})
+        assert headers_forb.get("Cache-Control") == "no-store"

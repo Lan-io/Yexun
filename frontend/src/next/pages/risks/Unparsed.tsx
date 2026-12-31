@@ -1,13 +1,17 @@
 import { Link } from "react-router";
-import type { FleetPayload, ParseWarning } from "../../../api/types";
+import { api, useResource } from "../../../api/client";
+import type { FleetPayload, ParseWarning, QualityPayload } from "../../../api/types";
 import { codeLabel } from "../../../lib/status";
 import { HOME } from "../../lib/sections";
+import { QualityPanel } from "../../parts/QualityPanel";
 import { Table, type Column } from "../../parts/Table";
 import { useNext } from "../../state";
 
-/** What could not be read this night, and is therefore not judged. */
+/** What could not be read this night, plus 7-dim parse quality summary (LAN-288). */
 export function Unparsed({ rows, fleet }: { rows: ParseWarning[]; fleet: FleetPayload }) {
-  const { link, word } = useNext();
+  const { immutableDate, link, word } = useNext();
+  const date = fleet.date;
+  const quality = useResource<QualityPayload>(api.quality(date), { poll: !immutableDate });
   const cards = new Map(fleet.devices.map((card) => [card.device_id, card]));
   const lines = rows.map((row, i) => ({ ...row, key: String(i) }));
   const columns: Column<ParseWarning & { key: string }>[] = [
@@ -27,11 +31,24 @@ export function Unparsed({ rows, fleet }: { rows: ParseWarning[]; fleet: FleetPa
     { key: "file", head: "文件", label: "文件", cell: (row) => <span className="mono nowrap">{row.file || "—"}</span> },
     { key: "text", head: "说明", label: "说明", cell: (row) => row.message || "—" },
   ];
-  if (!lines.length) return <p className="pane risk-note">{word}没有解析提示。</p>;
   return (
-    <div className="pane risk-tables">
-      <p className="quiet">命令失败、输出未识别，或该型号不支持此项查询。这些项目按「未评估」处理，不能当作正常；不定级，也不影响健康设备率。</p>
-      <Table caption="解析提示" columns={columns} rows={lines} rowKey={(row) => row.key} />
+    <div className="qual-stack">
+      {lines.length > 0 ? (
+        <div className="pane risk-tables">
+          <p className="quiet">命令失败、输出未识别，或该型号不支持此项查询。这些项目按「未评估」处理，不能当作正常；不定级，也不影响健康设备率。</p>
+          <Table caption="解析提示" columns={columns} rows={lines} rowKey={(row) => row.key} />
+        </div>
+      ) : (
+        <p className="pane risk-note">{word}没有解析提示。</p>
+      )}
+      <QualityPanel
+        quality={quality.data?.date === date ? quality.data : null}
+        error={quality.error}
+        loading={quality.loading}
+        onRetry={quality.retry}
+        fleet={fleet}
+        mode="compact"
+      />
     </div>
   );
 }

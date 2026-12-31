@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, useResource } from "../../../api/client";
-import type { AssistPayload, DevicePayload, FleetPayload, RiskNight, RiskNightsPayload, RiskRow, TimelinePayload } from "../../../api/types";
+import type { AssistPayload, DevicePayload, DeviceTrendPayload, FleetPayload, RiskNight, RiskNightsPayload, RiskRow, TimelinePayload } from "../../../api/types";
 import { faultGuideKey, faultGuideView } from "../../../lib/assist";
 import { codeLabel } from "../../../lib/status";
 import { isHot } from "../../lib/board";
@@ -19,6 +19,7 @@ import { Chassis } from "../../parts/Chassis";
 import { CopyButton } from "../../parts/CopyButton";
 import { HoldButton, type HoldAsk } from "../../parts/HoldDialog";
 import { Icon } from "../../parts/Icon";
+import { RiskInsightsPanel } from "../../parts/InsightsPanel";
 import { Missing } from "../../parts/Notes";
 import { Nights, NightsAxis } from "../../parts/Nights";
 import { PartIcon } from "../../parts/PartIcon";
@@ -28,9 +29,10 @@ import { useNext } from "../../state";
 
 /** One risk: the device with this fault on it, its nights, what it means, what it was judged by and the guidance. */
 export function Detail({ item, view, onHold, landed = false }: { item: RiskItem; view: Overview; onHold: ((ask: HoldAsk) => void) | null; landed?: boolean }) {
-  const { word } = useNext();
+  const { date, immutableDate, word } = useNext();
   const { row, line } = item;
   const nights = useRiskNights(item.deviceId, item.code);
+  const trend = useResource<DeviceTrendPayload>(date ? api.deviceTrend(item.deviceId, date, 30) : null, { poll: !immutableDate });
   const before = usePrevious(item);
   const age = ageOf(item, nights.known, word);
   const hot = line !== null && isHot(line);
@@ -76,6 +78,14 @@ export function Detail({ item, view, onHold, landed = false }: { item: RiskItem;
         {before.row && <Basis row={before.row} day={before.day} />}
       </div>
       {line && <Guide deviceId={item.deviceId} code={item.code} />}
+      <RiskInsightsPanel
+        deviceId={item.deviceId}
+        code={item.code}
+        insights={trend.data?.device_id === item.deviceId && trend.data.end === date ? trend.data.insights : null}
+        loading={trend.loading}
+        error={trend.error}
+        onRetry={trend.retry}
+      />
     </Frame>
   );
 }

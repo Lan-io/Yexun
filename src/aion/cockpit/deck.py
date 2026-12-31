@@ -30,7 +30,7 @@ from aion.analysis.evaluation import (
     extract_day_evaluation,
     warning_unread_sections,
 )
-from aion.cockpit.holds import assemble_holds
+from aion.cockpit.holds import HOLDS_REL, LEGACY_HOLDS_REL, assemble_holds
 from aion.cockpit.index import (
     basic_statuses_for_day,
     find_previous_port_snapshot,
@@ -45,6 +45,8 @@ from aion.cockpit.queries import (
     load_device_metrics_range,
     load_latest_valid_basic_day_before,
     load_port_transitions_range,
+    load_quality_day,
+    load_quality_devices,
     load_risk_facts_range,
     open_index_readonly,
 )
@@ -78,12 +80,19 @@ from aion.paths import (
     cockpit_index_file,
     daily_analysis_file,
     daily_inspection_html_file,
-    is_demo_root,
-    read_demo_manifest,
     data_day_dir,
     data_device_dir,
+    is_demo_root,
+    read_demo_manifest,
     registration_xlsx_file,
     reports_day_dir,
+)
+from aion.quality import load_day_quality
+from aion.quality.contracts import (
+    PROFILES as QUALITY_PROFILES,
+    QUALITY_SCHEMA_VERSION,
+    STATUS_EVALUATED as QUALITY_EVALUATED,
+    STATUS_NOT_EVALUATED as QUALITY_NOT_EVALUATED,
 )
 
 _DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -596,6 +605,14 @@ def _analysis_view(analysis: dict[str, Any] | None) -> dict[str, Any] | None:
     view = _pick(analysis, _ANALYSIS_KEYS)
     view.update(_with_fleet_health(analysis))
     return _strip_paths(view)
+
+
+def holds_dependency_paths(root: Path, program_root: Path) -> tuple[Path, ...]:
+    """Candidate hold-list paths consulted by ``assemble_fleet`` (for ETag fingerprinting)."""
+    roots = [root]
+    if not is_demo_root(root) and program_root != root:
+        roots.append(program_root)
+    return tuple(base / rel for base in roots for rel in (HOLDS_REL, LEGACY_HOLDS_REL))
 
 
 def assemble_fleet(
@@ -2025,3 +2042,379 @@ def assemble_timeline(
         series.append(point)
     matrix = assemble_history(root, end, days, program_root=program_root)
     return {"end": end.isoformat(), "series": series, "matrix": matrix}
+
+
+# -------------------------------------------------------------------- quality
+
+
+def _quality_freshness(
+    root: Path, day: date, *, quality_generated_at: str | None
+) -> dict[str, Any]:
+    analysis = load_analysis(root, day)
+    basic = _obj(_load_json(data_day_dir(day, root) / "summary_basic.json"))
+    standard = _obj(_load_json(data_day_dir(day, root) / "summary_standard.json"))
+    return {
+        "quality_generated_at": quality_generated_at,
+        "analysis_generated_at": analysis.get("generated_at") if isinstance(analysis, dict) else None,
+        "basic_finished_at": basic.get("finished_at") if isinstance(basic.get("finished_at"), str) else None,
+        "standard_finished_at": standard.get("finished_at") if isinstance(standard.get("finished_at"), str) else None,
+        "raw_present": (root / "raw" / day.isoformat()).is_dir(),
+    }
+
+
+def _sqlite_quality_dim(
+    *,
+    numerator: int,
+    denominator: int,
+    rate: float | None,
+    status: str | None = None,
+    excluded_count: int = 0,
+    excluded_reasons: dict[str, int] | None = None,
+    not_evaluated_reason: str | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    resolved_status = (
+        status
+        if status in (QUALITY_EVALUATED, QUALITY_NOT_EVALUATED)
+        else (QUALITY_EVALUATED if denominator > 0 else QUALITY_NOT_EVALUATED)
+    )
+    out: dict[str, Any] = {
+        "status": resolved_status,
+        "numerator": numerator,
+        "denominator": denominator,
+        "rate": rate if resolved_status == QUALITY_EVALUATED else None,
+        "excluded_count": excluded_count,
+        "excluded_reasons": dict(excluded_reasons) if excluded_reasons else {},
+        "not_evaluated_reason": not_evaluated_reason if resolved_status == QUALITY_NOT_EVALUATED else None,
+    }
+    if extra:
+        out.update(extra)
+    return out
+
+
+def _quality_from_sqlite(root: Path, day: date) -> dict[str, Any] | None:
+    """Reconstruct the LAN-282 day quality payload from SQLite v4 ``quality_day`` / ``quality_device``."""
+    conn = open_index_readonly(cockpit_index_file(root))
+    if conn is None:
+        return None
+    try:
+        if get_schema_version(conn) < 4:
+            return None
+        day_iso = day.isoformat()
+        day_rows = load_quality_day(conn, day_iso)
+        dev_rows = load_quality_devices(conn, day_iso)
+    finally:
+        conn.close()
+
+    if not day_rows:
+        return None
+
+    device_records: list[dict[str, Any]] = []
+    reasons_by_profile_dim: dict[tuple[str, str], dict[str, int]] = {}
+    excl_by_profile_dim: dict[tuple[str, str], dict[str, int]] = {}
+    for row in dev_rows or ():
+        profile = str(row.get("profile") or "")
+        if profile not in QUALITY_PROFILES:
+            continue
+        details = _parse_json_field(row.get("details_json"), dict) or {}
+        excl_map = _obj(details.get("excluded_reasons"))
+        not_eval_map = _obj(details.get("not_evaluated_reasons"))
+        tokens = _parse_json_field(row.get("unknown_tokens"), list) or []
+        tokens_clean = [str(t) for t in tokens if isinstance(t, str)]
+
+        for dim_key, raw_excl in excl_map.items():
+            if isinstance(raw_excl, dict):
+                bucket = excl_by_profile_dim.setdefault((profile, str(dim_key)), {})
+                for r_key, r_cnt in raw_excl.items():
+                    if isinstance(r_cnt, int) and not isinstance(r_cnt, bool):
+                        bucket[str(r_key)] = bucket.get(str(r_key), 0) + r_cnt
+        for dim_key, raw_reason in not_eval_map.items():
+            if isinstance(raw_reason, str) and raw_reason:
+                bucket = reasons_by_profile_dim.setdefault((profile, str(dim_key)), {})
+                bucket[raw_reason] = bucket.get(raw_reason, 0) + 1
+
+        def _dim_excl(key: str) -> dict[str, int]:
+            raw = excl_map.get(key)
+            if not isinstance(raw, dict):
+                return {}
+            return {
+                str(k): int(v)
+                for k, v in raw.items()
+                if isinstance(v, int) and not isinstance(v, bool)
+            }
+
+        def _dim_reason(key: str) -> str | None:
+            raw = not_eval_map.get(key)
+            return str(raw) if isinstance(raw, str) and raw else None
+
+        dims = {
+            "collection_success": _sqlite_quality_dim(
+                numerator=int(row.get("collection_ok") or 0),
+                denominator=int(row.get("collection_attempted") or 0),
+                rate=_num(row.get("collection_rate")),
+                status=str(row.get("collection_status") or ""),
+                excluded_reasons=_dim_excl("collection_success"),
+                not_evaluated_reason=_dim_reason("collection_success"),
+            ),
+            "command_success": _sqlite_quality_dim(
+                numerator=int(row.get("command_ok") or 0),
+                denominator=int(row.get("command_applicable") or 0),
+                rate=_num(row.get("command_rate")),
+                status=str(row.get("command_status") or ""),
+                excluded_count=int(row.get("command_excluded") or 0),
+                excluded_reasons=_dim_excl("command_success"),
+                not_evaluated_reason=_dim_reason("command_success"),
+            ),
+            "output_completeness": _sqlite_quality_dim(
+                numerator=int(row.get("output_complete") or 0),
+                denominator=int(row.get("output_verifiable") or 0),
+                rate=_num(row.get("output_rate")),
+                status=str(row.get("output_status") or ""),
+                excluded_reasons=_dim_excl("output_completeness"),
+                not_evaluated_reason=_dim_reason("output_completeness"),
+                extra={"raw_expired_count": int(row.get("output_raw_expired") or 0)},
+            ),
+            "parse_success": _sqlite_quality_dim(
+                numerator=int(row.get("parse_accepted") or 0),
+                denominator=int(row.get("parse_evaluated") or 0),
+                rate=_num(row.get("parse_rate")),
+                status=str(row.get("parse_status") or ""),
+                excluded_reasons=_dim_excl("parse_success"),
+                not_evaluated_reason=_dim_reason("parse_success"),
+                extra={
+                    "ok_count": int(row.get("parse_ok") or 0),
+                    "field_missing_count": int(row.get("parse_field_missing") or 0),
+                    "parse_partial_count": int(row.get("parse_partial") or 0),
+                    "parse_failed_count": int(row.get("parse_failed") or 0),
+                    "not_evaluated_count": int(row.get("parse_not_evaluated") or 0),
+                    "partial_sections": list(_list(details.get("partial_sections"))),
+                    "failed_sections": list(_list(details.get("failed_sections"))),
+                },
+            ),
+            "field_coverage": _sqlite_quality_dim(
+                numerator=int(row.get("field_present") or 0),
+                denominator=int(row.get("field_applicable") or 0),
+                rate=_num(row.get("field_rate")),
+                status=str(row.get("field_status") or ""),
+                excluded_reasons=_dim_excl("field_coverage"),
+                not_evaluated_reason=_dim_reason("field_coverage"),
+                extra={
+                    "missing_fields": list(_list(details.get("missing_fields"))),
+                    "inventory_fallback_fields": list(_list(details.get("inventory_fallback_fields"))),
+                    "command_fallback_fields": list(_list(details.get("command_fallback_fields"))),
+                },
+            ),
+            "unknown_content": _sqlite_quality_dim(
+                numerator=int(row.get("unknown_lines") or 0),
+                denominator=int(row.get("candidate_lines") or 0),
+                rate=_num(row.get("unknown_rate")),
+                status=str(row.get("unknown_status") or ""),
+                excluded_reasons=_dim_excl("unknown_content"),
+                not_evaluated_reason=_dim_reason("unknown_content"),
+                extra={
+                    "candidate_line_count": int(row.get("candidate_lines") or 0),
+                    "unknown_line_count": int(row.get("unknown_lines") or 0),
+                    "unknown_line_rate": _num(row.get("unknown_rate")),
+                    "unknown_tokens": tokens_clean,
+                    "unknown_tokens_by_section": _obj(details.get("unknown_tokens_by_section")),
+                },
+            ),
+            "capability_coverage": _sqlite_quality_dim(
+                numerator=int(row.get("capability_evaluated") or 0),
+                denominator=int(row.get("capability_applicable") or 0),
+                rate=_num(row.get("capability_rate")),
+                status=str(row.get("capability_status") or ""),
+                excluded_count=int(row.get("capability_excluded") or 0),
+                excluded_reasons=_dim_excl("capability_coverage"),
+                not_evaluated_reason=_dim_reason("capability_coverage"),
+                extra={"uncovered_sections": list(_list(details.get("uncovered_sections")))},
+            ),
+        }
+        device_records.append(
+            {
+                "device_id": str(row["device_id"]),
+                "profile": profile,
+                "vendor": str(row.get("vendor") or "unknown"),
+                "model": str(row.get("model") or "unknown"),
+                "software_version": str(row.get("software_version") or "unknown"),
+                "device_type": str(row.get("device_type") or "unknown"),
+                "dimensions": dims,
+            }
+        )
+
+    def _pooled_reason(profile: str, dim_key: str, *, denominator: int, raw_expired: int = 0) -> str | None:
+        if denominator > 0:
+            return None
+        if dim_key == "output_completeness" and raw_expired > 0:
+            return "raw_expired"
+        counts = reasons_by_profile_dim.get((profile, dim_key))
+        if not counts:
+            return None
+        return max(sorted(counts), key=lambda k: counts[k])
+
+    profiles_out: dict[str, Any] = {}
+    groups_out: list[dict[str, Any]] = []
+    generated_at: str | None = None
+    schema_version = QUALITY_SCHEMA_VERSION
+
+    for row in day_rows:
+        profile = str(row.get("profile") or "")
+        if profile not in QUALITY_PROFILES:
+            continue
+        if generated_at is None and isinstance(row.get("evaluated_at"), str):
+            generated_at = str(row["evaluated_at"])
+        if isinstance(row.get("schema_version"), int):
+            schema_version = int(row["schema_version"])
+        tokens = _parse_json_field(row.get("unknown_tokens"), list) or []
+        tokens_clean = [str(t) for t in tokens if isinstance(t, str)]
+        raw_exp = int(row.get("output_raw_expired") or 0)
+        profiles_out[profile] = {
+            "device_count": int(row.get("device_count") or 0),
+            "dimensions": {
+                "collection_success": _sqlite_quality_dim(
+                    numerator=int(row.get("collection_ok") or 0),
+                    denominator=int(row.get("collection_attempted") or 0),
+                    rate=_num(row.get("collection_rate")),
+                    excluded_reasons=excl_by_profile_dim.get((profile, "collection_success")),
+                    not_evaluated_reason=_pooled_reason(
+                        profile, "collection_success", denominator=int(row.get("collection_attempted") or 0)
+                    ),
+                ),
+                "command_success": _sqlite_quality_dim(
+                    numerator=int(row.get("command_ok") or 0),
+                    denominator=int(row.get("command_applicable") or 0),
+                    rate=_num(row.get("command_rate")),
+                    excluded_count=int(row.get("command_excluded") or 0),
+                    excluded_reasons=excl_by_profile_dim.get((profile, "command_success")),
+                    not_evaluated_reason=_pooled_reason(
+                        profile, "command_success", denominator=int(row.get("command_applicable") or 0)
+                    ),
+                ),
+                "output_completeness": _sqlite_quality_dim(
+                    numerator=int(row.get("output_complete") or 0),
+                    denominator=int(row.get("output_verifiable") or 0),
+                    rate=_num(row.get("output_rate")),
+                    status=str(row.get("output_status") or ""),
+                    excluded_reasons=excl_by_profile_dim.get((profile, "output_completeness")),
+                    not_evaluated_reason=_pooled_reason(
+                        profile,
+                        "output_completeness",
+                        denominator=int(row.get("output_verifiable") or 0),
+                        raw_expired=raw_exp,
+                    ),
+                    extra={"raw_expired_count": raw_exp},
+                ),
+                "parse_success": _sqlite_quality_dim(
+                    numerator=int(row.get("parse_accepted") or 0),
+                    denominator=int(row.get("parse_evaluated") or 0),
+                    rate=_num(row.get("parse_rate")),
+                    excluded_reasons=excl_by_profile_dim.get((profile, "parse_success")),
+                    not_evaluated_reason=_pooled_reason(
+                        profile, "parse_success", denominator=int(row.get("parse_evaluated") or 0)
+                    ),
+                    extra={
+                        "ok_count": int(row.get("parse_ok") or 0),
+                        "field_missing_count": int(row.get("parse_field_missing") or 0),
+                        "parse_partial_count": int(row.get("parse_partial") or 0),
+                        "parse_failed_count": int(row.get("parse_failed") or 0),
+                        "not_evaluated_count": int(row.get("parse_not_evaluated") or 0),
+                    },
+                ),
+                "field_coverage": _sqlite_quality_dim(
+                    numerator=int(row.get("field_present") or 0),
+                    denominator=int(row.get("field_applicable") or 0),
+                    rate=_num(row.get("field_rate")),
+                    excluded_reasons=excl_by_profile_dim.get((profile, "field_coverage")),
+                    not_evaluated_reason=_pooled_reason(
+                        profile, "field_coverage", denominator=int(row.get("field_applicable") or 0)
+                    ),
+                ),
+                "unknown_content": _sqlite_quality_dim(
+                    numerator=int(row.get("unknown_lines") or 0),
+                    denominator=int(row.get("candidate_lines") or 0),
+                    rate=_num(row.get("unknown_rate")),
+                    excluded_reasons=excl_by_profile_dim.get((profile, "unknown_content")),
+                    not_evaluated_reason=_pooled_reason(
+                        profile, "unknown_content", denominator=int(row.get("candidate_lines") or 0)
+                    ),
+                    extra={
+                        "candidate_line_count": int(row.get("candidate_lines") or 0),
+                        "unknown_line_count": int(row.get("unknown_lines") or 0),
+                        "unknown_line_rate": _num(row.get("unknown_rate")),
+                        "unknown_tokens": tokens_clean,
+                    },
+                ),
+                "capability_coverage": _sqlite_quality_dim(
+                    numerator=int(row.get("capability_evaluated") or 0),
+                    denominator=int(row.get("capability_applicable") or 0),
+                    rate=_num(row.get("capability_rate")),
+                    excluded_count=int(row.get("capability_excluded") or 0),
+                    excluded_reasons=excl_by_profile_dim.get((profile, "capability_coverage")),
+                    not_evaluated_reason=_pooled_reason(
+                        profile, "capability_coverage", denominator=int(row.get("capability_applicable") or 0)
+                    ),
+                ),
+            },
+        }
+        parsed_groups = _parse_json_field(row.get("groups_json"), list) or []
+        for grp in parsed_groups:
+            if isinstance(grp, dict):
+                groups_out.append(grp)
+
+    if not profiles_out:
+        return None
+    return {
+        "schema_version": schema_version,
+        "date": day.isoformat(),
+        "generated_at": generated_at,
+        "profiles": profiles_out,
+        "groups": groups_out,
+        "devices": device_records,
+    }
+
+
+def assemble_quality(
+    root: Path, day: date, *, program_root: Path | None = None
+) -> dict[str, Any]:
+    """Read-only 7-dimension quality payload for one day (LAN-282 / LAN-288).
+
+    Prefers ``reports/<day>/quality.json``; falls back to SQLite v4
+    ``quality_day`` + ``quality_device``. Never recomputes formulas or alters
+    denominators, exclusions, or risk grades. Missing data returns an explicit
+    ``available=False`` empty state.
+    """
+    del program_root  # quality files & sqlite live strictly under the data root
+    payload = load_day_quality(day, root=root)
+    engine = "quality_json"
+    if payload is None:
+        payload = _quality_from_sqlite(root, day)
+        engine = "sqlite_v4" if payload is not None else "none"
+
+    if payload is None:
+        return {
+            "schema_version": QUALITY_SCHEMA_VERSION,
+            "date": day.isoformat(),
+            "available": False,
+            "reason": "quality_missing",
+            "generated_at": None,
+            "source": {"engine": "none"},
+            "freshness": _quality_freshness(root, day, quality_generated_at=None),
+            "profiles": None,
+            "groups": [],
+            "devices": [],
+        }
+
+    gen = payload.get("generated_at")
+    gen_str = str(gen) if isinstance(gen, str) and gen.strip() else None
+    return {
+        "schema_version": int(payload.get("schema_version") or QUALITY_SCHEMA_VERSION),
+        "date": str(payload.get("date") or day.isoformat()),
+        "available": True,
+        "reason": None,
+        "generated_at": gen_str,
+        "source": {"engine": engine},
+        "freshness": _quality_freshness(root, day, quality_generated_at=gen_str),
+        "profiles": payload.get("profiles"),
+        "groups": payload.get("groups") or [],
+        "devices": payload.get("devices") or [],
+    }

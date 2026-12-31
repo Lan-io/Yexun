@@ -1,0 +1,641 @@
+"""LAN-288: Read-only Quality API, weak ETag / 304 conditional requests, and auth isolation."""
+
+from __future__ import annotations
+
+import http.client
+import json
+import sys
+import tempfile
+import threading
+import unittest
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+_ROOT = Path(__file__).resolve().parents[1]
+_SRC = _ROOT / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
+from aion.cockpit import api as cockpit_api  # noqa: E402
+from aion.cockpit.api import ApiResponse, dispatch, make_handler, serve  # noqa: E402
+from aion.cockpit.etag import etag_matches, parse_if_none_match  # noqa: E402
+from aion.cockpit.index import rebuild_index  # noqa: E402
+from aion.demo.sanitize import build_demo_dataset  # noqa: E402
+from aion.quality import write_day_quality  # noqa: E402
+
+DAY = date(2026, 12, 20)
+DAY_ISO = DAY.isoformat()
+PREV = date(2026, 12, 19)
+PREV_ISO = PREV.isoformat()
+NOW = datetime(2026, 12, 20, 10, 0, 0)
+
+
+def _write_json(path: Path, payload: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _seed_root(root: Path) -> None:
+    _write_json(
+        root / "docs" / "device-inventory.json",
+        [
+            {
+                "id": "dev-01",
+                "hostname": "CORE-NORTH-01",
+                "management_ip": "192.0.2.11",
+                "vendor": "Huawei",
+                "model": "S12700E",
+                "device_type": "switch",
+                "role": "core",
+                "site": "Campus-North",
+                "enabled": True,
+                "username": "nmclaw",
+                "ssh_key": "nmclaw_rsa",
+                "ssh_port": 22,
+            }
+        ],
+    )
+    for d_iso in (PREV_ISO, DAY_ISO):
+        base = root / "data" / d_iso / "dev-01"
+        _write_json(
+            root / "data" / d_iso / "summary_basic.json",
+            {
+                "profile": "basic",
+                "collection_date": d_iso,
+                "started_at": f"{d_iso} 02:30:00",
+                "finished_at": f"{d_iso} 02:31:00",
+                "eligible_count": 1,
+                "attempted_count": 1,
+                "succeeded_count": 1,
+                "failed_count": 0,
+                "success": True,
+                "devices": [{"device_id": "dev-01", "status": "ok"}],
+            },
+        )
+        _write_json(
+            root / "data" / d_iso / "summary_standard.json",
+            {
+                "profile": "standard",
+                "collection_date": d_iso,
+                "started_at": f"{d_iso} 03:30:00",
+                "finished_at": f"{d_iso} 03:31:00",
+                "eligible_count": 1,
+                "attempted_count": 1,
+                "succeeded_count": 1,
+                "failed_count": 0,
+                "success": True,
+                "devices": [{"device_id": "dev-01", "status": "ok"}],
+            },
+        )
+        _write_json(
+            base / "identity.json",
+            {
+                "hostname": "CORE-NORTH-01",
+                "model": "S12700E",
+                "software_version": "V200R021C00",
+                "uptime": "10 days, 1 hour",
+                "serial_number": "SN-TEST-01",
+                "field_sources": {
+                    "hostname": "inventory",
+                    "model": "device",
+                    "software_version": "device",
+                },
+            },
+        )
+        _write_json(
+            base / "resources.json",
+            {
+                "cpu": {"system_cpu_usage_percent": 18.0},
+                "memory": {
+                    "memory_using_percent": 42.0,
+                    "total": "4096M",
+                    "used": "1720M",
+                },
+            },
+        )
+        _write_json(
+            base / "interfaces.json",
+            {
+                "total": 2,
+                "up": 2,
+                "down": 0,
+                "admin_down": 0,
+                "physical_total": 2,
+                "physical_up": 2,
+                "interfaces_sample": [
+                    {"name": "GE1/0/1", "state": "up", "line": "GE1/0/1 up up 1% 1% 0 0"},
+                    {"name": "GE1/0/2", "state": "up", "line": "GE1/0/2 up up 1% 1% 0 0"},
+                ],
+            },
+        )
+        _write_json(base / "config_backup.json", {"collected": True, "bytes": 120})
+        _write_json(
+            base / "meta_basic.json",
+            {
+                "profile": "basic",
+                "collection_date": d_iso,
+                "success": True,
+                "commands": [
+                    {
+                        "name": "version",
+                        "command": "display version",
+                        "ok": True,
+                        "required": True,
+                        "bytes": 12,
+                        "nonblank": True,
+                    }
+                ],
+            },
+        )
+        _write_json(
+            base / "meta_standard.json",
+            {
+                "profile": "standard",
+                "collection_date": d_iso,
+                "success": True,
+                "commands": [
+                    {
+                        "name": "clock",
+                        "command": "display clock",
+                        "ok": True,
+                        "required": True,
+                        "bytes": 10,
+                        "nonblank": True,
+                    }
+                ],
+            },
+        )
+        _write_json(
+            base / "parse_diagnostics_basic.json",
+            {
+                "schema_version": 1,
+                "profile": "basic",
+                "sections": [
+                    {
+                        "section": "identity",
+                        "status": "ok",
+                        "candidate_lines": 5,
+                        "parsed_lines": 5,
+                        "unknown_lines": 0,
+                        "unknown_tokens": [],
+                        "fallback_fields": [],
+                        "notes": [],
+                    },
+                    {
+                        "section": "cpu",
+                        "status": "ok",
+                        "candidate_lines": 2,
+                        "parsed_lines": 2,
+                        "unknown_lines": 0,
+                        "unknown_tokens": [],
+                        "fallback_fields": [],
+                        "notes": [],
+                    },
+                    {
+                        "section": "memory",
+                        "status": "ok",
+                        "candidate_lines": 2,
+                        "parsed_lines": 2,
+                        "unknown_lines": 0,
+                        "unknown_tokens": [],
+                        "fallback_fields": [],
+                        "notes": [],
+                    },
+                    {
+                        "section": "interfaces",
+                        "status": "ok",
+                        "candidate_lines": 2,
+                        "parsed_lines": 2,
+                        "unknown_lines": 0,
+                        "unknown_tokens": [],
+                        "fallback_fields": [],
+                        "notes": [],
+                    },
+                ],
+            },
+        )
+        _write_json(
+            base / "parse_diagnostics_standard.json",
+            {
+                "schema_version": 1,
+                "profile": "standard",
+                "sections": [
+                    {
+                        "section": "clock",
+                        "status": "ok",
+                        "candidate_lines": 1,
+                        "parsed_lines": 1,
+                        "unknown_lines": 0,
+                        "unknown_tokens": [],
+                        "fallback_fields": [],
+                        "notes": [],
+                    },
+                    {
+                        "section": "ntp",
+                        "status": "not_evaluated",
+                        "candidate_lines": 0,
+                        "parsed_lines": 0,
+                        "unknown_lines": 0,
+                        "unknown_tokens": [],
+                        "fallback_fields": [],
+                        "notes": ["confirmed_unsupported"],
+                    },
+                ],
+            },
+        )
+        _write_json(
+            base / "clock.json",
+            {"device_time": f"{d_iso} 03:30:10", "timezone": "UTC+08:00", "ntp_synchronized": True},
+        )
+        _write_text(root / "raw" / d_iso / "dev-01" / "display_version.txt", "version-test")
+        _write_text(root / "raw" / d_iso / "dev-01" / "display_clock.txt", "clock-test")
+        _write_text(root / "backups" / d_iso / "dev-01.cfg", "sysname CORE-NORTH-01\n#\nreturn\n")
+        _write_json(
+            root / "reports" / d_iso / "analysis.json",
+            {
+                "date": d_iso,
+                "generated_at": f"{d_iso} 04:01:00",
+                "inventory_total": 1,
+                "inspected_count": 1,
+                "healthy_devices": 1,
+                "healthy_rate": 100,
+                "risk_level": "NORMAL",
+                "inspected": [
+                    {
+                        "device_id": "dev-01",
+                        "hostname": "CORE-NORTH-01",
+                        "management_ip": "192.0.2.11",
+                        "vendor": "Huawei",
+                        "role": "core",
+                        "basic_status": "ok",
+                        "standard_status": "ok",
+                        "worst_severity": None,
+                        "device_score": 100,
+                        "cpu_percent": 18.0,
+                        "memory_percent": 42.0,
+                        "backup_status": "unchanged",
+                    }
+                ],
+                "risks": [],
+                "parse_warnings": [],
+                "alarm_lines": [],
+                "trend": {"available": True, "new": [], "continuing": [], "resolved": [], "unconfirmed": [], "counts": {}},
+            },
+        )
+        write_day_quality(date.fromisoformat(d_iso), root=root, generated_at=NOW)
+    rebuild_index(root, all_days=True)
+
+
+def _headers_map(resp: ApiResponse) -> dict[str, str]:
+    return {k.lower(): v for k, v in resp.extra_headers}
+
+
+class TestEtagHelpers(unittest.TestCase):
+    def test_weak_etag_matching_and_lists(self) -> None:
+        tag = 'W/"abcdef0123456789abcdef01"'
+        self.assertEqual(parse_if_none_match(None), [])
+        self.assertTrue(etag_matches(tag, tag))
+        self.assertTrue(etag_matches('"abcdef0123456789abcdef01"', tag))
+        self.assertTrue(etag_matches('W/"other", W/"abcdef0123456789abcdef01"', tag))
+        self.assertTrue(etag_matches("*", tag))
+        self.assertFalse(etag_matches('W/"different"', tag))
+
+
+class TestQualityApi(unittest.TestCase):
+    def test_quality_json_sqlite_fallback_and_empty_state(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+
+            # 1. Reads reports/<day>/quality.json directly.
+            resp = dispatch(root, "GET", f"/api/quality?date={DAY_ISO}", today=DAY, now=NOW)
+            self.assertEqual(resp.status, 200)
+            body = json.loads(resp.body)
+            self.assertTrue(body["available"])
+            self.assertEqual(body["source"]["engine"], "quality_json")
+            self.assertIn("basic", body["profiles"])
+            self.assertIn("standard", body["profiles"])
+            self.assertTrue(body["freshness"]["raw_present"])
+            # Privacy check: never exposes hostname or management IP in quality payload.
+            raw_text = resp.body.decode("utf-8")
+            self.assertNotIn("CORE-NORTH-01", raw_text)
+            self.assertNotIn("192.0.2.11", raw_text)
+
+            # 2. Removing quality.json falls back cleanly to SQLite v4 quality_day/quality_device.
+            (root / "reports" / DAY_ISO / "quality.json").unlink()
+            resp_sql = dispatch(root, "GET", f"/api/quality?date={DAY_ISO}", today=DAY, now=NOW)
+            self.assertEqual(resp_sql.status, 200)
+            body_sql = json.loads(resp_sql.body)
+            self.assertTrue(body_sql["available"])
+            self.assertEqual(body_sql["source"]["engine"], "sqlite_v4")
+            self.assertEqual(
+                body_sql["profiles"]["basic"]["dimensions"]["collection_success"]["rate"],
+                body["profiles"]["basic"]["dimensions"]["collection_success"]["rate"],
+            )
+            self.assertEqual(len(body_sql["devices"]), len(body["devices"]))
+
+            # 3. Missing day returns explicit empty state, never 500 or fake 100%/0%.
+            resp_miss = dispatch(root, "GET", "/api/quality?date=2026-01-01", today=DAY, now=NOW)
+            self.assertEqual(resp_miss.status, 200)
+            body_miss = json.loads(resp_miss.body)
+            self.assertFalse(body_miss["available"])
+            self.assertEqual(body_miss["reason"], "quality_missing")
+            self.assertIsNone(body_miss["profiles"])
+            self.assertEqual(body_miss["devices"], [])
+
+    def test_raw_expired_stays_not_evaluated_and_demo_leak_free(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "src"
+            demo_out = Path(tmp) / "demo"
+            _seed_root(root)
+            # Expire raw/ and regenerate quality.json -> output_completeness must be raw_expired.
+            for p in (root / "raw" / DAY_ISO / "dev-01").iterdir():
+                p.unlink()
+            (root / "raw" / DAY_ISO / "dev-01").rmdir()
+            (root / "raw" / DAY_ISO).rmdir()
+            write_day_quality(DAY, root=root, generated_at=NOW)
+
+            resp = dispatch(root, "GET", f"/api/quality?date={DAY_ISO}", today=DAY, now=NOW)
+            body = json.loads(resp.body)
+            out_dim = body["profiles"]["basic"]["dimensions"]["output_completeness"]
+            self.assertEqual(out_dim["status"], "not_evaluated")
+            self.assertEqual(out_dim["not_evaluated_reason"], "raw_expired")
+            self.assertIsNone(out_dim["rate"])
+            self.assertFalse(body["freshness"]["raw_present"])
+
+            # Sanitize into demo root (runs scan_for_leaks internally) and verify /api/quality works cleanly.
+            report = build_demo_dataset(root, demo_out, days=2)
+            self.assertEqual(report.leaks, [])
+            self.assertTrue((demo_out / "DEMO_MANIFEST.json").is_file())
+            demo_resp = dispatch(demo_out, "GET", f"/api/quality?date={DAY_ISO}", today=DAY, now=NOW)
+            self.assertEqual(demo_resp.status, 200)
+            demo_body = json.loads(demo_resp.body)
+            self.assertTrue(demo_body["available"])
+            self.assertNotIn("CORE-NORTH-01", demo_resp.body.decode("utf-8"))
+            self.assertNotIn("192.0.2.11", demo_resp.body.decode("utf-8"))
+
+
+class TestEtagConditionalRequests(unittest.TestCase):
+    def test_etag_hit_returns_304_and_pipeline_never_caches(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+
+            for path in (
+                "/api/days",
+                f"/api/fleet?date={DAY_ISO}",
+                f"/api/quality?date={DAY_ISO}",
+                f"/api/timeline?date={DAY_ISO}&days=7",
+                f"/api/device/dev-01?date={DAY_ISO}",
+                f"/api/device/dev-01/trend?date={DAY_ISO}&days=30",
+                f"/api/device/dev-01/risks?date={DAY_ISO}&days=30",
+                f"/api/assist?date={DAY_ISO}",
+                "/api/backups?month=2026-12",
+                f"/api/backups/baseline?date={DAY_ISO}",
+                f"/api/backups/diff?device=dev-01&date={DAY_ISO}",
+            ):
+                first = dispatch(root, "GET", path, today=DAY, now=NOW)
+                self.assertEqual(first.status, 200, path)
+                headers = _headers_map(first)
+                etag = headers.get("etag")
+                self.assertIsNotNone(etag, path)
+                assert etag is not None
+                self.assertTrue(etag.startswith('W/"'), (path, etag))
+                self.assertEqual(headers.get("cache-control"), "private, no-store", path)
+                self.assertIn("X-Aion-User", headers.get("vary", ""), path)
+
+                second = dispatch(root, "GET", path, today=DAY, now=NOW, if_none_match=etag)
+                self.assertEqual(second.status, 304, path)
+                self.assertEqual(second.body, b"", path)
+                h2 = _headers_map(second)
+                self.assertEqual(h2.get("etag"), etag, path)
+                self.assertEqual(h2.get("cache-control"), "private, no-store", path)
+
+            # /api/pipeline depends on wall-clock now: must never emit ETag or 304.
+            pipe1 = dispatch(root, "GET", "/api/pipeline", today=DAY, now=NOW)
+            self.assertEqual(pipe1.status, 200)
+            self.assertIsNone(_headers_map(pipe1).get("etag"))
+            self.assertEqual(_headers_map(pipe1).get("cache-control"), "private, no-store")
+            pipe2 = dispatch(root, "GET", "/api/pipeline", today=DAY, now=NOW, if_none_match="*")
+            self.assertEqual(pipe2.status, 200)
+
+            # Unknown device must return 404, never 304 even with If-None-Match: *.
+            unk = dispatch(root, "GET", f"/api/device/no-such-dev?date={DAY_ISO}", today=DAY, now=NOW, if_none_match="*")
+            self.assertEqual(unk.status, 404)
+
+    def test_multi_source_invalidation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+
+            def get_etag(path: str) -> str:
+                r = dispatch(root, "GET", path, today=DAY, now=NOW)
+                self.assertEqual(r.status, 200, path)
+                etag = _headers_map(r).get("etag")
+                assert etag is not None
+                return etag
+
+            # 1. /api/fleet invalidates on holds, inventory, device JSON, analysis, and prior-day analysis.
+            fleet_path = f"/api/fleet?date={DAY_ISO}"
+            e0 = get_etag(fleet_path)
+
+            # Change risk-holds.yaml (different dependency from analysis.json).
+            _write_text(
+                root / "config" / "holds" / "risk-holds.yaml",
+                "holds:\n  - device_id: dev-01\n    code: cpu_high\n    reason: 等备件\n"
+                "    note: test\n    since: 2026-12-19\n    until: 2026-12-30\n    by: boss\n",
+            )
+            e1 = get_etag(fleet_path)
+            self.assertNotEqual(e0, e1)
+
+            # Change prior-day analysis.json (affects holds history / trend lookback).
+            prev_analysis = json.loads((root / "reports" / PREV_ISO / "analysis.json").read_text(encoding="utf-8"))
+            prev_analysis["risks"] = [{"device_id": "dev-01", "severity": "P2", "code": "cpu_high", "problem": "CPU 偏高"}]
+            _write_json(root / "reports" / PREV_ISO / "analysis.json", prev_analysis)
+            e2 = get_etag(fleet_path)
+            self.assertNotEqual(e1, e2)
+
+            # Change inventory.
+            inv = json.loads((root / "docs" / "device-inventory.json").read_text(encoding="utf-8"))
+            inv[0]["notes"] = "updated-note"
+            _write_json(root / "docs" / "device-inventory.json", inv)
+            e3 = get_etag(fleet_path)
+            self.assertNotEqual(e2, e3)
+
+            # Change device resources.json.
+            res_path = root / "data" / DAY_ISO / "dev-01" / "resources.json"
+            res_obj = json.loads(res_path.read_text(encoding="utf-8"))
+            res_obj["cpu"]["system_cpu_usage_percent"] = 33.0
+            _write_json(res_path, res_obj)
+            e4 = get_etag(fleet_path)
+            self.assertNotEqual(e3, e4)
+
+            # 2. /api/device/dev-01/trend invalidates on query param, backup change, and SQLite rebuild.
+            t30 = get_etag(f"/api/device/dev-01/trend?date={DAY_ISO}&days=30")
+            t90 = get_etag(f"/api/device/dev-01/trend?date={DAY_ISO}&days=90")
+            self.assertNotEqual(t30, t90)
+
+            _write_text(
+                root / "backups" / DAY_ISO / "dev-01.cfg",
+                "sysname CORE-NORTH-01\nacl number 3000\n rule 5 permit ip\n#\nreturn\n",
+            )
+            t30_bk = get_etag(f"/api/device/dev-01/trend?date={DAY_ISO}&days=30")
+            self.assertNotEqual(t30, t30_bk)
+
+            rebuild_index(root, all_days=True)
+            t30_sql = get_etag(f"/api/device/dev-01/trend?date={DAY_ISO}&days=30")
+            self.assertNotEqual(t30_bk, t30_sql)
+
+            # 3. /api/quality invalidates when quality.json or raw/ changes.
+            q0 = get_etag(f"/api/quality?date={DAY_ISO}")
+            write_day_quality(DAY, root=root, generated_at=datetime(2026, 12, 20, 11, 0, 0))
+            q1 = get_etag(f"/api/quality?date={DAY_ISO}")
+            self.assertNotEqual(q0, q1)
+
+            # 4. /api/days invalidates when a new export file appears.
+            d0 = get_etag("/api/days")
+            _write_text(root / "reports" / DAY_ISO / "daily_inspection.html", "<html></html>")
+            d1 = get_etag("/api/days")
+            self.assertNotEqual(d0, d1)
+
+            # 5. /api/assist invalidates when assist/status.json changes.
+            a0 = get_etag(f"/api/assist?date={DAY_ISO}")
+            _write_json(root / "assist" / "status.json", {"items": []})
+            a1 = get_etag(f"/api/assist?date={DAY_ISO}")
+            self.assertNotEqual(a0, a1)
+
+    def test_auth_runs_before_304_and_users_do_not_share_etags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            path = f"/api/fleet?date={DAY_ISO}"
+
+            r_boss = dispatch(root, "GET", path, today=DAY, now=NOW, user="boss")
+            r_ann = dispatch(root, "GET", path, today=DAY, now=NOW, user="ann")
+            etag_boss = _headers_map(r_boss)["etag"]
+            etag_ann = _headers_map(r_ann)["etag"]
+            # Distinct user identities produce distinct ETags.
+            self.assertNotEqual(etag_boss, etag_ann)
+            # Ann cannot reuse Boss's ETag to obtain a 304.
+            cross = dispatch(root, "GET", path, today=DAY, now=NOW, if_none_match=etag_boss, user="ann")
+            self.assertEqual(cross.status, 200)
+
+            # Unauthenticated request carrying a valid ETag MUST fail auth before 304.
+            denied_401 = dispatch(
+                root,
+                "GET",
+                path,
+                today=DAY,
+                now=NOW,
+                if_none_match=etag_boss,
+                user="boss",
+                auth_checker=lambda: ApiResponse(
+                    status=401, body=b'{"error":"unauthorized"}'
+                ),
+            )
+            self.assertEqual(denied_401.status, 401)
+            self.assertEqual(_headers_map(denied_401).get("cache-control"), "private, no-store")
+
+            # Forbidden request carrying a valid ETag MUST return 403, never 304.
+            denied_403 = dispatch(
+                root,
+                "GET",
+                path,
+                today=DAY,
+                now=NOW,
+                if_none_match=etag_boss,
+                user="ann",
+                auth_checker=lambda: ApiResponse(
+                    status=403, body=b'{"error":"forbidden"}'
+                ),
+            )
+            self.assertEqual(denied_403.status, 403)
+
+    def test_http_server_304_skips_assembly_and_sends_empty_body(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            httpd = serve(root, port=0, program_root=root)
+            port = httpd.server_address[1]
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+            try:
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                conn.request("GET", f"/api/fleet?date={DAY_ISO}")
+                r1 = conn.getresponse()
+                body1 = r1.read()
+                self.assertEqual(r1.status, 200)
+                etag = r1.getheader("ETag")
+                self.assertIsNotNone(etag)
+                self.assertEqual(r1.getheader("Cache-Control"), "private, no-store")
+                self.assertGreater(len(body1), 10)
+                conn.close()
+
+                # On 304, assemble_fleet must NOT be called at all.
+                with mock.patch.object(
+                    cockpit_api,
+                    "assemble_fleet",
+                    side_effect=AssertionError("assemble_fleet should not run on 304"),
+                ):
+                    conn2 = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    conn2.request("GET", f"/api/fleet?date={DAY_ISO}", headers={"If-None-Match": str(etag)})
+                    r2 = conn2.getresponse()
+                    body2 = r2.read()
+                    self.assertEqual(r2.status, 304)
+                    self.assertEqual(body2, b"")
+                    self.assertEqual(r2.getheader("ETag"), etag)
+                    self.assertEqual(r2.getheader("Cache-Control"), "private, no-store")
+                    conn2.close()
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+    def test_handler_auth_checker_blocks_304_over_http(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            first = dispatch(root, "GET", f"/api/quality?date={DAY_ISO}", today=DAY, now=NOW)
+            etag = _headers_map(first)["etag"]
+
+            def require_header(headers: Any) -> ApiResponse | None:
+                if headers.get("X-Test-Auth") != "ok":
+                    return ApiResponse(status=401, body=b'{"error":"unauthorized"}')
+                return None
+
+            handler = make_handler(root, program_root=root, auth_checker=require_header)
+            httpd = cockpit_api.CockpitServer(("127.0.0.1", 0), handler)
+            port = httpd.server_address[1]
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+            try:
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                conn.request("GET", f"/api/quality?date={DAY_ISO}", headers={"If-None-Match": etag})
+                r_unauth = conn.getresponse()
+                r_unauth.read()
+                self.assertEqual(r_unauth.status, 401)
+                conn.close()
+
+                conn2 = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                conn2.request(
+                    "GET",
+                    f"/api/quality?date={DAY_ISO}",
+                    headers={"If-None-Match": etag, "X-Test-Auth": "ok"},
+                )
+                r_auth = conn2.getresponse()
+                self.assertEqual(r_auth.status, 304)
+                self.assertEqual(r_auth.read(), b"")
+                conn2.close()
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { api, useAutoRefresh, useGateMode, useResource, type Resource } from "../api/client";
+import { api, REFRESH_MS, useAutoRefresh, useGateMode, useResource, type Resource } from "../api/client";
 import type { Dataset, DayRow, DaysPayload, FleetPayload, PipelinePayload } from "../api/types";
 import { accessOf, type Access, type GateMode, type Me } from "../lib/access";
 import { parseYmd } from "../lib/calendar";
 import { readDataset, writeDataset } from "../lib/dataset";
+import { isImmutableHistoricalDate } from "../lib/polling";
 import { needsBatch, newestNight, nothingToWaitFor } from "./lib/batch";
 import { cockpitLink, isLastNight, nightEnd, nightWord, otherNight, taipeiToday } from "./lib/dates";
 
@@ -40,6 +41,8 @@ interface Next {
   /** 「昨夜」 or the date of the night on screen. */
   end: string;
   lastNight: boolean;
+  /** True when viewing a clearly immutable historical date (skips periodic polling). */
+  immutableDate: boolean;
   historyDays: 30 | 90;
   setHistoryDays: (days: 30 | 90) => void;
   setDate: (date: string) => void;
@@ -51,7 +54,6 @@ const NextContext = createContext<Next | null>(null);
 
 export function NextProvider({ children }: { children: ReactNode }) {
   const daysState = useResource<DaysPayload>(api.days());
-  useAutoRefresh();
   const gateMode = useGateMode();
   const me = useResource<Me>(gateMode === "accounts" ? api.me() : null);
   const known = daysState.data !== null;
@@ -91,7 +93,10 @@ export function NextProvider({ children }: { children: ReactNode }) {
     return newestNight(days, newest, demo || nothingToWaitFor(batch.data, newest)) ?? daysState.data?.latest ?? null;
   }, [daysState.data, demo, newest, batch.data, batch.error]);
   const date = asked ?? latest;
-  const loaded = useResource<FleetPayload>(date ? api.fleet(date) : null);
+  const immutableDate = isImmutableHistoricalDate({ date, newest, latest, asked, demo });
+  // LAN-288: pause periodic auto-refresh while staying on an immutable historical date.
+  useAutoRefresh(REFRESH_MS, !immutableDate);
+  const loaded = useResource<FleetPayload>(date ? api.fleet(date) : null, { poll: !immutableDate });
   // While another night loads, the resource still holds the previous one: never show it under this date.
   const fleet = useMemo(
     () => (loaded.data && loaded.data.date !== date ? { ...loaded, data: null, loading: !loaded.error } : loaded),
@@ -128,12 +133,13 @@ export function NextProvider({ children }: { children: ReactNode }) {
       word: date ? nightWord(date, newest) : "当夜",
       end: date ? nightEnd(date, newest) : "",
       lastNight: date !== null && isLastNight(date, newest),
+      immutableDate,
       historyDays,
       setHistoryDays,
       setDate,
       link,
     };
-  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, asking, me, fleet, batch.data, batch.error, batch.retry, historyDays, setDate, link]);
+  }, [daysState, dataset, demo, newest, date, latest, gateMode, access, signIn, asking, me, fleet, batch.data, batch.error, batch.retry, immutableDate, historyDays, setDate, link]);
 
   return <NextContext.Provider value={value}>{children}</NextContext.Provider>;
 }
