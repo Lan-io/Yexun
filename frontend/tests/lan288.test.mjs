@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   ConditionalCache,
+  DEFAULT_CACHE_MAX_ENTRIES,
   isImmutableHistoricalDate,
   isUrlImmutableHistorical,
 } from "../src/lib/polling.ts";
@@ -115,6 +116,102 @@ test("LAN-288: concurrent loads for one URL coalesce into one fetch and failed r
   assert.deepEqual(kept?.data, { ok: true });
   assert.equal(kept?.etag, 'W/"a"');
   assert.equal(kept?.updatedAt, 1000);
+});
+
+test("LAN-288: ConditionalCache enforces bounded LRU eviction and refreshes recency on reads", async () => {
+  const cache = new ConditionalCache(3);
+  let clock = 1000;
+  const fetch200 = async (url) => ({
+    status: 200,
+    data: { url, seq: ++clock },
+    etag: `W/"${url}"`,
+  });
+
+  const heldA = await cache.load("/api/device/dev-01?date=2026-12-01", fetch200, { now: () => clock });
+  await cache.load("/api/device/dev-02?date=2026-12-01", fetch200, { now: () => clock });
+  await cache.load("/api/device/dev-03?date=2026-12-01", fetch200, { now: () => clock });
+  assert.equal(cache.size, 3);
+
+  // Cache read on dev-01 refreshes its recency, making dev-02 the least-recently-used entry.
+  const hitA = await cache.load("/api/device/dev-01?date=2026-12-01", fetch200, { now: () => clock });
+  assert.equal(hitA.fromCache, true);
+  assert.equal(hitA.data, heldA.data);
+
+  // Loading a 4th URL evicts dev-02 (LRU) while keeping dev-03, dev-01, and dev-04.
+  await cache.load("/api/device/dev-04?date=2026-12-01", fetch200, { now: () => clock });
+  assert.equal(cache.size, 3);
+  assert.equal(cache.peek("/api/device/dev-02?date=2026-12-01"), undefined);
+  assert.ok(cache.peek("/api/device/dev-01?date=2026-12-01"));
+  assert.ok(cache.peek("/api/device/dev-03?date=2026-12-01"));
+  assert.ok(cache.peek("/api/device/dev-04?date=2026-12-01"));
+
+  // Revalidating dev-03 with 304 refreshes its recency without changing its updatedAt; dev-01 becomes LRU.
+  const beforeC = cache.peek("/api/device/dev-03?date=2026-12-01");
+  const revalC = await cache.load(
+    "/api/device/dev-03?date=2026-12-01",
+    async (_url, inm) => {
+      assert.equal(inm, 'W/"/api/device/dev-03?date=2026-12-01"');
+      return { status: 304, etag: inm };
+    },
+    { revalidate: true, now: () => clock + 500 },
+  );
+  assert.equal(revalC.notModified, true);
+  assert.equal(revalC.updatedAt, beforeC?.updatedAt);
+
+  // Loading a 5th URL evicts dev-01 (now LRU), without mutating the payload reference held by a caller.
+  await cache.load("/api/device/dev-05?date=2026-12-01", fetch200, { now: () => clock });
+  assert.equal(cache.size, 3);
+  assert.equal(cache.peek("/api/device/dev-01?date=2026-12-01"), undefined);
+  assert.deepEqual(heldA.data, { url: "/api/device/dev-01?date=2026-12-01", seq: 1001 });
+
+  // Re-fetching an evicted URL sends no stale If-None-Match header.
+  let seenInm = "UNSET";
+  await cache.load(
+    "/api/device/dev-01?date=2026-12-01",
+    async (url, inm) => {
+      seenInm = inm;
+      return { status: 200, data: { url, fresh: true }, etag: 'W/"fresh-1"' };
+    },
+    { now: () => clock + 1000 },
+  );
+  assert.equal(seenInm, null);
+});
+
+test("LAN-288: ConditionalCache stays bounded under many unique device/date URLs", async () => {
+  const cache = new ConditionalCache();
+  assert.equal(cache.maxEntries, DEFAULT_CACHE_MAX_ENTRIES);
+  const total = DEFAULT_CACHE_MAX_ENTRIES * 4;
+  const keptRefs = [];
+
+  for (let i = 0; i < total; i += 1) {
+    const url = `/api/device/dev-${String(i % 25).padStart(2, "0")}?date=2026-12-${String((i % 28) + 1).padStart(2, "0")}&seq=${i}`;
+    const res = await cache.load(
+      url,
+      async () => ({ status: 200, data: { id: i }, etag: `W/"v-${i}"` }),
+      { now: () => 10_000 + i },
+    );
+    if (i === 0) keptRefs.push(res.data);
+    assert.ok(
+      cache.size <= DEFAULT_CACHE_MAX_ENTRIES,
+      `cache size ${cache.size} must stay <= ${DEFAULT_CACHE_MAX_ENTRIES}`,
+    );
+  }
+
+  assert.equal(cache.size, DEFAULT_CACHE_MAX_ENTRIES);
+  // Oldest entries were evicted, while the caller's held object reference stays untouched.
+  assert.equal(cache.peek("/api/device/dev-00?date=2026-12-01&seq=0"), undefined);
+  assert.deepEqual(keptRefs[0], { id: 0 });
+
+  // Most recent DEFAULT_CACHE_MAX_ENTRIES entries remain cached.
+  const newestIdx = total - 1;
+  const newestUrl = `/api/device/dev-${String(newestIdx % 25).padStart(2, "0")}?date=2026-12-${String((newestIdx % 28) + 1).padStart(2, "0")}&seq=${newestIdx}`;
+  assert.deepEqual(cache.peek(newestUrl)?.data, { id: newestIdx });
+  const oldestKeptIdx = total - DEFAULT_CACHE_MAX_ENTRIES;
+  const oldestKeptUrl = `/api/device/dev-${String(oldestKeptIdx % 25).padStart(2, "0")}?date=2026-12-${String((oldestKeptIdx % 28) + 1).padStart(2, "0")}&seq=${oldestKeptIdx}`;
+  assert.deepEqual(cache.peek(oldestKeptUrl)?.data, { id: oldestKeptIdx });
+  const justEvictedIdx = oldestKeptIdx - 1;
+  const justEvictedUrl = `/api/device/dev-${String(justEvictedIdx % 25).padStart(2, "0")}?date=2026-12-${String((justEvictedIdx % 28) + 1).padStart(2, "0")}&seq=${justEvictedIdx}`;
+  assert.equal(cache.peek(justEvictedUrl), undefined);
 });
 
 test("LAN-288: historical immutable date skips periodic polling while current mutable date keeps polling", () => {

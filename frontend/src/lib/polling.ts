@@ -32,9 +32,17 @@ export type ConditionalFetcher<T = unknown> = (
   ifNoneMatch: string | null,
 ) => Promise<FetchOutcome<T>>;
 
+export const DEFAULT_CACHE_MAX_ENTRIES = 128;
+
 /**
- * In-memory conditional cache keyed by URL.
+ * Bounded LRU in-memory conditional cache keyed by URL.
  *
+ * - Enforces a maximum entry count (default ``DEFAULT_CACHE_MAX_ENTRIES``) and
+ *   evicts the least-recently-used entry on write overflow.
+ * - Cache hits and 200/304 updates refresh recency order (Map tail = MRU,
+ *   Map head = LRU); ``peek()`` inspects without mutating LRU order.
+ * - Eviction removes only the cache map entry and never mutates or clears data
+ *   references already held by mounted React components.
  * - Deduplicates concurrent in-flight fetches for the same URL.
  * - Sends ``If-None-Match`` on revalidation when a prior ETag + data exist.
  * - On ``304 Not Modified``, keeps the previous data reference and its real
@@ -43,8 +51,18 @@ export type ConditionalFetcher<T = unknown> = (
  *   the last good figures and retry with the same ETag later.
  */
 export class ConditionalCache {
+  readonly maxEntries: number;
   private readonly entries = new Map<string, CacheEntry<unknown>>();
   private readonly inFlight = new Map<string, Promise<LoadResult<unknown>>>();
+
+  constructor(maxEntries: number = DEFAULT_CACHE_MAX_ENTRIES) {
+    const normalized = Number.isFinite(maxEntries) ? Math.floor(maxEntries) : DEFAULT_CACHE_MAX_ENTRIES;
+    this.maxEntries = Math.max(1, normalized);
+  }
+
+  get size(): number {
+    return this.entries.size;
+  }
 
   peek<T>(url: string): CacheEntry<T> | undefined {
     return this.entries.get(url) as CacheEntry<T> | undefined;
@@ -58,6 +76,20 @@ export class ConditionalCache {
     this.entries.clear();
   }
 
+  private touch<T>(url: string, entry: CacheEntry<T>): void {
+    this.entries.delete(url);
+    this.entries.set(url, entry);
+  }
+
+  private store<T>(url: string, entry: CacheEntry<T>): void {
+    this.touch(url, entry);
+    while (this.entries.size > this.maxEntries) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
+  }
+
   load<T>(
     url: string,
     fetcher: ConditionalFetcher<T>,
@@ -66,6 +98,7 @@ export class ConditionalCache {
     const { revalidate = false, now = Date.now } = options;
     const existing = this.entries.get(url) as CacheEntry<T> | undefined;
     if (!revalidate && existing !== undefined) {
+      this.touch(url, existing);
       return Promise.resolve({
         data: existing.data,
         etag: existing.etag,
@@ -94,7 +127,7 @@ export class ConditionalCache {
             updatedAt: existing.updatedAt,
             checkedAt: stamp,
           };
-          this.entries.set(url, kept);
+          this.store(url, kept);
           return {
             data: kept.data,
             etag: kept.etag,
@@ -115,7 +148,7 @@ export class ConditionalCache {
           updatedAt: stamp,
           checkedAt: stamp,
         };
-        this.entries.set(url, entry);
+        this.store(url, entry);
         return {
           data: entry.data,
           etag: entry.etag,
@@ -132,7 +165,7 @@ export class ConditionalCache {
         updatedAt: stamp,
         checkedAt: stamp,
       };
-      this.entries.set(url, entry);
+      this.store(url, entry);
       return {
         data: entry.data,
         etag: entry.etag,
