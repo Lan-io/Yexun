@@ -168,7 +168,7 @@ class _ScheduledChannel(_FakeChannel):
         return not self._events
 
 
-def _client(channel: _FakeChannel) -> SSHClient:
+def _client(channel: _FakeChannel, *, vendor: str | None = "Huawei") -> SSHClient:
     client = SSHClient(
         "192.0.2.1",
         "nmclaw",
@@ -177,6 +177,7 @@ def _client(channel: _FakeChannel) -> SSHClient:
         command_timeout=3.0,
         retry_interval=0.01,
         max_more_pages=20,
+        vendor=vendor,
     )
     client._channel = cast(paramiko.Channel, channel)
     return client
@@ -723,26 +724,26 @@ class TestLan172SessionState(unittest.TestCase):
     def test_late_output_of_a_timed_out_command_is_not_read_as_the_next(self) -> None:
         clock = _Clock()
         channel = _TimedChannel(clock)
-        channel.replies[b"cmd1\n"] = [(0.0, b"cmd1\npartial line\n")]
+        channel.replies[b"display version\n"] = [(0.0, b"display version\npartial line\n")]
         channel.add(1.5, b"late tail\n" + _PROMPT.encode())
-        channel.replies[b"cmd2\n"] = [(1.6, b"cmd2\nresult two\n" + _PROMPT.encode())]
+        channel.replies[b"display clock\n"] = [(1.6, b"display clock\nresult two\n" + _PROMPT.encode())]
         client = _client(channel)  # type: ignore[arg-type]
         with (
             patch("aion.ssh.client.time.time", clock.time),
             patch("aion.ssh.client.time.sleep", clock.sleep),
         ):
             with self.assertRaises(SSHError):
-                client.run("cmd1", timeout=1.0)
-            out = client.run("cmd2", timeout=1.0)
+                client.run("display version", timeout=1.0)
+            out = client.run("display clock", timeout=1.0)
         self.assertIn("result two", out)
         self.assertNotIn("late tail", out)
 
     def test_max_more_pages_sets_resync_attaches_partial_and_resyncs_next_run(self) -> None:
         clock = _Clock()
         channel = _TimedChannel(clock)
-        channel.replies[b"cmd1\n"] = [(0.0, b"cmd1\npage-one\n---- More ----")]
+        channel.replies[b"display version\n"] = [(0.0, b"display version\npage-one\n---- More ----")]
         channel.replies[b" "] = [(0.0, b"page-two\n---- More ----")]
-        channel.replies[b"cmd2\n"] = [(0.0, b"cmd2\nresult two\n" + _PROMPT.encode())]
+        channel.replies[b"display clock\n"] = [(0.0, b"display clock\nresult two\n" + _PROMPT.encode())]
         client = _client(channel)  # type: ignore[arg-type]
         client.max_more_pages = 1
 
@@ -751,7 +752,7 @@ class TestLan172SessionState(unittest.TestCase):
             patch("aion.ssh.client.time.sleep", clock.sleep),
         ):
             with self.assertRaises(SSHError) as ctx:
-                client.run("cmd1", timeout=1.0)
+                client.run("display version", timeout=1.0)
             self.assertTrue(ctx.exception.truncated)
             self.assertIn("Exceeded max More pages", str(ctx.exception))
             self.assertIsNotNone(ctx.exception.partial)
@@ -759,19 +760,19 @@ class TestLan172SessionState(unittest.TestCase):
             self.assertIn("page-two", ctx.exception.partial or "")
             self.assertTrue(client._resync_needed)
 
-            # Device finishes stale command and returns to prompt before cmd2.
+            # Device finishes stale command and returns to prompt before next command.
             channel.add(clock.t + 0.1, b"stale-tail\n" + _PROMPT.encode())
-            out = client.run("cmd2", timeout=1.0)
+            out = client.run("display clock", timeout=1.0)
 
         self.assertFalse(client._resync_needed)
         self.assertEqual(out, "result two\n")
         self.assertNotIn("stale-tail", out)
-        self.assertEqual(channel.sent, [b"cmd1\n", b" ", b"cmd2\n"])
+        self.assertEqual(channel.sent, [b"display version\n", b" ", b"display clock\n"])
 
     def test_failed_resync_keeps_resync_needed_true(self) -> None:
         clock = _Clock()
         channel = _TimedChannel(clock)
-        channel.replies[b"cmd1\n"] = [(0.0, b"cmd1\npage-one\n---- More ----")]
+        channel.replies[b"display version\n"] = [(0.0, b"display version\npage-one\n---- More ----")]
         channel.replies[b" "] = [(0.0, b"page-two\n---- More ----")]
         client = _client(channel)  # type: ignore[arg-type]
         client.max_more_pages = 1
@@ -781,17 +782,17 @@ class TestLan172SessionState(unittest.TestCase):
             patch("aion.ssh.client.time.sleep", clock.sleep),
         ):
             with self.assertRaises(SSHError):
-                client.run("cmd1", timeout=1.0)
+                client.run("display version", timeout=1.0)
             self.assertTrue(client._resync_needed)
 
-            # No prompt arrives during resync: run() fails without sending cmd2
+            # No prompt arrives during resync: run() fails without sending next command
             # and must keep _resync_needed == True.
             with self.assertRaises(SSHError) as resync_ctx:
-                client.run("cmd2", timeout=0.3)
+                client.run("display clock", timeout=0.3)
 
         self.assertIn("still busy", str(resync_ctx.exception))
         self.assertTrue(client._resync_needed)
-        self.assertNotIn(b"cmd2\n", channel.sent)
+        self.assertNotIn(b"display clock\n", channel.sent)
 
 
 if __name__ == "__main__":

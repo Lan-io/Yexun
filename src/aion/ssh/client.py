@@ -22,6 +22,7 @@ from paramiko.hostkeys import HostKeyEntry, HostKeys
 from paramiko.message import Message
 
 from aion.cli_reject import paging_disable_rejected
+from aion.readonly import readonly_violation
 
 _LOG = logging.getLogger(__name__)
 
@@ -51,6 +52,10 @@ class SSHError(Exception):
 
 class HostKeyMismatchError(SSHError):
     """Peer host key does not match known_hosts. Do not retry."""
+
+
+class ReadOnlyCommandError(SSHError):
+    """Command rejected by the runtime read-only guard. Never transmitted."""
 
 
 def _is_key_or_auth_ssh_error(exc: SSHError) -> bool:
@@ -115,7 +120,7 @@ def _is_retryable_connect_error(exc: BaseException) -> bool:
     Never retry: AuthenticationException, missing/unloadable private key,
     host-key mismatch, or known_hosts I/O after a completed handshake.
     """
-    if isinstance(exc, HostKeyMismatchError):
+    if isinstance(exc, (HostKeyMismatchError, ReadOnlyCommandError)):
         return False
     if isinstance(exc, paramiko.AuthenticationException):
         return False
@@ -489,6 +494,7 @@ class SSHClient:
         allow_agent: bool = False,
         allow_legacy_algorithms: bool = True,
         known_hosts_path: Path | str | None = None,
+        vendor: str | None = None,
     ) -> None:
         self.host = host
         self.username = username
@@ -505,6 +511,7 @@ class SSHClient:
         self.allow_agent = allow_agent
         self.allow_legacy_algorithms = allow_legacy_algorithms
         self.known_hosts_path = resolve_known_hosts_path(known_hosts_path)
+        self.vendor = vendor
 
         self._client: paramiko.SSHClient | None = None
         self._channel: paramiko.Channel | None = None
@@ -684,7 +691,7 @@ class SSHClient:
         # on More. Shared tokens: aion.cli_reject (collect uses a narrower set).
         for paging_cmd in _DISABLE_PAGING_COMMANDS:
             try:
-                out = self.run(paging_cmd, timeout=15)
+                out = self._run_paging_disable(paging_cmd, timeout=15)
             except SSHError as exc:
                 if _is_fatal_channel_error(self._channel, exc):
                     raise
@@ -733,10 +740,29 @@ class SSHClient:
 
     def run(self, command: str, *, timeout: float | None = None) -> str:
         """
-        Execute a command on the interactive shell and return cleaned output.
+        Execute a validated read-only command on the interactive shell and return cleaned output.
 
+        Fail-closed: rejects missing/unknown ``vendor`` or any non-read-only command
+        with :class:`ReadOnlyCommandError` before transmitting any bytes.
         Strips the echoed command line, More prompts, and trailing device prompt.
         """
+        violation = readonly_violation(self.vendor, command)
+        if violation is not None:
+            raise ReadOnlyCommandError(
+                f"Blocked non-read-only SSH command for vendor {self.vendor!r} "
+                f"on {self.host}: {violation}"
+            )
+        return self._execute_command(command, timeout=timeout)
+
+    def _run_paging_disable(self, command: str, *, timeout: float = 15) -> str:
+        """Internal-only helper for post-login session-local paging commands."""
+        if command not in _DISABLE_PAGING_COMMANDS:
+            raise ReadOnlyCommandError(
+                f"Blocked non-paging internal SSH command on {self.host}: {command!r}"
+            )
+        return self._execute_command(command, timeout=timeout)
+
+    def _execute_command(self, command: str, *, timeout: float | None = None) -> str:
         if self._channel is None or self._channel.closed:
             raise SSHError("SSH session is not connected")
 

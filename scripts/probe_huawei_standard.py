@@ -174,6 +174,7 @@ def probe_device(device_id: str) -> list[ProbeRow]:
         "retry_interval": float(ssh_cfg.get("retry_interval", 2)),
         "max_more_pages": int(ssh_cfg.get("max_more_pages", 5000)),
         "allow_legacy_algorithms": bool(ssh_cfg.get("allow_legacy_algorithms", True)),
+        "vendor": vendor,
     }
     default_timeout = float(ssh_cfg.get("command_timeout", 60))
     log_timeout = float(ssh_cfg.get("config_command_timeout", 300))

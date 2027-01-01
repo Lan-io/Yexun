@@ -18,10 +18,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-# Same table and rule as tests/test_readonly_commands.py ``readonly_violation`` (kept in
-# step by tests/test_lan190_assist.py). Session paging commands are not offered to models.
-_READ_VERB: dict[str, str] = {"Huawei": "display", "H3C": "display", "DPtech": "show"}
-_FORBIDDEN_CHARS = ("\n", "\r", ";", "|", ">", "<", "&", "?")
+from aion.readonly import readonly_violation
 
 _WRITE_WORDS = re.compile(
     r"(?i)(?<![A-Za-z-])(?:system-view|configure\s+terminal|conf\s+t|undo\s+\S|save(?:\s+force)?\s*$"
@@ -36,23 +33,7 @@ _EMBEDDED_NUMBER = re.compile(r"(?<=[A-Za-z])\d+(?![\d.])|(?<![\d.])\d+(?=[A-Za-
 
 def command_violation(vendor: str, command: str) -> str | None:
     """Why ``command`` is not a read-only command for ``vendor``; None when it is."""
-    verb = _READ_VERB.get(vendor)
-    if verb is None:
-        return f"no read verb registered for vendor {vendor!r}"
-    for ch in _FORBIDDEN_CHARS:
-        if ch in command:
-            return f"forbidden character {ch!r}"
-    for ch in command:
-        if ord(ch) < 0x20 or ord(ch) == 0x7F:
-            return f"forbidden control character {ch!r}"
-    if command != command.strip() or "  " in command:
-        return "leading, trailing or double spaces"
-    words = command.split(" ")
-    if words[0] != verb:
-        return f"must start with {verb!r}"
-    if len(words) < 2:
-        return f"bare {verb!r} with no target"
-    return None
+    return readonly_violation(vendor, command)
 
 
 # ---------------------------------------------------------------- schema subset

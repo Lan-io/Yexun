@@ -41,22 +41,13 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 from aion.profiles.capabilities import series_profiles  # noqa: E402
+from aion.readonly import READ_VERBS, readonly_violation  # noqa: E402
 from aion.ssh import client as ssh_client  # noqa: E402
 from aion.vendors import REGISTRY  # noqa: E402
-
-# Inventory vendor -> the only verb a collection command may start with.
-_READ_VERB: dict[str, str] = {
-    "Huawei": "display",
-    "H3C": "display",
-    "DPtech": "show",
-}
 
 # Session-local paging disable. Huawei: ``screen-length 0 temporary``;
 # H3C Comware: ``screen-length disable`` (user view, current session only).
 _PAGING_COMMANDS = frozenset({"screen-length 0 temporary", "screen-length disable"})
-
-# Characters that could chain, pipe, redirect, or trigger interactive help on a device CLI.
-_FORBIDDEN_CHARS = ("\n", "\r", ";", "|", ">", "<", "&", "?")
 
 _PROFILES = ("basic", "standard", "deep")
 _BASE_DEVICE_TYPES: tuple[str | None, ...] = (
@@ -66,27 +57,6 @@ _BASE_DEVICE_TYPES: tuple[str | None, ...] = (
     "loadbalancer",
     "wlc",
 )
-
-
-def readonly_violation(vendor: str, command: str) -> str | None:
-    """Return why ``command`` is not allowed for ``vendor``, or None."""
-    verb = _READ_VERB.get(vendor)
-    if verb is None:
-        return f"no read verb registered for vendor {vendor!r}"
-    for ch in _FORBIDDEN_CHARS:
-        if ch in command:
-            return f"forbidden character {ch!r}"
-    for ch in command:
-        if ord(ch) < 0x20 or ord(ch) == 0x7F:
-            return f"forbidden control character {ch!r}"
-    if command != command.strip() or "  " in command:
-        return "leading, trailing or double spaces"
-    words = command.split(" ")
-    if words[0] != verb:
-        return f"must start with {verb!r}"
-    if len(words) < 2:
-        return f"bare {verb!r} with no target"
-    return None
 
 
 def _inventory_device_types() -> set[str]:
@@ -283,8 +253,8 @@ class TestReadonlyCommandWhitelist(unittest.TestCase):
         self.assertEqual(bad, [], "non-read-only commands:\n" + "\n".join(bad))
 
     def test_every_registered_vendor_has_a_read_verb(self) -> None:
-        missing = [v for v in REGISTRY.names() if v not in _READ_VERB]
-        self.assertEqual(missing, [], "add the vendor's read verb to _READ_VERB on purpose")
+        missing = [v for v in REGISTRY.names() if v not in READ_VERBS]
+        self.assertEqual(missing, [], "add the vendor's read verb to aion.readonly.READ_VERBS on purpose")
 
     def test_plugin_tables_are_readonly(self) -> None:
         rows = _plugin_commands()
