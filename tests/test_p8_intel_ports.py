@@ -1100,7 +1100,8 @@ class TestSqliteV4RebuildApiAndPrivacy(unittest.TestCase):
             rebuild_index(root_v3, day=end)
             self.assertEqual(_dump_port_transitions(db_v3), rows_all)
 
-            # 7) Schema v4 DDL & index usage unchanged (EXPLAIN QUERY PLAN uses idx_port_transitions_dev_port_day)
+            # 7) Schema v4 DDL & index usage: port=None uses idx_port_transitions_dev_day,
+            #    filtered port=... uses idx_port_transitions_dev_port_day
             ro = open_index_readonly(db_all)
             assert ro is not None
             try:
@@ -1127,8 +1128,21 @@ class TestSqliteV4RebuildApiAndPrivacy(unittest.TestCase):
                     ).fetchall()
                 ]
                 self.assertTrue(
-                    any("idx_port_transitions_dev_port_day" in line for line in plan_lines),
-                    f"expected index scan, got: {plan_lines}",
+                    any("idx_port_transitions_dev_day" in line for line in plan_lines),
+                    f"expected idx_port_transitions_dev_day search, got: {plan_lines}",
+                )
+                port_plan_lines = [
+                    str(r[3])
+                    for r in ro.execute(
+                        "EXPLAIN QUERY PLAN SELECT * FROM port_transitions "
+                        "WHERE device_id = ? AND port = ? AND day >= ? AND day <= ? "
+                        "ORDER BY day, port, transition_type",
+                        ("dev-hw", "ge1/0/1", day0_iso, day4_iso),
+                    ).fetchall()
+                ]
+                self.assertTrue(
+                    any("idx_port_transitions_dev_port_day" in line for line in port_plan_lines),
+                    f"expected idx_port_transitions_dev_port_day search, got: {port_plan_lines}",
                 )
                 # Filtered per-port query helper works too
                 only_ge1 = load_port_transitions_range(

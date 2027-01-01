@@ -174,6 +174,9 @@ CREATE TABLE IF NOT EXISTS device_index (
   PRIMARY KEY (day, device_id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_device_index_dev_day
+  ON device_index (device_id, day);
+
 CREATE TABLE IF NOT EXISTS quality_day (
   day TEXT NOT NULL,
   profile TEXT NOT NULL,
@@ -323,6 +326,9 @@ CREATE TABLE IF NOT EXISTS risk_facts (
 CREATE INDEX IF NOT EXISTS idx_risk_facts_dev_code_day
   ON risk_facts (device_id, code, day);
 
+CREATE INDEX IF NOT EXISTS idx_risk_facts_dev_day
+  ON risk_facts (device_id, day);
+
 -- Reserved minimal schema for Phase 8 M8.2 (LAN-284).
 CREATE TABLE IF NOT EXISTS port_transitions (
   day TEXT NOT NULL,
@@ -346,6 +352,9 @@ CREATE TABLE IF NOT EXISTS port_transitions (
 
 CREATE INDEX IF NOT EXISTS idx_port_transitions_dev_port_day
   ON port_transitions (device_id, port, day);
+
+CREATE INDEX IF NOT EXISTS idx_port_transitions_dev_day
+  ON port_transitions (device_id, day);
 """
 
 
