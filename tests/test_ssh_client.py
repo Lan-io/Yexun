@@ -19,9 +19,11 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 from aion.ssh.client import (  # noqa: E402
+    HostKeyMismatchError,
+    ReadOnlyCommandError,
     SSHClient,
     SSHError,
-    HostKeyMismatchError,
+    _DISABLE_PAGING_COMMANDS,
     _LEGACY_KEX,
     _PTY_WIDTH,
     _SEND_DEADLINE_S,
@@ -68,7 +70,11 @@ class _FakeChannel:
         self._chunks.append(chunk)
 
 
-def _unconnected_client(channel: _FakeChannel) -> SSHClient:
+def _unconnected_client(
+    channel: _FakeChannel,
+    *,
+    vendor: str | None = "Huawei",
+) -> SSHClient:
     client = SSHClient(
         "192.0.2.1",
         "nmclaw",
@@ -77,6 +83,7 @@ def _unconnected_client(channel: _FakeChannel) -> SSHClient:
         command_timeout=3.0,
         retry_interval=0.01,
         max_more_pages=20,
+        vendor=vendor,
     )
     client._channel = cast(paramiko.Channel, channel)
     return client
@@ -783,6 +790,7 @@ class TestSessionLayerP2(unittest.TestCase):
             private_key_path=None,
             max_retries=1,
             connect_timeout=1.0,
+            vendor="Huawei",
         )
         fake_channel = Mock()
         fake_channel.closed = True
@@ -800,14 +808,14 @@ class TestSessionLayerP2(unittest.TestCase):
             patch.object(client, "_read_until_prompt", return_value="<TEST-SW>\n"),
             patch.object(
                 client,
-                "run",
+                "_run_paging_disable",
                 side_effect=SSHError("SSH channel closed unexpectedly on 192.0.2.1"),
-            ) as run_mock,
+            ) as paging_mock,
         ):
             with self.assertRaises(SSHError) as ctx:
                 client._connect_once()
         self.assertIn("closed unexpectedly", str(ctx.exception))
-        self.assertEqual(run_mock.call_count, 1)
+        self.assertEqual(paging_mock.call_count, 1)
 
     def test_connect_once_continues_paging_disable_on_nonfatal_timeout(self) -> None:
         client = SSHClient(
@@ -816,6 +824,7 @@ class TestSessionLayerP2(unittest.TestCase):
             private_key_path=None,
             max_retries=1,
             connect_timeout=1.0,
+            vendor="Huawei",
         )
         fake_channel = Mock()
         fake_channel.closed = False
@@ -833,15 +842,146 @@ class TestSessionLayerP2(unittest.TestCase):
             patch.object(client, "_read_until_prompt", return_value="<TEST-SW>\n"),
             patch.object(
                 client,
-                "run",
+                "_run_paging_disable",
                 side_effect=[
                     SSHError("Command idle-timed out after 15s without data"),
                     "",
                 ],
-            ) as run_mock,
+            ) as paging_mock,
         ):
             client._connect_once()
-        self.assertEqual(run_mock.call_count, 2)
+        self.assertEqual(paging_mock.call_count, 2)
+
+
+class TestRuntimeReadOnlyGuard(unittest.TestCase):
+    """LAN-303: SSHClient.run enforces shared read-only policy fail-closed before sending bytes."""
+
+    def test_rejects_unsafe_commands_with_zero_bytes_sent(self) -> None:
+        cases = (
+            ("Huawei", "save"),
+            ("Huawei", "system-view"),
+            ("Huawei", "undo info-center enable"),
+            ("H3C", "reset counters interface"),
+            ("H3C", "reboot"),
+            ("DPtech", "configure"),
+            ("DPtech", "display version"),
+            ("Huawei", "show version"),
+            ("H3C", "show version"),
+            ("Huawei", "dis version"),
+            ("Huawei", "display"),
+            ("DPtech", "show"),
+            ("Huawei", " display version"),
+            ("Huawei", "display version "),
+            ("Huawei", "display  version"),
+            ("Huawei", "display version\nsave"),
+            ("Huawei", "display version\rsave"),
+            ("Huawei", "display version; save"),
+            ("Huawei", "display current-configuration | redirect flash:/x.cfg"),
+            ("Huawei", "display current-configuration > flash:/x.cfg"),
+            ("Huawei", "display version < /etc/passwd"),
+            ("Huawei", "display version & save"),
+            ("Huawei", "display version?"),
+            ("Huawei", "display\tversion"),
+            ("Huawei", "display version\x00"),
+            ("Huawei", "display version\x03"),
+            ("Huawei", "display version\x1a"),
+            ("Huawei", "display version\x1b"),
+            ("Huawei", "display version\x7f"),
+        )
+        for vendor, command in cases:
+            with self.subTest(vendor=vendor, command=command):
+                channel = _FakeChannel([b"<TEST-SW>\n"])
+                client = _unconnected_client(channel, vendor=vendor)
+                with self.assertRaises(ReadOnlyCommandError) as ctx:
+                    client.run(command)
+                self.assertIsInstance(ctx.exception, SSHError)
+                self.assertIn(vendor, str(ctx.exception))
+                self.assertEqual(channel.sent, [])
+
+    def test_fails_closed_when_vendor_missing_empty_or_unknown(self) -> None:
+        for bad_vendor in (None, "", "Cisco", "huawei"):
+            for command in ("display version", "show version"):
+                with self.subTest(vendor=bad_vendor, command=command):
+                    channel = _FakeChannel([b"<TEST-SW>\n"])
+                    client = _unconnected_client(channel, vendor=bad_vendor)
+                    with self.assertRaises(ReadOnlyCommandError) as ctx:
+                        client.run(command)
+                    self.assertIn(repr(bad_vendor), str(ctx.exception))
+                    self.assertEqual(channel.sent, [])
+
+    def test_public_run_rejects_paging_disable_commands(self) -> None:
+        for vendor in ("Huawei", "H3C", "DPtech"):
+            for paging_cmd in _DISABLE_PAGING_COMMANDS:
+                with self.subTest(vendor=vendor, command=paging_cmd):
+                    channel = _FakeChannel([b"<TEST-SW>\n"])
+                    client = _unconnected_client(channel, vendor=vendor)
+                    with self.assertRaises(ReadOnlyCommandError):
+                        client.run(paging_cmd)
+                    self.assertEqual(channel.sent, [])
+
+    def test_connect_once_routes_paging_through_internal_helper_not_public_run(self) -> None:
+        client = SSHClient(
+            "192.0.2.1",
+            "nmclaw",
+            private_key_path=None,
+            max_retries=1,
+            connect_timeout=1.0,
+            vendor="Huawei",
+        )
+        fake_channel = Mock()
+        fake_channel.closed = False
+        fake_channel.eof_received = False
+        fake_transport = Mock()
+        fake_transport.remote_version = "SSH-2.0-OpenSSH_8.9"
+        fake_transport.is_authenticated.return_value = True
+        fake_transport.is_active.return_value = True
+        fake_transport.open_session.return_value = fake_channel
+        fake_channel.get_transport.return_value = fake_transport
+
+        sent_paging: list[str] = []
+
+        def _fake_exec(command: str, *, timeout: float | None = None) -> str:
+            del timeout
+            sent_paging.append(command)
+            return "Error: Unrecognized command"
+
+        with (
+            patch.object(client, "_load_pkey", return_value=Mock()),
+            patch.object(client, "_open_transport", return_value=fake_transport),
+            patch.object(client, "_read_until_prompt", return_value="<TEST-SW>\n"),
+            patch.object(client, "run", side_effect=AssertionError("public run() must not be called")),
+            patch.object(client, "_execute_command", side_effect=_fake_exec),
+        ):
+            client._connect_once()
+
+        self.assertEqual(tuple(sent_paging), _DISABLE_PAGING_COMMANDS)
+
+    def test_internal_paging_helper_rejects_non_paging_commands(self) -> None:
+        channel = _FakeChannel([b"<TEST-SW>\n"])
+        client = _unconnected_client(channel, vendor="Huawei")
+        with self.assertRaises(ReadOnlyCommandError):
+            client._run_paging_disable("system-view")
+        self.assertEqual(channel.sent, [])
+
+    def test_allows_valid_readonly_commands_per_vendor(self) -> None:
+        for vendor, command in (
+            ("Huawei", "display version"),
+            ("H3C", "display interface brief"),
+            ("DPtech", "show version"),
+        ):
+            with self.subTest(vendor=vendor, command=command):
+                channel = _FakeChannel()
+                client = _unconnected_client(channel, vendor=vendor)
+
+                def _reply(data: bytes, *, ch: _FakeChannel = channel) -> int:
+                    ch.sent.append(bytes(data))
+                    ch.queue(data + b"ok-output\n<TEST-SW>\n")
+                    return len(data)
+
+                channel.send = _reply  # type: ignore[method-assign]
+                out = client.run(command, timeout=1.0)
+                self.assertEqual(out, "ok-output\n")
+                self.assertEqual(channel.sent, [(command + "\n").encode("utf-8")])
 
 
 if __name__ == "__main__":

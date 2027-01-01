@@ -158,6 +158,7 @@ def _ssh_client_kwargs(
             "max_more_pages": int(ssh_cfg.get("max_more_pages", 5000)),
             "allow_legacy_algorithms": allow_legacy,
             "known_hosts_path": known_hosts_path(settings),
+            "vendor": device.get("vendor"),
         }
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"Invalid SSH settings types: {exc}") from exc
