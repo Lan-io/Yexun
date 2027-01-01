@@ -36,7 +36,13 @@ from aion.cockpit.index import (  # noqa: E402
     rebuild_day,
     rebuild_index,
 )
-from aion.cockpit.queries import open_index_readonly  # noqa: E402
+from aion.cockpit.queries import (  # noqa: E402
+    device_known_in_index,
+    load_device_index_range,
+    load_port_transitions_range,
+    load_risk_facts_range,
+    open_index_readonly,
+)
 from aion.paths import cockpit_index_file  # noqa: E402
 from aion.recovery.state import (  # noqa: E402
     _read_day_index,
@@ -1189,6 +1195,326 @@ class TestSchemaVersionStaysFour(unittest.TestCase):
             self.assertEqual(kwargs.get("timeout"), 5.0)
             self.assertEqual(_sha256(path), before_sha)
             self.assertEqual(_sidecars(path), before_sidecars)
+
+
+class TestCompositeDeviceDayIndexes(unittest.TestCase):
+    """LAN-308: composite (device_id, day) indexes in v4 schema without version bump."""
+
+    _NEW_INDEXES = (
+        "idx_device_index_dev_day",
+        "idx_risk_facts_dev_day",
+        "idx_port_transitions_dev_day",
+    )
+    _EXISTING_INDEXES = (
+        "idx_quality_device_dev",
+        "idx_device_metrics_dev_day",
+        "idx_risk_facts_dev_code_day",
+        "idx_port_transitions_dev_port_day",
+    )
+
+    @staticmethod
+    def _index_names(conn: sqlite3.Connection) -> set[str]:
+        return {
+            str(r[0])
+            for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_autoindex_%'"
+            ).fetchall()
+        }
+
+    @staticmethod
+    def _explain(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...]) -> list[str]:
+        return [str(r[3]) for r in conn.execute(f"EXPLAIN QUERY PLAN {sql}", params).fetchall()]
+
+    def _assert_bounded_plan(
+        self,
+        conn: sqlite3.Connection,
+        sql: str,
+        params: tuple[Any, ...],
+        expected_index: str,
+        *,
+        covering: bool = False,
+    ) -> None:
+        plan = self._explain(conn, sql, params)
+        joined = " | ".join(plan)
+        self.assertTrue(
+            any("SEARCH " in line and expected_index in line for line in plan),
+            f"expected SEARCH using {expected_index}, got: {joined}",
+        )
+        if covering:
+            self.assertTrue(
+                any(f"COVERING INDEX {expected_index}" in line for line in plan),
+                f"expected COVERING INDEX {expected_index}, got: {joined}",
+            )
+        self.assertFalse(
+            any("SCAN " in line for line in plan),
+            f"unexpected SCAN in query plan: {joined}",
+        )
+        self.assertFalse(
+            any("USE TEMP B-TREE FOR ORDER BY" in line for line in plan),
+            f"unexpected full temp B-tree sort in query plan: {joined}",
+        )
+
+    def test_fresh_v4_db_creates_composite_device_day_indexes(self) -> None:
+        self.assertEqual(SCHEMA_VERSION, "4")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_day(root, "2026-12-19")
+            path = cockpit_index_file(root)
+            rebuild_index(root, day=date(2026, 12, 19))
+
+            ro = open_index_readonly(path)
+            self.assertIsNotNone(ro)
+            assert ro is not None
+            try:
+                ver = str(ro.execute("SELECT value FROM schema_meta WHERE key = 'version'").fetchone()[0])
+                self.assertEqual(ver, "4")
+                mode = str(ro.execute("PRAGMA journal_mode;").fetchone()[0]).lower()
+                self.assertEqual(mode, "delete")
+
+                indexes = self._index_names(ro)
+                for idx_name in self._NEW_INDEXES + self._EXISTING_INDEXES:
+                    self.assertIn(idx_name, indexes)
+
+                for idx_name in self._NEW_INDEXES:
+                    cols = [str(r[2]) for r in ro.execute(f"PRAGMA index_info({idx_name})").fetchall()]
+                    self.assertEqual(cols, ["device_id", "day"], idx_name)
+            finally:
+                ro.close()
+
+    def test_existing_v4_db_without_indexes_upgrades_atomically_on_rebuild_and_prune(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_day(root, "2025-01-01")
+            _make_day(root, "2026-12-18")
+            _make_day(root, "2026-12-19")
+            path = cockpit_index_file(root)
+            rebuild_index(root, day=date(2025, 1, 1))
+            rebuild_index(root, day=date(2026, 12, 18))
+            rebuild_index(root, day=date(2026, 12, 19))
+
+            # Simulate a pre-LAN-308 v4 database missing the three additive indexes.
+            conn = sqlite3.connect(str(path))
+            try:
+                for idx_name in self._NEW_INDEXES:
+                    conn.execute(f"DROP INDEX IF EXISTS {idx_name};")
+                conn.commit()
+                self.assertTrue(self._index_names(conn).isdisjoint(self._NEW_INDEXES))
+            finally:
+                conn.close()
+
+            # Incremental rebuild uses _backup_db_to_temp -> _ensure_schema -> _settle_journal_for_readers.
+            rebuild_index(root, day=date(2026, 12, 19))
+
+            self.assertEqual(_sidecars(path), [])
+            ro = open_index_readonly(path)
+            self.assertIsNotNone(ro)
+            assert ro is not None
+            try:
+                ver = str(ro.execute("SELECT value FROM schema_meta WHERE key = 'version'").fetchone()[0])
+                self.assertEqual(ver, "4")
+                mode = str(ro.execute("PRAGMA journal_mode;").fetchone()[0]).lower()
+                self.assertEqual(mode, "delete")
+                self.assertTrue(set(self._NEW_INDEXES).issubset(self._index_names(ro)))
+            finally:
+                ro.close()
+
+            # Prune path also restores missing additive indexes on a pre-existing v4 DB.
+            conn = sqlite3.connect(str(path))
+            try:
+                for idx_name in self._NEW_INDEXES:
+                    conn.execute(f"DROP INDEX IF EXISTS {idx_name};")
+                conn.commit()
+            finally:
+                conn.close()
+
+            removed = prune_index_days(
+                root,
+                date_ref=date(2026, 12, 20),
+                ignore_data_days={"2025-01-01"},
+                ignore_report_days={"2025-01-01"},
+            )
+            self.assertEqual(removed, ["2025-01-01"])
+            self.assertEqual(_sidecars(path), [])
+            ro = open_index_readonly(path)
+            self.assertIsNotNone(ro)
+            assert ro is not None
+            try:
+                ver = str(ro.execute("SELECT value FROM schema_meta WHERE key = 'version'").fetchone()[0])
+                self.assertEqual(ver, "4")
+                mode = str(ro.execute("PRAGMA journal_mode;").fetchone()[0]).lower()
+                self.assertEqual(mode, "delete")
+                self.assertTrue(set(self._NEW_INDEXES).issubset(self._index_names(ro)))
+            finally:
+                ro.close()
+
+    def test_query_plans_and_regression_if_any_index_removed(self) -> None:
+        query_specs: tuple[tuple[str, str, tuple[Any, ...], bool], ...] = (
+            (
+                "idx_device_index_dev_day",
+                "SELECT day, device_id, basic_status, standard_status, risk_level, "
+                "inspected, risks, parse_warnings, parse_warning_count "
+                "FROM device_index WHERE device_id = ? AND day >= ? AND day <= ? ORDER BY day",
+                ("dev-01", "2026-12-01", "2026-12-31"),
+                False,
+            ),
+            (
+                "idx_device_index_dev_day",
+                "SELECT 1 FROM device_index WHERE device_id = ? LIMIT 1",
+                ("dev-unknown",),
+                True,
+            ),
+            (
+                "idx_risk_facts_dev_day",
+                "SELECT day, device_id, code, port, state, severity, trend_status, "
+                "unconfirmed_reason, consecutive_days, repeat_count, deduction "
+                "FROM risk_facts WHERE device_id = ? AND day >= ? AND day <= ? ORDER BY day, code, port",
+                ("dev-01", "2026-12-01", "2026-12-31"),
+                False,
+            ),
+            (
+                "idx_port_transitions_dev_day",
+                "SELECT day, prev_day, device_id, port, transition_type, is_physical, "
+                "prev_state, curr_state, prev_in_errors, curr_in_errors, delta_in_errors, "
+                "prev_out_errors, curr_out_errors, delta_out_errors, counter_reset, partial_port_capture "
+                "FROM port_transitions WHERE device_id = ? AND day >= ? AND day <= ? "
+                "ORDER BY day, port, transition_type",
+                ("dev-01", "2026-12-01", "2026-12-31"),
+                False,
+            ),
+        )
+        port_filtered_sql = (
+            "SELECT day, prev_day, device_id, port, transition_type, is_physical, "
+            "prev_state, curr_state, prev_in_errors, curr_in_errors, delta_in_errors, "
+            "prev_out_errors, curr_out_errors, delta_out_errors, counter_reset, partial_port_capture "
+            "FROM port_transitions WHERE device_id = ? AND port = ? AND day >= ? AND day <= ? "
+            "ORDER BY day, port, transition_type"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_day(root, "2026-12-19")
+            path = cockpit_index_file(root)
+            rebuild_index(root, day=date(2026, 12, 19))
+
+            ro = open_index_readonly(path)
+            self.assertIsNotNone(ro)
+            assert ro is not None
+            try:
+                for expected_idx, sql, params, covering in query_specs:
+                    self._assert_bounded_plan(ro, sql, params, expected_idx, covering=covering)
+                self._assert_bounded_plan(
+                    ro,
+                    port_filtered_sql,
+                    ("dev-01", "ge1/0/1", "2026-12-01", "2026-12-31"),
+                    "idx_port_transitions_dev_port_day",
+                )
+            finally:
+                ro.close()
+
+            # Regression check: dropping any one of the three indexes breaks its query plan.
+            for idx_to_drop in self._NEW_INDEXES:
+                copy_path = Path(tmp) / f"without_{idx_to_drop}.sqlite"
+                src_conn = sqlite3.connect(str(path))
+                dst_conn = sqlite3.connect(str(copy_path))
+                try:
+                    src_conn.backup(dst_conn)
+                    dst_conn.execute(f"DROP INDEX {idx_to_drop};")
+                    dst_conn.commit()
+                finally:
+                    src_conn.close()
+                    dst_conn.close()
+
+                ro_copy = open_index_readonly(copy_path)
+                self.assertIsNotNone(ro_copy)
+                assert ro_copy is not None
+                try:
+                    for expected_idx, sql, params, covering in query_specs:
+                        if expected_idx == idx_to_drop:
+                            with self.assertRaises(AssertionError):
+                                self._assert_bounded_plan(ro_copy, sql, params, expected_idx, covering=covering)
+                finally:
+                    ro_copy.close()
+
+    def test_query_results_identical_with_and_without_composite_indexes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_day(root, "2026-12-18")
+            _make_day(root, "2026-12-19")
+            path = cockpit_index_file(root)
+            rebuild_index(root, day=date(2026, 12, 18))
+            rebuild_index(root, day=date(2026, 12, 19))
+
+            # Seed deterministic risk_facts and port_transitions across devices and days.
+            rw = sqlite3.connect(str(path))
+            try:
+                rw.executemany(
+                    "INSERT OR REPLACE INTO risk_facts "
+                    "(day, device_id, code, port, state, severity, trend_status, "
+                    "unconfirmed_reason, consecutive_days, repeat_count, deduction) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        ("2026-12-18", "dev-01", "cpu_high", "", "active", "P2", "new", None, 1, 1, 5),
+                        ("2026-12-18", "dev-01", "link_down", "ge1/0/1", "active", "P1", "new", None, 1, 1, 10),
+                        ("2026-12-19", "dev-01", "cpu_high", "", "active", "P2", "persisting", None, 2, 1, 5),
+                        ("2026-12-19", "dev-02", "mem_high", "", "active", "P2", "new", None, 1, 1, 5),
+                    ],
+                )
+                rw.executemany(
+                    "INSERT OR REPLACE INTO port_transitions "
+                    "(day, prev_day, device_id, port, transition_type, is_physical, "
+                    "prev_state, curr_state, prev_in_errors, curr_in_errors, delta_in_errors, "
+                    "prev_out_errors, curr_out_errors, delta_out_errors, counter_reset, partial_port_capture) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        ("2026-12-18", "2026-12-17", "dev-01", "ge1/0/1", "down", 1, "up", "down", 0, 2, 2, 0, 0, 0, 0, 0),
+                        ("2026-12-19", "2026-12-18", "dev-01", "ge1/0/1", "up", 1, "down", "up", 2, 2, 0, 0, 0, 0, 0, 0),
+                        ("2026-12-19", "2026-12-18", "dev-01", "ge1/0/2", "error_grow", 1, "up", "up", 1, 9, 8, 0, 0, 0, 0, 0),
+                        ("2026-12-19", "2026-12-18", "dev-02", "ge1/0/1", "down", 1, "up", "down", 0, 0, 0, 0, 0, 0, 0, 0),
+                    ],
+                )
+                rw.commit()
+            finally:
+                rw.close()
+
+            def _run_queries(db_path: Path) -> dict[str, Any]:
+                ro_conn = open_index_readonly(db_path)
+                self.assertIsNotNone(ro_conn)
+                assert ro_conn is not None
+                try:
+                    return {
+                        "device_index": load_device_index_range(ro_conn, "dev-01", "2026-12-18", "2026-12-19"),
+                        "risk_facts": load_risk_facts_range(ro_conn, "dev-01", "2026-12-18", "2026-12-19"),
+                        "ports_all": load_port_transitions_range(ro_conn, "dev-01", "2026-12-18", "2026-12-19"),
+                        "ports_one": load_port_transitions_range(
+                            ro_conn, "dev-01", "2026-12-18", "2026-12-19", port="ge1/0/1"
+                        ),
+                        "known_hit": device_known_in_index(ro_conn, "dev-01"),
+                        "known_miss": device_known_in_index(ro_conn, "dev-missing"),
+                    }
+                finally:
+                    ro_conn.close()
+
+            with_indexes = _run_queries(path)
+
+            no_idx_path = Path(tmp) / "without_composite_indexes.sqlite"
+            src_conn = sqlite3.connect(str(path))
+            dst_conn = sqlite3.connect(str(no_idx_path))
+            try:
+                src_conn.backup(dst_conn)
+                for idx_name in self._NEW_INDEXES:
+                    dst_conn.execute(f"DROP INDEX {idx_name};")
+                dst_conn.commit()
+            finally:
+                src_conn.close()
+                dst_conn.close()
+
+            without_indexes = _run_queries(no_idx_path)
+            self.assertEqual(with_indexes, without_indexes)
+            self.assertTrue(with_indexes["known_hit"])
+            self.assertFalse(with_indexes["known_miss"])
+            self.assertEqual(len(with_indexes["risk_facts"]), 3)
+            self.assertEqual(len(with_indexes["ports_all"]), 3)
+            self.assertEqual(len(with_indexes["ports_one"]), 2)
 
 
 if __name__ == "__main__":

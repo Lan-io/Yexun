@@ -216,7 +216,9 @@ def load_port_transitions_range(
 ) -> list[dict[str, Any]] | None:
     """Read SQLite v4 ``port_transitions`` rows for one device over ``[start_day, end_day]``.
 
-    Uses ``idx_port_transitions_dev_port_day (device_id, port, day)``.
+    Uses ``idx_port_transitions_dev_day (device_id, day)`` when ``port is None``
+    and ``idx_port_transitions_dev_port_day (device_id, port, day)`` when ``port``
+    is provided.
     """
     if get_schema_version(conn) < 4:
         return None
