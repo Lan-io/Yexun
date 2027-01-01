@@ -22,6 +22,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -2668,6 +2669,147 @@ class PlatformBackupTests(unittest.TestCase):
         with patch.object(platform_state, "derive_key", side_effect=AssertionError("derive_key must not run")):
             with self.assertRaises(BackupError):
                 platform_state.open_sealed(blob, _PASSPHRASE)
+
+    def test_restore_archive_wipes_dest_on_restrict_private_oserror(self) -> None:
+        self._plant()
+        run_backup(self.root, self.archive, passphrase_file=self.passphrase, key_id="k1", work_parent=self.work)
+        dest = self.base / "restored-oserror"
+        real_restrict = platform_state.restrict_private
+
+        def _fail_on_dest(path: Path) -> None:
+            if path == dest:
+                raise OSError("simulated chmod failure")
+            real_restrict(path)
+
+        with patch.object(platform_state, "restrict_private", side_effect=_fail_on_dest):
+            with self.assertRaises(OSError):
+                restore_archive(self.archive, dest, passphrase_file=self.passphrase)
+        self.assertFalse(dest.exists())
+
+    @unittest.skipIf(os.name == "nt", "POSIX lstat/chmod symlink test")
+    def test_restrict_private_posix_uses_lstat_and_rejects_symlink(self) -> None:
+        target = self.base / "secret-target.txt"
+        target.write_text("secret\n", encoding="utf-8")
+        os.chmod(target, 0o644)
+        link = self.base / "secret-link.txt"
+        os.symlink(target, link)
+
+        with self.assertRaises(BackupError):
+            platform_state.restrict_private(link)
+        self.assertEqual(stat.S_IMODE(target.lstat().st_mode), 0o644)
+
+        platform_state.restrict_private(target)
+        self.assertEqual(stat.S_IMODE(target.lstat().st_mode), 0o600)
+
+        folder = self.base / "private-dir"
+        folder.mkdir()
+        os.chmod(folder, 0o755)
+        platform_state.restrict_private(folder)
+        self.assertEqual(stat.S_IMODE(folder.lstat().st_mode), 0o700)
+
+    def test_rotate_key_refuses_concurrent_keyring_creation(self) -> None:
+        self._plant()
+        ring = self.secrets / "concurrent-keyring.json"
+        concurrent_payload = json.dumps(
+            {"version": 1, "current": "other", "keys": {"other": {"passphrase_file": "other.txt"}}},
+            sort_keys=True,
+            indent=2,
+        ) + "\n"
+        real_atomic_write = platform_state.atomic_write_private
+
+        def _race_then_write(
+            dest: Path,
+            data: bytes,
+            *,
+            overwrite: bool,
+            pre_replace: Any = None,
+        ) -> None:
+            if dest == ring and not ring.exists():
+                ring.write_text(concurrent_payload, encoding="utf-8")
+            real_atomic_write(dest, data, overwrite=overwrite, pre_replace=pre_replace)
+
+        with patch.object(platform_state, "atomic_write_private", side_effect=_race_then_write):
+            with self.assertRaises(BackupError):
+                rotate_key(ring, key_id="k1", passphrase_file=self.passphrase)
+        self.assertEqual(ring.read_text(encoding="utf-8"), concurrent_payload)
+
+    def test_cli_rotate_key_cleans_up_new_passphrase_on_failure_and_keeps_existing(self) -> None:
+        import importlib.util
+
+        self._plant()
+        spec = importlib.util.spec_from_file_location("backup_cli_mod_lan298", _ROOT / "scripts" / "backup_platform_state.py")
+        assert spec is not None and spec.loader is not None
+        cli_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli_mod)
+
+        ring = self.secrets / "cli-ring.json"
+        new_pass = self.secrets / "new-pass.txt"
+        with (
+            patch.object(cli_mod, "prompt_passphrase", return_value=_PASSPHRASE),
+            patch.object(cli_mod, "rotate_key", side_effect=BackupError("simulated rotate failure")),
+        ):
+            rc = cli_mod.main(
+                [
+                    "rotate-key",
+                    "--keyring",
+                    str(ring),
+                    "--key-id",
+                    "k1",
+                    "--passphrase-file",
+                    str(new_pass),
+                ]
+            )
+        self.assertEqual(rc, 2)
+        self.assertFalse(new_pass.exists())
+
+        existing_pass = self.secrets / "existing-pass.txt"
+        write_passphrase_file(existing_pass, _PASSPHRASE)
+        original_bytes = existing_pass.read_bytes()
+        with patch.object(cli_mod, "rotate_key", side_effect=BackupError("simulated rotate failure")):
+            rc = cli_mod.main(
+                [
+                    "rotate-key",
+                    "--keyring",
+                    str(ring),
+                    "--key-id",
+                    "k1",
+                    "--passphrase-file",
+                    str(existing_pass),
+                ]
+            )
+        self.assertEqual(rc, 2)
+        self.assertTrue(existing_pass.exists())
+        self.assertEqual(existing_pass.read_bytes(), original_bytes)
+
+        # Cleanup OSError must not mask the original rotate_key failure.
+        new_pass_locked = self.secrets / "new-pass-locked.txt"
+        real_unlink = Path.unlink
+
+        def _fail_unlink(path_obj: Path, *args: Any, **kwargs: Any) -> None:
+            if path_obj == new_pass_locked:
+                raise OSError("unlink denied")
+            real_unlink(path_obj, *args, **kwargs)
+
+        with (
+            patch.object(cli_mod, "prompt_passphrase", return_value=_PASSPHRASE),
+            patch.object(cli_mod, "rotate_key", side_effect=BackupError("primary rotate error")),
+            patch.object(Path, "unlink", _fail_unlink),
+        ):
+            rc = cli_mod.main(
+                [
+                    "rotate-key",
+                    "--keyring",
+                    str(ring),
+                    "--key-id",
+                    "k1",
+                    "--passphrase-file",
+                    str(new_pass_locked),
+                ]
+            )
+        self.assertEqual(rc, 2)
+        # File was still zero-wiped even though unlink raised OSError.
+        self.assertEqual(set(new_pass_locked.read_bytes()), {0})
+        real_unlink(new_pass_locked)
 
 
 if __name__ == "__main__":

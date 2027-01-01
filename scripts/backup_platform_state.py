@@ -7,6 +7,7 @@ from a keyring that points at a file. It is never a command-line argument.
 from __future__ import annotations
 
 import argparse
+import stat
 import sys
 from pathlib import Path
 
@@ -60,6 +61,29 @@ def _parser() -> argparse.ArgumentParser:
     rotate.add_argument("--key-id", required=True)
     rotate.add_argument("--passphrase-file", type=Path, required=True)
     return parser
+
+
+def _cleanup_new_passphrase_file(path: Path) -> None:
+    """Best-effort overwrite and delete a passphrase file created by this invocation."""
+    try:
+        st = path.lstat()
+    except OSError:
+        return
+    if stat.S_ISREG(st.st_mode):
+        try:
+            with open(path, "r+b") as handle:
+                remaining = st.st_size
+                while remaining > 0:
+                    chunk = b"\x00" * min(1024 * 1024, remaining)
+                    handle.write(chunk)
+                    remaining -= len(chunk)
+                handle.flush()
+        except OSError:
+            pass
+    try:
+        path.unlink()
+    except OSError:
+        pass
 
 
 def _interactive_passphrase(args: argparse.Namespace, *, confirm: bool) -> str | None:
@@ -118,9 +142,16 @@ def main(argv: list[str] | None = None) -> int:
             if args.key_id in existing["keys"]:
                 raise BackupError("key id already exists")
         passphrase_file = args.passphrase_file
+        created_passphrase = False
         if not passphrase_file.exists():
             write_passphrase_file(passphrase_file, prompt_passphrase(confirm=True))
-        data = rotate_key(args.keyring, key_id=args.key_id, passphrase_file=passphrase_file)
+            created_passphrase = True
+        try:
+            data = rotate_key(args.keyring, key_id=args.key_id, passphrase_file=passphrase_file)
+        except BaseException:
+            if created_passphrase:
+                _cleanup_new_passphrase_file(passphrase_file)
+            raise
         print(f"rotate-key: current={data['current']}")
         return 0
     except BackupError as exc:
