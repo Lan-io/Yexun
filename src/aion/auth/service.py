@@ -39,7 +39,7 @@ from aion.auth.assist_run import bad_value as assist_run_bad_value
 from aion.auth.cli import DEFAULT_DB
 from aion.auth.store import Account, AuthError, Policy, Session, Store
 from aion.config import PROJECT_ROOT, ConfigError, resolve_data_root
-from aion.demo.gate import GATE_PREFIX, GATE_TZ, IDLE_HEADER, FormHandler, client_ip, read_cookie
+from aion.demo.gate import GATE_PREFIX, GATE_TZ, IDLE_HEADER, FormHandler, client_ip, read_cookie, same_site
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
@@ -57,15 +57,6 @@ def next_stage(account: Account, *, code_checked: bool) -> str:
     if account.totp_on and not code_checked:
         return "totp"
     return "change" if account.must_change and account.source == "local" else "full"
-
-
-def same_site(headers: Any) -> bool:
-    """False for a request another site started. The pages send no referrer, so ``Origin`` may be ``null``."""
-    fetch_site = headers.get("Sec-Fetch-Site")
-    if fetch_site is not None:
-        return fetch_site in ("same-origin", "none")
-    origin = headers.get("Origin")
-    return origin in (None, "null") or urlparse(origin).netloc == headers.get("Host")
 
 
 def idle_of(value: str | None) -> float:

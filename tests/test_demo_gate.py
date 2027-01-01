@@ -39,6 +39,7 @@ from aion.demo.gate import (  # noqa: E402
     main,
     read_cookie,
     render_page,
+    same_site,
     serve,
     session_valid,
     time_phase,
@@ -325,6 +326,83 @@ class TestHttp(GateCase):
         status, headers, _ = self._req("POST", "/_gate/logout", "")
         self.assertEqual(status, 303)
         self.assertIn("Max-Age=0", headers["set-cookie"])
+
+    def test_cross_site_post_login_is_rejected_without_locking_ip(self) -> None:
+        victim_ip = "203.0.113.10"
+        cases = (
+            {"X-Real-IP": victim_ip, "Origin": "https://example.invalid", "Sec-Fetch-Site": "cross-site"},
+            {"X-Real-IP": victim_ip, "Origin": "https://example.invalid", "Sec-Fetch-Site": "same-site"},
+            {"X-Real-IP": victim_ip, "Origin": "https://example.invalid"},
+        )
+        for bad_headers in cases:
+            with self.subTest(headers=bad_headers):
+                status, headers, body = self._req("POST", "/_gate/login", urlencode({"code": "wrong"}), headers=bad_headers)
+                self.assertEqual(status, 400)
+                self.assertNotIn("set-cookie", headers)
+                self.assertIn("请求无效，请刷新页面后重试。", body)
+        self.assertFalse(self.gate.is_locked(victim_ip))
+        self.assertEqual(GateState.load(self.state).fails, {})
+        self.assertEqual(self.lines, [])
+        # Legitimate login from the same IP still succeeds.
+        status, headers, _ = self._req(
+            "POST",
+            "/_gate/login",
+            urlencode({"code": CODE}),
+            headers={"X-Real-IP": victim_ip, "Origin": "null", "Sec-Fetch-Site": "same-origin"},
+        )
+        self.assertEqual(status, 303)
+        self.assertIn(f"{COOKIE_NAME}=", headers.get("set-cookie", ""))
+
+    def test_cross_site_post_logout_is_rejected_without_clearing_cookie(self) -> None:
+        status, headers, _ = self._req("POST", "/_gate/login", urlencode({"code": CODE}))
+        self.assertEqual(status, 303)
+        token = headers["set-cookie"].split(";")[0]
+        for bad_headers in (
+            {"Cookie": token, "Origin": "https://example.invalid", "Sec-Fetch-Site": "cross-site"},
+            {"Cookie": token, "Origin": "https://example.invalid", "Sec-Fetch-Site": "same-site"},
+            {"Cookie": token, "Origin": "https://example.invalid"},
+        ):
+            with self.subTest(headers=bad_headers):
+                status, resp_headers, _ = self._req("POST", "/_gate/logout", "", headers=bad_headers)
+                self.assertEqual(status, 400)
+                self.assertNotIn("set-cookie", resp_headers)
+        self.assertEqual(self._req("GET", "/_gate/auth", headers={"Cookie": token})[0], 204)
+
+    def test_unknown_post_path_still_returns_404_on_cross_site_request(self) -> None:
+        status, _, _ = self._req(
+            "POST",
+            "/_gate/unknown",
+            "",
+            headers={"Origin": "https://example.invalid", "Sec-Fetch-Site": "cross-site"},
+        )
+        self.assertEqual(status, 404)
+
+    def test_same_origin_post_requests_succeed(self) -> None:
+        cases = (
+            {"Sec-Fetch-Site": "same-origin", "Origin": "null"},
+            {"Sec-Fetch-Site": "same-origin", "Origin": f"http://127.0.0.1:{self.port}"},
+            {"Sec-Fetch-Site": "none"},
+            {"Origin": f"http://127.0.0.1:{self.port}"},
+            {"Origin": "null"},
+            {},
+        )
+        for ok_headers in cases:
+            with self.subTest(headers=ok_headers):
+                status, headers, _ = self._req("POST", "/_gate/login", urlencode({"code": CODE}), headers=ok_headers)
+                self.assertEqual(status, 303)
+                self.assertIn(f"{COOKIE_NAME}=", headers.get("set-cookie", ""))
+                status, headers, _ = self._req("POST", "/_gate/logout", "", headers=ok_headers)
+                self.assertEqual(status, 303)
+                self.assertIn("Max-Age=0", headers.get("set-cookie", ""))
+
+    def test_refused_cross_site_form_body_is_drained(self) -> None:
+        form = "Content-Type: application/x-www-form-urlencoded\r\nSec-Fetch-Site: cross-site\r\n"
+        self.assertEqual(late_body(self.port, "/_gate/login", form, 500), (400, b""))
+
+    def test_same_site_is_shared_with_auth_service(self) -> None:
+        from aion.auth import service as auth_service
+
+        self.assertIs(auth_service.same_site, same_site)
 
 
 class TestSocketTimeout(GateCase):
