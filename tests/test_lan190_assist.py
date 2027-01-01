@@ -407,6 +407,13 @@ class CheckTests(unittest.TestCase):
             ("Huawei", "screen-length 0 temporary"),
             ("Cisco", "show version"),
             ("H3C", "display current-configuration > flash:/x"),
+            ("Huawei", "display version?"),
+            ("Huawei", "display\tversion"),
+            ("Huawei", "display version\x00"),
+            ("Huawei", "display version\x03"),
+            ("Huawei", "display version\x1a"),
+            ("Huawei", "display version\x1b"),
+            ("Huawei", "display version\x7f"),
         ]
         for vendor, command in corpus:
             with self.subTest(vendor=vendor, command=command):

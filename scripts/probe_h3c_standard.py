@@ -72,6 +72,7 @@ PROBES: list[dict[str, Any]] = [
             "display logbuffer size 50",
             "display logbuffer",
         ],
+        "extras": ["display logbuffer starttime"],
         "log_like": True,
     },
     {"name": "clock", "candidates": ["display clock"], "log_like": False},
@@ -200,20 +201,22 @@ def probe_device(device_id: str) -> list[ProbeRow]:
                 if attempt.result == "success":
                     row.winner = attempt
                     break
+            if row.winner is not None:
+                for extra_spec in spec.get("extras") or []:
+                    extra_cmd = (
+                        extra_spec
+                        if isinstance(extra_spec, str)
+                        else str(extra_spec["command"])
+                    )
+                    print(f"[run extra] {extra_cmd}  (timeout={timeout:.0f}s)")
+                    extra = _run_command(client, extra_cmd, timeout=timeout)
+                    row.extra.append(extra)
+                    print(
+                        f"[{extra.result}] {extra.command}  "
+                        f"lines={extra.lines} bytes={extra.bytes} {extra.elapsed_s:.1f}s"
+                        + (f"  {extra.detail}" if extra.detail else "")
+                    )
             rows.append(row)
-
-        log_row = next((r for r in rows if r.name == "logbuffer"), None)
-        if log_row is not None and log_row.winner is not None:
-            extra_cmd = "display logbuffer starttime"
-            print("\n======== logbuffer starttime (optional) ========")
-            print(f"[run] {extra_cmd}  (timeout={log_timeout:.0f}s)")
-            extra = _run_command(client, extra_cmd, timeout=log_timeout)
-            log_row.extra.append(extra)
-            print(
-                f"[{extra.result}] {extra.command}  "
-                f"lines={extra.lines} bytes={extra.bytes} {extra.elapsed_s:.1f}s"
-                + (f"  {extra.detail}" if extra.detail else "")
-            )
 
     return rows
 
