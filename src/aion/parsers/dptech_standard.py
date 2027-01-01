@@ -741,10 +741,11 @@ def _parse_power(text: str) -> dict[str, Any]:
                 "role": None,
             }
         )
-    present = sum(1 for i in items if str(i["state"]).lower() == "normal")
+    present = sum(1 for i in items if str(i["state"]).lower() != "absent")
+    supplying = sum(1 for i in items if str(i["state"]).lower() == "normal")
     return {
         "present": present,
-        "supplying": present,
+        "supplying": supplying,
         "count": len(items),
         "items": items,
     }
@@ -790,7 +791,7 @@ def _parse_fans(text: str) -> dict[str, Any]:
                 "state": state,
             }
         )
-    present = sum(1 for i in items if str(i["state"]).lower() == "normal")
+    present = sum(1 for i in items if str(i["state"]).lower() != "absent")
     return {"present": present, "count": len(items), "items": items}
 
 
@@ -1011,9 +1012,11 @@ def _parse_clock_with_diag(
         if parsed.tzinfo is not None:
             off = parsed.utcoffset()
             if off is not None:
-                hours = int(off.total_seconds() // 3600)
-                mins = int((abs(off.total_seconds()) % 3600) // 60)
-                timezone_name = f"UTC{hours:+03d}:{mins:02d}"
+                total_seconds = int(off.total_seconds())
+                sign = "-" if total_seconds < 0 else "+"
+                hours, rem = divmod(abs(total_seconds), 3600)
+                mins = rem // 60
+                timezone_name = f"UTC{sign}{hours:02d}:{mins:02d}"
 
     synced: bool | None = None
     detail = None

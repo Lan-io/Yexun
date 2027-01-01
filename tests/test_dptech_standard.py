@@ -175,7 +175,52 @@ class TestDPtechStandardParser(unittest.TestCase):
         self.assertEqual(abnormal["state"].lower(), "abnormal")
         self.assertNotEqual(str(abnormal["online"]).lower(), "absent")
         self.assertEqual(normal["online"], "Present")
-        self.assertEqual(parsed["environment"]["power"]["present"], 1)
+        self.assertEqual(parsed["environment"]["power"]["present"], 2)
+        self.assertEqual(parsed["environment"]["power"]["supplying"], 1)
+
+    def test_absent_power_excluded_from_present_and_supplying(self) -> None:
+        parsed = parse_dptech_standard(
+            {
+                "power": (
+                    "Power[0] status: Abnormal.\n"
+                    "Power[1] status: Normal.\n"
+                    "Power[2] status: Absent.\n"
+                )
+            },
+            now=_NOW,
+        )
+        power = parsed["environment"]["power"]
+        self.assertEqual(power["count"], 3)
+        self.assertEqual(power["present"], 2)
+        self.assertEqual(power["supplying"], 1)
+
+    def test_abnormal_fan_counted_present_absent_excluded(self) -> None:
+        parsed = parse_dptech_standard(
+            {
+                "fan": (
+                    "Fan[0] status: Abnormal.\n"
+                    "Fan[1] status: Normal.\n"
+                    "Fan[2] status: Absent.\n"
+                )
+            },
+            now=_NOW,
+        )
+        fans = parsed["environment"]["fans"]
+        self.assertEqual(fans["count"], 3)
+        self.assertEqual(fans["present"], 2)
+
+    def test_clock_signed_and_fractional_offsets(self) -> None:
+        cases = [
+            ("Sun Aug 16 20:52:44 2026 GMT -3:30", "UTC-03:30", "2026-08-16 20:52:44-03:30"),
+            ("Sun Aug 16 20:52:44 2026 GMT -0:30", "UTC-00:30", "2026-08-16 20:52:44-00:30"),
+            ("Sun Aug 16 20:52:44 2026 GMT +0:00", "UTC+00:00", "2026-08-16 20:52:44+00:00"),
+            ("Sun Aug 16 20:52:44 2026 GMT +5:45", "UTC+05:45", "2026-08-16 20:52:44+05:45"),
+        ]
+        for line, expected_tz, expected_dt in cases:
+            with self.subTest(line=line):
+                clock = parse_dptech_standard({"clock": line}, now=_NOW)["clock"]
+                self.assertEqual(clock["timezone"], expected_tz)
+                self.assertEqual(clock["device_time"], expected_dt)
 
     def test_sensor_exactly_at_threshold_is_abnormal(self) -> None:
         text = (
