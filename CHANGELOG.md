@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-314: Tighten `monthDay()` fallback for invalid non-empty dates (2027-01-01)
+
+- **Fixed** (`frontend/src/next/lib/dates.ts`): return `""` instead of echoing raw `ymd` when `parseYmd(ymd)` returns `null`, unifying the invalid-input contract for non-strings, empty strings, malformed formats, and nonexistent calendar dates without changing valid `YYYY-MM-DD` output or `parseYmd()`.
+- **Tests & Build** (`frontend/tests/nextNights.test.mjs`, `frontend/dist/`): added regression tests covering non-strings, empty/whitespace strings, malformed formats, invalid calendar dates (`2027-02-29`, `2027-02-30`, `2027-04-31`, `2027-13-01`, `2027-00-10`, `2027-01-00`, `0099-01-01`), random non-date text, `dayTitle()`, and `nightTitle()` (`single = false` / `true`); rebuilt `frontend/dist/` (no new Chinese characters or dependencies).
+- **Boundary**: stacked on PR #340 (`lan-312-deck-p3-a11y`) where `nightTitle()` lives; no API, risk semantics, style, dependency, or other frontend module changes.
+
 ### LAN-313: Eliminate duplicate directory scans in `/api/days` and `/api/timeline` (2027-01-01)
 
 - **Changed** (`src/aion/cockpit/deck.py`, `src/aion/cockpit/etag.py`, `src/aion/cockpit/api.py`): added immutable per-request `DaysScan`/`scan_available_days()` using `os.scandir()` (zero extra per-entry `stat()` on non-symlink entries) and shared it between `compute_api_etag()` and `list_available_days()` in `_assemble_api_turn()` / `dispatch()`; changed `_Hasher.dir_exists()` to a single `os.stat()` + `stat.S_ISDIR()`; added `_Hasher.dir_names()` for `/api/timeline` `seen_before` directories (eliminating per-device-dir `stat()` on historical days); skipped inner `stat_file()` calls when `/api/timeline` day directories are missing.
