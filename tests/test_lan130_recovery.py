@@ -43,7 +43,7 @@ def _stamp(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _devices(count: int, failed: int) -> list[dict[str, str]]:
+def _devices(count: int, failed: int, skipped: int = 0) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     for index in range(1, count + 1):
         status = "fail" if index <= failed else "ok"
@@ -55,6 +55,18 @@ def _devices(count: int, failed: int) -> list[dict[str, str]]:
                 "management_ip": "192.0.2.10",
                 "status": status,
                 "message": "",
+            }
+        )
+    for offset in range(1, skipped + 1):
+        index = count + offset
+        rows.append(
+            {
+                "device_id": f"dev-{index:02d}",
+                "hostname": f"host-{index}",
+                "vendor": "huawei",
+                "management_ip": "192.0.2.10",
+                "status": "skipped",
+                "message": "skipped in profile",
             }
         )
     return rows
@@ -80,6 +92,7 @@ def _summary(
     moment: datetime,
     eligible: int = 22,
     failed: int = 0,
+    skipped: int = 0,
     day: str = _DAY,
 ) -> None:
     succeeded = eligible - failed
@@ -95,10 +108,10 @@ def _summary(
         "attempted_count": eligible,
         "succeeded_count": succeeded,
         "failed_count": failed,
-        "skipped_count": 0,
+        "skipped_count": skipped,
         "not_attempted_count": 0,
         "success": failed == 0,
-        "devices": _devices(eligible, failed),
+        "devices": _devices(eligible, failed, skipped),
     }
     _write_json(root / "data" / day / f"summary_{profile}.json", payload)
 
@@ -347,6 +360,133 @@ class TestStateMachine(unittest.TestCase):
         _log(root, "basic", start=done - timedelta(minutes=9), end=done, code=0)
         decision = classify_stage(root, _DAY, "basic")
         self.assertEqual(decision.reason, "exit_summary_conflict")
+
+    def test_batch_with_skipped_devices_is_complete(self) -> None:
+        basic_done = datetime(2026, 10, 16, 2, 39, 0)
+        standard_done = datetime(2026, 10, 16, 3, 33, 0)
+        report_at = datetime(2026, 10, 16, 4, 0, 3)
+
+        cases: tuple[tuple[str, int, int, int, int], ...] = (
+            ("ok_and_skipped", 1, 0, 1, 0),
+            ("ok_fail_and_skipped", 2, 1, 2, 1),
+        )
+        for name, eligible, failed, skipped, code in cases:
+            with self.subTest(name=name):
+                root = Path(tempfile.mkdtemp())
+                _summary(
+                    root,
+                    "basic",
+                    moment=basic_done,
+                    eligible=eligible,
+                    failed=failed,
+                    skipped=skipped,
+                )
+                _log(
+                    root,
+                    "basic",
+                    start=basic_done - timedelta(minutes=9),
+                    end=basic_done,
+                    code=code,
+                )
+                _summary(
+                    root,
+                    "standard",
+                    moment=standard_done,
+                    eligible=eligible,
+                    failed=0,
+                    skipped=skipped,
+                )
+                _log(
+                    root,
+                    "standard",
+                    start=standard_done - timedelta(minutes=3),
+                    end=standard_done,
+                    code=0,
+                )
+                _report_files(root, report_at, basic_done, standard_done)
+                _log(root, "report", start=report_at, end=report_at, code=0)
+
+                basic_decision = classify_stage(root, _DAY, "basic")
+                standard_decision = classify_stage(root, _DAY, "standard")
+                report_decision = classify_stage(root, _DAY, "report")
+                self.assertEqual((basic_decision.kind, basic_decision.reason), ("complete", "batch_complete"))
+                self.assertEqual((standard_decision.kind, standard_decision.reason), ("complete", "batch_complete"))
+                self.assertEqual((report_decision.kind, report_decision.reason), ("complete", "report_current"))
+
+    def test_all_skipped_batch_is_complete(self) -> None:
+        root = Path(tempfile.mkdtemp())
+        done = datetime(2026, 10, 16, 2, 39, 0)
+        _summary(root, "standard", moment=done, eligible=0, failed=0, skipped=3)
+        _log(root, "standard", start=done - timedelta(minutes=1), end=done, code=0)
+        decision = classify_stage(root, _DAY, "standard")
+        self.assertEqual((decision.kind, decision.reason), ("complete", "batch_complete"))
+
+    def test_negative_summary_counts_are_ambiguous(self) -> None:
+        done = datetime(2026, 10, 16, 2, 39, 0)
+        for field in (
+            "eligible_count",
+            "attempted_count",
+            "succeeded_count",
+            "failed_count",
+            "skipped_count",
+            "not_attempted_count",
+        ):
+            with self.subTest(field=field):
+                root = Path(tempfile.mkdtemp())
+                _summary(root, "basic", moment=done, eligible=2, failed=0, skipped=1)
+                path = root / "data" / _DAY / "summary_basic.json"
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                payload[field] = -1
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                decision = classify_stage(root, _DAY, "basic")
+                self.assertEqual((decision.kind, decision.reason), ("ambiguous", "summary_counts"))
+
+    def test_mismatched_skipped_device_rows_are_ambiguous(self) -> None:
+        done = datetime(2026, 10, 16, 2, 39, 0)
+
+        # Case 1: skipped_count=1 but skipped row omitted from devices list
+        with self.subTest(case="missing_skipped_row"):
+            root = Path(tempfile.mkdtemp())
+            _summary(root, "basic", moment=done, eligible=1, failed=0, skipped=1)
+            path = root / "data" / _DAY / "summary_basic.json"
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            payload["devices"] = [row for row in payload["devices"] if row["status"] != "skipped"]
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            decision = classify_stage(root, _DAY, "basic")
+            self.assertEqual((decision.kind, decision.reason), ("ambiguous", "summary_devices"))
+
+        # Case 2: len(devices) matches attempted + skipped, but skipped row marked ok
+        with self.subTest(case="wrong_status_for_skipped_row"):
+            root = Path(tempfile.mkdtemp())
+            _summary(root, "basic", moment=done, eligible=1, failed=0, skipped=1)
+            path = root / "data" / _DAY / "summary_basic.json"
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            for row in payload["devices"]:
+                if row["status"] == "skipped":
+                    row["status"] = "ok"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            decision = classify_stage(root, _DAY, "basic")
+            self.assertEqual((decision.kind, decision.reason), ("ambiguous", "summary_devices"))
+
+        # Case 3: skipped_count=0 but an extra skipped row is present
+        with self.subTest(case="extra_skipped_row"):
+            root = Path(tempfile.mkdtemp())
+            _summary(root, "basic", moment=done, eligible=1, failed=0, skipped=0)
+            path = root / "data" / _DAY / "summary_basic.json"
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            payload["devices"].append(
+                {
+                    "device_id": "dev-99",
+                    "hostname": "host-99",
+                    "vendor": "huawei",
+                    "management_ip": "192.0.2.10",
+                    "status": "skipped",
+                    "message": "unexpected",
+                }
+            )
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            decision = classify_stage(root, _DAY, "basic")
+            self.assertEqual((decision.kind, decision.reason), ("ambiguous", "summary_devices"))
 
 
 @_WINDOWS_ONLY
