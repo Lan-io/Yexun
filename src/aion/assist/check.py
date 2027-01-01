@@ -21,7 +21,7 @@ from typing import Any
 # Same table and rule as tests/test_readonly_commands.py ``readonly_violation`` (kept in
 # step by tests/test_lan190_assist.py). Session paging commands are not offered to models.
 _READ_VERB: dict[str, str] = {"Huawei": "display", "H3C": "display", "DPtech": "show"}
-_FORBIDDEN_CHARS = ("\n", "\r", ";", "|", ">", "<", "&")
+_FORBIDDEN_CHARS = ("\n", "\r", ";", "|", ">", "<", "&", "?")
 
 _WRITE_WORDS = re.compile(
     r"(?i)(?<![A-Za-z-])(?:system-view|configure\s+terminal|conf\s+t|undo\s+\S|save(?:\s+force)?\s*$"
@@ -42,6 +42,9 @@ def command_violation(vendor: str, command: str) -> str | None:
     for ch in _FORBIDDEN_CHARS:
         if ch in command:
             return f"forbidden character {ch!r}"
+    for ch in command:
+        if ord(ch) < 0x20 or ord(ch) == 0x7F:
+            return f"forbidden control character {ch!r}"
     if command != command.strip() or "  " in command:
         return "leading, trailing or double spaces"
     words = command.split(" ")
