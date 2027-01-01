@@ -653,7 +653,7 @@ def _select_temperature(temp_text: str, health_text: str) -> tuple[str, str, tup
     failed ``temperature`` command.
     """
     chain = _ENV_INPUTS["temperature"]
-    if temp_text.strip():
+    if temp_text.strip() and not is_cli_rejected(temp_text):
         return temp_text, "temperature", chain
     if _parse_temperature(health_text, source=None)["count"] > 0:
         return health_text, "health", chain
@@ -1011,18 +1011,11 @@ def _diag_huawei_active_alarms(outputs: dict[str, str], active_lines: list[str])
             parsed_count=0,
             notes=("valid_empty_response",),
         )
-    if re.search(r"\bNO\s+alarm\b", text, re.I):
-        return build_section_diag(
-            section="alarms",
-            status=DIAG_STATUS_OK,
-            inputs=_ALARM_INPUTS["alarms"],
-            parsed_count=0,
-            notes=("explicit_no_alarm",),
-        )
     structured_count = 0
     unknown_lines = 0
     unknown_tokens: list[str] = []
     notes_list: list[str] = []
+    has_no_alarm_notice = False
     for raw in text.splitlines():
         line = raw.strip()
         if not line or set(line) <= set("-*="):
@@ -1033,10 +1026,20 @@ def _diag_huawei_active_alarms(outputs: dict[str, str], active_lines: list[str])
             structured_count += 1
             if _alarm_level(line) is None:
                 unknown_tokens.append("unrecognized_alarm_severity")
+        elif re.search(r"\bNO\s+alarm\b", line, re.I):
+            has_no_alarm_notice = True
         else:
             unknown_lines += 1
             unknown_tokens.append("unrecognized_alarm_line")
             notes_list.append("unrecognized_lines_present")
+    if structured_count == 0 and has_no_alarm_notice:
+        return build_section_diag(
+            section="alarms",
+            status=DIAG_STATUS_OK,
+            inputs=_ALARM_INPUTS["alarms"],
+            parsed_count=0,
+            notes=("explicit_no_alarm",),
+        )
     candidate_lines = structured_count + unknown_lines
     if unknown_lines > 0:
         status = DIAG_STATUS_PARSE_PARTIAL
@@ -1130,10 +1133,9 @@ def _active_alarm_lines(text: str) -> list[str]:
         return []
     if is_cli_rejected(text):
         return []
-    if re.search(r"\bNO\s+alarm\b", text, re.I):
-        return []
     structured: list[str] = []
     generic: list[str] = []
+    has_no_alarm_notice = False
     for raw in text.splitlines():
         line = raw.strip()
         if not line or set(line) <= set("-*="):
@@ -1145,8 +1147,15 @@ def _active_alarm_lines(text: str) -> list[str]:
             continue
         if re.match(r"^[A-J](=/|[A-J/=])", line):
             continue
+        if re.search(r"\bNO\s+alarm\b", line, re.I):
+            has_no_alarm_notice = True
+            continue
         generic.append(line)
-    return structured if structured else generic
+    if structured:
+        return structured
+    if has_no_alarm_notice:
+        return []
+    return generic
 
 
 def _parse_log_timestamp(line: str, default_tz: Any) -> datetime | None:
@@ -1188,7 +1197,11 @@ def _parse_clock_with_diag(
         and bool(ntp_svc_text.strip())
         and not is_cli_rejected(ntp_svc_text)
     )
-    ntp_used = ntp_text.strip() or ntp_svc_text.strip()
+    ntp_used = (
+        ntp_text.strip()
+        if ntp_used_primary
+        else (ntp_svc_text.strip() if ntp_used_fallback else "")
+    )
 
     device_time = None
     timezone_name = None

@@ -515,5 +515,113 @@ class TestMetaProfileCoexistence(unittest.TestCase):
         self.assertFalse(any(c["name"] == "css_status" for c in basic_meta["commands"]))
 
 
+class TestHuaweiFallbackAndAlarmRowFirst(unittest.TestCase):
+    """LAN-304 regressions: CLI-rejected primary fallback guards and row-first alarms."""
+
+    _CLI_ERR = "Error: Unrecognized command found at '^' position.\n"
+
+    def test_temperature_cli_rejected_falls_back_to_health(self) -> None:
+        raw = _load_dev02_raw()
+        diags: list[object] = []
+        parsed = parse_huawei_standard(
+            {"temperature": self._CLI_ERR, "health": raw["temperature"]},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        temp = parsed["environment"]["temperature"]
+        self.assertEqual(temp["source"], "health")
+        self.assertGreater(temp["count"], 0)
+        temp_diag = next(d for d in diags if getattr(d, "section", None) == "temperature")
+        self.assertEqual(getattr(temp_diag, "status"), "ok")
+        self.assertEqual(getattr(temp_diag, "fallback_fields"), ("temperature",))
+        self.assertIn("fallback_source_used", getattr(temp_diag, "notes"))
+
+    def test_temperature_cli_rejected_without_health_temp_keeps_cli_reject_diag(self) -> None:
+        diags: list[object] = []
+        parsed = parse_huawei_standard(
+            {"temperature": self._CLI_ERR, "health": ""},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        self.assertEqual(parsed["environment"]["temperature"]["count"], 0)
+        temp_diag = next(d for d in diags if getattr(d, "section", None) == "temperature")
+        self.assertEqual(getattr(temp_diag, "status"), "not_evaluated")
+        self.assertIn("cli_reject_in_raw", getattr(temp_diag, "notes"))
+
+    def test_ntp_cli_rejected_falls_back_to_ntp_service(self) -> None:
+        ntp_svc = (
+            " clock status: synchronized\n"
+            " clock stratum: 3\n"
+            " reference clock ID: 192.0.2.10\n"
+        )
+        diags: list[object] = []
+        parsed = parse_huawei_standard(
+            {"ntp": self._CLI_ERR, "ntp_service": ntp_svc},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        clock = parsed["clock"]
+        self.assertTrue(clock["ntp_synchronized"])
+        self.assertEqual(clock["ntp_detail"], "synchronized; stratum=3; ref=192.0.2.10")
+        ntp_diag = next(d for d in diags if getattr(d, "section", None) == "ntp")
+        self.assertEqual(getattr(ntp_diag, "status"), "ok")
+        self.assertEqual(getattr(ntp_diag, "fallback_fields"), ("ntp",))
+        self.assertIn("fallback_source_used", getattr(ntp_diag, "notes"))
+
+    def test_ntp_both_cli_rejected_clears_detail_and_records_cli_reject(self) -> None:
+        diags: list[object] = []
+        parsed = parse_huawei_standard(
+            {"ntp": self._CLI_ERR, "ntp_service": self._CLI_ERR},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        clock = parsed["clock"]
+        self.assertIsNone(clock["ntp_synchronized"])
+        self.assertIsNone(clock["ntp_detail"])
+        ntp_diag = next(d for d in diags if getattr(d, "section", None) == "ntp")
+        self.assertEqual(getattr(ntp_diag, "status"), "not_evaluated")
+        self.assertIn("cli_reject_in_raw", getattr(ntp_diag, "notes"))
+
+    def test_active_alarm_row_containing_no_alarm_is_preserved(self) -> None:
+        alarm_text = (
+            "A=Sequence, B=RootKindFlag(Independent|RootCause|nonRootCause)\n"
+            "----------------------------------------------------------------\n"
+            "1/Independent/2026-08-14 14:30:00/1234/4/hwPortFault/MAJOR/Port 1 has no alarm mask\n"
+        )
+        diags: list[object] = []
+        parsed = parse_huawei_standard(
+            {"alarm_active": alarm_text},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        alarms = parsed["alarms"]
+        self.assertEqual(alarms["active_count"], 1)
+        self.assertEqual(alarms["max_severity"], "MAJOR")
+        self.assertEqual(len(alarms["active_sample"]), 1)
+        alarm_diag = next(d for d in diags if getattr(d, "section", None) == "alarms")
+        self.assertEqual(getattr(alarm_diag, "status"), "ok")
+        self.assertEqual(getattr(alarm_diag, "parsed_count"), 1)
+        self.assertNotIn("explicit_no_alarm", getattr(alarm_diag, "notes"))
+
+    def test_standalone_no_alarm_notice_keeps_zero_and_explicit_no_alarm(self) -> None:
+        alarm_text = (
+            "----------------------------------------------------------------\n"
+            " NO alarm \n"
+        )
+        diags: list[object] = []
+        parsed = parse_huawei_standard(
+            {"alarm_active": alarm_text},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        alarms = parsed["alarms"]
+        self.assertEqual(alarms["active_count"], 0)
+        self.assertIsNone(alarms["max_severity"])
+        alarm_diag = next(d for d in diags if getattr(d, "section", None) == "alarms")
+        self.assertEqual(getattr(alarm_diag, "status"), "ok")
+        self.assertEqual(getattr(alarm_diag, "parsed_count"), 0)
+        self.assertIn("explicit_no_alarm", getattr(alarm_diag, "notes"))
+
+
 if __name__ == "__main__":
     unittest.main()

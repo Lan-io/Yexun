@@ -311,5 +311,102 @@ class TestCollectH3CStandardWiring(unittest.TestCase):
         self.assertTrue(by_name["alarm"]["ok"])
 
 
+class TestH3CFallbackGuards(unittest.TestCase):
+    """LAN-304 regressions: CLI-rejected primary fallback guards for H3C standard parser."""
+
+    _CLI_ERR = "% Unrecognized command found at '^' position.\n"
+
+    def test_irf_configuration_cli_rejected_falls_back_to_irf(self) -> None:
+        raw = _load_dev01_raw()
+        diags: list[object] = []
+        parsed = parse_h3c_standard(
+            {"irf_configuration": self._CLI_ERR, "irf": raw["irf_configuration"]},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        stack = parsed["stack"]
+        self.assertEqual(stack["stack_type"], "irf")
+        self.assertEqual(stack["raw_source"], "irf")
+        self.assertEqual(len(stack["members"]), 1)
+        stack_diag = next(d for d in diags if getattr(d, "section", None) == "stack")
+        self.assertEqual(getattr(stack_diag, "status"), "ok")
+        self.assertEqual(getattr(stack_diag, "fallback_fields"), ("stack",))
+        self.assertIn("fallback_source_used", getattr(stack_diag, "notes"))
+
+    def test_irf_both_cli_rejected_records_cli_reject(self) -> None:
+        diags: list[object] = []
+        parsed = parse_h3c_standard(
+            {"irf_configuration": self._CLI_ERR, "irf": self._CLI_ERR},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        self.assertIsNone(parsed["stack"]["stack_type"])
+        self.assertEqual(parsed["stack"]["members"], [])
+        stack_diag = next(d for d in diags if getattr(d, "section", None) == "stack")
+        self.assertEqual(getattr(stack_diag, "status"), "not_evaluated")
+        self.assertIn("cli_reject_in_raw", getattr(stack_diag, "notes"))
+
+    def test_power_cli_rejected_falls_back_to_power_supply(self) -> None:
+        raw = _load_dev01_raw()
+        diags: list[object] = []
+        parsed = parse_h3c_standard(
+            {"power": self._CLI_ERR, "power_supply": raw["power"]},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        power = parsed["environment"]["power"]
+        self.assertEqual(power["source"], "power_supply")
+        self.assertGreater(power["count"], 0)
+        power_diag = next(d for d in diags if getattr(d, "section", None) == "power")
+        self.assertEqual(getattr(power_diag, "status"), "ok")
+        self.assertEqual(getattr(power_diag, "fallback_fields"), ("power",))
+        self.assertIn("fallback_source_used", getattr(power_diag, "notes"))
+
+    def test_power_cli_rejected_with_blank_fallback_preserves_cli_reject_note(self) -> None:
+        diags: list[object] = []
+        parsed = parse_h3c_standard(
+            {"power": self._CLI_ERR, "power_supply": ""},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        self.assertEqual(parsed["environment"]["power"]["count"], 0)
+        power_diag = next(d for d in diags if getattr(d, "section", None) == "power")
+        self.assertEqual(getattr(power_diag, "status"), "not_evaluated")
+        self.assertIn("cli_reject_in_raw", getattr(power_diag, "notes"))
+
+    def test_ntp_cli_rejected_falls_back_to_ntp_service(self) -> None:
+        ntp_svc = (
+            " Clock status: synchronized\n"
+            " Clock stratum: 2\n"
+            " Reference clock ID: 192.0.2.20\n"
+        )
+        diags: list[object] = []
+        parsed = parse_h3c_standard(
+            {"ntp": self._CLI_ERR, "ntp_service": ntp_svc},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        clock = parsed["clock"]
+        self.assertTrue(clock["ntp_synchronized"])
+        self.assertEqual(clock["ntp_detail"], "synchronized; stratum=2; ref=192.0.2.20")
+        ntp_diag = next(d for d in diags if getattr(d, "section", None) == "ntp")
+        self.assertEqual(getattr(ntp_diag, "status"), "ok")
+        self.assertEqual(getattr(ntp_diag, "fallback_fields"), ("ntp",))
+        self.assertIn("fallback_source_used", getattr(ntp_diag, "notes"))
+
+    def test_ntp_both_cli_rejected_clears_detail_and_records_cli_reject(self) -> None:
+        diags: list[object] = []
+        parsed = parse_h3c_standard(
+            {"ntp": self._CLI_ERR, "ntp_service": self._CLI_ERR},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        self.assertIsNone(parsed["clock"]["ntp_synchronized"])
+        self.assertIsNone(parsed["clock"]["ntp_detail"])
+        ntp_diag = next(d for d in diags if getattr(d, "section", None) == "ntp")
+        self.assertEqual(getattr(ntp_diag, "status"), "not_evaluated")
+        self.assertIn("cli_reject_in_raw", getattr(ntp_diag, "notes"))
+
+
 if __name__ == "__main__":
     unittest.main()

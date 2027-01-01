@@ -478,5 +478,56 @@ class TestCollectDPtechStandardWiring(unittest.TestCase):
         self.assertFalse(clock["ntp_synchronized"])
 
 
+class TestDPtechFallbackGuards(unittest.TestCase):
+    """LAN-304 regressions: CLI-rejected primary fallback guards for DPtech power and fan."""
+
+    _CLI_ERR = "% Unrecognized command found at '^' position.\n"
+
+    def test_power_and_fan_cli_rejected_fall_back_to_environment(self) -> None:
+        raw = _load_dev05_raw()
+        diags: list[object] = []
+        parsed = parse_dptech_standard(
+            {
+                "power": self._CLI_ERR,
+                "fan": self._CLI_ERR,
+                "environment": raw["environment"],
+            },
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        power = parsed["environment"]["power"]
+        fans = parsed["environment"]["fans"]
+        self.assertEqual(power["source"], "environment")
+        self.assertGreater(power["count"], 0)
+        self.assertEqual(fans["source"], "environment")
+        self.assertGreater(fans["count"], 0)
+        power_diag = next(d for d in diags if getattr(d, "section", None) == "power")
+        fan_diag = next(d for d in diags if getattr(d, "section", None) == "fans")
+        self.assertEqual(getattr(power_diag, "status"), "ok")
+        self.assertEqual(getattr(power_diag, "fallback_fields"), ("power",))
+        self.assertIn("fallback_source_used", getattr(power_diag, "notes"))
+        self.assertEqual(getattr(fan_diag, "status"), "ok")
+        self.assertEqual(getattr(fan_diag, "fallback_fields"), ("fans",))
+        self.assertIn("fallback_source_used", getattr(fan_diag, "notes"))
+
+    def test_power_and_fan_cli_rejected_with_blank_environment_preserve_cli_reject_note(
+        self,
+    ) -> None:
+        diags: list[object] = []
+        parsed = parse_dptech_standard(
+            {"power": self._CLI_ERR, "fan": self._CLI_ERR, "environment": ""},
+            now=_NOW,
+            diagnostics=diags,  # type: ignore[arg-type]
+        )
+        self.assertEqual(parsed["environment"]["power"]["count"], 0)
+        self.assertEqual(parsed["environment"]["fans"]["count"], 0)
+        power_diag = next(d for d in diags if getattr(d, "section", None) == "power")
+        fan_diag = next(d for d in diags if getattr(d, "section", None) == "fans")
+        self.assertEqual(getattr(power_diag, "status"), "not_evaluated")
+        self.assertIn("cli_reject_in_raw", getattr(power_diag, "notes"))
+        self.assertEqual(getattr(fan_diag, "status"), "not_evaluated")
+        self.assertIn("cli_reject_in_raw", getattr(fan_diag, "notes"))
+
+
 if __name__ == "__main__":
     unittest.main()
