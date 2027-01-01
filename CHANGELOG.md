@@ -30,7 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### LAN-296: Enforce private/loopback IP allowlist in Q&A `local_host` (`0194357`, #324, 2027-01-01)
 
-- **Fixed** (`src/aion/assist/qa/engine.py`): replaced the `is_global` denylist and hostname fallback with an explicit literal IP allowlist (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `::1/128`, `fc00::/7`) after unwrapping `ipv4_mapped`, rejecting DNS hostnames and public/special ranges with `AssistRefused("not_local", ...)`.
+- **Fixed** (`src/aion/assist/qa/engine.py`): replaced the `is_global` denylist and hostname fallback with an explicit literal IP allowlist (IPv4/IPv6 loopback, RFC 1918 private IPv4, and IPv6 ULA) after unwrapping `ipv4_mapped`, rejecting DNS hostnames and public/special ranges with `AssistRefused("not_local", ...)`.
 - **Tests**: expanded `tests/test_lan206_qa.py`.
 
 ### LAN-295: Skip interface separator lines early and scope Huawei `admin_down` match (`094d6e7`, #325, 2027-01-01)
