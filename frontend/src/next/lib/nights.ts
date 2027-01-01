@@ -4,6 +4,7 @@
  * night without a report, because it only knows that the collection worked.
  */
 import type { MatrixCell, RiskNight, TimelinePayload } from "../../api/types";
+import { monthDay } from "./dates.ts";
 
 export type Night =
   | "p0"
@@ -116,6 +117,13 @@ export function riskBand(nights: readonly RiskNight[], device: readonly Night[],
     if (code === "collect_fail") return severity === "P0" ? "failed-p0" : "failed";
     return LEVEL[severity ?? ""] ?? "unrated";
   });
+}
+
+/** Tooltip title for one night column; omits the date prefix when absent (no literal ``undefined``). */
+export function nightTitle(day: string | null | undefined, night: Night, single = false): string {
+  const label = monthDay(day);
+  const text = nightText(night, single);
+  return label ? `${label} ${text}` : text;
 }
 
 /** The text a screen reader gets instead of the columns. ``when`` is 「昨夜」 or a date. */

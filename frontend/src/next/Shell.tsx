@@ -157,6 +157,22 @@ function Help({ menu = false, named = false }: { menu?: boolean; named?: boolean
     if (box.current?.open) box.current.open = false;
     setOpen(false);
   }, [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const node = box.current;
+      if (!node || !node.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      node.open = false;
+      node.removeAttribute("data-popup");
+      setOpen(false);
+      node.querySelector("summary")?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
   return (
     <details
       className={menu ? "menu-help" : "rail-help"}

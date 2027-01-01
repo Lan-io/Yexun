@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bandsOf, bandText, deviceNights, nightText } from "../src/next/lib/nights.ts";
+import { bandsOf, bandText, deviceNights, nightText, nightTitle } from "../src/next/lib/nights.ts";
+import { monthDay } from "../src/next/lib/dates.ts";
 
 const DAYS = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"];
 const night = (date, has_analysis = true, data_present = true) => ({ date, has_analysis, data_present });
@@ -92,4 +93,15 @@ test("the text alternative names the newest night", () => {
   assert.equal(bandText(["p1", "no-report"], "12月16日"), "近 2 夜，12月16日没有简报");
   assert.equal(bandText(["p1"], "昨夜", true), "近 1 夜，昨夜P1，已挂起");
   assert.equal(bandText([], "昨夜"), "没有数据");
+});
+
+test("nightTitle and monthDay never emit literal undefined for missing dates", () => {
+  assert.equal(monthDay(undefined), "");
+  assert.equal(monthDay(null), "");
+  assert.equal(monthDay(""), "");
+  assert.equal(monthDay("2027-01-01"), "1月1日");
+  assert.equal(nightTitle("2027-01-01", "p1"), "1月1日 P1");
+  assert.equal(nightTitle(undefined, "p1"), "P1");
+  assert.equal(nightTitle(null, "ok", true), "没有这条风险");
+  assert.equal(nightTitle("", "p2"), "P2");
 });

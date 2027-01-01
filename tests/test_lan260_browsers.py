@@ -1178,6 +1178,11 @@ def test_lan287_rail_labels_and_pages_fit(window: Any) -> None:
         expect(sheet).to_contain_text("橙灯只表示昨夜待处理")
         expect(sheet).to_contain_text("j")
         expect(sheet).to_contain_text("k")
+        page.keyboard.press("Escape")
+        expect(sheet).to_be_hidden()
+        expect(summary).to_be_focused()
+        _key_open(page, summary)
+        expect(sheet).to_be_visible()
         _key_open(page, summary)
         expect(sheet).to_be_hidden()
 

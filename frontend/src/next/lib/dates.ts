@@ -32,7 +32,8 @@ export function addDays(ymd: string, count: number): string {
   return new Date(Date.parse(`${ymd}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
 }
 
-export function monthDay(ymd: string): string {
+export function monthDay(ymd: string | null | undefined): string {
+  if (typeof ymd !== "string" || !ymd) return "";
   const p = parseYmd(ymd);
   return p ? `${p.month}月${p.day}日` : ymd;
 }

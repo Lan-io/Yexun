@@ -26,5 +26,10 @@ export function Roll({ value, quick = false }: { value: number; quick?: boolean 
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [value, quick]);
-  return <>{shown}</>;
+  return (
+    <>
+      <span aria-hidden="true">{shown}</span>
+      <span className="sr">{value}</span>
+    </>
+  );
 }
