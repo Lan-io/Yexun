@@ -20,7 +20,12 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from aion.paths import backups_device_file
+from aion.paths import (
+    backups_device_file,
+    is_within_root,
+    safe_is_dir,
+    safe_is_symlink,
+)
 
 DEFAULT_MAX_BACKUP_BYTES = 4 * 1024 * 1024
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -161,15 +166,17 @@ def _parse_day_dir(name: str) -> date | None:
 def list_backup_dates_before(root: Path, before: date) -> list[date]:
     """ISO date dirs under backups/ strictly older than ``before``, newest first."""
     base = root / "backups"
-    if not base.is_dir():
+    if safe_is_symlink(base) or not safe_is_dir(base) or not is_within_root(base, root):
         return []
     found: list[date] = []
     try:
-        names = [p.name for p in base.iterdir() if p.is_dir()]
+        entries = list(base.iterdir())
     except OSError:
         return []
-    for name in names:
-        parsed = _parse_day_dir(name)
+    for entry in entries:
+        if safe_is_symlink(entry) or not safe_is_dir(entry) or not is_within_root(entry, base):
+            continue
+        parsed = _parse_day_dir(entry.name)
         if parsed is not None and parsed < before:
             found.append(parsed)
     found.sort(reverse=True)
@@ -211,7 +218,11 @@ def probe_and_read_safe_backup_bytes(
         return "invalid", None
     candidate = backups_device_file(device_id, day, root)
     try:
-        if candidate.is_symlink() or candidate.parent.is_symlink():
+        if (
+            safe_is_symlink(root / "backups")
+            or candidate.is_symlink()
+            or candidate.parent.is_symlink()
+        ):
             return "invalid", None
         lstat_res = os.lstat(candidate)
     except FileNotFoundError:
@@ -323,11 +334,11 @@ def find_previous_cfg(
     root: Path,
     dated_dirs: list[date],
 ) -> tuple[date, Path] | None:
-    """First older backup day that has a non-empty ``<id>.cfg``."""
+    """First older backup day that has a safe, non-empty ``<id>.cfg``."""
     for prev in dated_dirs:
-        path = backups_device_file(device_id, prev, root)
-        if _cfg_nonempty(path):
-            return prev, path
+        status, _raw = probe_and_read_safe_backup_bytes(root, prev, device_id)
+        if status == "ok":
+            return prev, backups_device_file(device_id, prev, root)
     return None
 
 
@@ -407,23 +418,28 @@ def assess_device(
         record.backup_status = STATUS_MISSING
         return
 
-    today_path = backups_device_file(record.device_id, day, root)
-    today_text = _read_cfg_text(today_path)
-    if today_text is None:
+    today_status, today_bytes = probe_and_read_safe_backup_bytes(
+        root, day, record.device_id
+    )
+    if today_status != "ok" or today_bytes is None:
         record.backup_status = STATUS_PRESENT
         return
+    today_text = today_bytes.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
 
-    previous = find_previous_cfg(record.device_id, root=root, dated_dirs=dated_dirs)
-    if previous is None:
+    prev_day: date | None = None
+    prev_text: str | None = None
+    for candidate_day in dated_dirs:
+        prev_status, prev_bytes = probe_and_read_safe_backup_bytes(
+            root, candidate_day, record.device_id
+        )
+        if prev_status == "ok" and prev_bytes is not None:
+            prev_day = candidate_day
+            prev_text = prev_bytes.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+            break
+    if prev_day is None or prev_text is None:
         record.backup_status = STATUS_PRESENT
         return
-    prev_day, prev_path = previous
     record.backup_previous_date = prev_day.isoformat()
-    prev_text = _read_cfg_text(prev_path)
-    if prev_text is None:
-        record.backup_status = STATUS_PRESENT
-        record.backup_previous_date = None
-        return
     if prev_text == today_text:
         record.backup_status = STATUS_UNCHANGED
         return

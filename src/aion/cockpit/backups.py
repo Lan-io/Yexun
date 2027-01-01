@@ -34,6 +34,7 @@ from aion.paths import (
     cockpit_index_file,
     daily_analysis_file,
     is_demo_root,
+    safe_is_file,
 )
 
 MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
@@ -90,7 +91,7 @@ def default_month(root: Path, today: date) -> date:
 
     analysed = [
         d for d in _date_dir_names(root / "reports")
-        if (root / "reports" / d / "analysis.json").is_file()
+        if safe_is_file(root / "reports" / d / "analysis.json")
     ]
     latest = first_day(analysed) or first_day(_date_dir_names(root / "data"))
     return (latest or today).replace(day=1)
@@ -311,7 +312,7 @@ def _analysis_by_day(
     out: dict[str, dict[str, dict[str, Any]] | None] = {}
     for day in days:
         key = day.isoformat()
-        on_disk = daily_analysis_file(day, root).is_file()
+        on_disk = safe_is_file(daily_analysis_file(day, root))
         if not on_disk:
             out[key] = None
             continue

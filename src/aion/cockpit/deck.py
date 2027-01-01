@@ -86,6 +86,8 @@ from aion.paths import (
     read_demo_manifest,
     registration_xlsx_file,
     reports_day_dir,
+    safe_is_dir,
+    safe_is_file,
 )
 from aion.quality import load_day_quality
 from aion.quality.contracts import (
@@ -209,7 +211,7 @@ _SEV_RANK = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 
 def _load_json(path: Path) -> Any:
-    if not path.is_file():
+    if not safe_is_file(path):
         return None
     try:
         with path.open("r", encoding="utf-8") as fh:
@@ -289,9 +291,9 @@ def load_inventory_full(
 ) -> list[dict[str, Any]]:
     path = inventory_file(root)
     # A sanitized demo root never falls back to the program root's real inventory.
-    if not path.is_file() and program_root is not None and not is_demo_root(root):
+    if not safe_is_file(path) and program_root is not None and not is_demo_root(root):
         alt = inventory_file(Path(program_root))
-        if alt.is_file():
+        if safe_is_file(alt):
             path = alt
     try:
         rows = load_inventory(path)
@@ -304,7 +306,7 @@ def load_inventory_full(
 
 
 def _date_dirs(base: Path) -> set[str]:
-    if not base.is_dir():
+    if not safe_is_dir(base):
         return set()
     out: set[str] = set()
     try:
@@ -345,9 +347,9 @@ def list_available_days(root: Path) -> dict[str, Any]:
                 "data_present": key in data_days,
                 "reports_present": key in report_days,
                 "device_count": device_count,
-                "has_analysis": daily_analysis_file(day, root).is_file(),
-                "has_daily_inspection_html": daily_inspection_html_file(day, root).is_file(),
-                "has_registration_xlsx": registration_xlsx_file(day, root).is_file(),
+                "has_analysis": safe_is_file(daily_analysis_file(day, root)),
+                "has_daily_inspection_html": safe_is_file(daily_inspection_html_file(day, root)),
+                "has_registration_xlsx": safe_is_file(registration_xlsx_file(day, root)),
                 "withheld_exports": sorted(
                     name
                     for name, listed in withheld_map.items()
@@ -394,7 +396,7 @@ def _device_files(root: Path, day: date, device_id: str) -> dict[str, Any]:
         if legacy.get("profile") == "standard":
             standard = legacy
     files["meta_standard"] = standard
-    files["present"] = base.is_dir()
+    files["present"] = safe_is_dir(base)
     return files
 
 
@@ -825,7 +827,7 @@ def _disk_device_day_metrics(
 ) -> tuple[bool, dict[str, Any], dict[str, Any]]:
     """Read one day's point fields and metric row for ``device_id`` directly from disk."""
     base = data_device_dir(device_id, day, root)
-    present = base.is_dir()
+    present = safe_is_dir(base)
     resources = _obj(_load_json(base / "resources.json")) if present else {}
     env = _obj(_load_json(base / "environment.json")) if present else {}
     iface = _obj(_load_json(base / "interfaces.json")) if present else {}
@@ -1178,7 +1180,7 @@ def _sqlite_device_point(
     ):
         present = True
     else:
-        present = data_device_dir(device_id, day, root).is_dir()
+        present = safe_is_dir(data_device_dir(device_id, day, root))
 
     m = metric_row if (present and metric_row is not None) else {}
     return {
@@ -1993,8 +1995,8 @@ def assemble_timeline(
         analysis = load_analysis(root, day)
         point: dict[str, Any] = {
             "date": day.isoformat(),
-            "data_present": data_day_dir(day, root).is_dir(),
-            "reports_present": reports_day_dir(day, root).is_dir(),
+            "data_present": safe_is_dir(data_day_dir(day, root)),
+            "reports_present": safe_is_dir(reports_day_dir(day, root)),
             "has_analysis": analysis is not None,
         }
         if analysis is not None:

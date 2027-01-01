@@ -37,6 +37,8 @@ from aion.paths import (
     data_day_dir,
     registration_xlsx_file,
     reports_day_dir,
+    safe_is_dir,
+    safe_is_file,
 )
 
 _HIGH_RISK = frozenset({"P0", "P1", "P2"})
@@ -110,7 +112,7 @@ def _as_float(value: Any) -> float | None:
 
 
 def _load_json_object(path: Path) -> dict[str, Any] | None:
-    if not path.is_file():
+    if not safe_is_file(path):
         return None
     try:
         with path.open("r", encoding="utf-8") as fh:
@@ -125,9 +127,9 @@ def load_inventory_meta(
 ) -> list[dict[str, Any]]:
     path = inventory_file(root)
     # A sanitized demo root never falls back to the program root's real inventory.
-    if not path.is_file() and program_root is not None and not is_demo_root(root):
+    if not safe_is_file(path) and program_root is not None and not is_demo_root(root):
         alt = inventory_file(Path(program_root))
-        if alt.is_file():
+        if safe_is_file(alt):
             path = alt
     try:
         rows = load_inventory(path)
@@ -440,10 +442,10 @@ def assemble_day(
     load_details: bool = False,
 ) -> DaySummary:
     day_key = day.isoformat()
-    data_present = data_day_dir(day, root).is_dir()
-    reports_present = reports_day_dir(day, root).is_dir()
-    html_present = daily_inspection_html_file(day, root).is_file()
-    xlsx_present = registration_xlsx_file(day, root).is_file()
+    data_present = safe_is_dir(data_day_dir(day, root))
+    reports_present = safe_is_dir(reports_day_dir(day, root))
+    html_present = safe_is_file(daily_inspection_html_file(day, root))
+    xlsx_present = safe_is_file(registration_xlsx_file(day, root))
     inv = (
         inventory
         if inventory is not None
@@ -595,7 +597,7 @@ def assemble_day(
         }
 
     analysis_corrupted = (
-        daily_analysis_file(day, root).is_file()
+        safe_is_file(daily_analysis_file(day, root))
         or (day_row is not None and day_row.get("has_analysis_json") == 1)
     ) and not has_analysis
 
@@ -725,11 +727,19 @@ def _seen_before(root: Path, conn: sqlite3.Connection | None, start: date, devic
         )
         found = {str(row[0]) for row in rows} & device_ids
     data = root / "data"
-    nights = sorted((p for p in data.iterdir() if len(p.name) == 10 and p.name < first), reverse=True) if data.is_dir() else []
+    nights: list[Path] = []
+    if safe_is_dir(data):
+        try:
+            nights = sorted(
+                (p for p in data.iterdir() if len(p.name) == 10 and p.name < first),
+                reverse=True,
+            )
+        except OSError:
+            nights = []
     for night in nights:
         if found == device_ids:
             break
-        found |= {device_id for device_id in device_ids - found if (night / device_id).is_dir()}
+        found |= {device_id for device_id in device_ids - found if safe_is_dir(night / device_id)}
     return found
 
 

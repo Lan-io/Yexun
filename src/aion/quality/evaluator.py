@@ -43,6 +43,8 @@ from aion.paths import (
     meta_profile_file,
     parse_diagnostics_file,
     raw_device_dir,
+    safe_is_dir,
+    safe_is_file,
     summary_profile_file,
 )
 from aion.quality.contracts import (
@@ -97,7 +99,7 @@ def _clean_text(value: Any) -> str | None:
 
 def _load_json_checked(path: Path) -> tuple[bool, Any | None]:
     """Return ``(file_exists, parsed_json_or_None)`` without raising on bad JSON."""
-    if not path.is_file():
+    if not safe_is_file(path):
         return False, None
     try:
         with path.open("r", encoding="utf-8") as fh:
@@ -110,11 +112,11 @@ def _load_inventory_rows(
     root: Path, program_root: Path | None = None
 ) -> list[dict[str, Any]]:
     path = inventory_file(root)
-    if not path.is_file() and program_root is not None and not is_demo_root(root):
+    if not safe_is_file(path) and program_root is not None and not is_demo_root(root):
         alt = inventory_file(Path(program_root))
-        if alt.is_file():
+        if safe_is_file(alt):
             path = alt
-    if not path.is_file():
+    if not safe_is_file(path):
         return []
     try:
         rows = load_inventory(path)
@@ -524,7 +526,7 @@ def _eval_output_completeness(
         )
 
     raw_dir = raw_device_dir(device_id, day, root)
-    if not raw_dir.is_dir():
+    if not safe_is_dir(raw_dir):
         n = len(ok_cmds)
         return _dim_base(
             numerator=0,
@@ -559,7 +561,7 @@ def _eval_output_completeness(
         truncated = cmd.get("truncated") is True
         raw_file = raw_dir / command_to_filename(cmd_text)
         file_size: int | None = None
-        if raw_file.is_file():
+        if safe_is_file(raw_file):
             try:
                 file_size = raw_file.stat().st_size
             except OSError:
@@ -597,9 +599,9 @@ def _eval_output_completeness(
 
 
 def _has_profile_data_files(device_dir: Path, profile: str) -> bool:
-    if not device_dir.is_dir():
+    if not safe_is_dir(device_dir):
         return False
-    return any((device_dir / fname).is_file() for fname in _PROFILE_DATA_FILES.get(profile, ()))
+    return any(safe_is_file(device_dir / fname) for fname in _PROFILE_DATA_FILES.get(profile, ()))
 
 
 def _meta_has_ok_command(meta: Mapping[str, Any] | None) -> bool:
@@ -1238,10 +1240,10 @@ def _ordered_device_ids(
     for profile in PROFILES:
         for dev_id in sorted(summaries.get(profile, {})):
             _add(dev_id)
-    if day_dir.is_dir():
+    if safe_is_dir(day_dir):
         try:
             children = sorted(
-                (p.name for p in day_dir.iterdir() if p.is_dir() and not p.name.startswith(".")),
+                (p.name for p in day_dir.iterdir() if safe_is_dir(p) and not p.name.startswith(".")),
             )
         except OSError:
             children = []

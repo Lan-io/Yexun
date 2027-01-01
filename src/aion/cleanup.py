@@ -29,7 +29,13 @@ from aion.cockpit.index import (
     prune_index_days,
 )
 from aion.config import ConfigError, load_settings, resolve_data_root
-from aion.paths import cockpit_index_file
+from aion.paths import (
+    cockpit_index_file,
+    is_within_root,
+    safe_is_dir,
+    safe_is_file,
+    safe_is_symlink,
+)
 
 # Default keep window in days (inclusive of date-ref via age >= retain).
 DEFAULT_RETENTION_DAYS: dict[str, int] = {
@@ -151,15 +157,40 @@ def _parse_name_date(name: str) -> date | None:
         return None
 
 
+def _is_safe_cleanup_path(path: Path, root: Path) -> bool:
+    """Return ``True`` only if ``path`` has no symlink components under ``root`` and resolves inside ``root``."""
+    if safe_is_symlink(path) or not is_within_root(path, root):
+        return False
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        try:
+            rel = path.resolve().relative_to(root.resolve())
+        except (OSError, RuntimeError, ValueError):
+            return False
+    if not rel.parts or ".." in rel.parts:
+        return False
+    cur = root
+    for part in rel.parts:
+        cur = cur / part
+        if safe_is_symlink(cur):
+            return False
+    return True
+
+
 def iter_candidates(root: Path, target: str) -> Iterable[tuple[Path, date]]:
     base = root / target
-    if not base.is_dir():
+    if safe_is_symlink(base) or not safe_is_dir(base) or not is_within_root(base, root):
+        return
+    try:
+        children = sorted(base.iterdir(), key=lambda p: p.name)
+    except OSError:
         return
     if target in _DIR_TARGETS:
-        for child in sorted(base.iterdir(), key=lambda p: p.name):
-            if child.name == ".gitkeep":
+        for child in children:
+            if child.name == ".gitkeep" or safe_is_symlink(child):
                 continue
-            if not child.is_dir():
+            if not safe_is_dir(child) or not is_within_root(child, base):
                 continue
             item_date = _parse_dir_date(child.name)
             if item_date is None:
@@ -167,15 +198,17 @@ def iter_candidates(root: Path, target: str) -> Iterable[tuple[Path, date]]:
             yield child, item_date
         return
     # logs: dated files, plus YYYY-MM-DD directories if any
-    for child in sorted(base.iterdir(), key=lambda p: p.name):
-        if child.name == ".gitkeep":
+    for child in children:
+        if child.name == ".gitkeep" or safe_is_symlink(child):
             continue
-        if child.is_dir():
+        if not is_within_root(child, base):
+            continue
+        if safe_is_dir(child):
             item_date = _parse_dir_date(child.name)
             if item_date is not None:
                 yield child, item_date
             continue
-        if not child.is_file():
+        if not safe_is_file(child):
             continue
         item_date = _parse_name_date(child.name)
         if item_date is None:
@@ -239,12 +272,24 @@ def _apply_cleanup(
     failed: list[Path] = []
     for item in items:
         label = _rel(root, item.path)
+        if not _is_safe_cleanup_path(item.path, root):
+            print(
+                f"[skip] {label} unsafe path (symlink or outside root)",
+                file=sys.stderr,
+            )
+            continue
         if dry_run:
             print(
                 f"[dry-run] {label} age={item.age_days}d retain={item.retain_days}d"
             )
             continue
         try:
+            if not _is_safe_cleanup_path(item.path, root):
+                print(
+                    f"[skip] {label} unsafe path (symlink or outside root)",
+                    file=sys.stderr,
+                )
+                continue
             if item.path.is_dir():
                 shutil.rmtree(item.path)
             else:
@@ -258,11 +303,7 @@ def _apply_cleanup(
     return removed, failed
 
 
-def _safe_is_symlink(path: Path) -> bool:
-    try:
-        return path.is_symlink()
-    except OSError:
-        return True
+_safe_is_symlink = safe_is_symlink
 
 
 def _load_queue_state(path: Path) -> str | None:

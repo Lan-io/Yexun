@@ -115,8 +115,51 @@ def demo_manifest_file(root: Path) -> Path:
     return root / DEMO_MANIFEST
 
 
+def safe_is_dir(path: Path) -> bool:
+    """Return ``True`` if ``path`` is a directory, or ``False`` on ``OSError``."""
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def safe_is_file(path: Path) -> bool:
+    """Return ``True`` if ``path`` is a regular file, or ``False`` on ``OSError``."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
+def safe_is_symlink(path: Path) -> bool:
+    """Return ``True`` if ``path`` is a symlink; fail closed (``True``) on ``OSError``."""
+    try:
+        return path.is_symlink()
+    except OSError:
+        return True
+
+
+def is_within_root(path: Path, root: Path, *, allow_root: bool = False) -> bool:
+    """Return ``True`` if ``path`` resolves inside ``root``.
+
+    By default ``path`` must be strictly beneath ``root`` (``allow_root=False``).
+    Fails closed (``False``) on ``OSError`` or symlink-loop ``RuntimeError``.
+    """
+    try:
+        resolved_root = root.resolve()
+        resolved_path = path.resolve()
+    except (OSError, RuntimeError):
+        return False
+    if not allow_root and resolved_path == resolved_root:
+        return False
+    return resolved_path.is_relative_to(resolved_root)
+
+
 def is_demo_root(root: Path) -> bool:
-    return demo_manifest_file(root).exists()
+    try:
+        return demo_manifest_file(root).exists()
+    except OSError:
+        return False
 
 
 def read_demo_manifest(root: Path) -> dict[str, Any] | None:
@@ -126,7 +169,7 @@ def read_demo_manifest(root: Path) -> dict[str, Any] | None:
     to the program root's real inventory.
     """
     path = demo_manifest_file(root)
-    if not path.is_file():
+    if not safe_is_file(path):
         return None
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
