@@ -484,6 +484,74 @@ class TestLan132PagerErase(unittest.TestCase):
         self.assertEqual(screen.render(), _terminal_visible("".join(parts)))
         self.assertEqual(_terminal_visible("ABCD\b\bXY"), "ABXY")
 
+    def test_decode_incoming_and_screen_cr_erased_pager(self) -> None:
+        raw = b"line1\r\n---- More ----\r              \rline2\r\n"
+        channel = _FakeChannel([])
+        client = _client(channel)
+        screen = _Screen()
+        decoded = client._decode_incoming(raw)
+        screen.feed(decoded)
+        self.assertEqual(screen.render(), "line1\nline2\n")
+        self.assertNotIn("More", screen.render())
+
+        # Split across chunks at bare CR and CRLF boundaries.
+        split_client = _client(_FakeChannel([]))
+        split_screen = _Screen()
+        for chunk in (
+            b"line1\r",
+            b"\n---- More ----",
+            b"\r      ",
+            b"        \rline2\r\n",
+        ):
+            split_screen.feed(split_client._decode_incoming(chunk))
+        self.assertEqual(split_screen.render(), "line1\nline2\n")
+
+        # End-to-end SSHClient.run() cleans CR-erased pager without sending space.
+        clock = _Clock()
+        run_channel = _TimedChannel(clock)
+        run_channel.replies[b"display version\n"] = [
+            (0.0, b"display version\r\n" + raw + _PROMPT.encode() + b"\r\n")
+        ]
+        run_client = _client(run_channel)  # type: ignore[arg-type]
+        with (
+            patch("aion.ssh.client.time.time", clock.time),
+            patch("aion.ssh.client.time.sleep", clock.sleep),
+        ):
+            out = run_client.run("display version", timeout=1.0)
+        self.assertEqual(out, "line1\nline2\n")
+        self.assertEqual(run_channel.sent, [b"display version\n"])
+
+    def test_decode_incoming_and_screen_csi_k_erase_modes(self) -> None:
+        client = _client(_FakeChannel([]))
+
+        # CSI 2K: erase entire line.
+        screen_2k = _Screen()
+        screen_2k.feed(
+            client._decode_incoming(b"line1\r\n---- More ----\x1b[2K\rline2\r\n")
+        )
+        self.assertEqual(screen_2k.render(), "line1\nline2\n")
+        self.assertNotIn("More", screen_2k.render())
+
+        # CSI 1K: erase start of line through cursor (inclusive).
+        screen_1k_mid = _Screen()
+        screen_1k_mid.feed(client._decode_incoming(b"abcdef\x1b[4D\x1b[1K"))
+        self.assertEqual(screen_1k_mid.render(), "   def")
+
+        screen_1k_end = _Screen()
+        screen_1k_end.feed(
+            client._decode_incoming(b"---- More ----\x1b[1K\rline2\r\n")
+        )
+        self.assertEqual(screen_1k_end.render(), "line2\n")
+
+        # CSI K / CSI 0K: erase cursor to end of line.
+        screen_0k = _Screen()
+        screen_0k.feed(client._decode_incoming(b"abcdef\x1b[3D\x1b[0K"))
+        self.assertEqual(screen_0k.render(), "abc")
+
+        screen_default_k = _Screen()
+        screen_default_k.feed(client._decode_incoming(b"abcdef\x1b[3D\x1b[K"))
+        self.assertEqual(screen_default_k.render(), "abc")
+
     def test_many_slow_chunks_feed_only_the_new_text(self) -> None:
         import aion.ssh.client as ssh_client
 
@@ -668,6 +736,62 @@ class TestLan172SessionState(unittest.TestCase):
             out = client.run("cmd2", timeout=1.0)
         self.assertIn("result two", out)
         self.assertNotIn("late tail", out)
+
+    def test_max_more_pages_sets_resync_attaches_partial_and_resyncs_next_run(self) -> None:
+        clock = _Clock()
+        channel = _TimedChannel(clock)
+        channel.replies[b"cmd1\n"] = [(0.0, b"cmd1\npage-one\n---- More ----")]
+        channel.replies[b" "] = [(0.0, b"page-two\n---- More ----")]
+        channel.replies[b"cmd2\n"] = [(0.0, b"cmd2\nresult two\n" + _PROMPT.encode())]
+        client = _client(channel)  # type: ignore[arg-type]
+        client.max_more_pages = 1
+
+        with (
+            patch("aion.ssh.client.time.time", clock.time),
+            patch("aion.ssh.client.time.sleep", clock.sleep),
+        ):
+            with self.assertRaises(SSHError) as ctx:
+                client.run("cmd1", timeout=1.0)
+            self.assertTrue(ctx.exception.truncated)
+            self.assertIn("Exceeded max More pages", str(ctx.exception))
+            self.assertIsNotNone(ctx.exception.partial)
+            self.assertIn("page-one", ctx.exception.partial or "")
+            self.assertIn("page-two", ctx.exception.partial or "")
+            self.assertTrue(client._resync_needed)
+
+            # Device finishes stale command and returns to prompt before cmd2.
+            channel.add(clock.t + 0.1, b"stale-tail\n" + _PROMPT.encode())
+            out = client.run("cmd2", timeout=1.0)
+
+        self.assertFalse(client._resync_needed)
+        self.assertEqual(out, "result two\n")
+        self.assertNotIn("stale-tail", out)
+        self.assertEqual(channel.sent, [b"cmd1\n", b" ", b"cmd2\n"])
+
+    def test_failed_resync_keeps_resync_needed_true(self) -> None:
+        clock = _Clock()
+        channel = _TimedChannel(clock)
+        channel.replies[b"cmd1\n"] = [(0.0, b"cmd1\npage-one\n---- More ----")]
+        channel.replies[b" "] = [(0.0, b"page-two\n---- More ----")]
+        client = _client(channel)  # type: ignore[arg-type]
+        client.max_more_pages = 1
+
+        with (
+            patch("aion.ssh.client.time.time", clock.time),
+            patch("aion.ssh.client.time.sleep", clock.sleep),
+        ):
+            with self.assertRaises(SSHError):
+                client.run("cmd1", timeout=1.0)
+            self.assertTrue(client._resync_needed)
+
+            # No prompt arrives during resync: run() fails without sending cmd2
+            # and must keep _resync_needed == True.
+            with self.assertRaises(SSHError) as resync_ctx:
+                client.run("cmd2", timeout=0.3)
+
+        self.assertIn("still busy", str(resync_ctx.exception))
+        self.assertTrue(client._resync_needed)
+        self.assertNotIn(b"cmd2\n", channel.sent)
 
 
 if __name__ == "__main__":

@@ -75,6 +75,39 @@ def _is_key_or_auth_ssh_error(exc: SSHError) -> bool:
     )
 
 
+def _is_fatal_channel_error(
+    channel: paramiko.Channel | None, exc: SSHError
+) -> bool:
+    """True when an SSHError indicates a closed channel or fatal transport failure."""
+    if channel is None or channel.closed or getattr(channel, "eof_received", False):
+        return True
+    if hasattr(channel, "get_transport"):
+        transport = channel.get_transport()
+        if transport is not None and not transport.is_active():
+            return True
+    cause = exc.__cause__
+    if cause is not None and cause is not exc:
+        if isinstance(cause, SSHError) and _is_fatal_channel_error(channel, cause):
+            return True
+        if isinstance(cause, (paramiko.SSHException, EOFError)):
+            return True
+        if isinstance(cause, OSError) and not isinstance(
+            cause, (TimeoutError, socket.timeout)
+        ):
+            return True
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in (
+            "not connected",
+            "channel closed",
+            "channel send failed",
+            "socket is closed",
+            "transport",
+        )
+    )
+
+
 def _is_retryable_connect_error(exc: BaseException) -> bool:
     """Network-class connect failures may retry; auth/key failures must not.
 
@@ -639,6 +672,7 @@ class SSHClient:
         self._client = client
         self._channel = channel
         self._recv_buffer = ""
+        self._resync_needed = False
         self._reset_decoder()
 
         # Drain banner / initial prompt
@@ -651,7 +685,9 @@ class SSHClient:
         for paging_cmd in _DISABLE_PAGING_COMMANDS:
             try:
                 out = self.run(paging_cmd, timeout=15)
-            except SSHError:
+            except SSHError as exc:
+                if _is_fatal_channel_error(self._channel, exc):
+                    raise
                 continue
             if paging_disable_rejected(out):
                 continue
@@ -672,6 +708,7 @@ class SSHClient:
             self._client = None
         self._flush_decoder()
         self._recv_buffer = ""
+        self._resync_needed = False
 
     def _reset_decoder(self) -> None:
         self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
@@ -692,7 +729,7 @@ class SSHClient:
             self._reset_decoder()
         assert self._decoder is not None
         text = self._decoder.decode(chunk, final)
-        return text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")
+        return text.replace("\r\n", "\n").replace("\x00", "")
 
     def run(self, command: str, *, timeout: float | None = None) -> str:
         """
@@ -706,7 +743,6 @@ class SSHClient:
         cmd_timeout = self.command_timeout if timeout is None else timeout
 
         if self._resync_needed:
-            self._resync_needed = False
             try:
                 self._read_until_prompt(timeout=cmd_timeout)
             except SSHError as exc:
@@ -715,6 +751,7 @@ class SSHClient:
                     f"command; not sending {command.strip()!r} so its output is not "
                     f"misattributed ({exc})"
                 ) from exc
+            self._resync_needed = False
 
         # Discard residual bytes so they are not prepended to this command.
         self._drain_channel(quiet_ms=50)
@@ -853,18 +890,27 @@ class SSHClient:
             if consumed is not None:
                 more_count += 1
                 if more_count > self.max_more_pages:
+                    self._resync_needed = True
                     raise SSHError(
                         f"Exceeded max More pages ({self.max_more_pages}) on {self.host}",
+                        partial=collected,
                         truncated=True,
                     )
                 collected = consumed
                 screen.reset_from_visible(collected)
                 try:
                     self._send_bytes(b" ")
-                except SSHError:
+                except SSHError as exc:
+                    self._resync_needed = True
+                    if exc.partial is None:
+                        exc.partial = collected
                     raise
                 except Exception as exc:  # noqa: BLE001
-                    raise SSHError(f"Failed to send page-continue space: {exc}") from exc
+                    self._resync_needed = True
+                    raise SSHError(
+                        f"Failed to send page-continue space: {exc}",
+                        partial=collected,
+                    ) from exc
                 last_data_at = time.time()
                 last_more_at = last_data_at
                 last_page_nudge_at = last_data_at
@@ -899,11 +945,16 @@ class SSHClient:
             ):
                 try:
                     self._send_bytes(b" ")
-                except SSHError:
+                except SSHError as exc:
+                    self._resync_needed = True
+                    if exc.partial is None:
+                        exc.partial = collected
                     raise
                 except Exception as exc:  # noqa: BLE001
+                    self._resync_needed = True
                     raise SSHError(
-                        f"Failed to send page-nudge space: {exc}"
+                        f"Failed to send page-nudge space: {exc}",
+                        partial=collected,
                     ) from exc
                 more_count += 1
                 last_page_nudge_at = time.time()
@@ -986,6 +1037,13 @@ def _csi_count(params: str) -> int:
     return min(value, _PTY_WIDTH)
 
 
+def _csi_erase_mode(params: str) -> int:
+    """VT100 mode for CSI Ps K (EL). Empty or 0 means cursor to end of line."""
+    part = params.split(";", 1)[0]
+    digits = "".join(ch for ch in part if ch.isdigit())[:6]
+    return int(digits) if digits else 0
+
+
 class _Screen:
     """Visible terminal cells. ``feed`` applies only the new text.
 
@@ -1022,7 +1080,7 @@ class _Screen:
 
     def render(self) -> str:
         if self._visible is None:
-            self._visible = "\n".join("".join(row) for row in self.rows)
+            self._visible = "\n".join("".join(row).rstrip(" ") for row in self.rows)
         return self._visible
 
     def tail(self, limit: int) -> str:
@@ -1104,8 +1162,19 @@ class _Screen:
                     col = max(0, col - _csi_count(params))
                 elif final == "C":
                     col = min(_PTY_WIDTH * 4, col + _csi_count(params))
-                elif final == "K" and col < len(rows[-1]):
-                    del rows[-1][col:]
+                elif final == "K":
+                    mode = _csi_erase_mode(params)
+                    row = rows[-1]
+                    if mode == 2:
+                        row.clear()
+                    elif mode == 1:
+                        if col >= len(row):
+                            row.clear()
+                        else:
+                            for idx in range(col + 1):
+                                row[idx] = " "
+                    elif mode == 0 and col < len(row):
+                        del row[col:]
                 continue
             if ch in ("\x08", "\x7f"):
                 col = max(0, col - 1)
