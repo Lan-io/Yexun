@@ -185,17 +185,29 @@ USE_CASE = UseCase(
 )
 
 
+_LOCAL_NETWORKS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+)
+
+
 def local_host(settings: AssistSettings, *, evaluation: bool = False) -> ModelHost:
-    """The current host, refused when it is a cloud host or has a public address."""
+    """The current host, refused unless it is a non-cloud host with a local IP literal."""
     host = gate(settings, USE_CASE, evaluation=evaluation)
     if host.cloud:
         raise AssistRefused("not_local", f"{host.name} is a cloud host")
     try:
         address = ipaddress.ip_address(urlsplit(host.base_url).hostname or "")
-    except ValueError:
-        return host  # a name: the settings file vouches for it
-    if address.is_global:
-        raise AssistRefused("not_local", f"{host.name} has a public address")
+    except ValueError as exc:
+        raise AssistRefused("not_local", f"{host.name} must use a literal local IP address") from exc
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if not any(address in network for network in _LOCAL_NETWORKS):
+        raise AssistRefused("not_local", f"{host.name} address is not in a local or private range")
     return host
 
 

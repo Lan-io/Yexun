@@ -272,7 +272,34 @@ def test_offline_host_and_public_or_cloud_hosts(tmp_path: Path) -> None:
         return 503, b""
 
     assert generate(_ready(), _settings(tmp_path), inventory=INVENTORY, transport=down).status == "offline"
-    for host in ({"cloud": True}, {"base_url": "https://8.8.8.8/v1"}):
-        with pytest.raises(AssistRefused):
+    rejected = (
+        {"cloud": True},
+        {"base_url": "https://8.8.8.8/v1"},
+        {"base_url": "http://localhost:1234/v1"},
+        {"base_url": "https://api.example.com/v1"},
+        {"base_url": "http://0.0.0.0:1234/v1"},
+        {"base_url": "http://[::]:1234/v1"},
+        {"base_url": "http://169.254.169.254/v1"},
+        {"base_url": "http://[fe80::1]:1234/v1"},
+        {"base_url": "http://100.64.0.1:1234/v1"},
+        {"base_url": "http://[2002:0808:0808::1]:1234/v1"},
+        {"base_url": "http://224.0.0.1:1234/v1"},
+        {"base_url": "http://[::ffff:8.8.8.8]:1234/v1"},
+    )
+    for host in rejected:
+        with pytest.raises(AssistRefused) as exc_info:
             local_host(_settings(tmp_path, **host))
+        assert exc_info.value.code == "not_local"
         assert _generate(tmp_path, GOOD, **{"real_names": False, **host}).status == "unavailable"
+
+    allowed = (
+        "http://127.0.0.1:1234/v1",
+        "http://[::1]:1234/v1",
+        "http://10.0.0.5:1234/v1",
+        "http://172.16.0.1:1234/v1",
+        "http://192.168.1.10:1234/v1",
+        "http://[fd00::1]:1234/v1",
+        "http://[::ffff:10.0.0.5]:1234/v1",
+    )
+    for base_url in allowed:
+        assert local_host(_settings(tmp_path, base_url=base_url)).base_url == base_url
