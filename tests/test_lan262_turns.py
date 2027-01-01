@@ -224,3 +224,146 @@ def test_the_service_gives_threads_back_and_takes_many_at_once() -> None:
     handler = api.make_handler(REPO)
     assert handler.timeout == api.READ_TIMEOUT_S <= 60 <= api.WRITE_TIMEOUT_S
     assert api.CockpitServer.request_queue_size >= 100 and api.CockpitServer.daemon_threads
+
+
+def _get_with_headers(
+    port: int, path: str, headers: dict[str, str] | None = None
+) -> tuple[int, dict[str, str], bytes]:
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=WAIT)
+    try:
+        conn.request("GET", path, headers=headers or {})
+        answer = conn.getresponse()
+        body = answer.read()
+        resp_headers = {k.lower(): v for k, v in answer.getheaders()}
+        return answer.status, resp_headers, body
+    finally:
+        conn.close()
+
+
+def test_distinct_users_and_stale_etags_coalesce_in_turns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LAN-299: distinct X-Aion-User / stale If-None-Match callers share one assembly and get per-user ETags."""
+    _tree(tmp_path)
+    rebuild_index(tmp_path, day=date.fromisoformat(DAY))
+
+    hold_started = threading.Event()
+    release_hold = threading.Event()
+    entered_lock = threading.Lock()
+    entered_fleet = 0
+    fleet_calls = 0
+
+    orig_days = api.list_available_days
+    orig_fleet = api.assemble_fleet
+
+    def slow_days(*args: object, **kwargs: object) -> dict[str, object]:
+        hold_started.set()
+        assert release_hold.wait(WAIT)
+        return orig_days(*args, **kwargs)  # type: ignore[arg-type]
+
+    def counted_fleet(*args: object, **kwargs: object) -> dict[str, object]:
+        nonlocal fleet_calls
+        fleet_calls += 1
+        return orig_fleet(*args, **kwargs)  # type: ignore[arg-type]
+
+    def track_auth(headers: object) -> api.ApiResponse | None:
+        nonlocal entered_fleet
+        user = getattr(headers, "get", lambda _k: None)("X-Aion-User")
+        if isinstance(user, str) and user.startswith("op"):
+            with entered_lock:
+                entered_fleet += 1
+        return None
+
+    monkeypatch.setattr(api, "list_available_days", slow_days)
+    monkeypatch.setattr(api, "assemble_fleet", counted_fleet)
+
+    handler = api.make_handler(tmp_path, program_root=tmp_path, auth_checker=track_auth)
+    server = api.CockpitServer(("127.0.0.1", 0), handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    try:
+        blocker = _threads(1, lambda _: _get_with_headers(port, "/api/days"))
+        assert hold_started.wait(WAIT)
+
+        results: dict[int, tuple[int, dict[str, str], bytes]] = {}
+        stale_headers: list[dict[str, str]] = [
+            {"X-Aion-User": "op1"},
+            {"X-Aion-User": "op2"},
+            {"X-Aion-User": "op3", "If-None-Match": 'W/"stale-op3"'},
+            {"X-Aion-User": "op4", "If-None-Match": 'W/"stale-op4"'},
+            {"X-Aion-User": "op5"},
+            {"X-Aion-User": "op6", "If-None-Match": 'W/"stale-op6"'},
+        ]
+
+        def ask(idx: int) -> None:
+            results[idx] = _get_with_headers(port, f"/api/fleet?date={DAY}", headers=stale_headers[idx])
+
+        viewers = _threads(len(stale_headers), ask)
+        _until(lambda: entered_fleet == len(stale_headers))
+        time.sleep(0.05)  # let all waiting callers register on Turns._waiting[self.path]
+        release_hold.set()
+        for t in blocker + viewers:
+            t.join(WAIT)
+
+        assert fleet_calls == 1
+        assert len(results) == len(stale_headers)
+        bodies = {body for _status, _hdrs, body in results.values()}
+        etags = {hdrs.get("etag") for _status, hdrs, _body in results.values()}
+        assert len(bodies) == 1
+        assert len(etags) == len(stale_headers)
+        for status, hdrs, _body in results.values():
+            assert status == 200
+            assert hdrs.get("etag", "").startswith('W/"')
+            assert hdrs.get("cache-control") == "private, no-store"
+            assert hdrs.get("vary") == "Cookie, Authorization, X-Aion-User"
+    finally:
+        release_hold.set()
+        server.shutdown()
+        server.server_close()
+        thread.join(WAIT)
+
+
+def test_304_poll_bypasses_queued_turns(
+    served: tuple[int, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LAN-299: matching If-None-Match returns 304 immediately without queuing behind slow 200 turns."""
+    port, _root = served
+    status, hdrs, _body = _get_with_headers(port, f"/api/fleet?date={DAY}", headers={"X-Aion-User": "alice"})
+    assert status == 200
+    alice_etag = hdrs["etag"]
+
+    hold_started = threading.Event()
+    release_hold = threading.Event()
+    orig_days = api.list_available_days
+
+    def slow_days(*args: object, **kwargs: object) -> dict[str, object]:
+        hold_started.set()
+        assert release_hold.wait(WAIT)
+        return orig_days(*args, **kwargs)  # type: ignore[arg-type]
+
+    def fail_fleet(*_args: object, **_kwargs: object) -> dict[str, object]:
+        raise AssertionError("assemble_fleet must not run on 304")
+
+    monkeypatch.setattr(api, "list_available_days", slow_days)
+    monkeypatch.setattr(api, "assemble_fleet", fail_fleet)
+
+    blocker = _threads(1, lambda _: _get_with_headers(port, "/api/days"))
+    try:
+        assert hold_started.wait(WAIT)
+        # Must complete while Turns is still held by /api/days (release_hold is NOT set yet).
+        s304, h304, b304 = _get_with_headers(
+            port,
+            f"/api/fleet?date={DAY}",
+            headers={"X-Aion-User": "alice", "If-None-Match": alice_etag},
+        )
+        assert s304 == 304
+        assert b304 == b""
+        assert h304.get("etag") == alice_etag
+        assert h304.get("cache-control") == "private, no-store"
+        assert h304.get("vary") == "Cookie, Authorization, X-Aion-User"
+    finally:
+        release_hold.set()
+        for t in blocker:
+            t.join(WAIT)
+

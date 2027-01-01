@@ -13,6 +13,7 @@ takes the pipeline lock and never starts a stage.
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import json
 import mimetypes
@@ -630,6 +631,60 @@ def _with_api_headers(
     )
 
 
+def _scope_api_etag(base_etag: str | None, user_scope: str) -> str | None:
+    """Derive a deterministic per-user weak ETag from a user-agnostic base ETag."""
+    if base_etag is None or not user_scope:
+        return base_etag
+    digest = hashlib.sha256(f"{base_etag}\0{user_scope}".encode("utf-8")).hexdigest()[:24]
+    return f'W/"{digest}"'
+
+
+def _user_scope(user: str | None) -> str:
+    clean_user = service_user(user)
+    return "" if clean_user == "-" else clean_user
+
+
+def _parse_request_target(raw_path: str) -> tuple[str, dict[str, list[str]]] | None:
+    """Parse ``raw_path`` into ``(unquoted_path, query)`` or ``None`` on path traversal."""
+    parsed = urlparse(raw_path)
+    path = unquote(parsed.path or "/")
+    if ".." in path.split("/"):
+        return None
+    return path, parse_qs(parsed.query, keep_blank_values=True)
+
+
+def _is_api_path(path: str) -> bool:
+    return path == "/api" or path.startswith("/api/")
+
+
+def _assemble_api_turn(
+    root: Path,
+    path: str,
+    query: dict[str, list[str]],
+    *,
+    today: date,
+    now: datetime,
+    program_root: Path,
+) -> tuple[ApiResponse, str | None]:
+    """Assemble a user-agnostic ``/api/*`` response together with its base weak ETag."""
+    base_etag = compute_api_etag(
+        root,
+        path,
+        query,
+        today=today,
+        program_root=program_root,
+    )
+    response = _dispatch_api(
+        root,
+        path,
+        query,
+        today=today,
+        now=now,
+        program_root=program_root,
+    )
+    return response, base_etag
+
+
 def dispatch(
     root: Path,
     method: str,
@@ -650,26 +705,24 @@ def dispatch(
     now = now or datetime.now()
     today = today or now.date()
     program_root = program_root or root
-    parsed = urlparse(raw_path)
-    path = unquote(parsed.path or "/")
-    if ".." in path.split("/"):
+    target = _parse_request_target(raw_path)
+    if target is None:
+        path = unquote(urlparse(raw_path).path or "/")
         return _error(404, "not_found", "path not found", path=path)
+    path, query = target
     if method != "GET":
         return _error(405, "method_not_allowed", "only GET is supported")
 
-    query = parse_qs(parsed.query, keep_blank_values=True)
-
-    if path == "/api" or path.startswith("/api/"):
-        clean_user = service_user(user)
-        user_scope = "" if clean_user == "-" else clean_user
-        etag = compute_api_etag(
+    if _is_api_path(path):
+        user_scope = _user_scope(user)
+        base_etag = compute_api_etag(
             root,
             path,
             query,
             today=today,
             program_root=program_root,
-            user_scope=user_scope,
         )
+        etag = _scope_api_etag(base_etag, user_scope)
         if etag is not None and etag_matches(if_none_match, etag):
             return _with_api_headers(
                 ApiResponse(status=304, body=b"", content_type=""),
@@ -727,7 +780,7 @@ def make_handler(
 ) -> type[BaseHTTPRequestHandler]:
     resolved_root = root.resolve()
     resolved_program = (program_root or root).resolve()
-    turns: Turns[ApiResponse] = Turns()
+    turns: Turns[tuple[ApiResponse, str | None]] = Turns()
 
     class CockpitAPIHandler(BaseHTTPRequestHandler):
         # A client that connects and says nothing, or takes nothing any more, gives its thread back.
@@ -736,33 +789,72 @@ def make_handler(
         def log_message(self, fmt: str, *args: Any) -> None:
             return
 
-        def _answer(self, method: str) -> None:
-            if_none_match = self.headers.get("If-None-Match")
-            raw_user = service_user(self.headers.get("X-Aion-User"))
-            user_scope = "" if raw_user == "-" else raw_user
-            auth_fn = auth_checker
-            checker: Callable[[], ApiResponse | None] | None = (
-                (lambda fn=auth_fn: fn(self.headers))
-                if auth_fn is not None
-                else None
-            )
-
-            def work() -> ApiResponse:
-                return dispatch(
-                    resolved_root,
-                    method,
-                    self.path,
-                    program_root=resolved_program,
-                    if_none_match=if_none_match,
-                    user=user_scope,
-                    auth_checker=checker,
-                )
-
-            # Files and downloads are read and sent as they are; only what is worked out takes its turn.
-            turn_key = (self.path, if_none_match or "", user_scope)
-            response = turns.run(turn_key, work) if method == "GET" and self.path.startswith("/api/") else work()
+        def _finish(self, response: ApiResponse) -> None:
             self.connection.settimeout(WRITE_TIMEOUT_S)
             self._write(response)
+
+        def _answer(self, method: str) -> None:
+            if auth_checker is not None:
+                denied = auth_checker(self.headers)
+                if denied is not None:
+                    self._finish(_with_api_headers(denied))
+                    return
+
+            target = _parse_request_target(self.path)
+            if method == "GET" and target is not None and _is_api_path(target[0]):
+                path, query = target
+                if_none_match = self.headers.get("If-None-Match")
+                user_scope = _user_scope(self.headers.get("X-Aion-User"))
+
+                # Fast conditional revalidation stays outside Turns so 304 polls
+                # never queue behind slow 200 assemblies (LAN-299).
+                if if_none_match:
+                    base_etag = compute_api_etag(
+                        resolved_root,
+                        path,
+                        query,
+                        today=date.today(),
+                        program_root=resolved_program,
+                    )
+                    scoped_etag = _scope_api_etag(base_etag, user_scope)
+                    if scoped_etag is not None and etag_matches(if_none_match, scoped_etag):
+                        self._finish(
+                            _with_api_headers(
+                                ApiResponse(status=304, body=b"", content_type=""),
+                                etag=scoped_etag,
+                            )
+                        )
+                        return
+
+                def work() -> tuple[ApiResponse, str | None]:
+                    now = datetime.now()
+                    return _assemble_api_turn(
+                        resolved_root,
+                        path,
+                        query,
+                        today=now.date(),
+                        now=now,
+                        program_root=resolved_program,
+                    )
+
+                # Files and downloads are read and sent as they are; only user-agnostic API
+                # assembly takes its turn, coalesced strictly by request path (LAN-299).
+                raw_response, base_etag = turns.run(self.path, work)
+                scoped_etag = (
+                    _scope_api_etag(base_etag, user_scope)
+                    if raw_response.status == 200
+                    else None
+                )
+                self._finish(_with_api_headers(raw_response, etag=scoped_etag))
+                return
+
+            response = dispatch(
+                resolved_root,
+                method,
+                self.path,
+                program_root=resolved_program,
+            )
+            self._finish(response)
 
         def _write(self, response: ApiResponse) -> None:
             self.send_response(response.status)
