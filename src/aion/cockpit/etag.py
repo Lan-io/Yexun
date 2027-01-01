@@ -51,10 +51,6 @@ _BASELINE_LOOKBACK_DAYS = 31
 _HOLDS_LOOKBACK_DAYS = 180
 _TREND_LOOKBACK_DAYS = 30
 _HEALTH_TREND_MAX_DAYS = 90
-# Split comma-separated If-None-Match values while respecting quoted strings.
-_ETAG_TOKEN_RE = re.compile(r'\*|(?:W/)?"(?:[^"\\]|\\.)*"')
-
-
 def _strip_weak(tag: str) -> str:
     text = tag.strip()
     if text.startswith(("W/", "w/")):
@@ -66,7 +62,37 @@ def parse_if_none_match(header: str | None) -> list[str]:
     """Extract valid entity-tag tokens (or ``*``) from an ``If-None-Match`` header."""
     if not header:
         return []
-    return [match.group(0).strip() for match in _ETAG_TOKEN_RE.finditer(header)]
+    tokens: list[str] = []
+    i = 0
+    n = len(header)
+    while i < n:
+        ch = header[i]
+        if ch == "*":
+            tokens.append("*")
+            i += 1
+            continue
+        start = i
+        if header.startswith('W/"', i):
+            i += 3
+        elif ch == '"':
+            i += 1
+        else:
+            i += 1
+            continue
+        while i < n:
+            c = header[i]
+            if c == "\\":
+                i += 2
+                continue
+            if c == '"':
+                tokens.append(header[start : i + 1])
+                i += 1
+                break
+            i += 1
+        else:
+            # Unclosed quote: no valid quoted entity-tag can start inside it.
+            break
+    return tokens
 
 
 def etag_matches(if_none_match: str | None, current_etag: str) -> bool:

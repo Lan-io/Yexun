@@ -306,6 +306,12 @@ class TestEtagHelpers(unittest.TestCase):
         self.assertTrue(etag_matches('W/"other", W/"abcdef0123456789abcdef01"', tag))
         self.assertTrue(etag_matches("*", tag))
         self.assertFalse(etag_matches('W/"different"', tag))
+        self.assertEqual(
+            parse_if_none_match(r'W/"a\"b", "c", *'),
+            [r'W/"a\"b"', '"c"', "*"],
+        )
+        # Unclosed quote with many escaped quotes must parse linearly without backtracking.
+        self.assertEqual(parse_if_none_match('"' + r'\"' * 5000), [])
 
 
 class TestQualityApi(unittest.TestCase):

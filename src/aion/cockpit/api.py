@@ -800,61 +800,60 @@ def make_handler(
                     self._finish(_with_api_headers(denied))
                     return
 
-            target = _parse_request_target(self.path)
-            if method == "GET" and target is not None and _is_api_path(target[0]):
-                path, query = target
-                if_none_match = self.headers.get("If-None-Match")
-                user_scope = _user_scope(self.headers.get("X-Aion-User"))
+            if_none_match = self.headers.get("If-None-Match")
+            user_scope = _user_scope(self.headers.get("X-Aion-User"))
 
-                # Fast conditional revalidation stays outside Turns so 304 polls
-                # never queue behind slow 200 assemblies (LAN-299).
-                if if_none_match:
-                    base_etag = compute_api_etag(
-                        resolved_root,
-                        path,
-                        query,
-                        today=date.today(),
-                        program_root=resolved_program,
-                    )
-                    scoped_etag = _scope_api_etag(base_etag, user_scope)
-                    if scoped_etag is not None and etag_matches(if_none_match, scoped_etag):
-                        self._finish(
-                            _with_api_headers(
+            def resolve_response() -> ApiResponse:
+                target = _parse_request_target(self.path)
+                if method == "GET" and target is not None and _is_api_path(target[0]):
+                    path, query = target
+
+                    # Fast conditional revalidation stays outside Turns so 304 polls
+                    # never queue behind slow 200 assemblies (LAN-299).
+                    if if_none_match:
+                        base_etag = compute_api_etag(
+                            resolved_root,
+                            path,
+                            query,
+                            today=date.today(),
+                            program_root=resolved_program,
+                        )
+                        scoped_etag = _scope_api_etag(base_etag, user_scope)
+                        if scoped_etag is not None and etag_matches(if_none_match, scoped_etag):
+                            return _with_api_headers(
                                 ApiResponse(status=304, body=b"", content_type=""),
                                 etag=scoped_etag,
                             )
+
+                    def work() -> tuple[ApiResponse, str | None]:
+                        now = datetime.now()
+                        return _assemble_api_turn(
+                            resolved_root,
+                            path,
+                            query,
+                            today=now.date(),
+                            now=now,
+                            program_root=resolved_program,
                         )
-                        return
 
-                def work() -> tuple[ApiResponse, str | None]:
-                    now = datetime.now()
-                    return _assemble_api_turn(
-                        resolved_root,
-                        path,
-                        query,
-                        today=now.date(),
-                        now=now,
-                        program_root=resolved_program,
+                    # Files and downloads are read and sent as they are; only user-agnostic API
+                    # assembly takes its turn, coalesced strictly by request path (LAN-299).
+                    raw_response, base_etag = turns.run(self.path, work)
+                    scoped_etag = (
+                        _scope_api_etag(base_etag, user_scope)
+                        if raw_response.status == 200
+                        else None
                     )
+                    return _with_api_headers(raw_response, etag=scoped_etag)
 
-                # Files and downloads are read and sent as they are; only user-agnostic API
-                # assembly takes its turn, coalesced strictly by request path (LAN-299).
-                raw_response, base_etag = turns.run(self.path, work)
-                scoped_etag = (
-                    _scope_api_etag(base_etag, user_scope)
-                    if raw_response.status == 200
-                    else None
+                return dispatch(
+                    resolved_root,
+                    method,
+                    self.path,
+                    program_root=resolved_program,
                 )
-                self._finish(_with_api_headers(raw_response, etag=scoped_etag))
-                return
 
-            response = dispatch(
-                resolved_root,
-                method,
-                self.path,
-                program_root=resolved_program,
-            )
-            self._finish(response)
+            self._finish(resolve_response())
 
         def _write(self, response: ApiResponse) -> None:
             self.send_response(response.status)
