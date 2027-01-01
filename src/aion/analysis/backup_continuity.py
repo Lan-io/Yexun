@@ -99,9 +99,9 @@ _WS_RE = re.compile(r"[ \t]{2,}")
 
 
 def _strip_timestamps(line: str) -> str:
-    lead_m = re.match(r"[ \t]*", line)
-    indent = lead_m.group(0) if lead_m else ""
-    body = _TIMESTAMP_RE.sub(" ", line[len(indent) :])
+    stripped_lead = line.lstrip(" \t")
+    indent = line[: len(line) - len(stripped_lead)]
+    body = _TIMESTAMP_RE.sub(" ", stripped_lead)
     body = _WS_RE.sub(" ", body).strip()
     if not body:
         return ""
@@ -163,8 +163,8 @@ def _parse_day_dir(name: str) -> date | None:
         return None
 
 
-def list_backup_dates_before(root: Path, before: date) -> list[date]:
-    """ISO date dirs under backups/ strictly older than ``before``, newest first."""
+def list_backup_dates(root: Path) -> list[date]:
+    """All valid ISO date dirs under backups/, newest first."""
     base = root / "backups"
     if safe_is_symlink(base) or not safe_is_dir(base) or not is_within_root(base, root):
         return []
@@ -177,10 +177,15 @@ def list_backup_dates_before(root: Path, before: date) -> list[date]:
         if safe_is_symlink(entry) or not safe_is_dir(entry) or not is_within_root(entry, base):
             continue
         parsed = _parse_day_dir(entry.name)
-        if parsed is not None and parsed < before:
+        if parsed is not None:
             found.append(parsed)
     found.sort(reverse=True)
     return found
+
+
+def list_backup_dates_before(root: Path, before: date) -> list[date]:
+    """ISO date dirs under backups/ strictly older than ``before``, newest first."""
+    return [d for d in list_backup_dates(root) if d < before]
 
 
 def _cfg_nonempty(path: Path) -> bool:
@@ -285,6 +290,38 @@ def _decode_cfg_bytes(raw: bytes) -> str | None:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
+def _is_descending_dates(dates: Sequence[date]) -> bool:
+    for i in range(1, len(dates)):
+        if dates[i - 1] < dates[i]:
+            return False
+    return True
+
+
+def probe_and_read_safe_backup_text(
+    root: Path,
+    day: date,
+    device_id: str,
+    *,
+    max_bytes: int = DEFAULT_MAX_BACKUP_BYTES,
+) -> tuple[str, str | None]:
+    """Safely read and decode ``backups/<day>/<device_id>.cfg``.
+
+    Returns ``("ok", text)``, ``("missing", None)``, or ``("invalid", None)``.
+    Binary files containing NUL bytes fail closed as ``("invalid", None)``.
+    """
+    status, raw = probe_and_read_safe_backup_bytes(
+        root, day, device_id, max_bytes=max_bytes
+    )
+    if status == "missing":
+        return "missing", None
+    if status != "ok" or raw is None:
+        return "invalid", None
+    text = _decode_cfg_bytes(raw)
+    if text is None:
+        return "invalid", None
+    return "ok", text
+
+
 def load_backup_pair_text(
     root: Path,
     day: date,
@@ -299,30 +336,28 @@ def load_backup_pair_text(
     contains NUL bytes, has no earlier valid backup, or if the newest older backup
     entry exists but is invalid (symlink, unreadable, oversized, or binary).
     """
-    curr_status, curr_bytes = probe_and_read_safe_backup_bytes(
+    curr_status, curr_text = probe_and_read_safe_backup_text(
         root, day, device_id, max_bytes=max_bytes
     )
-    if curr_status != "ok" or curr_bytes is None:
-        return None
-    curr_text = _decode_cfg_bytes(curr_bytes)
-    if curr_text is None:
+    if curr_status != "ok" or curr_text is None:
         return None
 
-    candidates = (
-        sorted((d for d in backup_dates if d < day), reverse=True)
-        if backup_dates is not None
-        else list_backup_dates_before(root, day)
-    )
+    if backup_dates is None:
+        candidates: Sequence[date] = list_backup_dates_before(root, day)
+    elif _is_descending_dates(backup_dates):
+        candidates = backup_dates
+    else:
+        candidates = sorted((d for d in backup_dates if d < day), reverse=True)
+
     for prev_day in candidates:
-        prev_status, prev_bytes = probe_and_read_safe_backup_bytes(
+        if prev_day >= day:
+            continue
+        prev_status, prev_text = probe_and_read_safe_backup_text(
             root, prev_day, device_id, max_bytes=max_bytes
         )
         if prev_status == "missing":
             continue
-        if prev_status != "ok" or prev_bytes is None:
-            return None
-        prev_text = _decode_cfg_bytes(prev_bytes)
-        if prev_text is None:
+        if prev_status != "ok" or prev_text is None:
             return None
         return prev_day, prev_text, curr_text
     return None
