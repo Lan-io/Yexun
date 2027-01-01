@@ -434,7 +434,15 @@ def _windows_set_private_dacl(path: Path, *, sid: str, is_dir: bool) -> None:
 def restrict_private(path: Path) -> None:
     """Owner-only on POSIX. On Windows, apply a protected DACL for SYSTEM, Administrators, and the current user."""
     if os.name != "nt":
-        os.chmod(path, 0o600 if path.is_file() else 0o700)
+        mode = path.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            raise BackupError("refusing to follow a symlink")
+        if stat.S_ISREG(mode):
+            os.chmod(path, 0o600)
+        elif stat.S_ISDIR(mode):
+            os.chmod(path, 0o700)
+        else:
+            raise BackupError("refusing to change permissions on non-regular path")
         return
     sid = _windows_user_sid()
     _windows_set_private_dacl(path, sid=sid, is_dir=stat.S_ISDIR(path.lstat().st_mode))
@@ -2643,7 +2651,8 @@ def rotate_key(keyring: Path, *, key_id: str, passphrase_file: Path) -> dict[str
         raise BackupError("passphrase file is missing")
     # Confirm the new secret is usable, but do not copy it into the keyring.
     read_passphrase_file(passphrase_file)
-    if keyring.exists():
+    existed = keyring.exists()
+    if existed:
         data = load_keyring(keyring)
         if key_id in data["keys"]:
             raise BackupError("key id already exists")
@@ -2659,7 +2668,7 @@ def rotate_key(keyring: Path, *, key_id: str, passphrase_file: Path) -> dict[str
     def _loadable(path: Path) -> None:
         load_keyring(path)
 
-    atomic_write_private(keyring, encoded, overwrite=keyring.exists(), pre_replace=_loadable)
+    atomic_write_private(keyring, encoded, overwrite=existed, pre_replace=_loadable)
     return data
 
 
@@ -2876,7 +2885,7 @@ def restore_archive(
         partial = None
         try:
             restrict_private(dest)
-        except BackupError:
+        except (BackupError, OSError):
             wipe_tree(dest)
             raise
         return manifest

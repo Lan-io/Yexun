@@ -807,7 +807,7 @@ def _inspect_existing_index(path: Path) -> Literal["missing", "ok", "corrupt"]:
         return "corrupt"
     conn: sqlite3.Connection | None = None
     try:
-        conn = sqlite3.connect(str(path), timeout=5.0)
+        conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
         conn.execute("PRAGMA busy_timeout=5000;")
         check = conn.execute("PRAGMA integrity_check;").fetchone()
         if check is None or str(check[0]).lower() != "ok":

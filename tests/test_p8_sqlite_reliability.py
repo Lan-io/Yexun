@@ -1160,6 +1160,36 @@ class TestSchemaVersionStaysFour(unittest.TestCase):
                 got = rec_state._read_day_index(root, "2026-12-19")
             self.assertEqual(got, {"error": "index_unreadable"})
 
+    def test_inspect_existing_index_opens_sqlite_readonly(self) -> None:
+        from aion.cockpit import index as index_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_day(root, "2026-12-19")
+            path = cockpit_index_file(root)
+            rebuild_index(root, day=date(2026, 12, 19))
+            before_sha = _sha256(path)
+            before_sidecars = _sidecars(path)
+
+            connect_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+            real_connect = index_mod.sqlite3.connect
+
+            def _capture_connect(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+                connect_calls.append((args, kwargs))
+                return real_connect(*args, **kwargs)
+
+            with patch.object(index_mod.sqlite3, "connect", side_effect=_capture_connect):
+                status = index_mod._inspect_existing_index(path)
+
+            self.assertEqual(status, "ok")
+            self.assertEqual(len(connect_calls), 1)
+            args, kwargs = connect_calls[0]
+            self.assertEqual(args[0], path.resolve().as_uri() + "?mode=ro")
+            self.assertIs(kwargs.get("uri"), True)
+            self.assertEqual(kwargs.get("timeout"), 5.0)
+            self.assertEqual(_sha256(path), before_sha)
+            self.assertEqual(_sidecars(path), before_sidecars)
+
 
 if __name__ == "__main__":
     unittest.main()
