@@ -132,10 +132,10 @@ def _resolve_inventory_path(
     if read_cache is None:
         return inventory_file(root)
     primary = Path(root) / INVENTORY_REL
-    if read_cache.is_file(primary):
+    if read_cache.safe_is_file(primary):
         return primary
     legacy = Path(root) / LEGACY_INVENTORY_REL
-    return legacy if read_cache.is_file(legacy) else primary
+    return legacy if read_cache.safe_is_file(legacy) else primary
 
 
 def _validate_inventory_data(data: Any) -> list[dict[str, Any]] | None:
@@ -173,10 +173,10 @@ def _load_inventory_rows(
     read_cache: JsonReadCache | None = None,
 ) -> list[dict[str, Any]]:
     path = _resolve_inventory_path(root, read_cache=read_cache)
-    exists = read_cache.is_file(path) if read_cache is not None else safe_is_file(path)
+    exists = read_cache.safe_is_file(path) if read_cache is not None else safe_is_file(path)
     if not exists and program_root is not None and not is_demo_root(root):
         alt = _resolve_inventory_path(Path(program_root), read_cache=read_cache)
-        alt_exists = read_cache.is_file(alt) if read_cache is not None else safe_is_file(alt)
+        alt_exists = read_cache.safe_is_file(alt) if read_cache is not None else safe_is_file(alt)
         if alt_exists:
             path = alt
             exists = True
@@ -697,12 +697,12 @@ def _has_profile_data_files(
     read_cache: JsonReadCache | None = None,
 ) -> bool:
     if read_cache is not None:
-        if not read_cache.is_dir(device_dir):
+        if not read_cache.safe_is_dir(device_dir):
             return False
         paths = [device_dir / fname for fname in _PROFILE_DATA_FILES.get(profile, ())]
         if any(read_cache.cached_is_file(p) is True for p in paths):
             return True
-        return any(read_cache.is_file(p) for p in paths)
+        return any(read_cache.safe_is_file(p) for p in paths)
     if not safe_is_dir(device_dir):
         return False
     return any(safe_is_file(device_dir / fname) for fname in _PROFILE_DATA_FILES.get(profile, ()))
@@ -1349,7 +1349,7 @@ def _ordered_device_ids(
     for profile in PROFILES:
         for dev_id in sorted(summaries.get(profile, {})):
             _add(dev_id)
-    has_day_dir = read_cache.is_dir(day_dir) if read_cache is not None else safe_is_dir(day_dir)
+    has_day_dir = read_cache.safe_is_dir(day_dir) if read_cache is not None else safe_is_dir(day_dir)
     if has_day_dir:
         try:
             children = sorted(

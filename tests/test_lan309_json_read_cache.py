@@ -339,6 +339,15 @@ class JsonReadCacheUnitTests(unittest.TestCase):
                 self.assertEqual(d1.status, "missing")
                 self.assertFalse(d1.exists)
                 self.assertTrue(cache.is_dir(subdir))
+                self.assertTrue(cache.safe_is_dir(subdir))
+                self.assertTrue(cache.safe_is_file(ok_path))
+                self.assertFalse(cache.safe_is_file(missing))
+
+            err_cache = JsonReadCache()
+            with patch.object(Path, "is_file", side_effect=PermissionError("denied")):
+                self.assertFalse(err_cache.safe_is_file(ok_path))
+            with patch.object(Path, "is_dir", side_effect=PermissionError("denied")):
+                self.assertFalse(err_cache.safe_is_dir(subdir))
 
 
 class SharedCacheRegressionTests(unittest.TestCase):

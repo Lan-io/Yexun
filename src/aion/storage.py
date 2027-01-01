@@ -59,8 +59,8 @@ class JsonReadCache:
         """Return cached file-existence boolean if known, else ``None`` (no I/O)."""
         return self._file_exists.get(self._key(path))
 
-    def is_file(self, path: Path) -> bool:
-        """Return whether ``path`` is a regular file, caching the result."""
+    def safe_is_file(self, path: Path) -> bool:
+        """Return whether ``path`` is a regular file (OSError-safe), caching the result."""
         key = self._key(path)
         cached = self._file_exists.get(key)
         if cached is not None:
@@ -69,8 +69,12 @@ class JsonReadCache:
         self._file_exists[key] = exists
         return exists
 
-    def is_dir(self, path: Path) -> bool:
-        """Return whether ``path`` is a directory, caching the result."""
+    def is_file(self, path: Path) -> bool:
+        """Return whether ``path`` is a regular file, caching the result."""
+        return self.safe_is_file(path)
+
+    def safe_is_dir(self, path: Path) -> bool:
+        """Return whether ``path`` is a directory (OSError-safe), caching the result."""
         key = self._key(path)
         cached = self._dir_exists.get(key)
         if cached is not None:
@@ -78,6 +82,10 @@ class JsonReadCache:
         exists = _safe_is_dir(path)
         self._dir_exists[key] = exists
         return exists
+
+    def is_dir(self, path: Path) -> bool:
+        """Return whether ``path`` is a directory, caching the result."""
+        return self.safe_is_dir(path)
 
     def read_json(self, path: Path) -> JsonReadResult:
         """Read and parse UTF-8 JSON from ``path``, caching all outcomes."""
