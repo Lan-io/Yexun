@@ -22,6 +22,11 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 from aion.collect import collect_one  # noqa: E402
+from aion.parsers.diagnostics import (  # noqa: E402
+    DIAG_STATUS_OK,
+    DIAG_STATUS_PARSE_FAILED,
+    SectionDiag,
+)
 from aion.parsers.h3c_basic import parse_h3c_basic  # noqa: E402
 from aion.profiles.basic import get_basic_commands  # noqa: E402
 from aion.vendors import get_plugin  # noqa: E402
@@ -270,6 +275,37 @@ class TestCollectH3CBasicWiring(unittest.TestCase):
         self.assertEqual(interfaces["physical_total"], 11)
         backup = work / "backups" / "2026-08-14" / "dev-01.cfg"
         self.assertEqual(backup.read_text(encoding="utf-8"), cfg)
+
+
+class TestH3CInterfaceBriefSeparators(unittest.TestCase):
+    def test_separator_line_skipped_before_counting_and_sample(self) -> None:
+        text = (
+            "Interface            Link Protocol Primary IP      Description\n"
+            "----------------------------------------------------------------\n"
+            "GE1/0/1              UP   UP       --              uplink\n"
+        )
+        diags: list[SectionDiag] = []
+        interfaces = parse_h3c_basic({"interface_brief": text}, diagnostics=diags)["interfaces"]
+        if_diag = next(d for d in diags if d.section == "interfaces")
+        self.assertEqual(interfaces["total"], 1)
+        self.assertEqual(interfaces["up"], 1)
+        self.assertEqual(interfaces["other"], 0)
+        self.assertEqual([row["name"] for row in interfaces["interfaces_sample"]], ["GE1/0/1"])
+        self.assertEqual(if_diag.status, DIAG_STATUS_OK)
+
+    def test_separator_only_table_reports_parse_failed(self) -> None:
+        text = (
+            "Interface            Link Protocol Primary IP      Description\n"
+            "----------------------------------------------------------------\n"
+        )
+        diags: list[SectionDiag] = []
+        interfaces = parse_h3c_basic({"interface_brief": text}, diagnostics=diags)["interfaces"]
+        if_diag = next(d for d in diags if d.section == "interfaces")
+        self.assertEqual(interfaces["total"], 0)
+        self.assertEqual(interfaces["other"], 0)
+        self.assertEqual(interfaces["interfaces_sample"], [])
+        self.assertEqual(if_diag.status, DIAG_STATUS_PARSE_FAILED)
+        self.assertIn("required_structure_missing", if_diag.notes)
 
 
 if __name__ == "__main__":

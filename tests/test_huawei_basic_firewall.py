@@ -19,6 +19,11 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 from aion.inventory import InventoryError, resolve_device_ssh_key  # noqa: E402
+from aion.parsers.diagnostics import (  # noqa: E402
+    DIAG_STATUS_OK,
+    DIAG_STATUS_PARSE_FAILED,
+    SectionDiag,
+)
 from aion.parsers.huawei_basic import parse_huawei_basic  # noqa: E402
 from aion.profiles.basic import get_basic_commands  # noqa: E402
 
@@ -193,6 +198,57 @@ class TestInterfaceErrorColumns(unittest.TestCase):
         self.assertEqual(interfaces["up"], 1)
         self.assertIsNone(interfaces["error_in_sum"])
         self.assertIsNone(interfaces["error_out_sum"])
+
+    def test_separator_line_skipped_before_counting_and_sample(self) -> None:
+        text = (
+            "Interface PHY Protocol InUti OutUti inErrors outErrors\n"
+            "------------------------------------------------------\n"
+            "GE1/0/1 up up 0% 0% 0 0\n"
+        )
+        diags: list[SectionDiag] = []
+        interfaces = parse_huawei_basic({"interface_brief": text}, diagnostics=diags)["interfaces"]
+        if_diag = next(d for d in diags if d.section == "interfaces")
+        self.assertEqual(interfaces["total"], 1)
+        self.assertEqual(interfaces["up"], 1)
+        self.assertEqual(interfaces["other"], 0)
+        self.assertEqual([row["name"] for row in interfaces["interfaces_sample"]], ["GE1/0/1"])
+        self.assertEqual(if_diag.status, DIAG_STATUS_OK)
+
+    def test_separator_only_table_reports_parse_failed(self) -> None:
+        text = (
+            "Interface PHY Protocol InUti OutUti inErrors outErrors\n"
+            "------------------------------------------------------\n"
+        )
+        diags: list[SectionDiag] = []
+        interfaces = parse_huawei_basic({"interface_brief": text}, diagnostics=diags)["interfaces"]
+        if_diag = next(d for d in diags if d.section == "interfaces")
+        self.assertEqual(interfaces["total"], 0)
+        self.assertEqual(interfaces["other"], 0)
+        self.assertEqual(interfaces["interfaces_sample"], [])
+        self.assertEqual(if_diag.status, DIAG_STATUS_PARSE_FAILED)
+        self.assertIn("required_structure_missing", if_diag.notes)
+
+    def test_down_port_with_administratively_in_description_stays_down(self) -> None:
+        text = (
+            "Interface PHY Protocol InUti OutUti inErrors outErrors Description\n"
+            "GE1/0/1 down down 0% 0% 0 0 administratively reserved\n"
+        )
+        interfaces = parse_huawei_basic({"interface_brief": text})["interfaces"]
+        self.assertEqual(interfaces["total"], 1)
+        self.assertEqual(interfaces["down"], 1)
+        self.assertEqual(interfaces["admin_down"], 0)
+        self.assertEqual(interfaces["interfaces_sample"][0]["state"], "down")
+
+    def test_admin_down_status_columns_preserved(self) -> None:
+        text = (
+            "Interface PHY Protocol InUti OutUti inErrors outErrors\n"
+            "GE1/0/1 *down down 0% 0% 0 0\n"
+            "GE1/0/2 administratively down 0% 0% 0 0\n"
+        )
+        interfaces = parse_huawei_basic({"interface_brief": text})["interfaces"]
+        self.assertEqual(interfaces["total"], 2)
+        self.assertEqual(interfaces["admin_down"], 2)
+        self.assertEqual(interfaces["down"], 0)
 
 
 class TestInventorySshKey(unittest.TestCase):

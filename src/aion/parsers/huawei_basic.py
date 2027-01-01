@@ -497,6 +497,8 @@ def _parse_interface_brief_with_diag(text: str) -> tuple[dict[str, Any], Section
     notes_list: list[str] = []
 
     for line in data_lines:
+        if is_separator_line(line):
+            continue
         parts = line.split()
         if not parts:
             continue
@@ -510,7 +512,7 @@ def _parse_interface_brief_with_diag(text: str) -> tuple[dict[str, Any], Section
         if "up" in status_tokens and "down" not in status_tokens:
             up += 1
             state = "up"
-        elif "*down" in phy or phy == "*down" or "administratively" in line.lower():
+        elif "*down" in phy or "administratively" in phy or "administratively" in protocol:
             admin_down += 1
             state = "admin_down"
         elif "down" in status_tokens:
@@ -520,17 +522,16 @@ def _parse_interface_brief_with_diag(text: str) -> tuple[dict[str, Any], Section
             other += 1
             state = "other"
 
-        if not is_separator_line(line):
-            if len(parts) < 2:
-                unknown_lines += 1
-                unknown_tokens.append("unrecognized_interface_row")
-                notes_list.append("unrecognized_lines_present")
-            elif state == "other":
-                unknown_lines += 1
-                unknown_tokens.append("unknown_interface_state")
-                notes_list.append("unrecognized_lines_present")
-            else:
-                parsed_lines += 1
+        if len(parts) < 2:
+            unknown_lines += 1
+            unknown_tokens.append("unrecognized_interface_row")
+            notes_list.append("unrecognized_lines_present")
+        elif state == "other":
+            unknown_lines += 1
+            unknown_tokens.append("unknown_interface_state")
+            notes_list.append("unrecognized_lines_present")
+        else:
+            parsed_lines += 1
 
         if (
             err_found

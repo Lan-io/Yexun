@@ -803,6 +803,8 @@ def _parse_interface_brief_with_diag(
     parsed_lines = 0
 
     for line in data_lines:
+        if is_separator_line(line):
+            continue
         parts = line.split()
         if not parts:
             continue
@@ -820,17 +822,16 @@ def _parse_interface_brief_with_diag(
         else:
             other += 1
 
-        if not is_separator_line(line):
-            if len(parts) < 2:
-                unknown_lines += 1
-                unknown_tokens.append("unrecognized_interface_row")
-                notes_list.append("unrecognized_lines_present")
-            elif state == "other":
-                unknown_lines += 1
-                unknown_tokens.append("unknown_interface_state")
-                notes_list.append("unrecognized_lines_present")
-            else:
-                parsed_lines += 1
+        if len(parts) < 2:
+            unknown_lines += 1
+            unknown_tokens.append("unrecognized_interface_row")
+            notes_list.append("unrecognized_lines_present")
+        elif state == "other":
+            unknown_lines += 1
+            unknown_tokens.append("unknown_interface_state")
+            notes_list.append("unrecognized_lines_present")
+        else:
+            parsed_lines += 1
 
         sample.append({"name": name, "state": state, "line": line})
 
