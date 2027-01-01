@@ -60,6 +60,7 @@ from aion.paths import (
     registration_xlsx_file,
     reports_day_dir,
 )
+from aion.security_headers import SECURITY_HEADERS
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8766
@@ -82,12 +83,6 @@ _EXPORT_TYPES = {
     ),
 }
 
-_SECURITY_HEADERS = {
-    "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": "default-src 'self'",
-}
 # Authenticated JSON responses must never be stored in shared or persistent browser caches;
 # conditional revalidation uses explicit client If-None-Match against in-memory state (LAN-288).
 _API_CACHE_CONTROL = "private, no-store"
@@ -860,7 +855,7 @@ def make_handler(
             if response.status != 304:
                 self.send_header("Content-Type", response.content_type)
                 self.send_header("Content-Length", str(len(response.body)))
-            for key, value in _SECURITY_HEADERS.items():
+            for key, value in SECURITY_HEADERS.items():
                 self.send_header(key, value)
             for key, value in response.extra_headers:
                 self.send_header(key, value)

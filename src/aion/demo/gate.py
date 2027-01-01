@@ -45,6 +45,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from aion.demo.gate_mark import FAVICON_SVG, HERO_SVG, LIGHT_UP_CSS, WORDMARK_SVG
+from aion.security_headers import SECURITY_HEADERS
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8767
@@ -540,6 +541,10 @@ def make_handler(
             if body:
                 self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            supplied = {key.lower() for key in (headers or {})}
+            for key, value in SECURITY_HEADERS.items():
+                if key.lower() not in supplied:
+                    self.send_header(key, value)
             for key, value in (headers or {}).items():
                 self.send_header(key, value)
             self.end_headers()
