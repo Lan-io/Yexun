@@ -17,6 +17,11 @@ _SRC = _ROOT / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
+from aion.parsers.diagnostics import (  # noqa: E402
+    DIAG_STATUS_OK,
+    DIAG_STATUS_PARSE_FAILED,
+    SectionDiag,
+)
 from aion.parsers.dptech_basic import parse_dptech_basic  # noqa: E402
 from aion.profiles.basic import get_basic_commands  # noqa: E402
 
@@ -175,6 +180,37 @@ class TestParseDptechLsw6600(unittest.TestCase):
         self.assertEqual(interfaces["total"], 2)
         names = {i["name"] for i in interfaces["interfaces_sample"]}
         self.assertEqual(names, {"vlan-if1", "meth0_0"})
+
+
+class TestDptechInterfaceBriefSeparators(unittest.TestCase):
+    def test_separator_line_skipped_before_counting_and_sample(self) -> None:
+        text = (
+            "Interface     Physical   Protocol     IP Address           Description\n"
+            "----------------------------------------------------------------------\n"
+            "bond0         up         up           192.0.2.1/30         uplink\n"
+        )
+        diags: list[SectionDiag] = []
+        interfaces = parse_dptech_basic({"interface_brief": text}, diagnostics=diags)["interfaces"]
+        if_diag = next(d for d in diags if d.section == "interfaces")
+        self.assertEqual(interfaces["total"], 1)
+        self.assertEqual(interfaces["up"], 1)
+        self.assertEqual(interfaces["other"], 0)
+        self.assertEqual([row["name"] for row in interfaces["interfaces_sample"]], ["bond0"])
+        self.assertEqual(if_diag.status, DIAG_STATUS_OK)
+
+    def test_separator_only_table_reports_parse_failed(self) -> None:
+        text = (
+            "Interface     Physical   Protocol     IP Address           Description\n"
+            "----------------------------------------------------------------------\n"
+        )
+        diags: list[SectionDiag] = []
+        interfaces = parse_dptech_basic({"interface_brief": text}, diagnostics=diags)["interfaces"]
+        if_diag = next(d for d in diags if d.section == "interfaces")
+        self.assertEqual(interfaces["total"], 0)
+        self.assertEqual(interfaces["other"], 0)
+        self.assertEqual(interfaces["interfaces_sample"], [])
+        self.assertEqual(if_diag.status, DIAG_STATUS_PARSE_FAILED)
+        self.assertIn("required_structure_missing", if_diag.notes)
 
 
 if __name__ == "__main__":
