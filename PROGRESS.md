@@ -1,11 +1,12 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 **Current Phase**: Phase 8 — Data observability, operational intelligence & production hardening (M8.0–M8.2 complete, M8.3 in progress; Phase 7 core complete, LAN-198 parked in Backlog). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6](docs/archive/progress-phase6.md) ·
 [Phase 7](docs/archive/progress-phase7.md) ·
+[Phase 8](docs/archive/progress-phase8.md) ·
 per-ticket detail is in `CHANGELOG.md` and the PR description.
 
 This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同步与写入预算.
@@ -25,6 +26,14 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-299 | `29dcedb` | #323 | Coalesce cockpit `Turns` across users by `self.path`, bypass queue for `304`, and replace `_ETAG_TOKEN_RE` with a linear scanner |
+| LAN-298 | `cec06ad` | #328 | Catch `OSError` in backup restore cleanup, reject symlinks in POSIX `restrict_private`, guard `rotate_key`, and use `?mode=ro` in `_inspect_existing_index` |
+| LAN-297 | `7eaac43` | #327 | Move inline `logbuffer starttime` probe commands into `PROBES` with AST guard and block `?`/control chars in read-only guards |
+| LAN-296 | `0194357` | #324 | Replace Q&A `local_host` `is_global` denylist/hostname fallback with explicit loopback/private IP literal allowlist |
+| LAN-295 | `094d6e7` | #325 | Skip interface separator lines early in Huawei/H3C/DPtech basic parsers and scope Huawei `administratively` match to status columns |
+| LAN-294 | `045dc34` | #326 | Preserve bare `\r`, handle `CSI 2K`/`1K`, retain `_resync_needed`/`partial` on pager failure, and abort fatal `_connect_once` errors |
+| LAN-300 | `5a79de7` | #322 | Share `same_site(headers)` and reject cross-site `POST /_gate/login` and `/_gate/logout` with HTTP 400 before lockout/cookie updates |
+| LAN-293 | `c5e382d` | #321 | Align recovery `_summary_problem()` with `collect_batch()` skipped-device counts and reject negative counts |
 | LAN-288 | `e542a01` | #319 | Read-only API weak ETag / `304`, bounded LRU `ConditionalCache`, historical smart polling, `GET /api/quality`, and 7-dim quality + M8.2 insights UI |
 | LAN-287 | `4e4a189` | #318 | `/deck` troubleshooting loop, history keyboard navigation, shortcut guard, and collapsible rail labels |
 | LAN-286 | `385d838` | #317 | Ultrawide column and overview matrix keyboard/touch; no API, risk, or production change |
@@ -37,15 +46,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-279 | `f0533c9` | #310 | Unify resolved vs `unconfirmed` (`not_collected` / `not_evaluated`) semantics in `aion.analysis.evaluation` & `day_trends`, across HTML/MD reports, `RiskReports`, cockpit API/UI, AI briefing/Q&A, and legacy report read compatibility |
 | LAN-278 | `dfa9860` | #309 | Sanitize `tests/fixtures/` (IPv4/MAC/ESN/account/hostname/org hints), add synthetic H3C basic fixtures (`h3c_s10506`, `h3c_s5120ei`), and extend `test_lan184_host_config.py` privacy gate |
 | LAN-292 | `8d46e70` | #308 | Replace 3× `icacls.exe` calls in Windows `restrict_private()` with Win32 `SetNamedSecurityInfoW` (~47× faster for real `aiom` restore scale) and log `LAN-274` cloud-demo sync |
-| LAN-274 | — | — | Sync `cloud-demo` (`20261229-163224`, `f6f633a`), verify `aiom` `nginx gzip`, and align repo docs |
-| LAN-291 | `f6f633a` | #307 | Post-PR #306 EGM audit hardening: backup `known_hosts` bind, derived-index/lock/tmp exclusions, pre-scrypt & ACL owner checks, PS5.1 wrapper, `setup_aion_web.ps1` admin backup dir & TLS rollback order, SQLite downgrade guard & WAL retry, doc sync |
-| LAN-277 | `70fdd3d` | #306 | Encrypted platform-state backup, verify, restore, and key rotation (AES-256-GCM format v2, scrypt N=2^17, SQLite hot backup) |
-| LAN-276 | `3a81d5b` | #305 | `setup_aion_web.ps1` pre-check/rollback, gzip templates, and `/export/` download-audit byte tracking (live on `aiom` since 2026-12-28) |
-| LAN-290 | `c2793e5` | #304 | Raise `log_triage` retry `temperature` (`0.2 → 0.5 → 0.7`, cap `0.8`) after `max_tokens` cutoffs to break thinking loops |
-| LAN-289 | `9978d3c` | #303 | Raise `briefing-v3` `max_tokens` from 6000 to 24000 and show live AI queue progress in `run-state.json`, overview AI box, and collection stage |
-| LAN-275 | `b318eda` | #302 | Harden SQLite v3 index reliability: cross-process/thread write mutex, temp-DB atomic rebuild, corruption recovery, cleanup sync, and WAL `auth.db` |
-| LAN-269 | `b0c9b1d` | #301 | Public repo audit: update README/SVGs, scrub privacy residuals, fix issue template label, align GitHub ruleset and Linear project `Yexun` |
-| LAN-268 | `eb62a14` | #300 | Fix cockpit review consistency issues (D1–D7, O1, §7 nav risk count): port counts, interface filter scope, warnings, durations, 90-night nav |
 
 Keep at most ~20 rows. Move older rows to the archive.
 

@@ -7,6 +7,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-301: Sync A-batch handoff docs and restore `etag.py` PEP 8 spacing (2027-01-01)
+
+- **Changed** (`CHANGELOG.md`, `PROGRESS.md`, `docs/archive/progress-phase7.md`, `docs/archive/progress-phase8.md`): recorded merged Stitch Loop A-batch and pilot tickets `LAN-293`–`LAN-300` (PR #321–#328) and archived oldest `PROGRESS.md` §2 rows (`LAN-268`/`LAN-269` to Phase 7 archive, `LAN-274`/`LAN-275`/`LAN-276`/`LAN-277`/`LAN-289`/`LAN-290`/`LAN-291` to Phase 8 archive) to stay at ~20 rows and ≤ 150 lines.
+- **Changed** (`src/aion/cockpit/etag.py`): restored the two PEP 8 blank lines above `def _strip_weak` dropped in PR #323 (`LAN-299`).
+- **Boundary**: documentation and blank-line formatting only; zero runtime, API, risk, or production changes.
+
+### LAN-299: Coalesce cockpit `Turns` across users and bypass queue for `304` (`29dcedb`, #323, 2027-01-01)
+
+- **Changed** (`src/aion/cockpit/api.py`, `src/aion/cockpit/etag.py`): keyed `Turns` strictly by `self.path` so concurrent viewers share user-agnostic assembly, bypassed `Turns` queue for matching `304 Not Modified`, replaced `_ETAG_TOKEN_RE` with a linear scanner, and preserved per-user weak ETag scoping, `Cache-Control: private, no-store`, `Vary`, `/api/pipeline` non-caching, and `aionweb` `raw/` `PermissionError` resilience.
+- **Tests**: added HTTP regression tests in `tests/test_lan262_turns.py` and `tests/test_lan288_etag_quality.py`.
+
+### LAN-298: Harden backup restore cleanup, POSIX symlink guard, and RO index inspect (`cec06ad`, #328, 2027-01-01)
+
+- **Fixed** (`src/aion/backup/platform_state.py`, `scripts/backup_platform_state.py`, `src/aion/cockpit/index.py`): caught `(BackupError, OSError)` around `restrict_private(dest)` so `wipe_tree(dest)` always runs, switched POSIX `restrict_private` to `path.lstat()` rejecting symlinks, prevented `rotate_key` overwrite races and wiped newly created passphrase files on failure, and opened `_inspect_existing_index` with `?mode=ro`.
+- **Tests**: added regression tests in `tests/test_lan277_platform_backup.py` and `tests/test_p8_sqlite_reliability.py`.
+
+### LAN-297: Cover inline probe commands and control chars in read-only guard (`7eaac43`, #327, 2027-01-01)
+
+- **Changed** (`scripts/probe_huawei_standard.py`, `scripts/probe_h3c_standard.py`, `src/aion/assist/check.py`, `tests/test_readonly_commands.py`): moved inline `logbuffer starttime` probes into `PROBES` `extras`, added an AST guard covering all `scripts/probe_*.py`, and rejected `?` plus ASCII control chars (`< 0x20`, `0x7F`) in both `readonly_violation` and `command_violation`.
+- **Tests**: expanded `tests/test_readonly_commands.py` and `tests/test_lan190_assist.py`.
+
+### LAN-296: Enforce private/loopback IP allowlist in Q&A `local_host` (`0194357`, #324, 2027-01-01)
+
+- **Fixed** (`src/aion/assist/qa/engine.py`): replaced the `is_global` denylist and hostname fallback with an explicit literal IP allowlist (IPv4/IPv6 loopback, RFC 1918 private IPv4, and IPv6 ULA) after unwrapping `ipv4_mapped`, rejecting DNS hostnames and public/special ranges with `AssistRefused("not_local", ...)`.
+- **Tests**: expanded `tests/test_lan206_qa.py`.
+
+### LAN-295: Skip interface separator lines early and scope Huawei `admin_down` match (`094d6e7`, #325, 2027-01-01)
+
+- **Fixed** (`src/aion/parsers/huawei_basic.py`, `src/aion/parsers/h3c_basic.py`, `src/aion/parsers/dptech_basic.py`): skipped `is_separator_line(line)` at the top of the row loop so dividers are never counted as ports, and restricted Huawei `administratively` matching to status columns instead of full lines.
+- **Tests**: added regression tests in `tests/test_huawei_basic_firewall.py`, `tests/test_h3c_basic.py`, and `tests/test_dptech_basic_switch.py`.
+
+### LAN-294: Preserve CR pager erasure and resync state in SSH client (`045dc34`, #326, 2027-01-01)
+
+- **Fixed** (`src/aion/ssh/client.py`): preserved bare `\r` in `_decode_incoming()`, added `CSI 2K`/`1K` erasure in `_Screen._apply()`, set `_resync_needed = True` with `partial=collected` on `max_more_pages` overflow or page-send failure, cleared `_resync_needed` only after resync succeeds, and aborted `_connect_once()` on fatal channel errors.
+- **Tests**: added regression tests in `tests/test_lan132_pager.py` and `tests/test_ssh_client.py`.
+
+### LAN-300: Enforce same-site checks on access-code gate POST handlers (`5a79de7`, #322, 2027-01-01)
+
+- **Fixed** (`src/aion/demo/gate.py`, `src/aion/auth/service.py`): moved `same_site(headers)` into `gate.py` (re-exported in `auth/service.py`) and enforced it on `POST /_gate/login` and `POST /_gate/logout` before updating lockout state or emitting `Set-Cookie`, returning HTTP `400` on cross-site requests while keeping `404` for unknown paths.
+- **Tests**: added HTTP CSRF/lockout regression tests in `tests/test_demo_gate.py`.
+
+### LAN-293: Align recovery summary validation with skipped device counts (`c5e382d`, #321, 2027-01-01)
+
+- **Fixed** (`src/aion/recovery/state.py`): rejected negative count fields, checked `succeeded + failed != attempted` and `len(devices) != attempted + skipped`, and validated `skipped_rows == skipped` so batches with skipped devices are no longer misclassified as `summary_counts`.
+- **Tests**: added skipped-device, all-skipped, negative-count, and row-mismatch tests in `tests/test_lan130_recovery.py`.
+
 ### LAN-288 hotfix: Guard `raw/` `PermissionError` in `/api/quality` under `aionweb` (2026-12-31)
 
 - **Fixed** (`src/aion/cockpit/deck.py`, `src/aion/cockpit/etag.py`): catch `OSError` / `PermissionError` when checking `raw/<day>` existence in `_quality_freshness()` (returning `raw_present: None` instead of crashing `GET /api/quality` under `aiom`'s ACL-isolated `aionweb` account) and in `etag.py` `dir_entries()`.

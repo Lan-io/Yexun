@@ -51,6 +51,8 @@ _BASELINE_LOOKBACK_DAYS = 31
 _HOLDS_LOOKBACK_DAYS = 180
 _TREND_LOOKBACK_DAYS = 30
 _HEALTH_TREND_MAX_DAYS = 90
+
+
 def _strip_weak(tag: str) -> str:
     text = tag.strip()
     if text.startswith(("W/", "w/")):
