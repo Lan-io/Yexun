@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-313: Eliminate duplicate directory scans in `/api/days` and `/api/timeline` (2027-01-01)
+
+- **Changed** (`src/aion/cockpit/deck.py`, `src/aion/cockpit/etag.py`, `src/aion/cockpit/api.py`): added immutable per-request `DaysScan`/`scan_available_days()` using `os.scandir()` (zero extra per-entry `stat()` on non-symlink entries) and shared it between `compute_api_etag()` and `list_available_days()` in `_assemble_api_turn()` / `dispatch()`; changed `_Hasher.dir_exists()` to a single `os.stat()` + `stat.S_ISDIR()`; added `_Hasher.dir_names()` for `/api/timeline` `seen_before` directories (eliminating per-device-dir `stat()` on historical days); skipped inner `stat_file()` calls when `/api/timeline` day directories are missing.
+- **Boundary**: zero changes to response schemas, weak ETag invalidation boundaries, `Cache-Control: private, no-store`, `Vary`, auth-before-`304`, `aionweb` `raw/` ACL isolation, SQLite `SCHEMA_VERSION`, or dependencies; no global cache added.
+- **Tests**: added `/api/days` single-scan, `/api/timeline` `seen_before` invalidation, and `OSError` isolation tests in `tests/test_lan288_etag_quality.py`; 141d×22dev synthetic benchmark: `/api/days` `27.11 -> 5.33 ms` (`os.stat` `7903 -> 5`, `os.listdir` `284 -> 0`), `/api/timeline?days=30` `15.39 -> 10.12 ms` (`os.stat` `751 -> 580`, plus zero per-entry `DirEntry.stat()` on earlier days).
+
 ### LAN-312: Fix Help Escape close, empty Nights date title, and Roll a11y final value (2027-01-01)
 
 - **Fixed** (`frontend/src/next/Shell.tsx`): close the legend/shortcut `Help()` `<details>` sheet on `Escape`, clear `data-popup`, and restore focus to `<summary>`.

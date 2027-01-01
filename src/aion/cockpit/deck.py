@@ -11,7 +11,9 @@ absolute paths. Does not collect, does not call a model, does not write files.
 from __future__ import annotations
 
 import json
+import os
 import re
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -305,58 +307,138 @@ def load_inventory_full(
 # ---------------------------------------------------------------- day listing
 
 
+@dataclass(frozen=True)
+class DayScanRow:
+    """Single-pass filesystem summary for one YYYY-MM-DD directory."""
+
+    date: str
+    data_present: bool
+    reports_present: bool
+    device_count: int
+    has_analysis: bool
+    has_daily_inspection_html: bool
+    has_registration_xlsx: bool
+
+
+@dataclass(frozen=True)
+class DaysScan:
+    """Immutable per-request scan shared between ``/api/days`` ETag and assembly."""
+
+    rows: tuple[DayScanRow, ...]
+
+
 def _date_dirs(base: Path) -> set[str]:
     if not safe_is_dir(base):
         return set()
     out: set[str] = set()
     try:
-        for child in base.iterdir():
-            if child.is_dir() and _DAY_RE.fullmatch(child.name):
-                out.add(child.name)
+        with os.scandir(base) as it:
+            for entry in it:
+                try:
+                    if _DAY_RE.fullmatch(entry.name) and entry.is_dir():
+                        out.add(entry.name)
+                except OSError:
+                    continue
     except OSError:
         return set()
     return out
 
 
-def list_available_days(root: Path) -> dict[str, Any]:
-    """Every date that has data/ or reports/, newest first. Cheap: no JSON parse."""
+def _scan_report_flags(folder: Path) -> tuple[bool, bool, bool]:
+    has_analysis = False
+    has_html = False
+    has_xlsx = False
+    try:
+        with os.scandir(folder) as it:
+            for entry in it:
+                name = entry.name
+                try:
+                    if name == "analysis.json":
+                        has_analysis = entry.is_file()
+                    elif name == "daily_inspection.html":
+                        has_html = entry.is_file()
+                    elif name == "registration.xlsx":
+                        has_xlsx = entry.is_file()
+                except OSError:
+                    continue
+                if has_analysis and has_html and has_xlsx:
+                    break
+    except OSError:
+        return False, False, False
+    return has_analysis, has_html, has_xlsx
+
+
+def _count_device_dirs(folder: Path) -> int:
+    count = 0
+    try:
+        with os.scandir(folder) as it:
+            for entry in it:
+                try:
+                    if _DEVICE_DIR_RE.fullmatch(entry.name) and entry.is_dir():
+                        count += 1
+                except OSError:
+                    continue
+    except OSError:
+        return 0
+    return count
+
+
+def scan_available_days(root: Path) -> DaysScan:
+    """Scan ``data/`` and ``reports/`` once via ``os.scandir`` (newest first)."""
     data_days = _date_dirs(root / "data")
     report_days = _date_dirs(root / "reports")
-    manifest = read_demo_manifest(root) or {}
-    raw_withheld = manifest.get("withheld_exports")
-    withheld_map: dict[str, Any] = raw_withheld if isinstance(raw_withheld, dict) else {}
-    rows: list[dict[str, Any]] = []
+    rows: list[DayScanRow] = []
     for key in sorted(data_days | report_days, reverse=True):
         try:
             day = date.fromisoformat(key)
         except ValueError:
             continue
-        device_count = 0
-        if key in data_days:
-            try:
-                device_count = sum(
-                    1
-                    for child in data_day_dir(day, root).iterdir()
-                    if child.is_dir() and _DEVICE_DIR_RE.fullmatch(child.name)
-                )
-            except OSError:
-                device_count = 0
+        has_data = key in data_days
+        has_rep = key in report_days
+        device_count = _count_device_dirs(data_day_dir(day, root)) if has_data else 0
+        if has_rep:
+            has_analysis, has_html, has_xlsx = _scan_report_flags(reports_day_dir(day, root))
+        else:
+            has_analysis = has_html = has_xlsx = False
         rows.append(
-            {
-                "date": key,
-                "data_present": key in data_days,
-                "reports_present": key in report_days,
-                "device_count": device_count,
-                "has_analysis": safe_is_file(daily_analysis_file(day, root)),
-                "has_daily_inspection_html": safe_is_file(daily_inspection_html_file(day, root)),
-                "has_registration_xlsx": safe_is_file(registration_xlsx_file(day, root)),
-                "withheld_exports": sorted(
-                    name
-                    for name, listed in withheld_map.items()
-                    if isinstance(listed, list) and key in listed
-                ),
-            }
+            DayScanRow(
+                date=key,
+                data_present=has_data,
+                reports_present=has_rep,
+                device_count=device_count,
+                has_analysis=has_analysis,
+                has_daily_inspection_html=has_html,
+                has_registration_xlsx=has_xlsx,
+            )
         )
+    return DaysScan(rows=tuple(rows))
+
+
+def list_available_days(
+    root: Path, *, days_scan: DaysScan | None = None
+) -> dict[str, Any]:
+    """Every date that has data/ or reports/, newest first. Cheap: no JSON parse."""
+    scan = days_scan if days_scan is not None else scan_available_days(root)
+    manifest = read_demo_manifest(root) or {}
+    raw_withheld = manifest.get("withheld_exports")
+    withheld_map: dict[str, Any] = raw_withheld if isinstance(raw_withheld, dict) else {}
+    rows: list[dict[str, Any]] = [
+        {
+            "date": item.date,
+            "data_present": item.data_present,
+            "reports_present": item.reports_present,
+            "device_count": item.device_count,
+            "has_analysis": item.has_analysis,
+            "has_daily_inspection_html": item.has_daily_inspection_html,
+            "has_registration_xlsx": item.has_registration_xlsx,
+            "withheld_exports": sorted(
+                name
+                for name, listed in withheld_map.items()
+                if isinstance(listed, list) and item.date in listed
+            ),
+        }
+        for item in scan.rows
+    ]
     latest = next((row["date"] for row in rows if row["has_analysis"]), None)
     if latest is None:
         latest = next((row["date"] for row in rows if row["data_present"]), None)

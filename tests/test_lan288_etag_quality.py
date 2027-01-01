@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -775,6 +776,71 @@ class TestEtagConditionalRequests(unittest.TestCase):
                 httpd.shutdown()
                 httpd.server_close()
                 thread.join(5)
+
+
+class TestLan313ScanPerf(unittest.TestCase):
+    def test_api_days_scans_once_and_invalidates_on_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            with mock.patch.object(
+                cockpit_api, "scan_available_days", wraps=cockpit_api.scan_available_days
+            ) as scan_spy:
+                resp = dispatch(root, "GET", "/api/days", today=DAY, now=NOW)
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(scan_spy.call_count, 1)
+                etag0 = _headers_map(resp)["etag"]
+
+            # Adding a new device directory invalidates /api/days ETag.
+            (root / "data" / DAY_ISO / "dev-02").mkdir(parents=True)
+            resp1 = dispatch(root, "GET", "/api/days", today=DAY, now=NOW)
+            self.assertNotEqual(etag0, _headers_map(resp1)["etag"])
+
+            # Adding registration.xlsx invalidates /api/days ETag.
+            etag1 = _headers_map(resp1)["etag"]
+            _write_text(root / "reports" / DAY_ISO / "registration.xlsx", "xlsx")
+            resp2 = dispatch(root, "GET", "/api/days", today=DAY, now=NOW)
+            self.assertNotEqual(etag1, _headers_map(resp2)["etag"])
+
+    def test_api_timeline_seen_before_invalidates_without_per_entry_stat(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            early = "2026-11-01"
+            (root / "data" / early / "dev-01").mkdir(parents=True)
+            path = f"/api/timeline?date={DAY_ISO}&days=7"
+
+            r0 = dispatch(root, "GET", path, today=DAY, now=NOW)
+            self.assertEqual(r0.status, 200)
+            e0 = _headers_map(r0)["etag"]
+
+            # Adding a device directory in an earlier day invalidates /api/timeline ETag.
+            (root / "data" / early / "dev-02").mkdir(parents=True)
+            r1 = dispatch(root, "GET", path, today=DAY, now=NOW)
+            self.assertNotEqual(e0, _headers_map(r1)["etag"])
+
+            # Ensure 304 matches unchanged state.
+            e1 = _headers_map(r1)["etag"]
+            r2 = dispatch(root, "GET", path, today=DAY, now=NOW, if_none_match=e1)
+            self.assertEqual(r2.status, 304)
+
+    def test_api_days_handles_unreadable_day_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            orig_scandir = os.scandir
+
+            def guarded_scandir(target: Any) -> Any:
+                if Path(target) == root / "data" / DAY_ISO:
+                    raise PermissionError("access denied")
+                return orig_scandir(target)
+
+            with mock.patch("aion.cockpit.deck.os.scandir", side_effect=guarded_scandir):
+                resp = dispatch(root, "GET", "/api/days", today=DAY, now=NOW)
+            self.assertEqual(resp.status, 200)
+            body = json.loads(resp.body)
+            day_row = next(row for row in body["days"] if row["date"] == DAY_ISO)
+            self.assertEqual(day_row["device_count"], 0)
 
 
 if __name__ == "__main__":

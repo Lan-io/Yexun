@@ -41,12 +41,14 @@ from aion.cockpit.backups import (
 from aion.cockpit.baseline import assemble_baseline
 from aion.cockpit.deck import (
     DEVICE_TREND_DEFAULT_DAYS,
+    DaysScan,
     assemble_device_dossier,
     assemble_device_trend,
     assemble_fleet,
     assemble_quality,
     assemble_timeline,
     list_available_days,
+    scan_available_days,
 )
 from aion.cockpit.etag import compute_api_etag, etag_matches
 from aion.cockpit.index import parse_iso_date
@@ -488,10 +490,11 @@ def _dispatch_api(
     today: date,
     now: datetime,
     program_root: Path,
+    days_scan: DaysScan | None = None,
 ) -> ApiResponse:
     """Cockpit JSON (LAN-155). GET only; date / days validated before any read."""
     if path == "/api/days":
-        return _json_body(list_available_days(root))
+        return _json_body(list_available_days(root, days_scan=days_scan))
 
     if path == "/api/pipeline":
         # Always the local day of ``now``: tonight's run, not the selected date.
@@ -662,12 +665,14 @@ def _assemble_api_turn(
     program_root: Path,
 ) -> tuple[ApiResponse, str | None]:
     """Assemble a user-agnostic ``/api/*`` response together with its base weak ETag."""
+    days_scan = scan_available_days(root) if path == "/api/days" else None
     base_etag = compute_api_etag(
         root,
         path,
         query,
         today=today,
         program_root=program_root,
+        days_scan=days_scan,
     )
     response = _dispatch_api(
         root,
@@ -676,6 +681,7 @@ def _assemble_api_turn(
         today=today,
         now=now,
         program_root=program_root,
+        days_scan=days_scan,
     )
     return response, base_etag
 
@@ -710,12 +716,14 @@ def dispatch(
 
     if _is_api_path(path):
         user_scope = _user_scope(user)
+        days_scan = scan_available_days(root) if path == "/api/days" else None
         base_etag = compute_api_etag(
             root,
             path,
             query,
             today=today,
             program_root=program_root,
+            days_scan=days_scan,
         )
         etag = _scope_api_etag(base_etag, user_scope)
         if etag is not None and etag_matches(if_none_match, etag):
@@ -724,7 +732,13 @@ def dispatch(
                 etag=etag,
             )
         response = _dispatch_api(
-            root, path, query, today=today, now=now, program_root=program_root
+            root,
+            path,
+            query,
+            today=today,
+            now=now,
+            program_root=program_root,
+            days_scan=days_scan,
         )
         return _with_api_headers(
             response,
