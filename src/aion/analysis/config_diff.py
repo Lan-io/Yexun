@@ -243,6 +243,46 @@ def _classify_changed_line(masked_line: str, header: str) -> str:
     return "other"
 
 
+def _empty_diff() -> dict[str, Any]:
+    return {
+        "added": 0,
+        "removed": 0,
+        "hunks": [],
+        "shown_lines": 0,
+        "total_lines": 0,
+        "truncated": False,
+        "redacted_lines": 0,
+    }
+
+
+def classify_normalized_config_change_domains(
+    prev_rows: Sequence[tuple[str, str, int]],
+    curr_rows: Sequence[tuple[str, str, int]],
+) -> list[str]:
+    """Classify change domains from pre-normalized ``normalized_lines`` outputs."""
+    prev_lines = [c for c, _m, _n in prev_rows]
+    curr_lines = [c for c, _m, _n in curr_rows]
+    if prev_lines == curr_lines:
+        return []
+    matcher = difflib.SequenceMatcher(a=prev_lines, b=curr_lines, autojunk=False)
+    opcodes = [op for op in matcher.get_opcodes() if op[0] != "equal"]
+    if not opcodes:
+        return []
+    prev_headers = _masked_section_headers(prev_rows)
+    curr_headers = _masked_section_headers(curr_rows)
+    domains: set[str] = set()
+    for tag, i1, i2, j1, j2 in opcodes:
+        if tag in ("replace", "delete"):
+            for k in range(i1, i2):
+                _canon, masked, line_no = prev_rows[k]
+                domains.add(_classify_changed_line(masked, prev_headers.get(line_no, "")))
+        if tag in ("replace", "insert"):
+            for k in range(j1, j2):
+                _canon, masked, line_no = curr_rows[k]
+                domains.add(_classify_changed_line(masked, curr_headers.get(line_no, "")))
+    return sorted(domains)
+
+
 def classify_config_change_domains(prev_text: str, curr_text: str) -> list[str]:
     """Return sorted, deduplicated change domains between ``prev_text`` and ``curr_text``.
 
@@ -250,23 +290,12 @@ def classify_config_change_domains(prev_text: str, curr_text: str) -> list[str]:
     Returns ``[]`` when the normalized configs are identical. Inspects masked text
     only in memory and never returns config lines, diffs, or secrets.
     """
-    prev, curr, matcher = _normalized_diff_matcher(prev_text, curr_text)
-    opcodes = [op for op in matcher.get_opcodes() if op[0] != "equal"]
-    if not opcodes:
+    if prev_text == curr_text:
         return []
-    prev_headers = _masked_section_headers(prev)
-    curr_headers = _masked_section_headers(curr)
-    domains: set[str] = set()
-    for tag, i1, i2, j1, j2 in opcodes:
-        if tag in ("replace", "delete"):
-            for k in range(i1, i2):
-                _canon, masked, line_no = prev[k]
-                domains.add(_classify_changed_line(masked, prev_headers.get(line_no, "")))
-        if tag in ("replace", "insert"):
-            for k in range(j1, j2):
-                _canon, masked, line_no = curr[k]
-                domains.add(_classify_changed_line(masked, curr_headers.get(line_no, "")))
-    return sorted(domains)
+    return classify_normalized_config_change_domains(
+        normalized_lines(prev_text),
+        normalized_lines(curr_text),
+    )
 
 
 def serialize_change_domains(domains: Sequence[str] | None) -> str | None:
@@ -341,7 +370,15 @@ def diff_config_text(
     "old_no", "new_no"}``), ``shown_lines``, ``total_lines`` (all hunk lines before
     truncation), ``truncated`` and ``redacted_lines`` (shown lines replaced whole).
     """
-    prev, curr, matcher = _normalized_diff_matcher(prev_text, curr_text)
+    if prev_text == curr_text:
+        return _empty_diff()
+    prev = normalized_lines(prev_text)
+    curr = normalized_lines(curr_text)
+    prev_lines = [c for c, _m, _n in prev]
+    curr_lines = [c for c, _m, _n in curr]
+    if prev_lines == curr_lines:
+        return _empty_diff()
+    matcher = difflib.SequenceMatcher(a=prev_lines, b=curr_lines, autojunk=False)
 
     added = 0
     removed = 0

@@ -133,6 +133,46 @@ class ConfigDiffTests(unittest.TestCase):
         text = next(iter(_lines(result, "+")))
         self.assertLessEqual(len(text), 300)
 
+    def test_diff_fast_paths_skip_normalization_and_sequence_matcher(self) -> None:
+        from unittest import mock
+
+        base_lines = [
+            "! Last configuration change at 2026-12-01 08:10:11 CST",
+            "header login information # welcome #",
+            "snmp-agent community read cipher %^%#OldCipherAAAA%^%#",
+        ] + [f"interface GigabitEthernet1/0/{i}\n description port-{i}\n#" for i in range(668)]
+        cfg = "\n".join(base_lines) + "\n"
+        rotated = (
+            cfg.replace("2026-12-01 08:10:11", "2026-12-14 23:59:59")
+            .replace("OldCipherAAAA", "NewCipherBBBB")
+            .replace("header login information # welcome #", "header login information # hi #")
+        )
+
+        with (
+            mock.patch("aion.analysis.config_diff.normalized_lines", side_effect=AssertionError("should not normalize")),
+            mock.patch("aion.analysis.config_diff.difflib.SequenceMatcher", side_effect=AssertionError("should not diff")),
+        ):
+            same = diff_config_text(cfg, cfg)
+        self.assertEqual(
+            same,
+            {
+                "added": 0,
+                "removed": 0,
+                "hunks": [],
+                "shown_lines": 0,
+                "total_lines": 0,
+                "truncated": False,
+                "redacted_lines": 0,
+            },
+        )
+
+        with mock.patch(
+            "aion.analysis.config_diff.difflib.SequenceMatcher",
+            side_effect=AssertionError("should not run SequenceMatcher on equal normalized lines"),
+        ):
+            noise_only = diff_config_text(cfg, rotated)
+        self.assertEqual(noise_only, same)
+
 
 def _write_json(path: Path, payload: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)

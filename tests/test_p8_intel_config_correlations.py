@@ -1359,5 +1359,208 @@ class TestConfigIndexAndCorrelations(unittest.TestCase):
             self.assertEqual(cc["unconfirmed_change_days"], 1)
 
 
+class TestRollingBackupCacheAndFastPaths(unittest.TestCase):
+    def test_classify_fast_paths_skip_normalization_and_sequence_matcher(self) -> None:
+        from unittest import mock
+
+        base_lines = [
+            "! Last configuration change at 2026-12-01 08:10:11 CST",
+            "header login information # welcome #",
+            "snmp-agent community read cipher %^%#OldCipherAAAA%^%#",
+        ] + [f"interface GigabitEthernet1/0/{i}\n description port-{i}\n#" for i in range(668)]
+        cfg = "\n".join(base_lines) + "\n"
+        self.assertGreaterEqual(len(cfg.splitlines()), 2007)
+        rotated = (
+            cfg.replace("2026-12-01 08:10:11", "2026-12-14 23:59:59")
+            .replace("OldCipherAAAA", "NewCipherBBBB")
+            .replace("header login information # welcome #", "header login information # hi #")
+        )
+
+        with (
+            mock.patch(
+                "aion.analysis.config_diff.normalized_lines",
+                side_effect=AssertionError("raw equality should skip normalization"),
+            ),
+            mock.patch(
+                "aion.analysis.config_diff.difflib.SequenceMatcher",
+                side_effect=AssertionError("raw equality should skip SequenceMatcher"),
+            ),
+        ):
+            self.assertEqual(classify_config_change_domains(cfg, cfg), [])
+
+        with mock.patch(
+            "aion.analysis.config_diff.difflib.SequenceMatcher",
+            side_effect=AssertionError("normalized equality should skip SequenceMatcher"),
+        ):
+            self.assertEqual(classify_config_change_domains(cfg, rotated), [])
+
+    def test_all_days_matches_single_day_and_bounds_disk_probes(self) -> None:
+        from unittest import mock
+
+        from aion.analysis import backup_continuity as bc
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            devs = [
+                {"id": "dev-01", "hostname": "SW-01", "vendor": "Huawei", "management_ip": "192.0.2.1"},
+                {"id": "dev-02", "hostname": "SW-02", "vendor": "H3C", "management_ip": "192.0.2.2"},
+                {"id": "dev-03", "hostname": "SW-03", "vendor": "DPtech", "management_ip": "192.0.2.3"},
+                {"id": "dev-unbacked", "hostname": "SW-04", "vendor": "Huawei", "management_ip": "192.0.2.4"},
+            ]
+            _write_json(root / "docs" / "device-inventory.json", devs)
+
+            # Indexed days: d0, d1, d3, d4, d6, d7
+            # Backup-only intervening days (not in data/ or reports/): d2 (valid for dev-01), d5 (symlink for dev-01, valid for dev-02)
+            base = date(2026, 12, 1)
+            d = [base + timedelta(days=i) for i in range(8)]
+            indexed_days = [d[0], d[1], d[3], d[4], d[6], d[7]]
+
+            for day in indexed_days:
+                _write_json(
+                    root / "data" / day.isoformat() / "summary_basic.json",
+                    {"devices": [{"device_id": row["id"], "status": "ok"} for row in devs]},
+                )
+
+            cfg_v1 = _HUAWEI_BASE
+            cfg_v1_rot = _HUAWEI_BASE.replace("2026-12-01 08:10:11", "2026-12-02 09:00:00")
+            cfg_v2 = _HUAWEI_BASE + "\nip route-static 198.51.100.0 255.255.255.0 192.0.2.253\n"
+            cfg_v3 = cfg_v2 + "\nvlan 99\n"
+
+            # dev-01:
+            # d0: v1 -> NULL (first)
+            # d1: v1 (raw identical) -> []
+            # d2 (backup-only): v2
+            # d3: v2 (identical to intervening d2) -> []
+            # d4: missing -> NULL
+            # d5 (backup-only): symlink -> invalid
+            # d6: v3 (prior is invalid symlink at d5 -> fail closed NULL)
+            # d7: v3 (identical to valid d6) -> []
+            _write_cfg(root, d[0], "dev-01", cfg_v1)
+            _write_cfg(root, d[1], "dev-01", cfg_v1)
+            _write_cfg(root, d[2], "dev-01", cfg_v2)
+            _write_cfg(root, d[3], "dev-01", cfg_v2)
+            outside = root / "outside.cfg"
+            outside.write_text(cfg_v2, encoding="utf-8")
+            p5 = backups_device_file("dev-01", d[5], root)
+            p5.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(outside, p5)
+            _write_cfg(root, d[6], "dev-01", cfg_v3)
+            _write_cfg(root, d[7], "dev-01", cfg_v3)
+
+            # dev-02:
+            # d0: base -> NULL
+            # d1: rotated timestamp -> []
+            # d3: missing -> NULL
+            # d4: binary NUL -> NULL
+            # d5 (backup-only): valid base
+            # d6: changed vlan -> ["vlan"] (intervening d5 is valid and newer than invalid d4!)
+            # d7: same -> []
+            _write_cfg(root, d[0], "dev-02", _H3C_BASE)
+            _write_cfg(root, d[1], "dev-02", _H3C_BASE.replace("2026-12-01", "2026-12-02"))
+            p4_d2 = backups_device_file("dev-02", d[4], root)
+            p4_d2.parent.mkdir(parents=True, exist_ok=True)
+            p4_d2.write_bytes(b"vlan 10\x00\xff")
+            _write_cfg(root, d[5], "dev-02", _H3C_BASE)
+            h3c_changed = _H3C_BASE + "\nvlan 40\n"
+            _write_cfg(root, d[6], "dev-02", h3c_changed)
+            _write_cfg(root, d[7], "dev-02", h3c_changed)
+
+            # dev-03:
+            # d0: base -> NULL
+            # d1: binary NUL -> NULL
+            # d3: valid base (prior d1 is binary -> fail closed NULL)
+            # d4: missing -> NULL
+            # d6: changed routing -> ["routing"] (skips missing d4 to valid d3)
+            _write_cfg(root, d[0], "dev-03", _DPTECH_BASE)
+            p1_d3 = backups_device_file("dev-03", d[1], root)
+            p1_d3.parent.mkdir(parents=True, exist_ok=True)
+            p1_d3.write_bytes(b"ip route 0.0.0.0/0\x00")
+            _write_cfg(root, d[3], "dev-03", _DPTECH_BASE)
+            _write_cfg(root, d[6], "dev-03", _DPTECH_BASE + "\nip route 203.0.113.0/24 192.0.2.1\n")
+
+            # Count existing backup entries (files + symlinks)
+            existing_entries = sum(
+                1
+                for day_dir in (root / "backups").iterdir()
+                if day_dir.is_dir()
+                for _entry in day_dir.iterdir()
+            )
+
+            probe_calls: list[tuple[date, str]] = []
+            real_probe = bc.probe_and_read_safe_backup_bytes
+
+            def _counting_probe(
+                r: Path,
+                day_arg: date,
+                dev_id: str,
+                *,
+                max_bytes: int | None = None,
+            ) -> tuple[str, bytes | None]:
+                probe_calls.append((day_arg, dev_id))
+                return real_probe(r, day_arg, dev_id, max_bytes=max_bytes)
+
+            all_db = root / "all_days.sqlite"
+            with mock.patch.object(bc, "probe_and_read_safe_backup_bytes", side_effect=_counting_probe):
+                rebuild_index(root, all_days=True, index_path=all_db)
+
+            # Each existing backup file/entry probed at most once, and unbacked device never probed
+            self.assertEqual(len(probe_calls), len(set(probe_calls)))
+            self.assertLessEqual(len(probe_calls), existing_entries)
+            self.assertFalse(any(dev == "dev-unbacked" for _, dev in probe_calls))
+
+            # Compare against single-day incremental rebuilds
+            single_db = root / "single_day.sqlite"
+            for day in indexed_days:
+                rebuild_index(root, day=day, index_path=single_db)
+
+            def _fetch_domains(db_path: Path) -> list[tuple[str, str, str | None]]:
+                conn = sqlite3.connect(str(db_path))
+                try:
+                    return [
+                        (str(r[0]), str(r[1]), r[2])
+                        for r in conn.execute(
+                            "SELECT day, device_id, config_change_domains "
+                            "FROM device_metrics ORDER BY day, device_id"
+                        ).fetchall()
+                    ]
+                finally:
+                    conn.close()
+
+            all_rows = _fetch_domains(all_db)
+            single_rows = _fetch_domains(single_db)
+            self.assertEqual(all_rows, single_rows)
+
+            by_key = {(day_s, dev_id): val for day_s, dev_id, val in all_rows}
+            # Spot-check key fail-closed and intervening-day expectations
+            self.assertIsNone(by_key[(d[0].isoformat(), "dev-01")])
+            self.assertEqual(by_key[(d[1].isoformat(), "dev-01")], "[]")
+            self.assertEqual(by_key[(d[3].isoformat(), "dev-01")], "[]")
+            self.assertIsNone(by_key[(d[6].isoformat(), "dev-01")])  # d5 symlink fail-closed
+            self.assertEqual(by_key[(d[7].isoformat(), "dev-01")], "[]")
+            self.assertEqual(by_key[(d[6].isoformat(), "dev-02")], '["vlan"]')
+            self.assertIsNone(by_key[(d[3].isoformat(), "dev-03")])  # d1 binary fail-closed
+            self.assertEqual(by_key[(d[6].isoformat(), "dev-03")], '["routing"]')
+
+    def test_load_backup_pair_text_descending_and_unsorted_dates(self) -> None:
+        from aion.analysis.backup_continuity import load_backup_pair_text
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            d1 = date(2026, 12, 1)
+            d2 = date(2026, 12, 2)
+            d3 = date(2026, 12, 3)
+            _write_cfg(root, d1, "dev-01", _HUAWEI_BASE)
+            _write_cfg(root, d3, "dev-01", _HUAWEI_BASE + "\nvlan 50\n")
+
+            desc = [d3, d2, d1]
+            unsorted = [d1, d3, d2]
+            pair_desc = load_backup_pair_text(root, d3, "dev-01", backup_dates=desc)
+            pair_unsorted = load_backup_pair_text(root, d3, "dev-01", backup_dates=unsorted)
+            self.assertIsNotNone(pair_desc)
+            self.assertEqual(pair_desc, pair_unsorted)
+            assert pair_desc is not None
+            self.assertEqual(pair_desc[0], d1)
+
+
 if __name__ == "__main__":
     unittest.main()

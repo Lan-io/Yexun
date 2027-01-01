@@ -22,8 +22,14 @@ from pathlib import Path
 from typing import Any, Literal
 
 from aion.analysis.alarm_text import normalize_ifname
-from aion.analysis.backup_continuity import list_backup_dates_before
+from aion.analysis.backup_continuity import (
+    list_backup_dates,
+    list_backup_dates_before,
+    normalized_lines,
+    probe_and_read_safe_backup_text,
+)
 from aion.analysis.config_diff import (
+    classify_normalized_config_change_domains,
     compute_day_config_change_domains,
     serialize_change_domains,
 )
@@ -1147,6 +1153,146 @@ def _load_open_risks_before(
     return out
 
 
+@dataclass
+class _BackupDeviceState:
+    last_checked_day: date | None
+    status: Literal["ok", "invalid", "missing"]
+    raw_text: str | None = None
+    normalized_rows: list[tuple[str, str, int]] | None = None
+
+
+def _backup_day_entry_names(
+    root: Path,
+    day: date,
+    backup_dir_names: dict[date, frozenset[str] | None] | None,
+) -> frozenset[str] | None:
+    if backup_dir_names is not None and day in backup_dir_names:
+        return backup_dir_names[day]
+    day_dir = root / "backups" / day.isoformat()
+    try:
+        names: frozenset[str] | None = frozenset(
+            entry.name.lower() if os.name == "nt" else entry.name
+            for entry in day_dir.iterdir()
+        )
+    except OSError:
+        names = None
+    if backup_dir_names is not None:
+        backup_dir_names[day] = names
+    return names
+
+
+def _probe_backup_day_text(
+    root: Path,
+    day: date,
+    device_id: str,
+    *,
+    backup_dir_names: dict[date, frozenset[str] | None] | None = None,
+) -> tuple[Literal["ok", "invalid", "missing"], str | None]:
+    names = _backup_day_entry_names(root, day, backup_dir_names)
+    expected = f"{device_id}.cfg"
+    lookup = expected.lower() if os.name == "nt" else expected
+    if names is not None and lookup not in names:
+        return "missing", None
+    status, text = probe_and_read_safe_backup_text(root, day, device_id)
+    if status == "ok" and text is not None:
+        return "ok", text
+    if status == "missing":
+        return "missing", None
+    return "invalid", None
+
+
+def _compute_rolling_config_change_domains(
+    root: Path,
+    day: date,
+    device_id: str,
+    *,
+    prior_backup_dates: Sequence[date],
+    has_day_backup_dir: bool,
+    prev_backup_states: dict[str, _BackupDeviceState],
+    backup_dir_names: dict[date, frozenset[str] | None] | None = None,
+) -> list[str] | None:
+    prev_state = prev_backup_states.get(device_id)
+    last_checked = prev_state.last_checked_day if prev_state is not None else None
+
+    if has_day_backup_dir:
+        curr_status, curr_text = _probe_backup_day_text(
+            root, day, device_id, backup_dir_names=backup_dir_names
+        )
+    else:
+        curr_status, curr_text = "missing", None
+
+    if curr_status == "invalid":
+        prev_backup_states[device_id] = _BackupDeviceState(
+            last_checked_day=day,
+            status="invalid",
+        )
+        return None
+
+    effective_prev = prev_state
+    for cand in prior_backup_dates:
+        if last_checked is not None and cand <= last_checked:
+            break
+        inter_status, inter_text = _probe_backup_day_text(
+            root, cand, device_id, backup_dir_names=backup_dir_names
+        )
+        if inter_status == "missing":
+            continue
+        if inter_status == "ok" and inter_text is not None:
+            effective_prev = _BackupDeviceState(
+                last_checked_day=cand,
+                status="ok",
+                raw_text=inter_text,
+            )
+        else:
+            effective_prev = _BackupDeviceState(
+                last_checked_day=cand,
+                status="invalid",
+            )
+        break
+
+    if curr_status == "missing" or curr_text is None:
+        if effective_prev is None:
+            prev_backup_states[device_id] = _BackupDeviceState(
+                last_checked_day=day,
+                status="missing",
+            )
+        else:
+            prev_backup_states[device_id] = _BackupDeviceState(
+                last_checked_day=day,
+                status=effective_prev.status,
+                raw_text=effective_prev.raw_text,
+                normalized_rows=effective_prev.normalized_rows,
+            )
+        return None
+
+    domains: list[str] | None
+    curr_rows: list[tuple[str, str, int]] | None = None
+    if (
+        effective_prev is None
+        or effective_prev.status != "ok"
+        or effective_prev.raw_text is None
+    ):
+        domains = None
+    elif effective_prev.raw_text == curr_text:
+        domains = []
+        curr_rows = effective_prev.normalized_rows
+    else:
+        if effective_prev.normalized_rows is None:
+            effective_prev.normalized_rows = normalized_lines(effective_prev.raw_text)
+        curr_rows = normalized_lines(curr_text)
+        domains = classify_normalized_config_change_domains(
+            effective_prev.normalized_rows, curr_rows
+        )
+
+    prev_backup_states[device_id] = _BackupDeviceState(
+        last_checked_day=day,
+        status="ok",
+        raw_text=curr_text,
+        normalized_rows=curr_rows,
+    )
+    return domains
+
+
 def _write_day_device_metrics(
     conn: sqlite3.Connection,
     day: date,
@@ -1158,6 +1304,9 @@ def _write_day_device_metrics(
     inspected_raw_map: Mapping[str, dict[str, Any]],
     risks_by_device: Mapping[str, list[dict[str, Any]]],
     inventory_by_id: Mapping[str, Mapping[str, Any]],
+    backup_dates: Sequence[date] | None = None,
+    prev_backup_states: dict[str, _BackupDeviceState] | None = None,
+    backup_dir_names: dict[date, frozenset[str] | None] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Populate SQLite v4 ``device_metrics`` for one calendar day (LAN-283 / LAN-285).
 
@@ -1177,7 +1326,21 @@ def _write_day_device_metrics(
 
     data_dir = data_day_dir(day, root)
     data_dev_dirs = _day_data_device_dirs(data_dir)
-    backup_dates = list_backup_dates_before(root, day)
+    if prev_backup_states is not None:
+        all_backup_dates: Sequence[date] = (
+            backup_dates if backup_dates is not None else list_backup_dates(root)
+        )
+        prior_backup_dates: list[date] = [d for d in all_backup_dates if d < day]
+        has_day_backup_dir = day in all_backup_dates
+        disk_backup_dates: Sequence[date] = prior_backup_dates
+    else:
+        prior_backup_dates = []
+        has_day_backup_dir = False
+        disk_backup_dates = (
+            backup_dates
+            if backup_dates is not None
+            else list_backup_dates_before(root, day)
+        )
 
     target_ids: set[str] = set()
     target_ids.update(data_dev_dirs)
@@ -1256,13 +1419,22 @@ def _write_day_device_metrics(
             ntp_bool = _as_bool(insp_obj.get("ntp_synchronized"))
         ntp_int = 1 if ntp_bool is True else (0 if ntp_bool is False else None)
 
-        change_domains = (
-            compute_day_config_change_domains(
-                root, day, dev_id, backup_dates=backup_dates
+        if not _DEVICE_DIR_RE.fullmatch(dev_id):
+            change_domains = None
+        elif prev_backup_states is not None:
+            change_domains = _compute_rolling_config_change_domains(
+                root,
+                day,
+                dev_id,
+                prior_backup_dates=prior_backup_dates,
+                has_day_backup_dir=has_day_backup_dir,
+                prev_backup_states=prev_backup_states,
+                backup_dir_names=backup_dir_names,
             )
-            if _DEVICE_DIR_RE.fullmatch(dev_id)
-            else None
-        )
+        else:
+            change_domains = compute_day_config_change_domains(
+                root, day, dev_id, backup_dates=disk_backup_dates
+            )
         domains_json = serialize_change_domains(change_domains)
 
         rows_to_insert.append(
@@ -1768,6 +1940,9 @@ def _backfill_day_v4_facts(
     inventory_by_id: Mapping[str, Mapping[str, Any]],
     open_risks: dict[RiskKey, _OpenRisk],
     prev_port_snapshots: dict[str, PortDaySnapshot] | None = None,
+    backup_dates: Sequence[date] | None = None,
+    prev_backup_states: dict[str, _BackupDeviceState] | None = None,
+    backup_dir_names: dict[date, frozenset[str] | None] | None = None,
 ) -> None:
     """Populate ``device_metrics``, ``risk_facts``, and ``port_transitions`` for an already-indexed day (v3->v4)."""
     statuses: dict[str, dict[str, str | None]] = {}
@@ -1805,6 +1980,9 @@ def _backfill_day_v4_facts(
         inspected_raw_map=inspected_raw_map,
         risks_by_device=risks_by_device,
         inventory_by_id=inventory_by_id,
+        backup_dates=backup_dates,
+        prev_backup_states=prev_backup_states,
+        backup_dir_names=backup_dir_names,
     )
     _write_day_risk_facts(
         conn,
@@ -1833,6 +2011,9 @@ def rebuild_day(
     inventory_by_id: Mapping[str, Mapping[str, Any]] | None = None,
     open_risks: dict[RiskKey, _OpenRisk] | None = None,
     prev_port_snapshots: dict[str, PortDaySnapshot] | None = None,
+    backup_dates: Sequence[date] | None = None,
+    prev_backup_states: dict[str, _BackupDeviceState] | None = None,
+    backup_dir_names: dict[date, frozenset[str] | None] | None = None,
     commit: bool = True,
 ) -> None:
     """Replace index rows for one calendar day. Missing folders do not raise."""
@@ -2037,6 +2218,9 @@ def rebuild_day(
         inspected_raw_map=inspected_raw_map,
         risks_by_device=risks_by_device,
         inventory_by_id=inv_map,
+        backup_dates=backup_dates,
+        prev_backup_states=prev_backup_states,
+        backup_dir_names=backup_dir_names,
     )
     _write_day_risk_facts(
         conn,
@@ -2381,6 +2565,9 @@ def _rebuild_index_unlocked(
         inv_by_id = _load_inventory_by_id(root, program_root=program_root)
         open_risks: dict[RiskKey, _OpenRisk] = {}
         prev_port_snapshots: dict[str, PortDaySnapshot] = {}
+        all_backup_dates = list_backup_dates(root)
+        prev_backup_states: dict[str, _BackupDeviceState] = {}
+        backup_dir_names: dict[date, frozenset[str] | None] = {}
         for item in target_days:
             rebuild_day(
                 conn,
@@ -2391,6 +2578,9 @@ def _rebuild_index_unlocked(
                 inventory_by_id=inv_by_id,
                 open_risks=open_risks,
                 prev_port_snapshots=prev_port_snapshots,
+                backup_dates=all_backup_dates,
+                prev_backup_states=prev_backup_states,
+                backup_dir_names=backup_dir_names,
                 commit=False,
             )
         if prune_missing:
@@ -2465,6 +2655,9 @@ def _rebuild_index_unlocked(
                     inv_by_id = _load_inventory_by_id(root, program_root=program_root)
                     open_risks: dict[RiskKey, _OpenRisk] = {}
                     prev_port_snapshots: dict[str, PortDaySnapshot] = {}
+                    all_backup_dates = list_backup_dates(root)
+                    prev_backup_states: dict[str, _BackupDeviceState] = {}
+                    backup_dir_names: dict[date, frozenset[str] | None] = {}
                     for item in target_days:
                         if item == target or item.isoformat() not in existing_days:
                             rebuild_day(
@@ -2476,6 +2669,9 @@ def _rebuild_index_unlocked(
                                 inventory_by_id=inv_by_id,
                                 open_risks=open_risks,
                                 prev_port_snapshots=prev_port_snapshots,
+                                backup_dates=all_backup_dates,
+                                prev_backup_states=prev_backup_states,
+                                backup_dir_names=backup_dir_names,
                                 commit=False,
                             )
                         else:
@@ -2486,6 +2682,9 @@ def _rebuild_index_unlocked(
                                 inventory_by_id=inv_by_id,
                                 open_risks=open_risks,
                                 prev_port_snapshots=prev_port_snapshots,
+                                backup_dates=all_backup_dates,
+                                prev_backup_states=prev_backup_states,
+                                backup_dir_names=backup_dir_names,
                             )
                             _write_day_quality_rows(
                                 tmp_conn,
@@ -2680,6 +2879,9 @@ def _prune_index_days_unlocked(
             inv_by_id = _load_inventory_by_id(root)
             open_risks: dict[RiskKey, _OpenRisk] = {}
             prev_port_snapshots: dict[str, PortDaySnapshot] = {}
+            all_backup_dates = list_backup_dates(root)
+            prev_backup_states: dict[str, _BackupDeviceState] = {}
+            backup_dir_names: dict[date, frozenset[str] | None] = {}
             for day_name in sorted(keep_days):
                 parsed = day_from_dirname(day_name)
                 if parsed is not None:
@@ -2690,6 +2892,9 @@ def _prune_index_days_unlocked(
                         inventory_by_id=inv_by_id,
                         open_risks=open_risks,
                         prev_port_snapshots=prev_port_snapshots,
+                        backup_dates=all_backup_dates,
+                        prev_backup_states=prev_backup_states,
+                        backup_dir_names=backup_dir_names,
                     )
                     _write_day_quality_rows(
                         tmp_conn, parsed, root=root, stamp=stamp_str, commit=False
