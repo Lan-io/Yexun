@@ -40,6 +40,7 @@ from aion.auth.cli import DEFAULT_DB
 from aion.auth.store import Account, AuthError, Policy, Session, Store
 from aion.config import PROJECT_ROOT, ConfigError, resolve_data_root
 from aion.demo.gate import GATE_PREFIX, GATE_TZ, IDLE_HEADER, FormHandler, client_ip, read_cookie, same_site
+from aion.security_headers import SECURITY_HEADERS
 
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
@@ -156,6 +157,10 @@ def make_handler(
             if body:
                 self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
+            supplied = {key.lower() for key in (headers or {})}
+            for key, value in SECURITY_HEADERS.items():
+                if key.lower() not in supplied:
+                    self.send_header(key, value)
             for key, value in (headers or {}).items():
                 self.send_header(key, value)
             self.end_headers()

@@ -20,6 +20,7 @@ if str(_SRC) not in sys.path:
 
 from aion.auth import pages, passwords, service, totp  # noqa: E402
 from aion.auth.store import Store  # noqa: E402
+from aion.security_headers import SECURITY_HEADERS  # noqa: E402
 
 from test_demo_gate import late_body  # noqa: E402
 
@@ -105,6 +106,56 @@ class ServiceCase(unittest.TestCase):
 class LoginTests(ServiceCase):
     def test_binds_loopback_only(self) -> None:
         self.assertEqual(self.httpd.server_address[0], "127.0.0.1")
+
+    def test_security_headers_on_responses(self) -> None:
+        def assert_security_headers(headers: dict[str, str], label: str) -> None:
+            self.assertEqual(headers.get("Cache-Control"), "no-store", msg=label)
+            for key, value in SECURITY_HEADERS.items():
+                self.assertEqual(headers.get(key), value, msg=f"{label}: {key}")
+
+        # 200 HTML login page
+        code, headers, _ = self.call("GET", "/_gate/")
+        self.assertEqual(code, 200)
+        self.assertEqual(headers.get("Content-Type"), "text/html; charset=utf-8")
+        assert_security_headers(headers, "GET /_gate/ 200")
+
+        # 401 unauthenticated auth check and wrong password
+        code, headers, _ = self.call("GET", "/_gate/auth")
+        self.assertEqual(code, 401)
+        assert_security_headers(headers, "GET /_gate/auth 401")
+
+        code, headers, _ = self.call("POST", "/_gate/login", {"username": "ann", "password": "wrong"})
+        self.assertEqual(code, 401)
+        assert_security_headers(headers, "POST /_gate/login 401")
+
+        # 303 redirect on sign-in (preserving Location and Set-Cookie)
+        code, headers, _ = self.call("POST", "/_gate/login", {"username": "ann", "password": ANN_PW})
+        self.assertEqual(code, 303)
+        self.assertEqual(headers.get("Location"), "/")
+        self.assertIn(f"{service.COOKIE_NAME}=", headers.get("Set-Cookie", ""))
+        assert_security_headers(headers, "POST /_gate/login 303")
+        cookie = self.cookie(headers)
+
+        # 204 authenticated auth check (preserving X-Aion-User)
+        code, headers, _ = self.call("GET", "/_gate/auth", cookie=cookie)
+        self.assertEqual((code, headers.get("X-Aion-User")), (204, "ann"))
+        assert_security_headers(headers, "GET /_gate/auth 204")
+
+        # 303 redirect when already signed in
+        code, headers, _ = self.call("GET", "/_gate/", cookie=cookie)
+        self.assertEqual((code, headers.get("Location")), (303, "/"))
+        assert_security_headers(headers, "GET /_gate/ 303")
+
+        # 404 unknown path
+        code, headers, _ = self.call("GET", "/_gate/nothing")
+        self.assertEqual(code, 404)
+        assert_security_headers(headers, "GET /_gate/nothing 404")
+
+        # 503 when account store fails
+        with mock.patch.object(service.Accounts, "store", side_effect=service.AuthError("db unavailable")):
+            code, headers, _ = self.call("GET", "/_gate/auth")
+        self.assertEqual(code, 503)
+        assert_security_headers(headers, "GET /_gate/auth 503")
 
     def test_sign_in_and_out(self) -> None:
         self.assertEqual(self.check("auth", ""), 401)

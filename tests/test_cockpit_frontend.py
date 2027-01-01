@@ -24,6 +24,7 @@ if str(_TESTS) not in sys.path:
 from aion.cockpit.api import BIND_HOST, _content_type_for, dispatch, serve  # noqa: E402
 from aion.cockpit.cli import main as rebuild_main  # noqa: E402
 from aion.cockpit.serve import main as serve_main  # noqa: E402
+from aion.security_headers import OFFLINE_CSP, SECURITY_HEADERS  # noqa: E402
 
 from test_cockpit_api import _normal_day  # noqa: E402
 
@@ -197,23 +198,18 @@ class TestFrontendHttpHeaders(unittest.TestCase):
                     timeout=5,
                 ) as api:
                     self.assertEqual(api.status, 200)
-                    self.assertEqual(api.headers.get("X-Content-Type-Options"), "nosniff")
-                    self.assertEqual(api.headers.get("X-Frame-Options"), "DENY")
-                    self.assertEqual(api.headers.get("Referrer-Policy"), "no-referrer")
-                    self.assertEqual(
-                        api.headers.get("Content-Security-Policy"),
-                        "default-src 'self'",
-                    )
+                    for key, value in SECURITY_HEADERS.items():
+                        self.assertEqual(api.headers.get(key), value, msg=key)
+                    self.assertEqual(api.headers.get("Content-Security-Policy"), OFFLINE_CSP)
                 with urllib.request.urlopen(
                     f"http://127.0.0.1:{port}/",
                     timeout=5,
                 ) as page:
                     self.assertEqual(page.status, 200)
                     self.assertIn(b"shell", page.read())
-                    self.assertEqual(
-                        page.headers.get("Content-Security-Policy"),
-                        "default-src 'self'",
-                    )
+                    for key, value in SECURITY_HEADERS.items():
+                        self.assertEqual(page.headers.get(key), value, msg=key)
+                    self.assertEqual(page.headers.get("Content-Security-Policy"), OFFLINE_CSP)
                 with self.assertRaises(urllib.error.HTTPError) as ctx:
                     urllib.request.urlopen(
                         f"http://127.0.0.1:{port}/raw/2026-09-15/dev-ok/display_version.txt",

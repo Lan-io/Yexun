@@ -38,6 +38,7 @@ from aion.auth import service as auth  # noqa: E402
 from aion.auth.store import Store  # noqa: E402
 from aion.cockpit import api as cockpit  # noqa: E402
 from aion.demo import gate  # noqa: E402
+from aion.security_headers import OFFLINE_CSP, SECURITY_HEADERS  # noqa: E402
 
 AIOM = REPO / "deploy" / "aiom"
 TEMPLATES = {"gate": AIOM / "nginx-aion-aiom.conf", "accounts": AIOM / "nginx-aion-aiom-accounts.conf"}
@@ -96,6 +97,18 @@ def test_gzip_policy_is_the_same_on_both_templates() -> None:
     old, new = (_locations(_active(TEMPLATES[mode])) for mode in ("gate", "accounts"))
     changed = {name for name in old.keys() | new.keys() if old.get(name) != new.get(name)}
     assert "^~ /export/" in changed and len(changed) == 12
+
+
+def test_offline_csp_and_security_headers_match_nginx_templates() -> None:
+    """LAN-306: standalone OFFLINE_CSP and SECURITY_HEADERS match both aiom nginx templates."""
+    for mode, path in TEMPLATES.items():
+        active = _active(path)
+        csp_matches = re.findall(r'add_header Content-Security-Policy "([^"]+)" always;', active)
+        assert csp_matches == [OFFLINE_CSP], (mode, csp_matches)
+        for header, expected in SECURITY_HEADERS.items():
+            matches = re.findall(rf'add_header {re.escape(header)} "([^"]+)" always;', active)
+            assert matches == [expected], (mode, header, matches)
+            assert f"proxy_hide_header {header};" in active, (mode, header)
 
 
 def test_every_address_is_behind_the_right_check() -> None:
