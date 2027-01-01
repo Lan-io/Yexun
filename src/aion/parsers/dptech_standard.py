@@ -420,22 +420,35 @@ def _parse_environment_with_diag(
     outputs: dict[str, str],
 ) -> tuple[dict[str, Any], tuple[SectionDiag, SectionDiag, SectionDiag]]:
     env_text = _text(outputs, "environment")
+    env_usable = bool(env_text.strip()) and not is_cli_rejected(env_text)
     primary_power = _text(outputs, "power")
-    power_text = primary_power
-    power_name = "power"
-    power_fallback = False
-    if not power_text.strip():
+    power_primary_usable = bool(primary_power.strip()) and not is_cli_rejected(primary_power)
+    if power_primary_usable:
+        power_text = primary_power
+        power_name = "power"
+        power_fallback = False
+    elif env_usable:
         power_text = env_text
         power_name = "environment"
-        power_fallback = bool(env_text.strip()) and not is_cli_rejected(env_text)
+        power_fallback = True
+    else:
+        power_text = primary_power if primary_power.strip() else env_text
+        power_name = "power" if primary_power.strip() else "environment"
+        power_fallback = False
     primary_fan = _text(outputs, "fan")
-    fan_text = primary_fan
-    fan_name = "fan"
-    fan_fallback = False
-    if not fan_text.strip():
+    fan_primary_usable = bool(primary_fan.strip()) and not is_cli_rejected(primary_fan)
+    if fan_primary_usable:
+        fan_text = primary_fan
+        fan_name = "fan"
+        fan_fallback = False
+    elif env_usable:
         fan_text = env_text
         fan_name = "environment"
-        fan_fallback = bool(env_text.strip()) and not is_cli_rejected(env_text)
+        fan_fallback = True
+    else:
+        fan_text = primary_fan if primary_fan.strip() else env_text
+        fan_name = "fan" if primary_fan.strip() else "environment"
+        fan_fallback = False
     power = _parse_power(power_text)
     power["source"] = env_source(power_text, power_name, kind="power")
     fans = _parse_fans(fan_text)

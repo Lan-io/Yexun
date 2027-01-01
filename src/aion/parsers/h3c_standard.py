@@ -278,8 +278,15 @@ def _parse_stack_with_diag(outputs: dict[str, str]) -> tuple[dict[str, Any], Sec
     cfg_usable = bool(cfg.strip()) and cli_rejected_message(cfg) is None
     irf_usable = bool(irf.strip()) and cli_rejected_message(irf) is None
     used_fallback = not cfg_usable and irf_usable
-    source = "irf_configuration" if cfg.strip() else ("irf" if irf.strip() else None)
-    text = cfg if cfg.strip() else irf
+    if cfg_usable:
+        source: str | None = "irf_configuration"
+        text = cfg
+    elif irf_usable:
+        source = "irf"
+        text = irf
+    else:
+        source = None
+        text = ""
     members = _parse_irf_members(text)
     if members:
         stack_result: dict[str, Any] = {"stack_type": "irf", "members": members, "raw_source": source}
@@ -378,13 +385,20 @@ def _parse_environment_with_diag(
 ) -> tuple[dict[str, Any], tuple[SectionDiag, SectionDiag, SectionDiag]]:
     primary_power = _text(outputs, "power")
     fallback_power = _text(outputs, "power_supply")
-    power_text = primary_power
-    power_name = "power"
-    power_used_fallback = False
-    if not power_text.strip():
+    power_primary_usable = bool(primary_power.strip()) and cli_rejected_message(primary_power) is None
+    power_fallback_usable = bool(fallback_power.strip()) and cli_rejected_message(fallback_power) is None
+    if power_primary_usable:
+        power_text = primary_power
+        power_name = "power"
+        power_used_fallback = False
+    elif power_fallback_usable:
         power_text = fallback_power
         power_name = "power_supply"
-        power_used_fallback = bool(fallback_power.strip()) and cli_rejected_message(fallback_power) is None
+        power_used_fallback = True
+    else:
+        power_text = primary_power if primary_power.strip() else fallback_power
+        power_name = "power" if primary_power.strip() else "power_supply"
+        power_used_fallback = False
     fan_text = _text(outputs, "fan")
     env_text = _text(outputs, "environment")
     power = _parse_power(power_text)
@@ -1486,7 +1500,11 @@ def _parse_clock_with_diag(
         and bool(ntp_svc.strip())
         and cli_rejected_message(ntp_svc) is None
     )
-    ntp_used = ntp_text.strip() or ntp_svc.strip()
+    ntp_used = (
+        ntp_text.strip()
+        if ntp_primary_usable
+        else (ntp_svc.strip() if ntp_used_fallback else "")
+    )
 
     parsed = parse_h3c_clock_line(clock_text)
     device_time = None
