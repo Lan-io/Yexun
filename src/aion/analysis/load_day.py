@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any
 
 from aion.analysis.backup_continuity import apply_backup_continuity
-from aion.inventory import inventory_file
+from aion.inventory import INVENTORY_REL, LEGACY_INVENTORY_REL, inventory_file
 from aion.paths import backups_device_file, data_day_dir
+from aion.storage import JsonReadCache
 
 PROFILES = ("basic", "standard")
 
@@ -92,13 +93,16 @@ class DaySnapshot:
     devices: list[DeviceRecord]
 
 
-def _load_json(path: Path) -> Any | None:
+def _load_json(path: Path, *, read_cache: JsonReadCache | None = None) -> Any | None:
+    if read_cache is not None:
+        result = read_cache.read_json(path)
+        return result.data if result.status == "ok" else None
     if not path.is_file():
         return None
     try:
         with path.open("r", encoding="utf-8") as fh:
             return json.load(fh)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError, UnicodeError):
         return None
 
 
@@ -117,26 +121,43 @@ def _append_parse_warning(
 
 
 def _read_json_object(
-    path: Path, warnings: list[dict[str, Any]]
+    path: Path,
+    warnings: list[dict[str, Any]],
+    *,
+    read_cache: JsonReadCache | None = None,
 ) -> dict[str, Any] | None:
     """Load a JSON object. Missing file → None with no warning.
 
     Existing but damaged / non-object JSON is recorded on ``warnings`` and
     returns None so callers must not treat it as empty metrics.
     """
-    if not path.is_file():
-        return None
-    try:
-        with path.open("r", encoding="utf-8") as fh:
-            data = json.load(fh)
-    except (OSError, json.JSONDecodeError):
-        _append_parse_warning(
-            warnings,
-            code="json_invalid",
-            file=path.name,
-            message=f"{path.name} JSON 损坏或无法读取，已忽略；不得当作空数据。",
-        )
-        return None
+    if read_cache is not None:
+        result = read_cache.read_json(path)
+        if result.status == "missing":
+            return None
+        if result.status != "ok":
+            _append_parse_warning(
+                warnings,
+                code="json_invalid",
+                file=path.name,
+                message=f"{path.name} JSON 损坏或无法读取，已忽略；不得当作空数据。",
+            )
+            return None
+        data = result.data
+    else:
+        if not path.is_file():
+            return None
+        try:
+            with path.open("r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, json.JSONDecodeError, UnicodeError):
+            _append_parse_warning(
+                warnings,
+                code="json_invalid",
+                file=path.name,
+                message=f"{path.name} JSON 损坏或无法读取，已忽略；不得当作空数据。",
+            )
+            return None
     if not isinstance(data, dict):
         _append_parse_warning(
             warnings,
@@ -654,15 +675,32 @@ def _as_tags(value: Any) -> list[str]:
     return out
 
 
+def _resolve_inventory_path(
+    root: Path, *, read_cache: JsonReadCache | None = None
+) -> Path:
+    if read_cache is None:
+        return inventory_file(root)
+    primary = Path(root) / INVENTORY_REL
+    if read_cache.is_file(primary):
+        return primary
+    legacy = Path(root) / LEGACY_INVENTORY_REL
+    return legacy if read_cache.is_file(legacy) else primary
+
+
 def _load_inventory(
-    root: Path, program_root: Path | None = None
+    root: Path,
+    program_root: Path | None = None,
+    *,
+    read_cache: JsonReadCache | None = None,
 ) -> list[dict[str, Any]]:
-    path = inventory_file(root)
-    if not path.is_file() and program_root is not None:
-        alt = inventory_file(Path(program_root))
-        if alt.is_file():
+    path = _resolve_inventory_path(root, read_cache=read_cache)
+    exists = read_cache.is_file(path) if read_cache is not None else path.is_file()
+    if not exists and program_root is not None:
+        alt = _resolve_inventory_path(Path(program_root), read_cache=read_cache)
+        alt_exists = read_cache.is_file(alt) if read_cache is not None else alt.is_file()
+        if alt_exists:
             path = alt
-    data = _load_json(path)
+    data = _load_json(path, read_cache=read_cache)
     if not isinstance(data, list):
         return []
     return [row for row in data if isinstance(row, dict) and row.get("id")]
@@ -694,7 +732,11 @@ def _timestamp_text(value: Any) -> str | None:
 
 
 def _batch_from_device_meta(
-    day_dir: Path, profile: str, warnings: list[dict[str, Any]]
+    day_dir: Path,
+    profile: str,
+    warnings: list[dict[str, Any]],
+    *,
+    read_cache: JsonReadCache | None = None,
 ) -> ProfileBatch:
     """Count only meta_<profile>.json. Do not invent summary device rows.
 
@@ -706,15 +748,22 @@ def _batch_from_device_meta(
     started: list[str] = []
     finished: list[str] = []
     saw_meta = False
-    if day_dir.is_dir():
+    is_day_dir = read_cache.is_dir(day_dir) if read_cache is not None else day_dir.is_dir()
+    if is_day_dir:
         for device_dir in _device_dirs(day_dir):
             path = device_dir / f"meta_{profile}.json"
-            if not path.is_file():
-                continue
-            # LAN-172: the per-device read (_device_record) reports a damaged meta
-            # file with its device id; reporting it here too gave a second,
-            # id-less warning for the same file.
-            meta = _read_json_object(path, [])
+            if read_cache is not None:
+                result = read_cache.read_json(path)
+                if result.status == "missing":
+                    continue
+                meta = result.data if result.status == "ok" and isinstance(result.data, dict) else None
+            else:
+                if not path.is_file():
+                    continue
+                # LAN-172: the per-device read (_device_record) reports a damaged meta
+                # file with its device id; reporting it here too gave a second,
+                # id-less warning for the same file.
+                meta = _read_json_object(path, [])
             if not isinstance(meta, dict):
                 # The file is on disk, so this profile ran, but counts need a
                 # readable object. Do not treat it as success.
@@ -751,16 +800,24 @@ def _batch_from_device_meta(
     )
 
 
-def _load_profile_batch(day_dir: Path, profile: str) -> ProfileBatch:
+def _load_profile_batch(
+    day_dir: Path,
+    profile: str,
+    *,
+    read_cache: JsonReadCache | None = None,
+) -> ProfileBatch:
     named = day_dir / f"summary_{profile}.json"
     warnings: list[dict[str, Any]] = []
-    data = _read_json_object(named, warnings) if named.is_file() else None
+    if read_cache is not None:
+        data = _read_json_object(named, warnings, read_cache=read_cache)
+    else:
+        data = _read_json_object(named, warnings) if named.is_file() else None
     if isinstance(data, dict):
         return _batch_from_summary(data, named.name, warnings)
-    compat = _load_json(day_dir / "summary.json")
+    compat = _load_json(day_dir / "summary.json", read_cache=read_cache)
     if isinstance(compat, dict) and compat.get("profile") == profile:
         return _batch_from_summary(compat, "summary.json", warnings)
-    return _batch_from_device_meta(day_dir, profile, warnings)
+    return _batch_from_device_meta(day_dir, profile, warnings, read_cache=read_cache)
 
 
 def _device_dirs(day_dir: Path) -> list[Path]:
@@ -833,17 +890,26 @@ def _build_device(
     day_dir: Path,
     inventory_by_id: dict[str, dict[str, Any]],
     profiles: dict[str, ProfileBatch],
+    read_cache: JsonReadCache | None = None,
 ) -> DeviceRecord:
     inv = inventory_by_id.get(device_id, {})
     device_dir = day_dir / device_id
-    has_dir = device_dir.is_dir()
+    has_dir = read_cache.is_dir(device_dir) if read_cache is not None else device_dir.is_dir()
     file_warnings: list[dict[str, Any]] = []
-    identity = _read_json_object(device_dir / "identity.json", file_warnings) if has_dir else None
+    identity = (
+        _read_json_object(device_dir / "identity.json", file_warnings, read_cache=read_cache)
+        if has_dir
+        else None
+    )
     meta_basic = (
-        _read_json_object(device_dir / "meta_basic.json", file_warnings) if has_dir else None
+        _read_json_object(device_dir / "meta_basic.json", file_warnings, read_cache=read_cache)
+        if has_dir
+        else None
     )
     meta_std = (
-        _read_json_object(device_dir / "meta_standard.json", file_warnings) if has_dir else None
+        _read_json_object(device_dir / "meta_standard.json", file_warnings, read_cache=read_cache)
+        if has_dir
+        else None
     )
     identity_map = identity if isinstance(identity, dict) else {}
     meta = meta_basic if isinstance(meta_basic, dict) else {}
@@ -916,8 +982,13 @@ def _build_device(
         return rec
 
     resources_path = device_dir / "resources.json"
-    if resources_path.is_file():
-        resources = _read_json_object(resources_path, rec.parse_warnings)
+    resources_exists = (
+        read_cache.read_json(resources_path).exists
+        if read_cache is not None
+        else resources_path.is_file()
+    )
+    if resources_exists:
+        resources = _read_json_object(resources_path, rec.parse_warnings, read_cache=read_cache)
         if isinstance(resources, dict):
             cpu_raw = resources.get("cpu")
             mem_raw = resources.get("memory")
@@ -935,8 +1006,13 @@ def _build_device(
 
     alarms_path = device_dir / "alarms.json"
     alarms: dict[str, Any] | None = None
-    if alarms_path.is_file():
-        alarms = _read_json_object(alarms_path, rec.parse_warnings)
+    alarms_exists = (
+        read_cache.read_json(alarms_path).exists
+        if read_cache is not None
+        else alarms_path.is_file()
+    )
+    if alarms_exists:
+        alarms = _read_json_object(alarms_path, rec.parse_warnings, read_cache=read_cache)
         if isinstance(alarms, dict):
             rec.alarm_active_count = as_int(alarms.get("active_count"))
             samples = alarms.get("active_sample") or []
@@ -955,13 +1031,15 @@ def _build_device(
             message="standard 采集成功但缺少 alarms.json，不得当作无告警/无日志。",
         )
 
-    clock = _read_json_object(device_dir / "clock.json", rec.parse_warnings)
+    clock = _read_json_object(device_dir / "clock.json", rec.parse_warnings, read_cache=read_cache)
     if isinstance(clock, dict):
         if isinstance(clock.get("ntp_synchronized"), bool):
             rec.ntp_synchronized = clock["ntp_synchronized"]
         rec.ntp_detail = _first_text(clock.get("ntp_detail")) or None
 
-    environment = _read_json_object(device_dir / "environment.json", rec.parse_warnings)
+    environment = _read_json_object(
+        device_dir / "environment.json", rec.parse_warnings, read_cache=read_cache
+    )
     if isinstance(environment, dict):
         rec.env_power_faults = _env_fault_ids(environment.get("power"))
         rec.env_fan_faults = _env_fault_ids(environment.get("fans"))
@@ -1003,7 +1081,9 @@ def _build_device(
         alarm_outcome=_alarm_chain_outcome(alarms),
     )
 
-    backup = _read_json_object(device_dir / "config_backup.json", rec.parse_warnings)
+    backup = _read_json_object(
+        device_dir / "config_backup.json", rec.parse_warnings, read_cache=read_cache
+    )
     if isinstance(backup, dict):
         rec.backup_collected = backup.get("collected") is True
     elif rec.backup_applicable and not rec.backup_on_disk:
@@ -1014,15 +1094,23 @@ def _build_device(
 
 
 def load_day(
-    day: date, *, root: Path, program_root: Path | None = None
+    day: date,
+    *,
+    root: Path,
+    program_root: Path | None = None,
+    read_cache: JsonReadCache | None = None,
 ) -> DaySnapshot:
     """Read inventory + data/YYYY-MM-DD. Raises DayLoadError if the day dir is missing."""
     day_dir = data_day_dir(day, root)
-    if not day_dir.is_dir():
+    is_day_dir = read_cache.is_dir(day_dir) if read_cache is not None else day_dir.is_dir()
+    if not is_day_dir:
         raise DayLoadError(f"data directory does not exist: {day_dir}")
-    inventory = _load_inventory(root, program_root=program_root)
+    inventory = _load_inventory(root, program_root=program_root, read_cache=read_cache)
     inventory_by_id = {str(row["id"]): row for row in inventory}
-    profiles = {profile: _load_profile_batch(day_dir, profile) for profile in PROFILES}
+    profiles = {
+        profile: _load_profile_batch(day_dir, profile, read_cache=read_cache)
+        for profile in PROFILES
+    }
     dirs = _device_dirs(day_dir)
     devices = [
         _build_device(
@@ -1032,6 +1120,7 @@ def load_day(
             day_dir=day_dir,
             inventory_by_id=inventory_by_id,
             profiles=profiles,
+            read_cache=read_cache,
         )
         for device_id in _ordered_ids(inventory, profiles, dirs)
     ]

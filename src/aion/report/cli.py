@@ -22,7 +22,7 @@ from aion.paths import (
 from aion.quality import write_day_quality
 from aion.report.branding import report_contact
 from aion.report.renderer import render_html, render_markdown
-from aion.storage import write_json
+from aion.storage import JsonReadCache, write_json
 
 
 class ReportError(Exception):
@@ -99,8 +99,14 @@ def generate_daily_report(
     # <root>/docs first and falls back to the program root's inventory, instead of
     # silently treating every device as missing from the inventory.
     program_root = PROJECT_ROOT
+    read_cache = JsonReadCache()
     try:
-        snapshot = load_day(day, root=data_root, program_root=program_root)
+        snapshot = load_day(
+            day,
+            root=data_root,
+            program_root=program_root,
+            read_cache=read_cache,
+        )
     except DayLoadError as exc:
         raise ReportError(str(exc)) from exc
     if thresholds is None:
@@ -132,6 +138,7 @@ def generate_daily_report(
             root=data_root,
             program_root=program_root,
             generated_at=generated_at,
+            read_cache=read_cache,
         )
     except Exception as exc:  # noqa: BLE001 — sidecar failure must not abort daily report
         print(

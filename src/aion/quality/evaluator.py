@@ -15,6 +15,7 @@ credentials, or local filesystem paths.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -22,7 +23,13 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from aion.inventory import InventoryError, inventory_file, load_inventory
+from aion.inventory import (
+    INVENTORY_REL,
+    LEGACY_INVENTORY_REL,
+    InventoryError,
+    inventory_file,
+    load_inventory,
+)
 from aion.parsers.diagnostics import (
     CONTROLLED_DIAG_NOTES,
     CONTROLLED_UNKNOWN_TOKENS,
@@ -60,7 +67,9 @@ from aion.quality.contracts import (
     is_known_profile_inapplicable,
     section_field_contract,
 )
-from aion.storage import write_json
+from aion.storage import JsonReadCache, write_json
+
+_INVENTORY_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 _IDENTITY_SOURCE_KEYS: tuple[str, ...] = ("hostname", "model", "software_version")
 _PROFILE_DATA_FILES: dict[str, tuple[str, ...]] = {
@@ -97,8 +106,17 @@ def _clean_text(value: Any) -> str | None:
     return text or None
 
 
-def _load_json_checked(path: Path) -> tuple[bool, Any | None]:
+def _load_json_checked(
+    path: Path,
+    *,
+    read_cache: JsonReadCache | None = None,
+) -> tuple[bool, Any | None]:
     """Return ``(file_exists, parsed_json_or_None)`` without raising on bad JSON."""
+    if read_cache is not None:
+        result = read_cache.read_json(path)
+        if result.status == "ok":
+            return True, result.data
+        return result.exists, None
     if not safe_is_file(path):
         return False, None
     try:
@@ -108,28 +126,92 @@ def _load_json_checked(path: Path) -> tuple[bool, Any | None]:
         return True, None
 
 
+def _resolve_inventory_path(
+    root: Path, *, read_cache: JsonReadCache | None = None
+) -> Path:
+    if read_cache is None:
+        return inventory_file(root)
+    primary = Path(root) / INVENTORY_REL
+    if read_cache.safe_is_file(primary):
+        return primary
+    legacy = Path(root) / LEGACY_INVENTORY_REL
+    return legacy if read_cache.safe_is_file(legacy) else primary
+
+
+def _validate_inventory_data(data: Any) -> list[dict[str, Any]] | None:
+    """Apply the same structural validation as ``aion.inventory.load_inventory``."""
+    if not isinstance(data, list):
+        return None
+    seen: set[str] = set()
+    devices: list[dict[str, Any]] = []
+    for item in data:
+        if not isinstance(item, dict):
+            return None
+        raw_id = item.get("id")
+        if raw_id is None or (isinstance(raw_id, str) and not raw_id.strip()):
+            return None
+        device_id = str(raw_id).strip()
+        if not isinstance(raw_id, str) or raw_id != device_id:
+            return None
+        if not _INVENTORY_ID_RE.fullmatch(device_id):
+            return None
+        folded = device_id.casefold()
+        if folded in seen:
+            return None
+        enabled = item.get("enabled", True)
+        if not isinstance(enabled, bool):
+            return None
+        seen.add(folded)
+        devices.append(item)
+    return devices
+
+
 def _load_inventory_rows(
-    root: Path, program_root: Path | None = None
+    root: Path,
+    program_root: Path | None = None,
+    *,
+    read_cache: JsonReadCache | None = None,
 ) -> list[dict[str, Any]]:
-    path = inventory_file(root)
-    if not safe_is_file(path) and program_root is not None and not is_demo_root(root):
-        alt = inventory_file(Path(program_root))
-        if safe_is_file(alt):
+    path = _resolve_inventory_path(root, read_cache=read_cache)
+    exists = read_cache.safe_is_file(path) if read_cache is not None else safe_is_file(path)
+    if not exists and program_root is not None and not is_demo_root(root):
+        alt = _resolve_inventory_path(Path(program_root), read_cache=read_cache)
+        alt_exists = read_cache.safe_is_file(alt) if read_cache is not None else safe_is_file(alt)
+        if alt_exists:
             path = alt
-    if not safe_is_file(path):
+            exists = True
+    if not exists:
         return []
-    try:
-        rows = load_inventory(path)
-    except InventoryError:
-        return []
+    if read_cache is not None:
+        result = read_cache.read_json(path)
+        if result.status != "ok":
+            return []
+        rows = _validate_inventory_data(result.data)
+        if rows is None:
+            return []
+    else:
+        try:
+            rows = load_inventory(path)
+        except InventoryError:
+            return []
     return [row for row in rows if isinstance(row, dict) and _clean_text(row.get("id"))]
 
 
-def _load_profile_summary(day: date, root: Path, profile: str) -> dict[str, dict[str, Any]]:
+def _load_profile_summary(
+    day: date,
+    root: Path,
+    profile: str,
+    *,
+    read_cache: JsonReadCache | None = None,
+) -> dict[str, dict[str, Any]]:
     """Return ``device_id -> summary row`` for ``profile``."""
-    _exists, payload = _load_json_checked(summary_profile_file(profile, day, root))
+    _exists, payload = _load_json_checked(
+        summary_profile_file(profile, day, root), read_cache=read_cache
+    )
     if not isinstance(payload, dict):
-        _c_exists, compat = _load_json_checked(data_day_dir(day, root) / "summary.json")
+        _c_exists, compat = _load_json_checked(
+            data_day_dir(day, root) / "summary.json", read_cache=read_cache
+        )
         if isinstance(compat, dict) and compat.get("profile") == profile:
             payload = compat
         else:
@@ -148,11 +230,16 @@ def _load_profile_summary(day: date, root: Path, profile: str) -> dict[str, dict
 
 
 def _load_device_meta(
-    device_id: str, profile: str, day: date, root: Path
+    device_id: str,
+    profile: str,
+    day: date,
+    root: Path,
+    *,
+    read_cache: JsonReadCache | None = None,
 ) -> tuple[str, dict[str, Any] | None]:
     """Return ``(state, meta_dict)`` where state is ``'ok' | 'missing' | 'corrupt'``."""
     path = meta_profile_file(device_id, profile, day, root)
-    exists, payload = _load_json_checked(path)
+    exists, payload = _load_json_checked(path, read_cache=read_cache)
     if exists:
         if not isinstance(payload, dict):
             return "corrupt", None
@@ -161,7 +248,7 @@ def _load_device_meta(
             return "missing", None
         return "ok", payload
     compat_path = data_device_dir(device_id, day, root) / "meta.json"
-    c_exists, compat = _load_json_checked(compat_path)
+    c_exists, compat = _load_json_checked(compat_path, read_cache=read_cache)
     if c_exists and isinstance(compat, dict) and _clean_text(compat.get("profile")) == profile:
         return "ok", compat
     return "missing", None
@@ -181,7 +268,12 @@ class _ParsedDiag:
 
 
 def _load_device_diagnostics(
-    device_id: str, profile: str, day: date, root: Path
+    device_id: str,
+    profile: str,
+    day: date,
+    root: Path,
+    *,
+    read_cache: JsonReadCache | None = None,
 ) -> tuple[str, list[_ParsedDiag]]:
     """Return ``(state, parsed_diags)`` where state is ``'ok' | 'missing' | 'corrupt'``.
 
@@ -190,7 +282,7 @@ def _load_device_diagnostics(
     to ``parse_partial``. Uncontrolled strings are dropped.
     """
     path = parse_diagnostics_file(device_id, profile, day, root)
-    exists, payload = _load_json_checked(path)
+    exists, payload = _load_json_checked(path, read_cache=read_cache)
     if not exists:
         return "missing", []
     if not isinstance(payload, dict):
@@ -598,7 +690,19 @@ def _eval_output_completeness(
     )
 
 
-def _has_profile_data_files(device_dir: Path, profile: str) -> bool:
+def _has_profile_data_files(
+    device_dir: Path,
+    profile: str,
+    *,
+    read_cache: JsonReadCache | None = None,
+) -> bool:
+    if read_cache is not None:
+        if not read_cache.safe_is_dir(device_dir):
+            return False
+        paths = [device_dir / fname for fname in _PROFILE_DATA_FILES.get(profile, ())]
+        if any(read_cache.cached_is_file(p) is True for p in paths):
+            return True
+        return any(read_cache.safe_is_file(p) for p in paths)
     if not safe_is_dir(device_dir):
         return False
     return any(safe_is_file(device_dir / fname) for fname in _PROFILE_DATA_FILES.get(profile, ()))
@@ -829,6 +933,7 @@ def _eval_field_coverage(
     uncollected_or_failed: bool,
     json_cache: dict[str, dict[str, Any] | None],
     device_dir: Path,
+    read_cache: JsonReadCache | None = None,
 ) -> dict[str, Any]:
     empty_extra = {
         "missing_fields": [],
@@ -869,7 +974,9 @@ def _eval_field_coverage(
 
     def _get_json(filename: str) -> dict[str, Any] | None:
         if filename not in json_cache:
-            _exists, loaded = _load_json_checked(device_dir / filename)
+            _exists, loaded = _load_json_checked(
+                device_dir / filename, read_cache=read_cache
+            )
             json_cache[filename] = loaded if isinstance(loaded, dict) else None
         return json_cache[filename]
 
@@ -1225,6 +1332,8 @@ def _ordered_device_ids(
     inventory: Sequence[Mapping[str, Any]],
     summaries: Mapping[str, Mapping[str, Any]],
     day_dir: Path,
+    *,
+    read_cache: JsonReadCache | None = None,
 ) -> list[str]:
     ordered: list[str] = []
     seen: set[str] = set()
@@ -1240,7 +1349,8 @@ def _ordered_device_ids(
     for profile in PROFILES:
         for dev_id in sorted(summaries.get(profile, {})):
             _add(dev_id)
-    if safe_is_dir(day_dir):
+    has_day_dir = read_cache.safe_is_dir(day_dir) if read_cache is not None else safe_is_dir(day_dir)
+    if has_day_dir:
         try:
             children = sorted(
                 (p.name for p in day_dir.iterdir() if safe_is_dir(p) and not p.name.startswith(".")),
@@ -1301,6 +1411,7 @@ def evaluate_day(
     root: Path,
     program_root: Path | None = None,
     generated_at: datetime | None = None,
+    read_cache: JsonReadCache | None = None,
 ) -> dict[str, Any]:
     """Evaluate 7-dimension parse & collection quality for one business day.
 
@@ -1309,10 +1420,12 @@ def evaluate_day(
     """
     stamp = (generated_at or datetime.now()).replace(microsecond=0).isoformat(sep=" ")
     day_dir = data_day_dir(day, root)
-    inventory = _load_inventory_rows(root, program_root=program_root)
+    inventory = _load_inventory_rows(root, program_root=program_root, read_cache=read_cache)
     inv_by_id = {str(r["id"]).strip(): r for r in inventory}
-    summaries = {p: _load_profile_summary(day, root, p) for p in PROFILES}
-    device_ids = _ordered_device_ids(inventory, summaries, day_dir)
+    summaries = {
+        p: _load_profile_summary(day, root, p, read_cache=read_cache) for p in PROFILES
+    }
+    device_ids = _ordered_device_ids(inventory, summaries, day_dir, read_cache=read_cache)
 
     device_records: list[dict[str, Any]] = []
     by_profile: dict[str, list[dict[str, Any]]] = {p: [] for p in PROFILES}
@@ -1322,12 +1435,15 @@ def evaluate_day(
         inv_row = inv_by_id.get(device_id)
         dev_dir = data_device_dir(device_id, day, root)
         json_cache: dict[str, dict[str, Any] | None] = {}
-        _id_exists, raw_ident = _load_json_checked(dev_dir / "identity.json")
+        _id_exists, raw_ident = _load_json_checked(
+            dev_dir / "identity.json", read_cache=read_cache
+        )
         identity = raw_ident if isinstance(raw_ident, dict) else None
         json_cache["identity.json"] = identity
 
         metas: dict[str, tuple[str, dict[str, Any] | None]] = {
-            p: _load_device_meta(device_id, p, day, root) for p in PROFILES
+            p: _load_device_meta(device_id, p, day, root, read_cache=read_cache)
+            for p in PROFILES
         }
         vendor, model, software_version, device_type = _resolve_device_group_fields(
             inv_row=inv_row,
@@ -1342,7 +1458,9 @@ def evaluate_day(
         for profile in PROFILES:
             summary_row = summaries[profile].get(device_id)
             meta_state, meta = metas[profile]
-            diag_state, diags = _load_device_diagnostics(device_id, profile, day, root)
+            diag_state, diags = _load_device_diagnostics(
+                device_id, profile, day, root, read_cache=read_cache
+            )
 
             summary_status = _clean_text(summary_row.get("status")) if summary_row else None
             inapplicable = is_known_profile_inapplicable(vendor, profile, device_type)
@@ -1356,7 +1474,7 @@ def evaluate_day(
             elif inapplicable and summary_status not in ("ok", "fail") and meta_state == "missing":
                 skip_reason = "profile_not_applicable"
 
-            has_data_files = _has_profile_data_files(dev_dir, profile)
+            has_data_files = _has_profile_data_files(dev_dir, profile, read_cache=read_cache)
             meta_has_ok = _meta_has_ok_command(meta)
             # True when we know no evaluable output reached the parser (not collected,
             # not_attempted, SSH connect failure, or every command failed/rejected).
@@ -1402,6 +1520,7 @@ def evaluate_day(
                     uncollected_or_failed=uncollected_or_failed,
                     json_cache=json_cache,
                     device_dir=dev_dir,
+                    read_cache=read_cache,
                 ),
                 "unknown_content": _eval_unknown_content(
                     diag_state=diag_state,
@@ -1565,6 +1684,7 @@ def write_day_quality(
     root: Path,
     program_root: Path | None = None,
     generated_at: datetime | None = None,
+    read_cache: JsonReadCache | None = None,
 ) -> tuple[Path, dict[str, Any]]:
     """Evaluate and atomically write ``reports/<day>/quality.json``."""
     payload = evaluate_day(
@@ -1572,6 +1692,7 @@ def write_day_quality(
         root=root,
         program_root=program_root,
         generated_at=generated_at,
+        read_cache=read_cache,
     )
     path = daily_quality_file(day, root)
     write_json(path, payload)
