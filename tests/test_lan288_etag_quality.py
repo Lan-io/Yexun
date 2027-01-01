@@ -1354,11 +1354,12 @@ class TestLan315EtagBoundaries(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _seed_root(root)
+            orig_scan = cockpit_api.scan_available_days
             targets = (
                 ("/api/days", "list_available_days"),
                 (f"/api/timeline?date={DAY_ISO}&days=7", "assemble_timeline"),
             )
-            for path, _ in targets:
+            for path, fn_name in targets:
                 r_boss = dispatch(root, "GET", path, today=DAY, now=NOW, user="boss")
                 r_ann = dispatch(root, "GET", path, today=DAY, now=NOW, user="ann")
                 etag_boss = _headers_map(r_boss)["etag"]
@@ -1369,28 +1370,57 @@ class TestLan315EtagBoundaries(unittest.TestCase):
                     root, "GET", path, today=DAY, now=NOW, if_none_match=etag_boss, user="ann"
                 )
                 self.assertEqual(cross.status, 200, path)
-                # Same user with unchanged state returns 304.
-                self._assert_304(root, path, etag_boss, user="boss")
-                # 401 and 403 must run before 304 even with a valid ETag.
-                for status_code, err in ((401, "unauthorized"), (403, "forbidden")):
-                    denied = dispatch(
-                        root,
-                        "GET",
-                        path,
-                        today=DAY,
-                        now=NOW,
-                        if_none_match=etag_boss,
-                        user="boss",
-                        auth_checker=lambda code=status_code, msg=err: ApiResponse(
-                            status=code, body=f'{{"error":"{msg}"}}'.encode("utf-8")
-                        ),
-                    )
-                    self.assertEqual(denied.status, status_code, path)
-                    dh = _headers_map(denied)
-                    self.assertEqual(dh.get("cache-control"), "private, no-store", path)
-                    self.assertIn("X-Aion-User", dh.get("vary", ""), path)
 
-            # Verify HTTP fast 304 skips response assembly and scans /api/days once.
+                # dispatch() calls aion.cockpit.api.scan_available_days once for /api/days
+                # and passes days_scan into compute_api_etag(), skipping etag/deck fallbacks.
+                with (
+                    mock.patch.object(
+                        cockpit_api,
+                        fn_name,
+                        side_effect=AssertionError(f"{fn_name} must not run on 304/401/403"),
+                    ),
+                    mock.patch.object(
+                        cockpit_api, "scan_available_days", wraps=orig_scan
+                    ) as api_scan_spy,
+                    mock.patch(
+                        "aion.cockpit.etag.scan_available_days", wraps=orig_scan
+                    ) as etag_scan_spy,
+                    mock.patch(
+                        "aion.cockpit.deck.scan_available_days", wraps=orig_scan
+                    ) as deck_scan_spy,
+                ):
+                    # 401 and 403 must run before directory scans and 304 even with a valid ETag.
+                    for status_code, err in ((401, "unauthorized"), (403, "forbidden")):
+                        denied = dispatch(
+                            root,
+                            "GET",
+                            path,
+                            today=DAY,
+                            now=NOW,
+                            if_none_match=etag_boss,
+                            user="boss",
+                            auth_checker=lambda code=status_code, msg=err: ApiResponse(
+                                status=code, body=f'{{"error":"{msg}"}}'.encode("utf-8")
+                            ),
+                        )
+                        self.assertEqual(denied.status, status_code, path)
+                        dh = _headers_map(denied)
+                        self.assertEqual(dh.get("cache-control"), "private, no-store", path)
+                        self.assertIn("X-Aion-User", dh.get("vary", ""), path)
+                    self.assertEqual(api_scan_spy.call_count, 0, path)
+                    self.assertEqual(etag_scan_spy.call_count, 0, path)
+                    self.assertEqual(deck_scan_spy.call_count, 0, path)
+
+                    # Same user with unchanged state returns 304 without response assembly.
+                    self._assert_304(root, path, etag_boss, user="boss")
+                    expected_api_scans = 1 if path == "/api/days" else 0
+                    self.assertEqual(api_scan_spy.call_count, expected_api_scans, path)
+                    self.assertEqual(etag_scan_spy.call_count, 0, path)
+                    self.assertEqual(deck_scan_spy.call_count, 0, path)
+
+            # Verify HTTP fast 304 skips response assembly, 401/403 do not scan, and
+            # /api/days scans exactly once (via etag.scan_available_days because
+            # make_handler() calls compute_api_etag() without days_scan).
             def check_auth(headers: Any) -> ApiResponse | None:
                 mode = headers.get("X-Test-Auth")
                 if mode == "ok":
@@ -1424,12 +1454,17 @@ class TestLan315EtagBoundaries(unittest.TestCase):
                             fn_name,
                             side_effect=AssertionError(f"{fn_name} must not run on 304/401/403"),
                         ),
+                        mock.patch.object(
+                            cockpit_api, "scan_available_days", wraps=orig_scan
+                        ) as api_scan_spy,
                         mock.patch(
-                            "aion.cockpit.etag.scan_available_days",
-                            wraps=cockpit_api.scan_available_days,
+                            "aion.cockpit.etag.scan_available_days", wraps=orig_scan
                         ) as etag_scan_spy,
+                        mock.patch(
+                            "aion.cockpit.deck.scan_available_days", wraps=orig_scan
+                        ) as deck_scan_spy,
                     ):
-                        for mode, expected in (("ok", 304), ("", 401), ("forbid", 403)):
+                        for mode, expected in (("", 401), ("forbid", 403)):
                             hdrs: dict[str, str] = {"X-Aion-User": "boss", "If-None-Match": etag}
                             if mode:
                                 hdrs["X-Test-Auth"] = mode
@@ -1437,17 +1472,36 @@ class TestLan315EtagBoundaries(unittest.TestCase):
                             try:
                                 conn2.request("GET", path, headers=hdrs)
                                 r2 = conn2.getresponse()
-                                body2 = r2.read()
+                                r2.read()
                                 self.assertEqual(r2.status, expected, (path, mode))
-                                if expected == 304:
-                                    self.assertEqual(body2, b"", path)
-                                    self.assertEqual(r2.getheader("ETag"), etag, path)
                                 self.assertEqual(r2.getheader("Cache-Control"), "private, no-store", path)
                                 self.assertIn("X-Aion-User", r2.getheader("Vary") or "", path)
                             finally:
                                 conn2.close()
-                        if path == "/api/days":
-                            self.assertEqual(etag_scan_spy.call_count, 1)
+                        self.assertEqual(api_scan_spy.call_count, 0, path)
+                        self.assertEqual(etag_scan_spy.call_count, 0, path)
+                        self.assertEqual(deck_scan_spy.call_count, 0, path)
+
+                        conn3 = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                        try:
+                            conn3.request(
+                                "GET",
+                                path,
+                                headers={"X-Test-Auth": "ok", "X-Aion-User": "boss", "If-None-Match": etag},
+                            )
+                            r3 = conn3.getresponse()
+                            body3 = r3.read()
+                            self.assertEqual(r3.status, 304, path)
+                            self.assertEqual(body3, b"", path)
+                            self.assertEqual(r3.getheader("ETag"), etag, path)
+                            self.assertEqual(r3.getheader("Cache-Control"), "private, no-store", path)
+                            self.assertIn("X-Aion-User", r3.getheader("Vary") or "", path)
+                        finally:
+                            conn3.close()
+                        expected_etag_scans = 1 if path == "/api/days" else 0
+                        self.assertEqual(api_scan_spy.call_count, 0, path)
+                        self.assertEqual(etag_scan_spy.call_count, expected_etag_scans, path)
+                        self.assertEqual(deck_scan_spy.call_count, 0, path)
             finally:
                 httpd.shutdown()
                 httpd.server_close()
