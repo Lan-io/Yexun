@@ -471,6 +471,15 @@ def client_ip(handler: BaseHTTPRequestHandler) -> str:
         return handler.client_address[0]
 
 
+def same_site(headers: Any) -> bool:
+    """False for a request another site started. The pages send no referrer, so ``Origin`` may be ``null``."""
+    fetch_site = headers.get("Sec-Fetch-Site")
+    if fetch_site is not None:
+        return fetch_site in ("same-origin", "none")
+    origin = headers.get("Origin")
+    return origin in (None, "null") or urlparse(origin).netloc == headers.get("Host")
+
+
 class FormHandler(BaseHTTPRequestHandler):
     """Takes in what is left of a request body before the connection closes.
 
@@ -563,11 +572,14 @@ def make_handler(
 
         def do_POST(self) -> None:  # noqa: N802 - stdlib name
             path = urlparse(self.path).path
+            if path not in (f"{GATE_PREFIX}/logout", f"{GATE_PREFIX}/login"):
+                self._send(404)
+                return
+            if not same_site(self.headers):
+                self._send(400, render_page(gate.policy, "invalid", mode=mode, now=self._now()))
+                return
             if path == f"{GATE_PREFIX}/logout":
                 self._send(303, headers={"Location": f"{GATE_PREFIX}/", "Set-Cookie": self._cookie("", 0)})
-                return
-            if path != f"{GATE_PREFIX}/login":
-                self._send(404)
                 return
             try:
                 length = int(self.headers.get("Content-Length") or "0")
