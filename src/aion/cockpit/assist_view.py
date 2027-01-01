@@ -17,6 +17,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from aion.paths import safe_is_dir
+
 LABEL = "AI 解读 · 仅供参考"
 # LAN-201: shown instead of the model file name when a host sets no display_name.
 DEFAULT_MODEL_LABEL = "本地模型"
@@ -267,8 +269,12 @@ def _config_changes(root: Path, day: str, status: Any) -> dict[str, dict[str, An
                     ids.add(key)
     folder = root / "reports" / day / "assist"
     prefix = f"{day}_{CONFIG_CHANGE}_"
-    if folder.is_dir():
-        for path in folder.glob(f"{prefix}*.json"):
+    if safe_is_dir(folder):
+        try:
+            paths = list(folder.glob(f"{prefix}*.json"))
+        except OSError:
+            paths = []
+        for path in paths:
             key = path.stem[len(prefix):]
             if key and _SAFE.sub("_", key) == key:
                 ids.add(key)

@@ -37,6 +37,8 @@ from aion.paths import (
     is_demo_root,
     registration_xlsx_file,
     reports_day_dir,
+    safe_is_dir,
+    safe_is_file,
 )
 
 ETAG_FORMAT_VERSION = "v1"
@@ -232,7 +234,7 @@ def _first(query: dict[str, list[str]], key: str) -> str | None:
 
 
 def _date_dir_names(base: Path) -> list[str]:
-    if not base.is_dir():
+    if not safe_is_dir(base):
         return []
     out: list[str] = []
     try:
@@ -270,7 +272,7 @@ def _feed_day_data(h: _Hasher, root: Path, day: date, *, hash_primary: bool = Tr
     h.stat_file(f"sum_b:{day_iso}", d_dir / "summary_basic.json", hash_small=hash_primary)
     h.stat_file(f"sum_s:{day_iso}", d_dir / "summary_standard.json", hash_small=hash_primary)
     h.stat_file(f"sum_l:{day_iso}", d_dir / "summary.json", hash_small=hash_primary)
-    if d_dir.is_dir():
+    if safe_is_dir(d_dir):
         dev_names = h.dir_entries(f"data_devs:{day_iso}", d_dir, pattern=_DEVICE_DIR_RE)
         for dev_id in dev_names:
             h.dir_entries(f"data_files:{day_iso}:{dev_id}", d_dir / dev_id, suffix=".json")
@@ -292,7 +294,7 @@ def _device_exists_for_dossier(
 ) -> bool:
     if device_id in inventory_ids(root, program_root=program_root):
         return True
-    if data_device_dir(device_id, day, root).is_dir():
+    if safe_is_dir(data_device_dir(device_id, day, root)):
         return True
     conn = open_index_readonly(cockpit_index_file(root))
     if conn is not None:
@@ -316,7 +318,7 @@ def _device_exists_for_trend(
         finally:
             conn.close()
     for d_iso in _date_dir_names(root / "data"):
-        if (root / "data" / d_iso / device_id).is_dir():
+        if safe_is_dir(root / "data" / d_iso / device_id):
             return True
     return False
 
@@ -329,7 +331,7 @@ def _device_exists_for_risks(
     start = day - timedelta(days=days - 1)
     for d_iso in _date_dir_names(root / "reports"):
         if start.isoformat() <= d_iso <= day.isoformat():
-            if (root / "reports" / d_iso / "analysis.json").is_file():
+            if safe_is_file(root / "reports" / d_iso / "analysis.json"):
                 # Conservatively allow dispatch to confirm whether device is in report.
                 return False
     return False
@@ -388,9 +390,9 @@ def compute_api_etag(
             h.field(
                 f"day:{d_iso}",
                 f"{int(has_data)}:{int(has_rep)}:{dev_count}:"
-                f"{int(daily_analysis_file(d_obj, root).is_file())}:"
-                f"{int(daily_inspection_html_file(d_obj, root).is_file())}:"
-                f"{int(registration_xlsx_file(d_obj, root).is_file())}",
+                f"{int(safe_is_file(daily_analysis_file(d_obj, root)))}:"
+                f"{int(safe_is_file(daily_inspection_html_file(d_obj, root)))}:"
+                f"{int(safe_is_file(registration_xlsx_file(d_obj, root)))}",
             )
         return h.weak_etag()
 
@@ -437,7 +439,7 @@ def compute_api_etag(
             d_iso = d_obj.isoformat()
             h.stat_file(f"rep:{d_iso}", daily_analysis_file(d_obj, root))
             d_dir = data_day_dir(d_obj, root)
-            if d_dir.is_dir():
+            if safe_is_dir(d_dir):
                 devs = h.dir_entries(f"dd:{d_iso}", d_dir, pattern=_DEVICE_DIR_RE)
                 for dev_id in devs:
                     h.stat_file(f"cb:{d_iso}:{dev_id}", d_dir / dev_id / "config_backup.json")
@@ -506,7 +508,7 @@ def compute_api_etag(
         for d_iso in _date_dir_names(root / "reports"):
             if d_iso < day_iso:
                 folder = root / "reports" / d_iso / "assist"
-                if folder.is_dir():
+                if safe_is_dir(folder):
                     h.dir_entries(f"assist_prev:{d_iso}", folder, suffix=".json")
         return h.weak_etag()
 
@@ -600,7 +602,7 @@ def compute_api_etag(
             for d_iso in data_days:
                 if q_start_iso <= d_iso <= day_iso:
                     dev_dir = root / "data" / d_iso / device_id
-                    if dev_dir.is_dir():
+                    if safe_is_dir(dev_dir):
                         h.dir_entries(f"dd:{d_iso}", dev_dir, suffix=".json")
                     h.stat_file(f"sb:{d_iso}", root / "data" / d_iso / "summary_basic.json")
                     h.stat_file(f"ss:{d_iso}", root / "data" / d_iso / "summary_standard.json")

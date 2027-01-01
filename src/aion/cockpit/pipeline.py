@@ -39,7 +39,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from aion.paths import is_demo_root
+from aion.paths import is_demo_root, safe_is_dir, safe_is_file
 from aion.recovery.state import (
     DUE_AT,
     LOG_PREFIX,
@@ -106,7 +106,7 @@ def read_skip_marks(paths: list[Path]) -> SkipMarks:
     last_at: datetime | None = None
     last_reason: str | None = None
     for path in paths:
-        if not path.is_file():
+        if not safe_is_file(path):
             continue
         try:
             text = path.read_text(encoding="utf-8-sig")
@@ -143,7 +143,7 @@ def read_lock_marks(paths: list[Path]) -> LockMarks:
     acquired_waited: int | None = None
     timeout_at: datetime | None = None
     for path in paths:
-        if not path.is_file():
+        if not safe_is_file(path):
             continue
         try:
             text = path.read_text(encoding="utf-8-sig")
@@ -180,7 +180,7 @@ def read_nightly(paths: list[Path]) -> NightlyRun | None:
     """Latest ``start mode=sequential`` run across ``paths``, with its stage lines."""
     lines: list[tuple[datetime, str]] = []
     for path in paths:
-        if not path.is_file():
+        if not safe_is_file(path):
             continue
         try:
             text = path.read_text(encoding="utf-8-sig")
@@ -301,7 +301,7 @@ def _unavailable_reason(root: Path) -> str | None:
     if is_demo_root(root):
         return "demo_root"
     logs = Path(root) / "logs"
-    if not logs.is_dir():
+    if not safe_is_dir(logs):
         return "no_logs"
     try:
         os.listdir(logs)
