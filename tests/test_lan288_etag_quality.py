@@ -306,6 +306,12 @@ class TestEtagHelpers(unittest.TestCase):
         self.assertTrue(etag_matches('W/"other", W/"abcdef0123456789abcdef01"', tag))
         self.assertTrue(etag_matches("*", tag))
         self.assertFalse(etag_matches('W/"different"', tag))
+        self.assertEqual(
+            parse_if_none_match(r'W/"a\"b", "c", *'),
+            [r'W/"a\"b"', '"c"', "*"],
+        )
+        # Unclosed quote with many escaped quotes must parse linearly without backtracking.
+        self.assertEqual(parse_if_none_match('"' + r'\"' * 5000), [])
 
 
 class TestQualityApi(unittest.TestCase):
@@ -667,6 +673,108 @@ class TestEtagConditionalRequests(unittest.TestCase):
                 )
                 self.assertEqual(reval.status, 304)
                 self.assertEqual(reval.body, b"")
+
+    def test_http_per_user_etag_isolation_and_auth_bypasses_turns(self) -> None:
+        """LAN-299: per-user ETags stay isolated over HTTP and 401/403 fail before 304 and Turns."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            path = f"/api/fleet?date={DAY_ISO}"
+
+            def check_auth(headers: Any) -> ApiResponse | None:
+                token = headers.get("X-Test-Auth")
+                if token == "ok":
+                    return None
+                if token == "forbid":
+                    return ApiResponse(status=403, body=b'{"error":"forbidden"}')
+                return ApiResponse(status=401, body=b'{"error":"unauthorized"}')
+
+            handler = make_handler(root, program_root=root, auth_checker=check_auth)
+            httpd = cockpit_api.CockpitServer(("127.0.0.1", 0), handler)
+            port = httpd.server_address[1]
+            thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+            thread.start()
+
+            def request(req_path: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                try:
+                    conn.request("GET", req_path, headers=headers)
+                    resp = conn.getresponse()
+                    body = resp.read()
+                    return resp.status, {k.lower(): v for k, v in resp.getheaders()}, body
+                finally:
+                    conn.close()
+
+            hold_started = threading.Event()
+            release_hold = threading.Event()
+            blocker: threading.Thread | None = None
+            try:
+                s_boss, h_boss, _ = request(path, {"X-Test-Auth": "ok", "X-Aion-User": "boss"})
+                s_ann, h_ann, _ = request(path, {"X-Test-Auth": "ok", "X-Aion-User": "ann"})
+                self.assertEqual(s_boss, 200)
+                self.assertEqual(s_ann, 200)
+                etag_boss = h_boss["etag"]
+                etag_ann = h_ann["etag"]
+                self.assertNotEqual(etag_boss, etag_ann)
+                self.assertEqual(h_boss.get("cache-control"), "private, no-store")
+                self.assertEqual(h_boss.get("vary"), "Cookie, Authorization, X-Aion-User")
+
+                # Ann cannot reuse Boss's ETag to obtain 304 over HTTP.
+                s_cross, _, _ = request(
+                    path,
+                    {"X-Test-Auth": "ok", "X-Aion-User": "ann", "If-None-Match": etag_boss},
+                )
+                self.assertEqual(s_cross, 200)
+
+                # Hold Turns with a blocked /api/days request, then confirm 401 and 403 fail immediately.
+                orig_days = cockpit_api.list_available_days
+
+                def slow_days(*args: Any, **kwargs: Any) -> Any:
+                    hold_started.set()
+                    self.assertTrue(release_hold.wait(5))
+                    return orig_days(*args, **kwargs)
+
+                with (
+                    mock.patch.object(cockpit_api, "list_available_days", side_effect=slow_days),
+                    mock.patch.object(
+                        cockpit_api,
+                        "assemble_fleet",
+                        side_effect=AssertionError("assemble_fleet must not run on 401/403"),
+                    ),
+                ):
+                    blocker = threading.Thread(
+                        target=request,
+                        args=("/api/days", {"X-Test-Auth": "ok", "X-Aion-User": "boss"}),
+                        daemon=True,
+                    )
+                    blocker.start()
+                    self.assertTrue(hold_started.wait(5))
+
+                    s_401, h_401, _ = request(
+                        path,
+                        {"X-Aion-User": "boss", "If-None-Match": etag_boss},
+                    )
+                    self.assertEqual(s_401, 401)
+                    self.assertEqual(h_401.get("cache-control"), "private, no-store")
+                    self.assertEqual(h_401.get("vary"), "Cookie, Authorization, X-Aion-User")
+
+                    s_403, h_403, _ = request(
+                        path,
+                        {"X-Test-Auth": "forbid", "X-Aion-User": "boss", "If-None-Match": etag_boss},
+                    )
+                    self.assertEqual(s_403, 403)
+                    self.assertEqual(h_403.get("cache-control"), "private, no-store")
+                    self.assertEqual(h_403.get("vary"), "Cookie, Authorization, X-Aion-User")
+
+                    release_hold.set()
+                    blocker.join(5)
+            finally:
+                release_hold.set()
+                if blocker is not None:
+                    blocker.join(5)
+                httpd.shutdown()
+                httpd.server_close()
+                thread.join(5)
 
 
 if __name__ == "__main__":
