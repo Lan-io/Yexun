@@ -1630,7 +1630,8 @@ def _tz_from_clock(clock: dict[str, Any]) -> timezone | None:
     name = clock.get("timezone")
     if not isinstance(name, str):
         return None
-    m = re.search(r"\+(\d{2}):(\d{2})", name)
+    m = re.search(r"([+-])(\d{2}):(\d{2})", name)
     if not m:
         return None
-    return timezone(timedelta(hours=int(m.group(1)), minutes=int(m.group(2))))
+    sign = 1 if m.group(1) == "+" else -1
+    return timezone(sign * timedelta(hours=int(m.group(2)), minutes=int(m.group(3))))

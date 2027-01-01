@@ -17,6 +17,7 @@ if str(_SRC) not in sys.path:
 
 from aion.collect import collect_one  # noqa: E402
 from aion.parsers.h3c_standard import (  # noqa: E402
+    _tz_from_clock,
     parse_h3c_clock_line,
     parse_h3c_log_timestamp,
     parse_h3c_standard,
@@ -99,6 +100,40 @@ class TestH3CTimestamps(unittest.TestCase):
         self.assertEqual(dt.hour, 16)
         self.assertEqual(dt.minute, 38)
         self.assertEqual(dt.tzinfo, _TZ8)
+
+    def test_clock_negative_timezone(self) -> None:
+        text = "16:38:34 EST Fri 08/14/2026\nTime Zone : EST minus 05:00:00\n"
+        dt = parse_h3c_clock_line(text)
+        self.assertIsNotNone(dt)
+        assert dt is not None
+        self.assertEqual(dt.tzinfo, timezone(timedelta(hours=-5)))
+        self.assertEqual(
+            _tz_from_clock({"timezone": "EST-05:00"}),
+            timezone(timedelta(hours=-5)),
+        )
+        self.assertEqual(
+            _tz_from_clock({"timezone": "NST-03:30"}),
+            timezone(-timedelta(hours=3, minutes=30)),
+        )
+        self.assertEqual(
+            _tz_from_clock({"timezone": "UTC-00:30"}),
+            timezone(-timedelta(minutes=30)),
+        )
+        self.assertEqual(
+            _tz_from_clock({"timezone": "UTC+00:00"}),
+            timezone(timedelta(0)),
+        )
+
+        # End-to-end: log timestamp in EST-05:00 uses the negative device timezone
+        # rather than falling back to UTC+08:00.
+        log_line = (
+            "%Aug 14 16:30:00:000 2026 SITE-A-SW "
+            "OPTMOD/4/PHONY_MODULE: recent in EST"
+        )
+        parsed = parse_h3c_standard({"clock": text, "logbuffer": log_line})
+        self.assertEqual(parsed["clock"]["timezone"], "EST-05:00")
+        self.assertEqual(parsed["clock"]["device_time"], "2026-08-14 16:38:34-05:00")
+        self.assertEqual(parsed["alarms"]["recent_log_last_24h_count"], 1)
 
     def test_garbage_timestamp_none(self) -> None:
         self.assertIsNone(parse_h3c_log_timestamp("no timestamp here", _TZ8))

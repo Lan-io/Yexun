@@ -137,8 +137,13 @@ def resolve_reference(
     return now
 
 
-def within_last_hours(ts: datetime, ref: datetime, hours: float = 24) -> bool:
-    return ts >= ref - timedelta(hours=hours)
+def within_last_hours(
+    ts: datetime,
+    ref: datetime,
+    hours: float = 24,
+    max_future_skew: timedelta = timedelta(minutes=5),
+) -> bool:
+    return ref - timedelta(hours=hours) <= ts <= ref + max_future_skew
 
 
 class RecentLogs(NamedTuple):
