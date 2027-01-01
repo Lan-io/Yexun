@@ -5,6 +5,9 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import shutil
+import sqlite3
+import struct
 import sys
 import tempfile
 import threading
@@ -21,7 +24,7 @@ if str(_SRC) not in sys.path:
 
 from aion.cockpit import api as cockpit_api  # noqa: E402
 from aion.cockpit.api import ApiResponse, dispatch, make_handler, serve  # noqa: E402
-from aion.cockpit.etag import etag_matches, parse_if_none_match  # noqa: E402
+from aion.cockpit.etag import compute_api_etag, etag_matches, parse_if_none_match  # noqa: E402
 from aion.cockpit.index import rebuild_index  # noqa: E402
 from aion.demo.sanitize import build_demo_dataset  # noqa: E402
 from aion.quality import write_day_quality  # noqa: E402
@@ -841,6 +844,614 @@ class TestLan313ScanPerf(unittest.TestCase):
             body = json.loads(resp.body)
             day_row = next(row for row in body["days"] if row["date"] == DAY_ISO)
             self.assertEqual(day_row["device_count"], 0)
+
+
+def _bump_file(path: Path, extra: bytes) -> None:
+    """Append bytes and advance mtime_ns so size/mtime change reliably on APFS and NTFS."""
+    prev = path.read_bytes()
+    prev_st = path.stat()
+    path.write_bytes(prev + extra)
+    os.utime(path, ns=(prev_st.st_atime_ns, prev_st.st_mtime_ns + 2_000_000_000))
+
+
+class _CountingDirEntry:
+    """Proxy around ``os.DirEntry`` that records ``stat()`` calls."""
+
+    def __init__(self, inner: os.DirEntry[str], counter: list[str]) -> None:
+        self._inner = inner
+        self._counter = counter
+
+    @property
+    def name(self) -> str:
+        return self._inner.name
+
+    @property
+    def path(self) -> str:
+        return self._inner.path
+
+    def is_dir(self, *, follow_symlinks: bool = True) -> bool:
+        return self._inner.is_dir(follow_symlinks=follow_symlinks)
+
+    def is_file(self, *, follow_symlinks: bool = True) -> bool:
+        return self._inner.is_file(follow_symlinks=follow_symlinks)
+
+    def is_symlink(self) -> bool:
+        return self._inner.is_symlink()
+
+    def stat(self, *, follow_symlinks: bool = True) -> os.stat_result:
+        self._counter.append(self._inner.path)
+        return self._inner.stat(follow_symlinks=follow_symlinks)
+
+
+class _CountingScandir:
+    """Context manager wrapping ``os.scandir`` to count ``DirEntry.stat()`` calls."""
+
+    def __init__(self, inner: Any, counter: list[str]) -> None:
+        self._inner = inner
+        self._counter = counter
+
+    def __enter__(self) -> _CountingScandir:
+        self._inner.__enter__()
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self._inner.__exit__(exc_type, exc, tb)
+
+    def __iter__(self) -> _CountingScandir:
+        return self
+
+    def __next__(self) -> _CountingDirEntry:
+        return _CountingDirEntry(next(self._inner), self._counter)
+
+
+class TestLan315EtagBoundaries(unittest.TestCase):
+    """LAN-315: Complete ETag invalidation boundaries for LAN-313 (/api/days, /api/timeline).
+
+    Complements existing coverage without duplicating it:
+    - ``TestEtagConditionalRequests`` already covers initial 304 on all endpoints,
+      ``/api/days`` adding ``daily_inspection.html``, and ``/api/fleet`` + ``/api/quality``
+      auth-before-304 / per-user isolation / Turns bypass.
+    - ``TestLan313ScanPerf`` already covers ``/api/days`` single scan, adding ``dev-02``,
+      adding ``registration.xlsx``, ``PermissionError`` fallback, and ``/api/timeline``
+      adding an earlier ``seen_before`` device dir.
+    """
+
+    def _get_json(
+        self, root: Path, path: str, *, user: str | None = None
+    ) -> tuple[str, dict[str, Any]]:
+        resp = dispatch(root, "GET", path, today=DAY, now=NOW, user=user)
+        self.assertEqual(resp.status, 200, path)
+        etag = _headers_map(resp)["etag"]
+        return etag, json.loads(resp.body)
+
+    def _assert_304(
+        self, root: Path, path: str, etag: str, *, user: str | None = None
+    ) -> None:
+        resp = dispatch(
+            root, "GET", path, today=DAY, now=NOW, if_none_match=etag, user=user
+        )
+        self.assertEqual(resp.status, 304, path)
+        self.assertEqual(resp.body, b"", path)
+        self.assertEqual(_headers_map(resp).get("etag"), etag, path)
+
+    def test_api_days_dir_device_and_marker_lifecycle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            e0, b0 = self._get_json(root, "/api/days")
+            self._assert_304(root, "/api/days", e0)
+
+            # Data-only date directory add & remove.
+            data_only = root / "data" / "2026-12-21"
+            data_only.mkdir(parents=True)
+            e_add_data, b_add_data = self._get_json(root, "/api/days")
+            self.assertNotEqual(e0, e_add_data)
+            row = next(r for r in b_add_data["days"] if r["date"] == "2026-12-21")
+            self.assertTrue(row["data_present"])
+            self.assertFalse(row["reports_present"])
+            data_only.rmdir()
+            e_del_data, b_del_data = self._get_json(root, "/api/days")
+            self.assertEqual(e0, e_del_data)
+            self.assertEqual(b0, b_del_data)
+
+            # Reports-only date directory add & remove.
+            rep_only = root / "reports" / "2026-12-22"
+            rep_only.mkdir(parents=True)
+            e_add_rep, b_add_rep = self._get_json(root, "/api/days")
+            self.assertNotEqual(e0, e_add_rep)
+            row_rep = next(r for r in b_add_rep["days"] if r["date"] == "2026-12-22")
+            self.assertFalse(row_rep["data_present"])
+            self.assertTrue(row_rep["reports_present"])
+            rep_only.rmdir()
+            e_del_rep, b_del_rep = self._get_json(root, "/api/days")
+            self.assertEqual(e0, e_del_rep)
+            self.assertEqual(b0, b_del_rep)
+
+            # Device subdirectory add & remove.
+            dev2 = root / "data" / DAY_ISO / "dev-02"
+            dev2.mkdir(parents=True)
+            e_add_dev, b_add_dev = self._get_json(root, "/api/days")
+            self.assertNotEqual(e0, e_add_dev)
+            day_row = next(r for r in b_add_dev["days"] if r["date"] == DAY_ISO)
+            self.assertEqual(day_row["device_count"], 2)
+            dev2.rmdir()
+            e_del_dev, b_del_dev = self._get_json(root, "/api/days")
+            self.assertEqual(e0, e_del_dev)
+            self.assertEqual(b0, b_del_dev)
+
+            # Report marker files: add & remove, plus file <-> directory toggle.
+            rep_day = root / "reports" / DAY_ISO
+            for filename, field in (
+                ("daily_inspection.html", "has_daily_inspection_html"),
+                ("registration.xlsx", "has_registration_xlsx"),
+            ):
+                target = rep_day / filename
+                _write_text(target, "marker")
+                e_on, b_on = self._get_json(root, "/api/days")
+                self.assertNotEqual(e0, e_on, filename)
+                self.assertTrue(
+                    next(r for r in b_on["days"] if r["date"] == DAY_ISO)[field],
+                    filename,
+                )
+                target.unlink()
+                e_off, b_off = self._get_json(root, "/api/days")
+                self.assertEqual(e0, e_off, filename)
+                self.assertEqual(b0, b_off, filename)
+
+            analysis_path = rep_day / "analysis.json"
+            orig_analysis = analysis_path.read_bytes()
+            analysis_path.unlink()
+            e_no_an, b_no_an = self._get_json(root, "/api/days")
+            self.assertNotEqual(e0, e_no_an)
+            self.assertFalse(
+                next(r for r in b_no_an["days"] if r["date"] == DAY_ISO)["has_analysis"]
+            )
+            # Same name as a directory must still count as has_analysis=False.
+            analysis_path.mkdir()
+            e_dir_an, b_dir_an = self._get_json(root, "/api/days")
+            self.assertEqual(e_no_an, e_dir_an)
+            self.assertFalse(
+                next(r for r in b_dir_an["days"] if r["date"] == DAY_ISO)["has_analysis"]
+            )
+            analysis_path.rmdir()
+            analysis_path.write_bytes(orig_analysis)
+            e_restored, b_restored = self._get_json(root, "/api/days")
+            self.assertEqual(e0, e_restored)
+            self.assertEqual(b0, b_restored)
+
+    def test_api_days_presence_only_vs_timeline_file_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            rep_day = root / "reports" / DAY_ISO
+            _write_text(rep_day / "daily_inspection.html", "<html>v1</html>")
+            _write_text(rep_day / "registration.xlsx", "xlsx-v1")
+            timeline_path = f"/api/timeline?date={DAY_ISO}&days=7"
+
+            days_etag, days_body = self._get_json(root, "/api/days")
+            tl_etag, _ = self._get_json(root, timeline_path)
+
+            # Inner device JSON mutations do not touch the parent day dir mtime, so both
+            # /api/days and /api/timeline stay at 304.
+            _bump_file(root / "data" / DAY_ISO / "dev-01" / "resources.json", b"\n")
+            _write_json(root / "data" / DAY_ISO / "dev-01" / "extra.json", {"ok": True})
+            self._assert_304(root, "/api/days", days_etag)
+            self._assert_304(root, timeline_path, tl_etag)
+
+            # Non-device entries in data/<day>/ and non-marker files in reports/<day>/
+            # keep /api/days at 304 (presence-only semantics). /api/timeline uses
+            # dir_exists() (ino/mtime_ns/ctime_ns), so directory mutations refresh its ETag.
+            (root / "data" / DAY_ISO / "tmp.dir").mkdir()
+            _write_text(root / "data" / DAY_ISO / "note.txt", "ignored")
+            _write_text(rep_day / "daily_inspection.md", "# ignored")
+            self._assert_304(root, "/api/days", days_etag)
+            tl_after_dir_noise, _ = self._get_json(root, timeline_path)
+            self.assertNotEqual(tl_etag, tl_after_dir_noise)
+
+            # Editing existing report marker metadata: /api/days stays 304 (presence-only),
+            # while /api/timeline invalidates (stat-based dependency).
+            prev_tl = tl_after_dir_noise
+            for target in (
+                rep_day / "analysis.json",
+                rep_day / "daily_inspection.html",
+                rep_day / "registration.xlsx",
+            ):
+                _bump_file(target, b" ")
+                self._assert_304(root, "/api/days", days_etag)
+                _, cur_days_body = self._get_json(root, "/api/days")
+                self.assertEqual(days_body, cur_days_body, target.name)
+                cur_tl, _ = self._get_json(root, timeline_path)
+                self.assertNotEqual(prev_tl, cur_tl, target.name)
+                prev_tl = cur_tl
+
+            # Editing window summary files invalidates /api/timeline while /api/days stays 304.
+            data_day = root / "data" / DAY_ISO
+            for target in (
+                data_day / "summary_basic.json",
+                data_day / "summary_standard.json",
+            ):
+                _bump_file(target, b"\n")
+                self._assert_304(root, "/api/days", days_etag)
+                cur_tl, _ = self._get_json(root, timeline_path)
+                self.assertNotEqual(prev_tl, cur_tl, target.name)
+                prev_tl = cur_tl
+
+            # Deleting and recreating each timeline window file invalidates /api/timeline.
+            for target in (
+                data_day / "summary_basic.json",
+                data_day / "summary_standard.json",
+                rep_day / "analysis.json",
+                rep_day / "daily_inspection.html",
+                rep_day / "registration.xlsx",
+            ):
+                saved = target.read_bytes()
+                target.unlink()
+                e_deleted, _ = self._get_json(root, timeline_path)
+                self.assertNotEqual(prev_tl, e_deleted, f"delete:{target.name}")
+                target.write_bytes(saved)
+                e_recreated, _ = self._get_json(root, timeline_path)
+                self.assertNotEqual(e_deleted, e_recreated, f"recreate:{target.name}")
+                prev_tl = e_recreated
+
+    def test_api_timeline_window_dirs_missing_skip_stat_and_seen_before(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            # Window for date=2026-12-20, days=7 is 2026-12-14..2026-12-20;
+            # report lookback is 2026-11-14..2026-12-13; seen_before is < 2026-12-14.
+            path = f"/api/timeline?date={DAY_ISO}&days=7"
+            missing_day = "2026-12-15"
+            missing_data_dir = root / "data" / missing_day
+            missing_rep_dir = root / "reports" / missing_day
+            forbidden_stats = {
+                missing_data_dir / "summary_basic.json",
+                missing_data_dir / "summary_standard.json",
+                missing_rep_dir / "analysis.json",
+                missing_rep_dir / "daily_inspection.html",
+                missing_rep_dir / "registration.xlsx",
+            }
+            orig_stat = os.stat
+            seen_stats: list[Path] = []
+
+            def spy_stat(target: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+                try:
+                    seen_stats.append(Path(target))
+                except TypeError:
+                    pass
+                return orig_stat(target, *args, **kwargs)
+
+            with mock.patch("aion.cockpit.etag.os.stat", side_effect=spy_stat):
+                etag_only = compute_api_etag(
+                    root,
+                    "/api/timeline",
+                    {"date": [DAY_ISO], "days": ["7"]},
+                    today=DAY,
+                    program_root=root,
+                )
+            e0, _ = self._get_json(root, path)
+            self.assertEqual(etag_only, e0)
+            self.assertIn(missing_data_dir, seen_stats)
+            self.assertIn(missing_rep_dir, seen_stats)
+            for inner in forbidden_stats:
+                self.assertNotIn(inner, seen_stats)
+
+            # Replacing missing data day dir with a regular file takes the not_dir path
+            # and still skips inner summary stats.
+            missing_data_dir.parent.mkdir(parents=True, exist_ok=True)
+            _write_text(missing_data_dir, "not-a-dir")
+            seen_stats.clear()
+            with mock.patch("aion.cockpit.etag.os.stat", side_effect=spy_stat):
+                e_not_dir = compute_api_etag(
+                    root,
+                    "/api/timeline",
+                    {"date": [DAY_ISO], "days": ["7"]},
+                    today=DAY,
+                    program_root=root,
+                )
+            self.assertNotEqual(e0, e_not_dir)
+            self.assertNotIn(missing_data_dir / "summary_basic.json", seen_stats)
+            self.assertNotIn(missing_data_dir / "summary_standard.json", seen_stats)
+            missing_data_dir.unlink()
+
+            # Creating empty window day dirs invalidates; removing restores e0.
+            missing_data_dir.mkdir(parents=True)
+            missing_rep_dir.mkdir(parents=True)
+            e_empty_dirs, _ = self._get_json(root, path)
+            self.assertNotEqual(e0, e_empty_dirs)
+            missing_data_dir.rmdir()
+            missing_rep_dir.rmdir()
+            e_back, _ = self._get_json(root, path)
+            self.assertEqual(e0, e_back)
+
+            # seen_before: historical dirs use dir_names without DirEntry.stat() or os.stat().
+            early_dir = root / "data" / "2026-11-01"
+            (early_dir / "dev-01").mkdir(parents=True)
+            orig_scandir = os.scandir
+            entry_stats: list[str] = []
+            seen_stats.clear()
+
+            def spy_scandir(target: Any) -> Any:
+                it = orig_scandir(target)
+                if Path(target) == early_dir:
+                    return _CountingScandir(it, entry_stats)
+                return it
+
+            with (
+                mock.patch("aion.cockpit.etag.os.scandir", side_effect=spy_scandir),
+                mock.patch("aion.cockpit.etag.os.stat", side_effect=spy_stat),
+            ):
+                e_early_only = compute_api_etag(
+                    root,
+                    "/api/timeline",
+                    {"date": [DAY_ISO], "days": ["7"]},
+                    today=DAY,
+                    program_root=root,
+                )
+            e_early, _ = self._get_json(root, path)
+            self.assertEqual(e_early_only, e_early)
+            self.assertNotEqual(e0, e_early)
+            self.assertEqual(entry_stats, [])
+            self.assertNotIn(early_dir / "dev-01", seen_stats)
+
+            # Inner file mutations inside a historical seen_before device dir stay 304.
+            early_res = early_dir / "dev-01" / "resources.json"
+            _write_json(early_res, {"cpu": {"system_cpu_usage_percent": 10.0}})
+            self._assert_304(root, path, e_early)
+            _bump_file(early_res, b"\n")
+            self._assert_304(root, path, e_early)
+            early_res.unlink()
+            self._assert_304(root, path, e_early)
+
+            # Adding and deleting a historical device dir invalidates and restores.
+            (early_dir / "dev-02").mkdir()
+            e_early_2, _ = self._get_json(root, path)
+            self.assertNotEqual(e_early, e_early_2)
+            (early_dir / "dev-02").rmdir()
+            self.assertEqual(self._get_json(root, path)[0], e_early)
+
+            # Removing the entire historical date dir invalidates and restores e0.
+            shutil.rmtree(early_dir)
+            self.assertEqual(self._get_json(root, path)[0], e0)
+
+            # Report lookback boundary: 2026-11-13 (31d before start) is outside;
+            # 2026-11-14 (30d before start) is inside.
+            out_rep = root / "reports" / "2026-11-13" / "analysis.json"
+            _write_json(out_rep, {"date": "2026-11-13", "risks": []})
+            self._assert_304(root, path, e0)
+            _bump_file(out_rep, b"\n")
+            self._assert_304(root, path, e0)
+            shutil.rmtree(out_rep.parent)
+            self._assert_304(root, path, e0)
+
+            in_rep = root / "reports" / "2026-11-14" / "analysis.json"
+            _write_json(in_rep, {"date": "2026-11-14", "risks": []})
+            e_lb_add, _ = self._get_json(root, path)
+            self.assertNotEqual(e0, e_lb_add)
+            _bump_file(in_rep, b"\n")
+            e_lb_edit, _ = self._get_json(root, path)
+            self.assertNotEqual(e_lb_add, e_lb_edit)
+            shutil.rmtree(in_rep.parent)
+            self.assertEqual(self._get_json(root, path)[0], e0)
+
+    def test_api_timeline_sqlite_main_header_wal_and_shm_invalidation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            path = f"/api/timeline?date={DAY_ISO}&days=7"
+            db_path = root / "data" / "cockpit.sqlite"
+            wal_path = Path(f"{db_path}-wal")
+            shm_path = Path(f"{db_path}-shm")
+
+            e0, _ = self._get_json(root, path)
+            self._assert_304(root, path, e0)
+
+            # Pin os.stat metadata on the main SQLite file so only the 100-byte header
+            # digest (bytes 24..28 change counter) can invalidate the ETag.
+            orig_bytes = db_path.read_bytes()
+            orig_stat = os.stat
+            fixed_st = orig_stat(db_path)
+
+            def pinned_stat(target: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+                try:
+                    if Path(target) == db_path:
+                        return fixed_st
+                except TypeError:
+                    pass
+                return orig_stat(target, *args, **kwargs)
+
+            mutated = bytearray(orig_bytes)
+            counter = struct.unpack(">I", mutated[24:28])[0]
+            mutated[24:28] = struct.pack(">I", counter + 1)
+            db_path.write_bytes(bytes(mutated))
+            with mock.patch("aion.cockpit.etag.os.stat", side_effect=pinned_stat):
+                e_hdr, _ = self._get_json(root, path)
+            self.assertNotEqual(e0, e_hdr)
+            db_path.write_bytes(orig_bytes)
+
+            # Deleting and rebuilding the main SQLite DB invalidates ETag.
+            db_path.unlink()
+            e_missing_db, _ = self._get_json(root, path)
+            self.assertNotEqual(e0, e_missing_db)
+            rebuild_index(root, all_days=True)
+            e_rebuilt, _ = self._get_json(root, path)
+            self.assertNotEqual(e_missing_db, e_rebuilt)
+
+            # Synthetic -wal and -shm add, metadata edit, and delete (via compute_api_etag
+            # so sqlite3 opening the DB does not leave a generated -shm beside a fake -wal).
+            for sidecar in (wal_path, shm_path):
+                sidecar.write_bytes(b"sidecar-v1")
+                e_added = compute_api_etag(
+                    root,
+                    "/api/timeline",
+                    {"date": [DAY_ISO], "days": ["7"]},
+                    today=DAY,
+                    program_root=root,
+                )
+                self.assertNotEqual(e_rebuilt, e_added, sidecar.name)
+                _bump_file(sidecar, b"-more")
+                e_edited = compute_api_etag(
+                    root,
+                    "/api/timeline",
+                    {"date": [DAY_ISO], "days": ["7"]},
+                    today=DAY,
+                    program_root=root,
+                )
+                self.assertNotEqual(e_added, e_edited, sidecar.name)
+                sidecar.unlink()
+                e_removed = compute_api_etag(
+                    root,
+                    "/api/timeline",
+                    {"date": [DAY_ISO], "days": ["7"]},
+                    today=DAY,
+                    program_root=root,
+                )
+                self.assertEqual(e_rebuilt, e_removed, sidecar.name)
+
+            # Real SQLite WAL transaction (uncheckpointed) invalidates /api/timeline ETag.
+            conn = sqlite3.connect(str(db_path))
+            try:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA wal_autocheckpoint=0")
+                conn.commit()
+                # Warm up the readonly open once so SQLite creates its initial -wal/-shm files.
+                # Note: on WAL DBs, each sqlite3 readonly open (200 path) updates -shm mtime_ns;
+                # compute_api_etag() itself and 304 fast-path hits do not open the DB.
+                self._get_json(root, path)
+                e_wal0 = compute_api_etag(
+                    root,
+                    "/api/timeline",
+                    {"date": [DAY_ISO], "days": ["7"]},
+                    today=DAY,
+                    program_root=root,
+                )
+                assert e_wal0 is not None
+                self._assert_304(root, path, e_wal0)
+                conn.execute(
+                    "UPDATE day_index SET inspected_count = COALESCE(inspected_count, 0) + 1 "
+                    "WHERE day = ?",
+                    (DAY_ISO,),
+                )
+                conn.commit()
+                e_wal1 = compute_api_etag(
+                    root,
+                    "/api/timeline",
+                    {"date": [DAY_ISO], "days": ["7"]},
+                    today=DAY,
+                    program_root=root,
+                )
+                self.assertNotEqual(e_wal0, e_wal1)
+                stale_resp = dispatch(
+                    root, "GET", path, today=DAY, now=NOW, if_none_match=e_wal0
+                )
+                self.assertEqual(stale_resp.status, 200)
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                conn.execute("PRAGMA journal_mode=DELETE")
+                conn.commit()
+            finally:
+                conn.close()
+
+    def test_days_and_timeline_auth_before_304_user_isolation_and_skip_assembly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_root(root)
+            targets = (
+                ("/api/days", "list_available_days"),
+                (f"/api/timeline?date={DAY_ISO}&days=7", "assemble_timeline"),
+            )
+            for path, _ in targets:
+                r_boss = dispatch(root, "GET", path, today=DAY, now=NOW, user="boss")
+                r_ann = dispatch(root, "GET", path, today=DAY, now=NOW, user="ann")
+                etag_boss = _headers_map(r_boss)["etag"]
+                etag_ann = _headers_map(r_ann)["etag"]
+                self.assertNotEqual(etag_boss, etag_ann, path)
+                # Cross-user ETag reuse must return 200, never 304.
+                cross = dispatch(
+                    root, "GET", path, today=DAY, now=NOW, if_none_match=etag_boss, user="ann"
+                )
+                self.assertEqual(cross.status, 200, path)
+                # Same user with unchanged state returns 304.
+                self._assert_304(root, path, etag_boss, user="boss")
+                # 401 and 403 must run before 304 even with a valid ETag.
+                for status_code, err in ((401, "unauthorized"), (403, "forbidden")):
+                    denied = dispatch(
+                        root,
+                        "GET",
+                        path,
+                        today=DAY,
+                        now=NOW,
+                        if_none_match=etag_boss,
+                        user="boss",
+                        auth_checker=lambda code=status_code, msg=err: ApiResponse(
+                            status=code, body=f'{{"error":"{msg}"}}'.encode("utf-8")
+                        ),
+                    )
+                    self.assertEqual(denied.status, status_code, path)
+                    dh = _headers_map(denied)
+                    self.assertEqual(dh.get("cache-control"), "private, no-store", path)
+                    self.assertIn("X-Aion-User", dh.get("vary", ""), path)
+
+            # Verify HTTP fast 304 skips response assembly and scans /api/days once.
+            def check_auth(headers: Any) -> ApiResponse | None:
+                mode = headers.get("X-Test-Auth")
+                if mode == "ok":
+                    return None
+                if mode == "forbid":
+                    return ApiResponse(status=403, body=b'{"error":"forbidden"}')
+                return ApiResponse(status=401, body=b'{"error":"unauthorized"}')
+
+            handler = make_handler(root, program_root=root, auth_checker=check_auth)
+            httpd = cockpit_api.CockpitServer(("127.0.0.1", 0), handler)
+            port = httpd.server_address[1]
+            thread = threading.Thread(
+                target=httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+            )
+            thread.start()
+            try:
+                for path, fn_name in targets:
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    try:
+                        conn.request("GET", path, headers={"X-Test-Auth": "ok", "X-Aion-User": "boss"})
+                        r1 = conn.getresponse()
+                        r1.read()
+                        self.assertEqual(r1.status, 200, path)
+                        etag = str(r1.getheader("ETag"))
+                    finally:
+                        conn.close()
+
+                    with (
+                        mock.patch.object(
+                            cockpit_api,
+                            fn_name,
+                            side_effect=AssertionError(f"{fn_name} must not run on 304/401/403"),
+                        ),
+                        mock.patch(
+                            "aion.cockpit.etag.scan_available_days",
+                            wraps=cockpit_api.scan_available_days,
+                        ) as etag_scan_spy,
+                    ):
+                        for mode, expected in (("ok", 304), ("", 401), ("forbid", 403)):
+                            hdrs: dict[str, str] = {"X-Aion-User": "boss", "If-None-Match": etag}
+                            if mode:
+                                hdrs["X-Test-Auth"] = mode
+                            conn2 = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                            try:
+                                conn2.request("GET", path, headers=hdrs)
+                                r2 = conn2.getresponse()
+                                body2 = r2.read()
+                                self.assertEqual(r2.status, expected, (path, mode))
+                                if expected == 304:
+                                    self.assertEqual(body2, b"", path)
+                                    self.assertEqual(r2.getheader("ETag"), etag, path)
+                                self.assertEqual(r2.getheader("Cache-Control"), "private, no-store", path)
+                                self.assertIn("X-Aion-User", r2.getheader("Vary") or "", path)
+                            finally:
+                                conn2.close()
+                        if path == "/api/days":
+                            self.assertEqual(etag_scan_spy.call_count, 1)
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+                thread.join(5)
 
 
 if __name__ == "__main__":

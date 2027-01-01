@@ -26,6 +26,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-315 | — | — | Add `/api/days` and `/api/timeline` ETag boundary regression tests (presence vs stat metadata, missing-dir skip, `seen_before`, SQLite header/WAL/SHM, auth-before-`304`) and note APFS-only benchmark limit |
 | LAN-314 | — | — | Tighten `monthDay()` to return `""` for non-strings, empty strings, and invalid dates; add `monthDay`/`dayTitle`/`nightTitle` regression tests (rebuilt `frontend/dist/`) |
 | LAN-313 | — | — | Share single-pass `os.scandir` `DaysScan` across `/api/days` ETag + assembly, single-stat `dir_exists`, and `dir_names` for `/api/timeline` `seen_before` |
 | LAN-312 | — | — | Fix `Help` `Escape` close/refocus, `Nights`/`monthDay` missing-date title guard, and `Roll` `.sr` final value (rebuilt `frontend/dist/`) |
