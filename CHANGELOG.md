@@ -7,7 +7,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-### LAN-301: Sync A-batch handoff docs and restore `etag.py` PEP 8 spacing (2027-01-01)
+### LAN-310: Sync B-batch handoff docs and archive oldest Phase 8 rows (2027-01-01)
+
+- **Changed** (`CHANGELOG.md`, `PROGRESS.md`, `docs/archive/progress-phase8.md`): recorded merged Stitch Loop B-batch tickets `LAN-302`–`LAN-309` (PR #330–#337) and A-batch closeout `LAN-301` (PR #329), and moved `LAN-285`–`LAN-278` plus `LAN-292` verbatim into `docs/archive/progress-phase8.md` to keep `PROGRESS.md` at 20 rows and 126 lines (≤ 150).
+- **Boundary**: documentation only; zero code, API, risk, CI, or production changes.
+
+### LAN-305: Fix negative UTC offsets, log upper bound, and DPtech presence counts (`6267ae8`, #337, 2027-01-01)
+
+- **Fixed** (`src/aion/parsers/dptech_standard.py`, `src/aion/parsers/h3c_standard.py`, `src/aion/parsers/_common.py`): extracted sign before `divmod` on `abs(total_seconds)` in DPtech clock formatting (preserving negative fractional and sub-hour offsets), allowed `[+-]` offsets in H3C `_tz_from_clock`, added `max_future_skew: timedelta = timedelta(minutes=5)` upper bound to `within_last_hours`, and counted non-absent DPtech power/fan units as `present` while keeping `supplying` limited to `normal`.
+- **Tests**: updated `test_abnormal_power_stays_a_fault_state` and added regression tests in `tests/test_dptech_standard.py`, `tests/test_h3c_standard.py`, and `tests/test_parsers_common.py`.
+
+### LAN-309: Share per-day `JsonReadCache` across `load_day` and `evaluate_day` (`19df8d9`, #336, 2027-01-01)
+
+- **Changed** (`src/aion/storage.py`, `src/aion/analysis/load_day.py`, `src/aion/quality/evaluator.py`, `src/aion/report/cli.py`): added per-run `JsonReadCache`/`JsonReadResult` in leaf module `aion.storage` (zero `aion.*` imports, no global state, distinguishing `ok`/`missing`/`os_error`/`json_error` and Windows directory `PermissionError`), threaded optional `read_cache=None` through `load_day` and `evaluate_day`/`write_day_quality` without caching `raw/`, and shared one cache per `generate_daily_report()` run (100-device benchmark: duplicate opens `503 -> 0`, `Path.stat` `-70.9%`).
+- **Tests**: added `tests/test_lan309_json_read_cache.py`.
+
+### LAN-307: Add diff fast paths and rolling backup cache in SQLite rebuilds (`c6ba941`, #335, 2027-01-01)
+
+- **Changed** (`src/aion/analysis/config_diff.py`, `src/aion/analysis/backup_continuity.py`, `src/aion/cockpit/index.py`): added raw-string and canonical line-list equality fast paths plus `classify_normalized_config_change_domains`, removed uncompiled regex in `_strip_timestamps`, added `list_backup_dates`/`probe_and_read_safe_backup_text`, avoided re-sorting descending `backup_dates`, and threaded single-pass backup dates and `_BackupDeviceState` rolling cache through full-history rebuilds/backfills with intervening backup-only day probing and fail-closed `invalid` handling (14d×12dev 2,007-line rebuild: `379.70 ms`, `154` probes).
+- **Tests**: expanded `tests/test_p8_intel_config_correlations.py` and `tests/test_lan189_config_diff.py`.
+
+### LAN-302: Guard cockpit `OSError` probes and symlink traversal (`e16c732`, #331, 2027-01-01)
+
+- **Fixed** (`src/aion/paths.py`, `src/aion/quality/evaluator.py`, `src/aion/cockpit/{etag,read_model,deck,backups,pipeline,assist_view}.py`, `src/aion/cleanup.py`, `src/aion/analysis/backup_continuity.py`): added shared `safe_is_dir`, `safe_is_file`, `safe_is_symlink`, and `is_within_root` helpers; reduced unguarded `.is_dir()`/`.is_file()` probes outside `try` across the 7 quality/cockpit modules from 49 to 0; wrapped `assist_view.py` `glob()` and `read_model.py` `iterdir()`; enforced symlink and containment guards in `cleanup.py` and `backup_continuity.py` without touching `.ps1` scripts.
+- **Tests**: added `tests/test_lan302_guards.py`.
+
+### LAN-303: Enforce shared runtime read-only guard in `SSHClient` (`7469b5b`, #334, 2027-01-01)
+
+- **Changed** (`src/aion/readonly.py`, `src/aion/ssh/client.py`, `src/aion/collect.py`, `src/aion/assist/check.py`, `scripts/probe_*.py`): extracted stdlib-only `aion.readonly` (`READ_VERBS`, `FORBIDDEN_CHARS`, `readonly_violation`) preserving `LAN-297` `?`/control-char rules and AST guard; enforced fail-closed validation in `SSHClient.run()` raising non-retryable `ReadOnlyCommandError` before sending bytes; isolated `_DISABLE_PAGING_COMMANDS` to `_run_paging_disable()`; passed `vendor` from `collect.py` and all four probe scripts; delegated `assist/check.py` and `tests/test_readonly_commands.py`.
+- **Tests**: updated `tests/test_lan132_pager.py` and expanded `tests/test_ssh_client.py` (`TestRuntimeReadOnlyGuard`).
+
+### LAN-308: Add composite `(device_id, day)` indexes in SQLite v4 schema (`0d0bdea`, #333, 2027-01-01)
+
+- **Changed** (`src/aion/cockpit/index.py`, `src/aion/cockpit/queries.py`): added `CREATE INDEX IF NOT EXISTS` for `idx_device_index_dev_day`, `idx_risk_facts_dev_day`, and `idx_port_transitions_dev_day` while keeping `SCHEMA_VERSION = "4"`, `DELETE` journal mode, and `?mode=ro` compatibility without adding `ANALYZE`; updated `load_port_transitions_range` docstring.
+- **Tests**: expanded `tests/test_p8_sqlite_reliability.py` and updated `EXPLAIN QUERY PLAN` assertions in `tests/test_p8_intel_ports.py`.
+
+### LAN-304: Guard standard parser fallbacks and parse Huawei alarms row-first (`004fb9d`, #332, 2027-01-01)
+
+- **Fixed** (`src/aion/parsers/huawei_standard.py`, `src/aion/parsers/h3c_standard.py`, `src/aion/parsers/dptech_standard.py`): ignored CLI-rejected primary outputs across all seven fallback sites (Huawei temperature/NTP, H3C IRF/power/NTP, DPtech power/fan) while preserving `cli_reject_in_raw` diagnostics, and parsed structured Huawei alarm rows before checking standalone `NO alarm` notices; left `cli_reject.py` and `collect.py` untouched.
+- **Tests**: added fallback and row-first alarm regressions in `tests/test_huawei_standard.py`, `tests/test_h3c_standard.py`, and `tests/test_dptech_standard.py`.
+
+### LAN-306: Align standalone web service headers with nginx CSP (`bacc6d2`, #330, 2027-01-01)
+
+- **Changed** (`src/aion/security_headers.py`, `src/aion/cockpit/api.py`, `src/aion/auth/service.py`, `src/aion/demo/gate.py`): added immutable `SECURITY_HEADERS` and `OFFLINE_CSP` matching both `aiom` nginx templates and emitted them across all standalone HTTP service responses while preserving `same_site`, `Turns`, `Cache-Control`, `Set-Cookie`, `Location`, and caller-supplied headers; left `deploy/` nginx templates untouched.
+- **Tests**: updated `tests/test_cockpit_frontend.py` and added header/parity checks in `tests/test_lan215_auth_service.py`, `tests/test_demo_gate.py`, and `tests/test_lan218_web_stack.py`.
+
+### LAN-301: Sync A-batch handoff docs and restore `etag.py` PEP 8 spacing (`41846f4`, #329, 2027-01-01)
 
 - **Changed** (`CHANGELOG.md`, `PROGRESS.md`, `docs/archive/progress-phase7.md`, `docs/archive/progress-phase8.md`): recorded merged Stitch Loop A-batch and pilot tickets `LAN-293`–`LAN-300` (PR #321–#328) and archived oldest `PROGRESS.md` §2 rows (`LAN-268`/`LAN-269` to Phase 7 archive, `LAN-274`/`LAN-275`/`LAN-276`/`LAN-277`/`LAN-289`/`LAN-290`/`LAN-291` to Phase 8 archive) to stay at ~20 rows and ≤ 150 lines.
 - **Changed** (`src/aion/cockpit/etag.py`): restored the two PEP 8 blank lines above `def _strip_weak` dropped in PR #323 (`LAN-299`).

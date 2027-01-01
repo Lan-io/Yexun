@@ -26,6 +26,15 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-305 | `6267ae8` | #337 | Fix DPtech/H3C negative UTC offsets, add 5-min future-skew bound to `within_last_hours`, and count non-absent DPtech power/fan as `present` |
+| LAN-309 | `19df8d9` | #336 | Add per-run `JsonReadCache` in `aion.storage` shared across `load_day` and `evaluate_day`/`write_day_quality` (no `raw/` caching) |
+| LAN-307 | `c6ba941` | #335 | Add raw/normalized diff fast paths, drop regex in `_strip_timestamps`, and add rolling backup cache with intervening-day probing in SQLite rebuilds |
+| LAN-302 | `e16c732` | #331 | Add `OSError`-safe path helpers, guard all 49 cockpit/quality probes, and add symlink/root-containment checks in `cleanup.py` and `backup_continuity.py` |
+| LAN-303 | `7469b5b` | #334 | Extract stdlib `aion.readonly` (preserving `LAN-297` rules/AST guard), enforce fail-closed `SSHClient.run()`, and isolate paging commands |
+| LAN-308 | `0d0bdea` | #333 | Add 3 composite `(device_id, day)` indexes in SQLite v4 schema without bumping `SCHEMA_VERSION` or adding `ANALYZE` |
+| LAN-304 | `004fb9d` | #332 | Guard 7 CLI-rejected primary fallback sites across Huawei/H3C/DPtech standard parsers and parse Huawei active alarms row-first |
+| LAN-306 | `bacc6d2` | #330 | Share immutable `OFFLINE_CSP`/`SECURITY_HEADERS` matching nginx templates across cockpit, auth, and gate standalone HTTP services |
+| LAN-301 | `41846f4` | #329 | Sync A-batch (`LAN-293`–`LAN-300`) handoff docs, archive oldest rows, and restore `etag.py` PEP 8 blank lines |
 | LAN-299 | `29dcedb` | #323 | Coalesce cockpit `Turns` across users by `self.path`, bypass queue for `304`, and replace `_ETAG_TOKEN_RE` with a linear scanner |
 | LAN-298 | `cec06ad` | #328 | Catch `OSError` in backup restore cleanup, reject symlinks in POSIX `restrict_private`, guard `rotate_key`, and use `?mode=ro` in `_inspect_existing_index` |
 | LAN-297 | `7eaac43` | #327 | Move inline `logbuffer starttime` probe commands into `PROBES` with AST guard and block `?`/control chars in read-only guards |
@@ -37,15 +46,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-288 | `e542a01` | #319 | Read-only API weak ETag / `304`, bounded LRU `ConditionalCache`, historical smart polling, `GET /api/quality`, and 7-dim quality + M8.2 insights UI |
 | LAN-287 | `4e4a189` | #318 | `/deck` troubleshooting loop, history keyboard navigation, shortcut guard, and collapsible rail labels |
 | LAN-286 | `385d838` | #317 | Ultrawide column and overview matrix keyboard/touch; no API, risk, or production change |
-| LAN-285 | `34c71d2` | #316 | Config change-domain tags and 3-day temporal risk overlap on `GET /api/device/<id>/trend`, with SQLite / hybrid / disk fallback and no schema bump |
-| LAN-284 | `769e9bf` | #315 | Populate SQLite v4 `port_transitions`, add pure-stdlib port transition/flapping/error-growth insights (`aion.intelligence.ports`) with LAN-242 partial-capture guards, and integrate `insights.ports` in `GET /api/device/<id>/trend` (`PENDING_PRODUCTION_DATA_WINDOW`) |
-| LAN-283 | `3db0b625` | #314 | Populate SQLite v4 `device_metrics` & `risk_facts`, add 30/90d robust health trends (`aion.intelligence.trends`) and risk recurrence/flapping (`aion.intelligence.recurrence`), and expose SQLite-backed `GET /api/device/<id>/trend` auxiliary insights with disk fallback |
-| LAN-282 | `1b4aaaa` | #313 | Offline 7-dimension parse quality evaluator (`aion.quality`), atomic `reports/<day>/quality.json` sidecar, demo sanitizer allowlist, and one-time SQLite v3→v4 migration |
-| LAN-281 | `091acd1` | #312 | `SectionDiag` protocol, 6-parser diagnostics instrumentation, LAN-280 upstream reconciliation, atomic `parse_diagnostics_<profile>.json` sidecar, and demo sanitizer allowlist |
-| LAN-280 | `aa319b3` | #311 | Collect metadata enrichment (`section`/`sections`/`rejected`/`reject_status`/`truncated`/`duration_ms`/`raw_lines`, `stage_error_kind`), unified CLI reject detection, and `identity.json` `field_sources` |
-| LAN-279 | `f0533c9` | #310 | Unify resolved vs `unconfirmed` (`not_collected` / `not_evaluated`) semantics in `aion.analysis.evaluation` & `day_trends`, across HTML/MD reports, `RiskReports`, cockpit API/UI, AI briefing/Q&A, and legacy report read compatibility |
-| LAN-278 | `dfa9860` | #309 | Sanitize `tests/fixtures/` (IPv4/MAC/ESN/account/hostname/org hints), add synthetic H3C basic fixtures (`h3c_s10506`, `h3c_s5120ei`), and extend `test_lan184_host_config.py` privacy gate |
-| LAN-292 | `8d46e70` | #308 | Replace 3× `icacls.exe` calls in Windows `restrict_private()` with Win32 `SetNamedSecurityInfoW` (~47× faster for real `aiom` restore scale) and log `LAN-274` cloud-demo sync |
 
 Keep at most ~20 rows. Move older rows to the archive.
 
