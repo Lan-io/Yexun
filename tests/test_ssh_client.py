@@ -135,6 +135,12 @@ class TestIncrementalUtf8Receive(unittest.TestCase):
         self.assertNotRegex(result, r"-{2,}\s*More")
         self.assertIn(b" ", channel.sent)
 
+    def test_decode_incoming_preserves_bare_cr(self) -> None:
+        client = _unconnected_client(_FakeChannel())
+        raw = b"line1\r\n---- More ----\r              \rline2\r\n\x00"
+        decoded = client._decode_incoming(raw)
+        self.assertEqual(decoded, "line1\n---- More ----\r              \rline2\n")
+
 
 class TestConnectRetryClassification(unittest.TestCase):
     def _client(self, *, key: Path | None, retries: int = 3) -> SSHClient:
@@ -724,6 +730,118 @@ class TestSessionLayerP2(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 client._open_transport()
         fake_sock.close.assert_called()
+
+    def test_page_continue_send_failure_sets_resync_and_attaches_partial(self) -> None:
+        class _FailSpaceSend(_FakeChannel):
+            def send(self, data: bytes) -> int:
+                if data == b" ":
+                    raise OSError("broken pipe")
+                return super().send(data)
+
+        channel = _FailSpaceSend([b"page-one\n---- More ----"])
+        client = _unconnected_client(channel)
+        with self.assertRaises(SSHError) as ctx:
+            client._read_until_prompt(timeout=1.0)
+        self.assertTrue(client._resync_needed)
+        self.assertIsNotNone(ctx.exception.partial)
+        self.assertIn("page-one", ctx.exception.partial or "")
+
+    def test_page_nudge_send_failure_sets_resync_and_attaches_partial(self) -> None:
+        class _FailSecondSpace(_FakeChannel):
+            def __init__(self) -> None:
+                super().__init__([b"page-one\n---- More ----"])
+                self.spaces = 0
+
+            def send(self, data: bytes) -> int:
+                if data == b" ":
+                    self.spaces += 1
+                    if self.spaces >= 2:
+                        raise OSError("broken pipe on nudge")
+                return super().send(data)
+
+            def exit_status_ready(self) -> bool:
+                return False
+
+        clock = _Clock(1000.0)
+        channel = _FailSecondSpace()
+        client = _unconnected_client(channel)
+        with (
+            patch("aion.ssh.client.time.time", clock.time),
+            patch("aion.ssh.client.time.sleep", clock.sleep),
+        ):
+            with self.assertRaises(SSHError) as ctx:
+                client._read_until_prompt(timeout=5.0)
+        self.assertEqual(channel.spaces, 2)
+        self.assertTrue(client._resync_needed)
+        self.assertIsNotNone(ctx.exception.partial)
+        self.assertIn("page-one", ctx.exception.partial or "")
+
+    def test_connect_once_aborts_paging_disable_on_closed_channel(self) -> None:
+        client = SSHClient(
+            "192.0.2.1",
+            "nmclaw",
+            private_key_path=None,
+            max_retries=1,
+            connect_timeout=1.0,
+        )
+        fake_channel = Mock()
+        fake_channel.closed = True
+        fake_channel.eof_received = True
+        fake_transport = Mock()
+        fake_transport.remote_version = "SSH-2.0-OpenSSH_8.9"
+        fake_transport.is_authenticated.return_value = True
+        fake_transport.is_active.return_value = False
+        fake_transport.open_session.return_value = fake_channel
+        fake_channel.get_transport.return_value = fake_transport
+
+        with (
+            patch.object(client, "_load_pkey", return_value=Mock()),
+            patch.object(client, "_open_transport", return_value=fake_transport),
+            patch.object(client, "_read_until_prompt", return_value="<TEST-SW>\n"),
+            patch.object(
+                client,
+                "run",
+                side_effect=SSHError("SSH channel closed unexpectedly on 192.0.2.1"),
+            ) as run_mock,
+        ):
+            with self.assertRaises(SSHError) as ctx:
+                client._connect_once()
+        self.assertIn("closed unexpectedly", str(ctx.exception))
+        self.assertEqual(run_mock.call_count, 1)
+
+    def test_connect_once_continues_paging_disable_on_nonfatal_timeout(self) -> None:
+        client = SSHClient(
+            "192.0.2.1",
+            "nmclaw",
+            private_key_path=None,
+            max_retries=1,
+            connect_timeout=1.0,
+        )
+        fake_channel = Mock()
+        fake_channel.closed = False
+        fake_channel.eof_received = False
+        fake_transport = Mock()
+        fake_transport.remote_version = "SSH-2.0-OpenSSH_8.9"
+        fake_transport.is_authenticated.return_value = True
+        fake_transport.is_active.return_value = True
+        fake_transport.open_session.return_value = fake_channel
+        fake_channel.get_transport.return_value = fake_transport
+
+        with (
+            patch.object(client, "_load_pkey", return_value=Mock()),
+            patch.object(client, "_open_transport", return_value=fake_transport),
+            patch.object(client, "_read_until_prompt", return_value="<TEST-SW>\n"),
+            patch.object(
+                client,
+                "run",
+                side_effect=[
+                    SSHError("Command idle-timed out after 15s without data"),
+                    "",
+                ],
+            ) as run_mock,
+        ):
+            client._connect_once()
+        self.assertEqual(run_mock.call_count, 2)
 
 
 if __name__ == "__main__":
