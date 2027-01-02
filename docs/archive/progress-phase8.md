@@ -7,6 +7,7 @@ Earlier phases: [`progress-phase7.md`](progress-phase7.md).
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-286 | `385d838` | #317 | Ultrawide column and overview matrix keyboard/touch; no API, risk, or production change |
 | LAN-285 | `34c71d2` | #316 | Config change-domain tags and 3-day temporal risk overlap on `GET /api/device/<id>/trend`, with SQLite / hybrid / disk fallback and no schema bump |
 | LAN-284 | `769e9bf` | #315 | Populate SQLite v4 `port_transitions`, add pure-stdlib port transition/flapping/error-growth insights (`aion.intelligence.ports`) with LAN-242 partial-capture guards, and integrate `insights.ports` in `GET /api/device/<id>/trend` (`PENDING_PRODUCTION_DATA_WINDOW`) |
 | LAN-283 | `3db0b625` | #314 | Populate SQLite v4 `device_metrics` & `risk_facts`, add 30/90d robust health trends (`aion.intelligence.trends`) and risk recurrence/flapping (`aion.intelligence.recurrence`), and expose SQLite-backed `GET /api/device/<id>/trend` auxiliary insights with disk fallback |

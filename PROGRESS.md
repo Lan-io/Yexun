@@ -1,7 +1,7 @@
 # Progress — Yexun（夜巡）
 
-**Last Updated**: 2027-01-01
-**Current Phase**: Phase 8 — Data observability, operational intelligence & production hardening (M8.0–M8.2 complete, M8.3 in progress; Phase 7 core complete, LAN-198 parked in Backlog). Phase 6 closed 2026-12-13.
+**Last Updated**: 2027-01-02
+**Current Phase**: Phase 8 — Data observability, operational intelligence & production hardening (M8.0–M8.3 complete; Phase 7 core complete, LAN-198 parked in Backlog). Phase 6 closed 2026-12-13.
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6](docs/archive/progress-phase6.md) ·
@@ -15,21 +15,22 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 ## 1. Active
 
-- **M8.3 status**: Complete (`LAN-286` `385d838` #317, `LAN-287` `4e4a189` #318, `LAN-288` `e542a01` #319); hotfix for `aionweb` `raw/` ACL isolation in `/api/quality` on `fix-lan-288-quality-raw-acl`. Production 24h observation stays an independent owner-approved follow-up.
-- **M8.2 merged pending prod window (`LAN-284`)**: `769e9bf` #315 (`port_transitions` & `insights.ports`) merged to `main`, remains `PENDING_PRODUCTION_DATA_WINDOW` until ≥ 7 consecutive days of live LAN-242 full port data accumulate on `aiom` with owner approval.
+- **M8.3 status**: Complete and closed (`LAN-273` `Done`; `LAN-286` `385d838` #317, `LAN-287` `4e4a189` #318, `LAN-288` `e542a01` #319 + ACL hotfix `6adc205` #320; 24h+ stability, Edge `304`, `b6c3e38` checks, and `2027-01-02` nightly/assist/indexes in `docs/ops-m83-observation.md`). Follow-ups merged to `main`: `LAN-312` (`db3baaf` #340), `LAN-313` (`92c6437` #341), `LAN-314` (`bfafc1c` #342), `LAN-315` (`4884ad7` #343).
+- **M8.2 merged pending prod replay (`LAN-284`)**: `769e9bf` #315 (`port_transitions` & `insights.ports`) merged to `main`, reached **7/7 consecutive full-port days** (`2026-12-26`–`2027-01-01`, `22/22` full on `aiom`); awaits owner-approved read-only replay before closeout.
 - **M8.1 status**: Complete (`LAN-280` `aa319b3` #311, `LAN-281` `091acd1` #312, `LAN-282` `1b4aaaa` #313).
 - **M8.0 status**: Complete (`LAN-279` merged at `f0533c9` #310; `LAN-274` closed 2026-12-29 with `cloud` demo synced to `20261229-163224` at `f6f633a`).
-- **Live production (`aiom`)**: runs `e542a01` (SQLite v4 rebuilt across 140 days on 2026-12-31, `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User`, `briefing-v3`, `logs-v3` retry temperature, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, and `LAN-213` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
+- **Live production (`aiom`)**: runs `b6c3e38` (PR #338; upgraded from `6adc205` on `2027-01-01 22:07`, SQLite v4 across 142 days through `2027-01-02`, `2027-01-02` nightly `failed=none` & `assist` `drained`, `LAN-308` 3 composite indexes verified, `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User`, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, `LAN-213`, and `LAN-273` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
 - LAN-75 / 76 / 77 / 78 cancelled. Model-assist rules: `AGENTS.md` Hard Rules, `docs/assist.md`.
 
 ## 2. Recently Done (one line each; detail in `CHANGELOG.md`)
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-315 | — | — | Add `/api/days` and `/api/timeline` ETag boundary regression tests (presence vs stat metadata, missing-dir skip, `seen_before`, SQLite header/WAL/SHM, auth-before-`304`) and note APFS-only benchmark limit |
-| LAN-314 | — | — | Tighten `monthDay()` to return `""` for non-strings, empty strings, and invalid dates; add `monthDay`/`dayTitle`/`nightTitle` regression tests (rebuilt `frontend/dist/`) |
-| LAN-313 | — | — | Share single-pass `os.scandir` `DaysScan` across `/api/days` ETag + assembly, single-stat `dir_exists`, and `dir_names` for `/api/timeline` `seen_before` |
-| LAN-312 | — | — | Fix `Help` `Escape` close/refocus, `Nights`/`monthDay` missing-date title guard, and `Roll` `.sr` final value (rebuilt `frontend/dist/`) |
+| LAN-311 | — | — | Record M8.3 24h+ `aiom` stability, `b6c3e38` deploy smoke checks, `2027-01-02` nightly/assist/indexes, Edge `304`/zero-polling evidence, `LAN-284` 7/7 window, and `LAN-273` closeout in `docs/ops-m83-observation.md` |
+| LAN-315 | `4884ad7` | #343 | Add `/api/days` and `/api/timeline` ETag boundary regression tests (presence vs stat metadata, missing-dir skip, `seen_before`, SQLite header/WAL/SHM, auth-before-`304`) and note APFS-only benchmark limit |
+| LAN-314 | `bfafc1c` | #342 | Tighten `monthDay()` to return `""` for non-strings, empty strings, and invalid dates; add `monthDay`/`dayTitle`/`nightTitle` regression tests (rebuilt `frontend/dist/`) |
+| LAN-313 | `92c6437` | #341 | Share single-pass `os.scandir` `DaysScan` across `/api/days` ETag + assembly, single-stat `dir_exists`, and `dir_names` for `/api/timeline` `seen_before` |
+| LAN-312 | `db3baaf` | #340 | Fix `Help` `Escape` close/refocus, `Nights`/`monthDay` missing-date title guard, and `Roll` `.sr` final value (rebuilt `frontend/dist/`) |
 | LAN-305 | `6267ae8` | #337 | Fix DPtech/H3C negative UTC offsets, add 5-min future-skew bound to `within_last_hours`, and count non-absent DPtech power/fan as `present` |
 | LAN-309 | `19df8d9` | #336 | Add per-run `JsonReadCache` in `aion.storage` shared across `load_day` and `evaluate_day`/`write_day_quality` (no `raw/` caching) |
 | LAN-307 | `c6ba941` | #335 | Add raw/normalized diff fast paths, drop regex in `_strip_timestamps`, and add rolling backup cache with intervening-day probing in SQLite rebuilds |
@@ -47,9 +48,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-294 | `045dc34` | #326 | Preserve bare `\r`, handle `CSI 2K`/`1K`, retain `_resync_needed`/`partial` on pager failure, and abort fatal `_connect_once` errors |
 | LAN-300 | `5a79de7` | #322 | Share `same_site(headers)` and reject cross-site `POST /_gate/login` and `/_gate/logout` with HTTP 400 before lockout/cookie updates |
 | LAN-293 | `c5e382d` | #321 | Align recovery `_summary_problem()` with `collect_batch()` skipped-device counts and reject negative counts |
-| LAN-288 | `e542a01` | #319 | Read-only API weak ETag / `304`, bounded LRU `ConditionalCache`, historical smart polling, `GET /api/quality`, and 7-dim quality + M8.2 insights UI |
+| LAN-288 | `e542a01` / `6adc205` | #319 / #320 | Read-only API weak ETag / `304`, bounded LRU `ConditionalCache`, historical smart polling, `GET /api/quality`, 7-dim quality + M8.2 insights UI, and `aionweb` `raw/` ACL hotfix (#320) |
 | LAN-287 | `4e4a189` | #318 | `/deck` troubleshooting loop, history keyboard navigation, shortcut guard, and collapsible rail labels |
-| LAN-286 | `385d838` | #317 | Ultrawide column and overview matrix keyboard/touch; no API, risk, or production change |
 
 Keep at most ~20 rows. Move older rows to the archive.
 

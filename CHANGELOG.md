@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-311: Sync M8.3 observation evidence and `b6c3e38` production status (2027-01-01; updated 2027-01-02)
+
+- **Added** (`docs/ops-m83-observation.md`): recorded T+0 / T+24.9h read-only stability checks on `aiom` (`6adc205` / PR #320, 24h53m uptime, `2027-01-01` nightly batch 22/22 with `quality.json` and `unconfirmed=0`, `AI-OM-assist` 7/7 `drained`, SQLite v4 141 days), `b6c3e38` deployment smoke checks (CI `53148258899` 8/8 `success`, `index.html` blob parity, CSRF `400`, single CSP/XFO headers, Q&A `200`, 13/13 conditional API `200`/`304`), Edge SPA 5/5 `304` + `Permissions-Policy` attribution, controlled browser `47/47` `200` with 2m40s+ historical zero polling, `2027-01-02` nightly (`failed=none`, `healthy_rate=72`, `unconfirmed=0`) and `assist` (`drained`) plus verified `LAN-308` 3 composite indexes across 142 SQLite v4 days, `LAN-284` 7/7 full-port window, and `LAN-273` closeout (`Done`). Noted `LAN-312`–`LAN-315` (#340–#343) merged to `main`.
+- **Changed** (`PROGRESS.md`, `docs/archive/progress-phase8.md`): updated live `aiom` version to `b6c3e38` (142 days through `2027-01-02`), marked M8.3 complete (`LAN-273` `Done`), preserved `LAN-312`–`LAN-315` rows with merged commit/PR refs, updated `LAN-288` row to include hotfix PR #320 (`6adc205`), noted `LAN-284` 7/7 consecutive full-port days, and archived `LAN-286` verbatim to keep `PROGRESS.md` at 24 rows and 130 lines (≤ 150).
+- **Boundary**: documentation only; zero changes to code, tests, CI, or production host state.
+
 ### LAN-315: Add `/api/days` and `/api/timeline` ETag invalidation boundary tests (2027-01-01)
 
 - **Added** (`tests/test_lan288_etag_quality.py`): `TestLan315EtagBoundaries` covering `/api/days` date/device/marker add-remove lifecycle and file-vs-dir toggles; presence-only `/api/days` vs stat-based `/api/timeline` metadata invalidation (summaries, `analysis.json`, HTML, XLSX, plus inner device JSON no-op); `/api/timeline` missing/`not_dir` window dir skip-stat, `seen_before` zero `DirEntry.stat()`/`os.stat()` + historical add/remove, and 30d report lookback boundary; SQLite main 100-byte header digest (pinned `os.stat`), delete/rebuild, synthetic `-wal`/`-shm` add/edit/delete, and uncheckpointed real WAL transactions; auth-before-`304`, per-user ETag isolation, and HTTP fast-`304` assembly skip.
