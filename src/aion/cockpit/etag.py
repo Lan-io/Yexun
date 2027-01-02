@@ -14,12 +14,13 @@ import calendar
 import hashlib
 import os
 import re
+import stat
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from aion.cockpit.backups import DEVICE_ID_RE, default_month, inventory_ids, parse_month
-from aion.cockpit.deck import holds_dependency_paths
+from aion.cockpit.deck import DaysScan, holds_dependency_paths, scan_available_days
 from aion.cockpit.index import parse_iso_date
 from aion.cockpit.queries import device_known_in_index, open_index_readonly
 from aion.cockpit.read_model import clamp_history_days
@@ -159,15 +160,49 @@ class _Hasher:
     def dir_exists(self, label: str, path: Path) -> bool:
         try:
             st = os.stat(path)
-            is_dir = path.is_dir()
         except OSError:
             self.field(label, "missing")
             return False
-        if not is_dir:
+        if not stat.S_ISDIR(st.st_mode):
             self.field(label, "not_dir")
             return False
         self.field(label, f"dir:{st.st_ino}:{st.st_mtime_ns}:{st.st_ctime_ns}")
         return True
+
+    def dir_names(
+        self,
+        label: str,
+        folder: Path,
+        *,
+        pattern: re.Pattern[str] | None = None,
+    ) -> list[str]:
+        """Feed sorted subdirectory names without per-entry ``stat()`` calls."""
+        names: list[str] = []
+        try:
+            with os.scandir(folder) as it:
+                for entry in it:
+                    name = entry.name
+                    if pattern is not None and not pattern.fullmatch(name):
+                        continue
+                    try:
+                        if entry.is_dir():
+                            names.append(name)
+                    except OSError:
+                        continue
+        except NotADirectoryError:
+            self.field(label, "missing")
+            return []
+        except FileNotFoundError:
+            self.field(label, "missing")
+            return []
+        except OSError:
+            self.field(label, "unreadable")
+            return []
+        names.sort()
+        self.field(f"{label}:count", str(len(names)))
+        for name in names:
+            self.field(f"{label}:{name}", "d")
+        return names
 
     def dir_entries(
         self,
@@ -345,6 +380,7 @@ def compute_api_etag(
     today: date,
     program_root: Path,
     user_scope: str = "",
+    days_scan: DaysScan | None = None,
 ) -> str | None:
     """Compute a weak ETag for a read-only ``/api/*`` endpoint, or ``None``.
 
@@ -366,33 +402,14 @@ def compute_api_etag(
     h.stat_file("manifest", root / DEMO_MANIFEST, hash_small=True)
 
     if path == "/api/days":
-        data_days = _date_dir_names(root / "data")
-        report_days = _date_dir_names(root / "reports")
-        all_days = sorted(set(data_days) | set(report_days))
-        h.field("days_count", str(len(all_days)))
-        for d_iso in all_days:
-            try:
-                d_obj = date.fromisoformat(d_iso)
-            except ValueError:
-                continue
-            has_data = d_iso in data_days
-            has_rep = d_iso in report_days
-            dev_count = 0
-            if has_data:
-                try:
-                    dev_count = sum(
-                        1
-                        for child in data_day_dir(d_obj, root).iterdir()
-                        if child.is_dir() and _DEVICE_DIR_RE.fullmatch(child.name)
-                    )
-                except OSError:
-                    dev_count = 0
+        scan = days_scan if days_scan is not None else scan_available_days(root)
+        h.field("days_count", str(len(scan.rows)))
+        for item in reversed(scan.rows):
             h.field(
-                f"day:{d_iso}",
-                f"{int(has_data)}:{int(has_rep)}:{dev_count}:"
-                f"{int(safe_is_file(daily_analysis_file(d_obj, root)))}:"
-                f"{int(safe_is_file(daily_inspection_html_file(d_obj, root)))}:"
-                f"{int(safe_is_file(registration_xlsx_file(d_obj, root)))}",
+                f"day:{item.date}",
+                f"{int(item.data_present)}:{int(item.reports_present)}:{item.device_count}:"
+                f"{int(item.has_analysis)}:{int(item.has_daily_inspection_html)}:"
+                f"{int(item.has_registration_xlsx)}",
             )
         return h.weak_etag()
 
@@ -526,10 +543,10 @@ def compute_api_etag(
         h.sqlite_db("sqlite", cockpit_index_file(root))
         start_day = day - timedelta(days=days - 1)
         start_iso = start_day.isoformat()
-        # Earlier data/ dirs affect seen_before; reports lookback affects normalize_trend.
+        # Earlier data/ dirs only affect seen_before (directory names, not inner file stats).
         for d_iso in _date_dir_names(root / "data"):
             if d_iso < start_iso:
-                h.dir_entries(f"seen_before:{d_iso}", root / "data" / d_iso, pattern=_DEVICE_DIR_RE)
+                h.dir_names(f"seen_before:{d_iso}", root / "data" / d_iso, pattern=_DEVICE_DIR_RE)
         _feed_report_lookback(
             h, root, start_day=start_day - timedelta(days=_TREND_LOOKBACK_DAYS), end_day=start_day - timedelta(days=1)
         )
@@ -537,13 +554,13 @@ def compute_api_etag(
             cur = start_day + timedelta(days=offset)
             cur_iso = cur.isoformat()
             d_dir = data_day_dir(cur, root)
-            h.dir_exists(f"data_dir:{cur_iso}", d_dir)
-            h.stat_file(f"sum_b:{cur_iso}", d_dir / "summary_basic.json")
-            h.stat_file(f"sum_s:{cur_iso}", d_dir / "summary_standard.json")
-            h.dir_exists(f"rep_dir:{cur_iso}", reports_day_dir(cur, root))
-            h.stat_file(f"analysis:{cur_iso}", daily_analysis_file(cur, root))
-            h.stat_file(f"html:{cur_iso}", daily_inspection_html_file(cur, root))
-            h.stat_file(f"xlsx:{cur_iso}", registration_xlsx_file(cur, root))
+            if h.dir_exists(f"data_dir:{cur_iso}", d_dir):
+                h.stat_file(f"sum_b:{cur_iso}", d_dir / "summary_basic.json")
+                h.stat_file(f"sum_s:{cur_iso}", d_dir / "summary_standard.json")
+            if h.dir_exists(f"rep_dir:{cur_iso}", reports_day_dir(cur, root)):
+                h.stat_file(f"analysis:{cur_iso}", daily_analysis_file(cur, root))
+                h.stat_file(f"html:{cur_iso}", daily_inspection_html_file(cur, root))
+                h.stat_file(f"xlsx:{cur_iso}", registration_xlsx_file(cur, root))
         return h.weak_etag()
 
     match = _RISKS_PATH_RE.fullmatch(path)
