@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bandsOf, bandText, deviceNights, nightText, nightTitle } from "../src/next/lib/nights.ts";
-import { monthDay } from "../src/next/lib/dates.ts";
+import { dayTitle, monthDay } from "../src/next/lib/dates.ts";
 
 const DAYS = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"];
 const night = (date, has_analysis = true, data_present = true) => ({ date, has_analysis, data_present });
@@ -104,4 +104,34 @@ test("nightTitle and monthDay never emit literal undefined for missing dates", (
   assert.equal(nightTitle(undefined, "p1"), "P1");
   assert.equal(nightTitle(null, "ok", true), "没有这条风险");
   assert.equal(nightTitle("", "p2"), "P2");
+});
+
+test("monthDay, dayTitle, and nightTitle degrade invalid non-empty dates to empty", () => {
+  const nonStrings = [undefined, null, 20270101, {}, [], true];
+  const invalidDates = [
+    "",
+    "   ",
+    "2027-1-1",
+    "2027/01/01",
+    "2027-01-01T00:00:00Z",
+    " 2027-01-01 ",
+    "2027-02-29",
+    "2027-02-30",
+    "2027-04-31",
+    "2027-13-01",
+    "2027-00-10",
+    "2027-01-00",
+    "0099-01-01",
+    "not-a-date",
+  ];
+  for (const input of [...nonStrings, ...invalidDates]) {
+    assert.equal(monthDay(input), "", String(input));
+    assert.equal(dayTitle(input), "", String(input));
+    assert.equal(nightTitle(input, "p1"), "P1", String(input));
+    assert.equal(nightTitle(input, "ok", true), "没有这条风险", String(input));
+  }
+  assert.equal(monthDay("2024-02-29"), "2月29日");
+  assert.equal(monthDay("2026-12-31"), "12月31日");
+  assert.equal(dayTitle("2026-12-23"), "12月23日 周三");
+  assert.equal(nightTitle("2024-02-29", "p1"), "2月29日 P1");
 });

@@ -35,7 +35,7 @@ export function addDays(ymd: string, count: number): string {
 export function monthDay(ymd: string | null | undefined): string {
   if (typeof ymd !== "string" || !ymd) return "";
   const p = parseYmd(ymd);
-  return p ? `${p.month}月${p.day}日` : ymd;
+  return p ? `${p.month}月${p.day}日` : "";
 }
 
 export function dayTitle(ymd: string): string {

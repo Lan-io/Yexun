@@ -26,6 +26,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-314 | — | — | Tighten `monthDay()` to return `""` for non-strings, empty strings, and invalid dates; add `monthDay`/`dayTitle`/`nightTitle` regression tests (rebuilt `frontend/dist/`) |
 | LAN-313 | — | — | Share single-pass `os.scandir` `DaysScan` across `/api/days` ETag + assembly, single-stat `dir_exists`, and `dir_names` for `/api/timeline` `seen_before` |
 | LAN-312 | — | — | Fix `Help` `Escape` close/refocus, `Nights`/`monthDay` missing-date title guard, and `Roll` `.sr` final value (rebuilt `frontend/dist/`) |
 | LAN-305 | `6267ae8` | #337 | Fix DPtech/H3C negative UTC offsets, add 5-min future-skew bound to `within_last_hours`, and count non-absent DPtech power/fan as `present` |
