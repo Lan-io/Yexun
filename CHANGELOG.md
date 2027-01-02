@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-316: Align Linear project metadata, Phase 8 status wording, and `aiom` `62ab28f` docs (2027-01-02)
+
+- **Changed** (`PROGRESS.md`, `PROJECT.md`, `docs/archive/progress-phase8.md`): aligned repo status docs with Linear (`P-LAN-1`, `LAN-270`/`LAN-271` closed `Done`, `LAN-284`/`LAN-272` kept `In Review` awaiting owner-approved read-only replay), updated live `aiom` version to `62ab28f` (PR #339, deployed `2027-01-02 15:28`), filled `LAN-311` commit/PR ref, updated `PROJECT.md` Phase 8 summary to `SQLite v3→v4`, and archived `LAN-287` verbatim to keep `PROGRESS.md` at 24 rows and 130 lines (≤ 150).
+- **Boundary**: documentation and Linear metadata only; zero changes to code, tests, CI, `LAN-284` replay state, or production host state.
+
 ### LAN-311: Sync M8.3 observation evidence and `b6c3e38` production status (2027-01-01; updated 2027-01-02)
 
 - **Added** (`docs/ops-m83-observation.md`): recorded T+0 / T+24.9h read-only stability checks on `aiom` (`6adc205` / PR #320, 24h53m uptime, `2027-01-01` nightly batch 22/22 with `quality.json` and `unconfirmed=0`, `AI-OM-assist` 7/7 `drained`, SQLite v4 141 days), `b6c3e38` deployment smoke checks (CI `53148258899` 8/8 `success`, `index.html` blob parity, CSRF `400`, single CSP/XFO headers, Q&A `200`, 13/13 conditional API `200`/`304`), Edge SPA 5/5 `304` + `Permissions-Policy` attribution, controlled browser `47/47` `200` with 2m40s+ historical zero polling, `2027-01-02` nightly (`failed=none`, `healthy_rate=72`, `unconfirmed=0`) and `assist` (`drained`) plus verified `LAN-308` 3 composite indexes across 142 SQLite v4 days, `LAN-284` 7/7 full-port window, and `LAN-273` closeout (`Done`). Noted `LAN-312`–`LAN-315` (#340–#343) merged to `main`.
