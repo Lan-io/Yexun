@@ -9,7 +9,7 @@
 | 代码基线（本地与 `aiom`） | `96aa3f9be8082334d00a2e3c9244c7f7bb50b1ff`（已包含 `769e9bf` / PR #315） |
 | `SCHEMA_VERSION` | `"4"`（未修改） |
 | 目标验收窗口 | `2026-12-26` 至 `2027-01-01`（连续 7 天，含前序边界日 `2026-12-25`） |
-| 生产 `data/` 跨度 | 142 天（`2026-08-10` 至 `2027-01-02`） |
+| 生产 `data/` 跨度 | 142 个有效索引/采集日期（`2026-08-10` 至 `2027-01-02`，非连续 142 个自然日） |
 | 设备规模与厂商分布 | 22 台：Huawei 11、H3C 8、DPtech 3 |
 | 生产 `cockpit.sqlite` 校验 | `17,854,464 B`，`journal_mode = delete`，无 `-wal`/`-shm`/`-journal` 旁路文件 |
 | 生产 `cockpit.sqlite` SHA-256（核验前后） | `9f2e1b7d2570bce7b3025d247c6ec092ffe4bad469c09a8d0f4e19400e2d4e47`（一致） |
@@ -28,7 +28,7 @@
 
 - `2026-12-25` 未截断的 4 台设备为总接口数小于 50 的 `dev-03`（37）、`dev-04`（37）、`dev-14`（30）、`dev-16`（12）；其余 18 台均为 `50/total`。
 - 自 `2026-12-26` 起至 `2027-01-02` 实际已连续 **8 天** `22/22` 全量采集（`len(interfaces_sample) == total`），全部 `interfaces_sample` 行键均为 `["line", "name", "state"]`，无重复规范化别名（`dedup_diff = 0`）。
-- 全历史 142 天 `meta_basic.json` 中接口命令 `truncated` 统计：`truncated_key=True` 为 0，`truncated_key=False` 为 62（`2027-01-01` 与 `2027-01-02` 每日 31 条接口命令记录），`truncated_key_absent` 为 2,755，`no_meta` 为 34，`meta_success_false` 为 68。
+- 全历史 142 个采集日期 `meta_basic.json` 中接口命令 `truncated` 统计：`truncated_key=True` 为 0，`truncated_key=False` 为 62（`2027-01-01` 与 `2027-01-02` 每日 31 条接口命令记录），`truncated_key_absent` 为 2,755，`no_meta` 为 34，`meta_success_false` 为 68。
 - 窗口内前序有效采集日核查：`2026-12-25` 至 `2027-01-02` 全部 22 台设备的实际前序有效 `basic` 日均等于日历前一日（无缺失跳日）。
 
 ## 3. 生产 SQLite v4 状态核验
@@ -52,11 +52,11 @@
 
 ## 4. 独立临时副本离线回放与逐项比对
 
-将生产 `data/cockpit.sqlite` 与全部 142 天的 `summary_basic.json`、`meta_basic.json`、`interfaces.json`（不含 `raw/`、`config/`、`backups/`、`logs/`、`reports/`）以只读流式导出至本地临时目录（校验副本 SHA-256 与生产一致），直接调用现有 `aion.cockpit.index._write_day_port_transitions` 生成预期记录，并对全部 16 列执行集合与逐列比对：
+将生产 `data/cockpit.sqlite` 与全部 142 个采集日期的 `summary_basic.json`、`meta_basic.json`、`interfaces.json`（不含 `raw/`、`config/`、`backups/`、`logs/`、`reports/`）以只读流式导出至本地临时目录（校验副本 SHA-256 与生产一致），直接调用现有 `aion.cockpit.index._write_day_port_transitions` 生成预期记录，并对全部 16 列执行集合与逐列比对：
 
 | 回放模式 | 范围 | 回放行数 | 生产行数 | 仅回放 | 仅生产 | 列差异 | 结论 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 全量顺序回放（滚动快照，`0.4076 s`） | 全历史 142 天 | 743 | 743 | 0 | 0 | 0 | 一致 |
+| 全量顺序回放（滚动快照，`0.4076 s`） | 全历史 142 个采集日期 | 743 | 743 | 0 | 0 | 0 | 一致 |
 | 全量顺序回放 | `2026-12-26`–`2027-01-01` | 55 | 55 | 0 | 0 | 0 | 一致 |
 | 全量顺序回放 | `2026-12-25`–`2027-01-02` | 62 | 62 | 0 | 0 | 0 | 一致 |
 | 单日增量回放（`prev_port_snapshots=None`，磁盘回溯 `0.0066`–`0.0081 s/日`） | `2026-12-26`–`2027-01-01` | 55 | 55 | 0 | 0 | 0 | 一致 |
@@ -119,17 +119,17 @@
 查询计划、存储与本地临时副本耗时（方向性参考，非生产 Windows/NTFS HTTP 端到端耗时）：
 
 - `load_port_transitions_range(..., port=None)` 命中 `idx_port_transitions_dev_day`；带 `port=` 命中 `idx_port_transitions_dev_port_day`；`load_latest_valid_basic_day_before` 命中 `idx_device_metrics_dev_day`。
-- `dbstat`（142 天 / 743 行）：表 `61,440 B` + 三个索引合计 `102,400 B` = **`163,840 B`（0.156 MiB）**。
+- `dbstat`（142 个索引日期 / 743 行）：表 `61,440 B` + 三个索引合计 `102,400 B` = **`163,840 B`（0.156 MiB）**。
 - `load_port_transitions_range` 20 次中位 `0.097 ms`（最大 `0.179 ms`）；`assemble_device_trend`（22 台 `sqlite_v4`）中位 `5.855 ms`（最小 `2.946 ms`，最大 `8.594 ms`）。
 
 ## 7. 未覆盖事项与已知限制
 
-- **未在真实生产数据中观察到的事件**：`new_port`、`missing_port` 在全历史 142 天均未出现（0 行）；`state_change` 与 `counter_reset` 在全历史已观察并验证，但在 `2026-12-26`–`2027-01-01` 目标 7 天内未出现；`insufficient_data` 因全部 22 台设备在 30 天窗口均满 30 个有效采集日而未触发（均已有单元测试覆盖）。
+- **未在真实生产数据中观察到的事件**：`new_port`、`missing_port` 在全历史 142 个采集日期内均未出现（0 行）；`state_change` 与 `counter_reset` 在全历史已观察并验证，但在 `2026-12-26`–`2027-01-01` 目标 7 天内未出现；`insufficient_data` 因全部 22 台设备在 30 天窗口均满 30 个有效采集日而未触发（均已有单元测试覆盖）。
 - **临时副本范围**：本地副本未复制 `reports/`、`resources.json` 与 `environment.json`，仅验证 `insights.ports` 路径一致性与方向性耗时；未在生产 `aiom` 本机测 HTTP 端到端延迟。
 - **`flapping_ports` 窗口说明**：当前 30 天窗口内 `dev-08`–`dev-20` 等设备仍含 `2026-12-25` 及之前的截断日；按设计交集内已确认的 `up`/`down` 变化计入统计并标记 `has_partial_capture = True`。
-- **既有后续边界（不在 LAN-284 范围）**：`huawei_basic.py` 尚未输出显式结构化 `in_errors`/`out_errors` 字段（目前依赖 7 列 `line` 严格校验）；H3C / DPtech 单端口错误计数采集需另行评估。`docs/intelligence-ports.md` §7 的门禁标记待负责人决定关闭 `LAN-284` 时同步更新。
+- **既有后续边界（不在 LAN-284 范围）**：`huawei_basic.py` 尚未输出显式结构化 `in_errors`/`out_errors` 字段（目前依赖 7 列 `line` 严格校验）；H3C / DPtech 单端口错误计数采集需另行评估。`docs/intelligence-ports.md` §7 已同步更新为 `PASS — 2027-01-02`。
 
 ## 8. 结论
 
-- **最终结论：`PASS`**。生产 `cockpit.sqlite` v4 核验通过（前后 SHA-256 一致、0 异常），独立临时副本全量 142 天（743/743）与单日增量（62/62、`2026-12-26`–`2027-01-01` 55/55）逐列回放 **100% 精确一致**，50 行截断到全量边界、各厂商计数器能力、物理端口与 P0–P3 语义及 `sqlite_v4` / `disk_fallback` API 一致性（三日各 22/22）全部通过。
-- **关闭建议**：未发现阻断性问题，**建议审阅通过后关闭 `LAN-284`**（并同步评估父票 `LAN-272` 与更新 `docs/intelligence-ports.md` §7 状态）。本次 PR 不自动关闭 Linear 票据。
+- **最终结论：`PASS`**。生产 `cockpit.sqlite` v4 核验通过（前后 SHA-256 一致、0 异常），独立临时副本全量 142 个采集日期（743/743，`2026-08-10`–`2027-01-02`）与单日增量（62/62、`2026-12-26`–`2027-01-01` 55/55）逐列回放 **100% 精确一致**，50 行截断到全量边界、各厂商计数器能力、物理端口与 P0–P3 语义及 `sqlite_v4` / `disk_fallback` API 一致性（三日各 22/22）全部通过。
+- **关闭建议**：未发现阻断性问题，**建议审阅通过后关闭 `LAN-284`**（并同步评估父票 `LAN-272`）。本次 PR 不自动关闭 Linear 票据。

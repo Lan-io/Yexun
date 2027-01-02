@@ -98,12 +98,17 @@ Measured on local macOS dev machine with 90 days × 25 multi-vendor devices (Hua
 
 ---
 
-## 7. Production Verification Gate (`PENDING_PRODUCTION_DATA_WINDOW`)
+## 7. Production Verification (`PASS — 2027-01-02`)
 
-All verification in LAN-284 was performed offline on the development machine using synthetic data, sanitized fixtures, and temporary SQLite databases. No production host (`aiom`), device, scheduled task, or live `interfaces.json` was accessed or modified.
+Owner-approved read-only production verification was completed on `2027-01-02` against `aiom` (`96aa3f9`, containing `769e9bf` / PR #315), with all replay and API checks executed on an isolated local temporary copy (`0` writes to `aiom`). Full report: [`docs/ops-lan284-production-replay-2027-01-02.md`](ops-lan284-production-replay-2027-01-02.md).
 
-- **Status**: `PENDING_PRODUCTION_DATA_WINDOW`
-- **Pending gate**: wait until live LAN-242 full-port `interfaces.json` accumulates at least **7 consecutive days** on production, then obtain explicit owner approval for a read-only production data replay spot-check covering:
-  1. Real multi-vendor port normalization and LAN-242 partial→full transition boundary on live fleet files.
-  2. Real Huawei `display interface brief` per-port counter cross-verification against `error_in_sum`/`error_out_sum`.
-  3. Real 7+ day `port_transitions` row volume and `GET /api/device/<id>/trend` query latency.
+- **Status**: `PASS` (verified `2027-01-02`; PR #345 pending independent review before closing `LAN-284`).
+- **Full-port data window**: `2026-12-26`–`2027-01-01` (7 consecutive days, `22/22` full-port capture daily; `2027-01-02` also `22/22` full), preceded by boundary day `2026-12-25` (`18/22` truncated at `50/total`, `4/22` `<50` complete).
+- **Offline replay parity** (isolated temp copy, all 16 `port_transitions` columns exact match):
+  - Full-history chronological replay across **142 indexed/collected dates** (`2026-08-10`–`2027-01-02`, not 142 consecutive calendar days): `743/743` exact match (`0` missing, `0` extra, `0` column diffs).
+  - Single-day incremental replay (`2026-12-25`–`2027-01-02`): `62/62` exact match.
+  - Target 7-day window (`2026-12-26`–`2027-01-01`): `55/55` exact match.
+- **API parity**: `assemble_device_trend` `insights.ports` (`sqlite_v4` vs `disk_fallback`, excluding `source` metadata) matched `22/22` on each of `2026-12-26`, `2027-01-01`, and `2027-01-02`.
+- **Vendor error counters**: Huawei full-day `error_in_sum`/`error_out_sum` reconciliation across `2026-12-27`–`2027-01-02` matched `77/77` (`946/946` snapshots verified since `2026-09-25`); H3C and DPtech returned `counter_unavailable`.
+- **Read-only integrity**: production `data/cockpit.sqlite` remained `SCHEMA_VERSION = "4"`, `quick_check = ok`, and byte-for-byte unchanged (`SHA-256` `9f2e1b7d2570bce7b3025d247c6ec092ffe4bad469c09a8d0f4e19400e2d4e47` before and after; zero production writes).
+- **Future follow-ups (non-blocking, out of scope for LAN-284)**: emitting explicit structured `in_errors`/`out_errors` fields in `huawei_basic.py` and evaluating H3C/DPtech per-port error counters remain independent future improvements (see §4).
