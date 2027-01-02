@@ -4,7 +4,7 @@
 ssh:
   # DEPRECATED: private keys are no longer configured here.
   # Each device must declare ssh_key (filename only under ~/.ssh/) in
-  # config/device-inventory.json, e.g. "ssh_key": "nmclaw_rsa".
+  # config/device-inventory.json, e.g. "ssh_key": "readonly_rsa".
   # This field is ignored by collectors; kept only for YAML compatibility.
   private_key_path: ""
 

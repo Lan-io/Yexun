@@ -21,7 +21,7 @@ Provide a deterministic, offline-capable, read-only situational awareness and in
 
 Unlike live SNMP/agent pollers (e.g., Zabbix) or SaaS AIOps dashboards, **夜巡 · 网络巡检驾驶舱** (NIGHTWATCH; repository Yexun, formerly AI-OM-Platform) is an **air-gapped, read-only, file-SSoT post-inspection workbench**:
 
-- **Zero-Mutation Safety**: Read-only SSH collection (`nmclaw`, ED25519/ECDSA + strict TOFU host-key verification); cockpit HTTP layer strictly accepts `GET` only and binds `127.0.0.1`.
+- **Zero-Mutation Safety**: Read-only SSH collection (`readonly`, ED25519/ECDSA + strict TOFU host-key verification); cockpit HTTP layer strictly accepts `GET` only and binds `127.0.0.1`.
 - **Deterministic Core + Air-Gapped AI Horizon**: Nightly collection, parsing, health scoring (healthy-device rate), and risk grading (P0–P3) run on pure Python deterministic engines with no model call. The cockpit calls no external model: daytime side-commentary and Q&A (Phase 7) use only locally deployed, non-internet models and never change risk levels or reports.
 - **Single-Host Offline Packaging**: Production Windows hosts run Python stdlib HTTP serving a pre-built `frontend/dist/` bundle—zero Node.js runtime, zero internet/CDN requests, zero telemetry.
 
