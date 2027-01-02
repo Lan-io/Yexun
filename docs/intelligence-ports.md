@@ -100,7 +100,7 @@ Measured on local macOS dev machine with 90 days × 25 multi-vendor devices (Hua
 
 ## 7. Production Verification (`PASS — 2027-01-02`)
 
-Owner-approved read-only production verification was completed on `2027-01-02` against `aiom` (`96aa3f9`, containing `769e9bf` / PR #315), with all replay and API checks executed on an isolated local temporary copy (`0` writes to `aiom`). Full report: [`docs/ops-lan284-production-replay-2027-01-02.md`](ops-lan284-production-replay-2027-01-02.md).
+Owner-approved read-only production verification was completed on `2027-01-02` against `aiom` (`62ab28f78c010f026fb2fbe1586b9ac9953a0fd2` / PR #339, containing `769e9bf` / PR #315). All replay and API checks executed on an isolated local temporary copy using worktree `96aa3f9be8082334d00a2e3c9244c7f7bb50b1ff` (only one docs-only commit `LAN-316` / #344 ahead of `62ab28f`, touching `CHANGELOG.md`, `PROGRESS.md`, `PROJECT.md`, and `docs/archive/progress-phase8.md`, with identical executable code and `0` writes to `aiom`). Full report: [`docs/ops-lan284-production-replay-2027-01-02.md`](ops-lan284-production-replay-2027-01-02.md).
 
 - **Status**: `PASS` (verified `2027-01-02`; PR #345 pending independent review before closing `LAN-284`).
 - **Full-port data window**: `2026-12-26`–`2027-01-01` (7 consecutive days, `22/22` full-port capture daily; `2027-01-02` also `22/22` full), preceded by boundary day `2026-12-25` (`18/22` truncated at `50/total`, `4/22` `<50` complete).
