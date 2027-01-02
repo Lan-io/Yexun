@@ -1,7 +1,7 @@
 # Progress — Yexun（夜巡）
 
 **Last Updated**: 2027-01-02
-**Current Phase**: Phase 8 — Data observability, operational intelligence & production hardening (M8.0, M8.1, M8.3 complete; M8.2 implementation complete, LAN-284 pending owner-approved read-only replay; Phase 7 core complete, LAN-198 parked in Backlog). Phase 6 closed 2026-12-13.
+**Current Phase**: Phase 8 complete (`M8.0`–`M8.3` and hardening batches closed, `LAN-270`–`LAN-273` `Done`, `LAN-284` replay `PASS` in PR #345); Phase 7 core complete (`LAN-198` parked in Backlog). Phase 6 closed 2026-12-13. `v0.7.0` release-prep draft in progress on `docs/github-presentation-v0.7.0` (no tag or release yet).
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6](docs/archive/progress-phase6.md) ·
@@ -16,7 +16,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 ## 1. Active
 
 - **M8.3 status**: Complete and closed (`LAN-273` `Done`; `LAN-286` `385d838` #317, `LAN-287` `4e4a189` #318, `LAN-288` `e542a01` #319 + ACL hotfix `6adc205` #320; 24h+ stability, Edge `304`, `b6c3e38` checks, and `2027-01-02` nightly/assist/indexes in `docs/ops-m83-observation.md`). Follow-ups merged to `main`: `LAN-312` (`db3baaf` #340), `LAN-313` (`92c6437` #341), `LAN-314` (`bfafc1c` #342), `LAN-315` (`4884ad7` #343).
-- **M8.2 status**: Implementation complete (`LAN-283` `3db0b625` #314, `LAN-285` `34c71d2` #316, `LAN-284` `769e9bf` #315); `LAN-284` read-only production replay (`2026-12-26`–`2027-01-01` 7/7 full, 142 indexed dates `2026-08-10`–`2027-01-02` 743/743 exact match, API parity 22/22) passed in `docs/ops-lan284-production-replay-2027-01-02.md` and `docs/intelligence-ports.md` §7 — PR pending review, awaiting owner closeout (`LAN-284` / `LAN-272` remain `In Review`).
+- **M8.2 status**: Complete and closed (`LAN-272` `Done` 2027-01-02; `LAN-283` `3db0b625` #314, `LAN-285` `34c71d2` #316, `LAN-284` `769e9bf` #315). `LAN-284` read-only production replay (`2026-12-26`–`2027-01-01` 7/7 full, 142 indexed dates `2026-08-10`–`2027-01-02` 743/743 exact match, API parity 22/22) merged in `852b3c6` (#345, `docs/ops-lan284-production-replay-2027-01-02.md` and `docs/intelligence-ports.md` §7); `LAN-284` closed `Done`.
 - **M8.1 status**: Complete and closed (`LAN-271` `Done`; `LAN-280` `aa319b3` #311, `LAN-281` `091acd1` #312, `LAN-282` `1b4aaaa` #313).
 - **M8.0 status**: Complete and closed (`LAN-270` `Done`; `LAN-279` merged at `f0533c9` #310; `LAN-274` closed 2026-12-29 with `cloud` demo synced to `20261229-163224` at `f6f633a`).
 - **Live production (`aiom`)**: runs `62ab28f` (PR #339; upgraded from `b6c3e38` on `2027-01-02 15:28`, SQLite v4 across 142 indexed dates `2026-08-10`–`2027-01-02`, `2027-01-02` nightly `failed=none` & `assist` `drained`, `LAN-308` 3 composite indexes verified, `cryptography 51.0.1`, LAN-276 nginx `gzip`/`X-Aion-User`, `auth.db` WAL, `cockpit.sqlite` DELETE). `LAN-240`, `LAN-252`, `LAN-213`, `LAN-270`, `LAN-271`, and `LAN-273` are closed (`Done`). Next Phase 7 parked item: `LAN-198` (Windows model host for config-level use cases).
@@ -26,7 +26,8 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
-| LAN-316 | — | — | Align Linear project metadata, close M8.0/M8.1 parents (`LAN-270`/`LAN-271`), sync `PROGRESS.md`/`PROJECT.md` to `aiom` `62ab28f`, and unify M8.2 pending-replay wording |
+| LAN-284 (replay) | `852b3c6` | #345 | Record production read-only replay verification (`PASS`: 142 dates 743/743, 7d 55/55, API parity 22/22) in `docs/ops-lan284-production-replay-2027-01-02.md` and `docs/intelligence-ports.md` §7; `LAN-284` / `LAN-272` closed `Done` |
+| LAN-316 | `96aa3f9` | #344 | Align Linear project metadata, close M8.0/M8.1 parents (`LAN-270`/`LAN-271`), sync `PROGRESS.md`/`PROJECT.md` to `aiom` `62ab28f`, and unify M8.2 pending-replay wording |
 | LAN-311 | `62ab28f` | #339 | Record M8.3 24h+ `aiom` stability, `b6c3e38` deploy smoke checks, `2027-01-02` nightly/assist/indexes, Edge `304`/zero-polling evidence, `LAN-284` 7/7 window, and `LAN-273` closeout in `docs/ops-m83-observation.md` |
 | LAN-315 | `4884ad7` | #343 | Add `/api/days` and `/api/timeline` ETag boundary regression tests (presence vs stat metadata, missing-dir skip, `seen_before`, SQLite header/WAL/SHM, auth-before-`304`) and note APFS-only benchmark limit |
 | LAN-314 | `bfafc1c` | #342 | Tighten `monthDay()` to return `""` for non-strings, empty strings, and invalid dates; add `monthDay`/`dayTitle`/`nightTitle` regression tests (rebuilt `frontend/dist/`) |
@@ -46,10 +47,6 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 | LAN-297 | `7eaac43` | #327 | Move inline `logbuffer starttime` probe commands into `PROBES` with AST guard and block `?`/control chars in read-only guards |
 | LAN-296 | `0194357` | #324 | Replace Q&A `local_host` `is_global` denylist/hostname fallback with explicit loopback/private IP literal allowlist |
 | LAN-295 | `094d6e7` | #325 | Skip interface separator lines early in Huawei/H3C/DPtech basic parsers and scope Huawei `administratively` match to status columns |
-| LAN-294 | `045dc34` | #326 | Preserve bare `\r`, handle `CSI 2K`/`1K`, retain `_resync_needed`/`partial` on pager failure, and abort fatal `_connect_once` errors |
-| LAN-300 | `5a79de7` | #322 | Share `same_site(headers)` and reject cross-site `POST /_gate/login` and `/_gate/logout` with HTTP 400 before lockout/cookie updates |
-| LAN-293 | `c5e382d` | #321 | Align recovery `_summary_problem()` with `collect_batch()` skipped-device counts and reject negative counts |
-| LAN-288 | `e542a01` / `6adc205` | #319 / #320 | Read-only API weak ETag / `304`, bounded LRU `ConditionalCache`, historical smart polling, `GET /api/quality`, 7-dim quality + M8.2 insights UI, and `aionweb` `raw/` ACL hotfix (#320) |
 
 Keep at most ~20 rows. Move older rows to the archive.
 

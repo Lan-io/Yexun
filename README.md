@@ -38,38 +38,57 @@ The system has been in nightly production use since September 2026.
 ## Features
 
 - **Read-only collection.** An in-house SSH client built on Paramiko authenticates with public keys
-  and verifies host keys strictly. Only `display` / `show` commands are permitted:
-  [`tests/test_readonly_commands.py`](tests/test_readonly_commands.py) fails CI if any command the
-  code can send starts with another verb.
+  and verifies host keys strictly. Only `display` / `show` commands are permitted, enforced both in
+  CI by [`tests/test_readonly_commands.py`](tests/test_readonly_commands.py) and at runtime before
+  bytes are sent by the fail-closed [`src/aion/readonly.py`](src/aion/readonly.py) guard inside
+  `SSHClient.run()` (blocking non-read-only verbs, `?`, and control characters).
 - **Raw evidence retention.** Device output is stored verbatim in `raw/`, parsed results in
   `data/` and running configurations in `backups/`, organized by date and device ID. Every
   downstream result is derived from these files.
 - **Vendor plugins.** Each vendor registers `supports`, `commands` and `parse` in a plugin
   registry, so the collector contains no vendor-specific branches. Parsers are written in-house for
   each vendor and command.
-- **Deterministic risk engine.** Rules map alarms, power supplies, fans, temperature, interface
-  flapping, OSPF state, CPU and memory, NTP and missing backups to P0–P3 risks. Planned shutdowns,
-  empty optic slots and similar noise are filtered out. A parse failure is reported as "needs
-  verification" and never counted as healthy. Rules are documented in
+- **Deterministic risk engine & recovery semantics.** Rules map alarms, power supplies, fans,
+  temperature, interface flapping, OSPF state, CPU and memory, NTP and missing backups to P0–P3
+  risks. Planned shutdowns, empty optic slots and similar noise are filtered out. A parse failure or
+  missing collection is reported as "needs verification" / "unconfirmed" (`not_collected` or
+  `not_evaluated`) and never counted as healthy or recovered. Rules are documented in
   [`docs/reporting.md`](docs/reporting.md).
+- **Quality observability & historical insights.** Each collection writes metadata attribution and
+  controlled `SectionDiag` sidecars ([`docs/parse-diagnostics.md`](docs/parse-diagnostics.md)), and
+  report generation emits an offline 7-dimension `quality.json` sidecar
+  ([`docs/quality-assessment.md`](docs/quality-assessment.md)). A SQLite v4 derived index adds
+  read-only auxiliary insights without altering P0–P3 risk grades: 30/90-day health trends, risk
+  recurrence/flapping, full-port transition & Huawei per-port error tracking
+  ([`docs/intelligence-ports.md`](docs/intelligence-ports.md)), and config change domains with
+  3-day temporal risk overlap ([`docs/intelligence-trends.md`](docs/intelligence-trends.md),
+  non-causal disclaimer included).
+- **Encrypted platform-state backups.** [`scripts/backup_platform_state.py`](scripts/backup_platform_state.py)
+  provides AES-256-GCM archives (scrypt v2, hot SQLite snapshots, offline key rotation and
+  cross-host restore without DPAPI); see [`docs/ops-platform-backup.md`](docs/ops-platform-backup.md).
 - **Day-over-day comparison.** New, persisting (with age in days) and resolved risks; CPU and
   memory changes; configuration diffs against the last non-empty backup, with timestamps and
   re-encrypted secrets ignored.
 - **Daily deliverables.** `analysis.json`, a printable A4 HTML report (「拂晓简报」, Dawn Brief)
   and an Excel asset register.
 - **Read-only cockpit.** A dark-first React + TypeScript single-page application, served as static
-  files by a Python standard-library HTTP server that binds to `127.0.0.1`, queues requests cleanly
-  for concurrent viewers, and answers `GET` only. It reads a SQLite index rebuilt from the file
-  store. Pages: overview (with an interactive chassis front-panel port map backed by full-port
-  collection), one per device, risks (with 30-night per-risk history), history, collection,
+  files by a Python standard-library HTTP server that binds to `127.0.0.1`, emits offline CSP and
+  security headers, supports weak `ETag` / `304` revalidation with historical smart polling,
+  coalesces concurrent viewer requests cleanly (bypassing the queue on `304`), and answers `GET`
+  only. It reads a SQLite v4 index rebuilt from the file store. Pages: overview (with an
+  interactive chassis front-panel port map backed by full-port collection), one per device (with
+  historical insights and troubleshooting links), risks (with 30-night per-risk history and parse
+  diagnostics), history (keyboard-navigable charts), collection (with 7-dimension quality panels),
   configuration backups (30 nights at a glance, downloads for administrators only), Q&A,
   architecture (interactive 3D view with automatic 2D static fallback when no GPU / WebGL 2 is
   available), and for administrators holds (`config/holds/risk-holds.yaml` on the machine) and
-  accounts with the audit. Optional local AI commentary (`briefing-v3` prioritizing whom to handle
-  first while skipping held risks, log triage, config diff/baseline explanations, fault guidance
-  cards, and an admin manual trigger) is shown separately as "for reference only". Access uses
-  personal accounts with roles, optional TOTP second factor and RADIUS login (off by default);
-  the access-code gate stays for the public demo and as rollback. Fonts and chart code are
+  accounts with the audit. Layouts scale across desktop, 4K / ultrawide (up to 5120 px) and phone
+  (`>= 44 px` matrix touch controls). Optional local AI commentary (`briefing-v4` prioritizing whom
+  to handle first while skipping held risks and surfacing unconfirmed counts, log triage, config
+  diff/baseline explanations, fault guidance cards, live queue progress, and an admin manual
+  trigger) is shown separately as "for reference only". Access uses personal accounts with roles,
+  optional TOTP second factor and RADIUS login (off by default); the access-code gate stays for the
+  public demo and as rollback, with same-site CSRF checks on POST handlers. Fonts and chart code are
   bundled, so the cockpit loads nothing from the internet.
 - **Sanitized demo data.** [`scripts/build_demo_dataset.py`](scripts/build_demo_dataset.py)
   replaces hostnames, sites, addresses, MAC addresses, serial numbers and account names, then scans
@@ -137,10 +156,12 @@ python3 -m venv .venv
 .venv/bin/python scripts/lint_markdown.py
 ```
 
-The suite currently includes about 1,900 pytest tests covering read-only command enforcement, module
-import boundaries, three-vendor parsers, the risk engine, reporting, cockpit APIs, auth/Q&A and the
-demo sanitizer, alongside about 290 frontend unit tests, nginx dual-mode `web-stack` tests, and
-4-browser Playwright E2E checks (`browsers`). On Windows, use `.venv\Scripts\python.exe`, as
+The suite currently includes 2,272 passing pytest tests (2,293 collected on Windows CI) covering
+read-only command enforcement (static + runtime), module import boundaries, three-vendor parsers,
+the risk engine, reporting, 7-dimension quality evaluation, historical insights, encrypted backups,
+cockpit APIs / ETag, auth / Q&A, and fixture/demo privacy gates, alongside 312 frontend unit tests,
+POSIX SQLite FIFO checks (`posix-fifo`), nginx dual-mode `web-stack` tests, and 4-browser
+Playwright E2E checks (`browsers`). On Windows, use `.venv\Scripts\python.exe`, as
 [CI](.github/workflows/ci.yml) does. Windows-only tests (file locks, PowerShell wrappers) are
 skipped on macOS and Linux.
 
@@ -201,7 +222,9 @@ Use `AION_DATA_ROOT` rather than `--root`, which would also look for the fronten
 The sample covers five devices (three Huawei, two DPtech) over the last seven days. Hostnames and
 addresses are placeholders, configuration backups are placeholder text, and every day replays the
 same output, so trends are flat. Commands without a captured fixture are shown as failed, not as
-healthy. H3C has no basic fixtures and is not included. The cockpit marks the data as `SAMPLE`.
+healthy. Synthetic H3C basic fixtures exist under `tests/fixtures/`, though the sample script
+currently replays only the five Huawei and DPtech devices above. The cockpit marks the data as
+`SAMPLE`.
 
 ## Screenshots
 
@@ -221,14 +244,18 @@ fresh clone shows the same pages with five devices.
 
 ```text
 src/aion/
+  readonly.py    stdlib runtime read-only command guard
+  security_headers.py  shared offline CSP and HTTP security headers
   ssh/           read-only SSH session layer (Paramiko)
   vendors/       vendor plugin registry
   profiles/      collection profiles and command tables
-  parsers/       Huawei / H3C / DPtech parsers
-  analysis/      risk engine, cross-day trends, backup continuity
+  parsers/       Huawei / H3C / DPtech parsers and SectionDiag diagnostics
+  analysis/      risk engine, evaluation semantics, cross-day trends, backup continuity
+  quality/       offline 7-dimension collection and parse quality evaluator
+  intelligence/  health trends, risk recurrence, port transitions, config correlations
   report/        daily report rendering (Jinja2)
   registration/  Excel asset register
-  cockpit/       SQLite index, read model, HTTP server
+  cockpit/       SQLite v4 index, read model, ETag / coalesced HTTP server
   auth/          personal cockpit accounts: passwords, TOTP, RADIUS, sessions, audit
   assist/        model side-commentary and Q&A (checks, queue, routing)
   recovery/      file locks, stage status
@@ -249,8 +276,12 @@ others) under the rules in [`AGENTS.md`](AGENTS.md): read-only commands only, no
 data, tests and type checks passing before every pull request, and the status board and changelog
 updated with each ticket. The full change history is in [`CHANGELOG.md`](CHANGELOG.md).
 
-Test fixtures are captured device output. Public IP addresses in them are replaced with RFC 5737
-documentation ranges. Vendor manuals consulted during development are not distributed with the
+Test fixtures are derived from captured device output and sanitized against a permanent privacy gate
+in [`tests/test_lan184_host_config.py`](tests/test_lan184_host_config.py): private and public IPv4
+addresses are replaced with RFC 5737 documentation ranges, MACs with locally administered unicast
+addresses, serial numbers/ESNs with synthetic placeholders, and real accounts, SSH key names,
+physical-floor hostnames and ISP tags with generic placeholders (with a narrow, justified allowlist
+for synthetic test tokens). Vendor manuals consulted during development are not distributed with the
 repository.
 
 ## Limitations
@@ -270,12 +301,20 @@ repository.
 
 - **Phase 6 (complete, December 2026): hardening and handover.** Production host migration, separation of program
   and data roots, offline license check, batch fault tolerance, SSH robustness.
-- **Phase 7 (in progress, from December 2026): configuration analysis, fault guidance and local model assistance.**
+- **Phase 7 (core complete, December 2026): configuration analysis, fault guidance and local model assistance.**
   Configuration diffs between backup days and deterministic baseline checks; an optional job that runs once a day
   at 13:00 (administrators can also run it from the cockpit), off by default, that sends tiered, pseudonymized data to a self-hosted OpenAI-compatible model and shows its checked
-  answers as "for reference only" commentary and fault guidance cards in the cockpit; a Q&A page that answers
-  from the platform's own documents and inspection data. Only locally deployed, non-internet models are used;
-  the nightly pipeline, risk levels and reports stay model-free.
+  answers as "for reference only" commentary (`briefing-v4`) and fault guidance cards in the cockpit; a Q&A page that answers
+  from the platform's own documents and inspection data; personal accounts and the redesigned dark cockpit. Only locally deployed, non-internet models are used;
+  the nightly pipeline, risk levels and reports stay model-free. One item (`LAN-198`) stays parked pending a dedicated Windows model host.
+- **Phase 8 (complete, January 2027): data observability, historical intelligence and production hardening.**
+  SQLite v3→v4 reliability, cross-process write locking and composite indexes; Web upgrade pre-check/rollback and gzip;
+  AES-256-GCM encrypted platform-state backups; `tests/fixtures/` privacy governance and permanent gate; unified `resolved`
+  vs `unconfirmed` risk recovery semantics; collect metadata attribution, 6-parser `SectionDiag` diagnostics and 7-dimension
+  `quality.json`; deterministic health trends, risk recurrence, full-port transitions / Huawei per-port error tracking
+  (production read-only replay verified across 142 dates), and config change domain 3-day temporal risk overlap;
+  ultrawide/mobile responsiveness, troubleshooting loop, weak ETag/`304` smart polling, runtime fail-closed read-only SSH guard,
+  standalone offline CSP headers, and gate CSRF protection.
 
 ## Documentation
 
@@ -291,6 +330,13 @@ repository.
 | [`docs/accounts.md`](docs/accounts.md) | Cockpit personal accounts: roles, lockout, TOTP, RADIUS, audit |
 | [`DESIGN.md`](DESIGN.md) | Cockpit visual design system and layout guidelines |
 | [`docs/cockpit-guide.md`](docs/cockpit-guide.md) | Cockpit page guide and navigation reference |
+| [`docs/ops-platform-backup.md`](docs/ops-platform-backup.md) | Encrypted platform-state backups, verification, key rotation and restore |
+| [`docs/parse-diagnostics.md`](docs/parse-diagnostics.md) | `SectionDiag` parser diagnostics protocol and upstream reconciliation |
+| [`docs/quality-assessment.md`](docs/quality-assessment.md) | 7-dimension quality evaluator and SQLite v3→v4 schema migration |
+| [`docs/intelligence-trends.md`](docs/intelligence-trends.md) | Health trends, risk recurrence and 3-day config correlation insights |
+| [`docs/intelligence-ports.md`](docs/intelligence-ports.md) | Full-port history, state transitions, flapping and error-growth tracking |
+| [`docs/ops-m83-observation.md`](docs/ops-m83-observation.md) | Phase 8 M8.3 24h+ production stability observation record |
+| [`docs/ops-lan284-production-replay-2027-01-02.md`](docs/ops-lan284-production-replay-2027-01-02.md) | `LAN-284` 142-date read-only production replay acceptance report |
 | [`docs/ops-cloud-demo.md`](docs/ops-cloud-demo.md) | Building, publishing and gating the sanitized demo |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development setup, ground rules, pull requests |
 | [`SECURITY.md`](SECURITY.md) | Reporting vulnerabilities; read-only and SSH security design |
@@ -300,6 +346,11 @@ Most project documents are written in Chinese.
 
 ## License
 
-Released under the [MIT License](LICENSE). The fonts bundled in `frontend/src/assets/fonts/`
-(Yexun Mono, a renamed IBM Plex Mono subset, Noto Sans SC, Host Grotesk and Hedvig Letters Serif)
-are licensed under the SIL Open Font License 1.1; see the license files in that directory.
+Released under the [MIT License](LICENSE). Third-party assets bundled under `frontend/src/`:
+
+- **Fonts** (`frontend/src/assets/fonts/`): Yexun Mono (a renamed IBM Plex Mono subset), Noto Sans SC
+  (split into `unicode-range` slices, including `NotoSansSC-Interface.woff2`), Host Grotesk and
+  Hedvig Letters Serif — licensed under the SIL Open Font License 1.1; see the license files in
+  that directory.
+- **3D architecture viewer** (`Three.js` 0.187.0): licensed under the MIT License; see
+  [`frontend/src/next/assets/LICENSE-three.txt`](frontend/src/next/assets/LICENSE-three.txt).

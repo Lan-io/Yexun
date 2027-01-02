@@ -7,6 +7,10 @@ Earlier phases: [`progress-phase7.md`](progress-phase7.md).
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-294 | `045dc34` | #326 | Preserve bare `\r`, handle `CSI 2K`/`1K`, retain `_resync_needed`/`partial` on pager failure, and abort fatal `_connect_once` errors |
+| LAN-300 | `5a79de7` | #322 | Share `same_site(headers)` and reject cross-site `POST /_gate/login` and `/_gate/logout` with HTTP 400 before lockout/cookie updates |
+| LAN-293 | `c5e382d` | #321 | Align recovery `_summary_problem()` with `collect_batch()` skipped-device counts and reject negative counts |
+| LAN-288 | `e542a01` / `6adc205` | #319 / #320 | Read-only API weak ETag / `304`, bounded LRU `ConditionalCache`, historical smart polling, `GET /api/quality`, 7-dim quality + M8.2 insights UI, and `aionweb` `raw/` ACL hotfix (#320) |
 | LAN-287 | `4e4a189` | #318 | `/deck` troubleshooting loop, history keyboard navigation, shortcut guard, and collapsible rail labels |
 | LAN-286 | `385d838` | #317 | Ultrawide column and overview matrix keyboard/touch; no API, risk, or production change |
 | LAN-285 | `34c71d2` | #316 | Config change-domain tags and 3-day temporal risk overlap on `GET /api/device/<id>/trend`, with SQLite / hybrid / disk fallback and no schema bump |

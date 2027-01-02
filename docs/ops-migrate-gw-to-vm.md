@@ -290,7 +290,7 @@ ssh gw 'tar -cf - -C D:/ai-om-platform --exclude "data/cockpit.sqlite*" raw data
 | 网络放行 | aiom → 22 台：TCP 22、握手、主机密钥比对全部通过 |
 | 1 gw 停用 | 当天四个任务 `LastTaskResult=0` 后停用 |
 | 2 同步 | 全量同步后 59,648 个文件 sha256 一致；`--all-days` 重建 103 天；空 DACL 文件 0 |
-| 3 私钥 | `nmclaw_rsa` / `nmclaw_ecdsa` 由 gw 管道直传（不落开发机），哈希一致，权限只留 `aiomsvc`、SYSTEM、Administrators |
+| 3 私钥 | `readonly_rsa` / `readonly_ecdsa` 由 gw 管道直传（不落开发机），哈希一致，权限只留 `aiomsvc`、SYSTEM、Administrators |
 | 4 检查 | 除端口外加做一次仅认证检查（认证后即断开，不开 shell、不执行命令）：22/22 认证成功，known_hosts 未改 |
 | 5 启用 | `register_aiom_tasks.ps1 -Enable`：四个任务 Ready，首轮 11-25 02:30 |
 | 6 次日验收 | 11-25：四个任务均为 0；basic / standard 22/22；日报、登记表已生成。owner 定 11-28 进入阶段 D |

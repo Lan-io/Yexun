@@ -3,7 +3,7 @@
 ## Project
 
 多厂商网络设备 AI 自动化运维平台。
-覆盖设备只读巡检、配置分析、故障检测与指导、配置备份、自动报告及本地驾驶舱工作台。Phase 6（系统硬化、稳定性与交付）已于 2026-12-13 收口；Phase 7「配置分析、故障指导与本地模型辅助」2026-12-14 启动；历史阶段决议已归档，详见 `PROGRESS.md`。拓扑已移出当前范围。
+覆盖设备只读巡检、配置分析、故障检测与指导、配置备份、自动报告及本地驾驶舱工作台。Phase 6（系统硬化、稳定性与交付）已于 2026-12-13 收口；Phase 7「配置分析、故障指导与本地模型辅助」核心能力已完成（仅 `LAN-198` 专用模型机挂起待硬件到位）；Phase 8（数据可信度、运维历史智能与生产稳态深化，M8.0–M8.3 及观察期优化批次）已于 2027-01-02 全部完成并关闭（`LAN-270`–`LAN-273` 全部 `Done`）；历史阶段决议已归档，详见 `PROGRESS.md`。拓扑已移出当前范围。
 
 当前厂商：Huawei、H3C、DPtech（保持可扩展）。
 
@@ -20,6 +20,10 @@
   - `src/aion/cockpit/`：驾驶舱只读索引、Read Model 与查询
   - `src/aion/auth/`：驾驶舱个人账号（账号、密码、会话、审计，只用标准库；LAN-213 起，2026-12-18 在 aiom 启用；切换与退回门禁码用 `deploy/aiom/switch_login.ps1`，切换须负责人同意）。挂起清单的读写也在这里（`/api/auth/hold-*`），文件在 `config/holds/risk-holds.yaml`，`aionweb` 只对该目录可写。管理员「立即执行 AI 解读」的接口（`/api/auth/assist-run*`，LAN-237）也在这里：只读状态文件，只能启动计划任务 `AI-OM-assist` 这一个，权限在该任务自己的安全描述符上（`deploy/aiom/assist_run_acl.ps1`）
   - `src/aion/assist/`：本地模型旁路解读（简报、日志归类、配置与基线解释、故障指导）与驾驶舱问答服务
+  - `src/aion/readonly.py`：标准库运行时只读命令守卫（供 `SSHClient.run()`、问答检查与静态护栏共用）
+  - `src/aion/security_headers.py`：独立 HTTP 服务离线 CSP 与安全响应头常量（与 nginx 模板对齐）
+  - `src/aion/quality/`：离线 7 维采集与解析质量评估器（输出 `reports/<day>/quality.json`）
+  - `src/aion/intelligence/`：纯标准库历史辅助洞察（健康趋势、风险复发、端口状态变迁、配置变更域时间关联）
   - `src/aion/recovery/`：日批文件锁与阶段运行状态读取
   - `src/aion/backup/`：平台状态 AES-256-GCM 加密备份、校验、恢复与密钥轮换（LAN-277；无默认生产路径，不启用 DPAPI）
   - `src/aion/demo/`：云端演示用的脱敏数据集生成（只读源数据，输出新数据根）与演示门禁服务

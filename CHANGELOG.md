@@ -1,11 +1,32 @@
 # Changelog
 
-All notable changes to `AI-OM-Platform` are documented in this file.
+All notable changes to Yexun (formerly `AI-OM-Platform`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
 ## [Unreleased]
+
+### GitHub presentation & v0.7.0 release prep (2027-01-02, draft branch `docs/github-presentation-v0.7.0`)
+
+- **Changed**: updated `README.md`, `README.zh-CN.md`, `SECURITY.md`, `AGENTS.md`, `PROJECT.md`, `PRODUCT.md`, `PROGRESS.md`, `docs/conventions.md`, `docs/intelligence-ports.md`, `docs/ops-lan284-production-replay-2027-01-02.md`, `docs/ops-migrate-gw-to-vm.md`, `docs/ops-windows-basic-schedule.md`, `config/settings.example.yaml`, and `docs/images/architecture*.svg` to reflect Phase 7 core completion, Phase 8 closure (`LAN-270`–`LAN-273` / `LAN-284` `Done`), runtime read-only guard, `quality.json`, SQLite v4, weak ETag/`304`, `Three.js` MIT attribution, and `readonly` placeholder sanitization in docs/config examples.
+- **Added**: `docs/images/social-preview.png` (1280×640 dark-theme GitHub Social Preview draft).
+- **Boundary**: documentation and static visual assets only; zero changes to code, tests, CI, `LICENSE`, font OFL files, Git tags, or releases.
+
+## [0.7.0] - 2027-01-02 (Draft — not yet tagged or released)
+
+Spans Phase 6 closeout, Phase 7 core delivery (configuration diffs/baseline, optional local-model side commentary and Q&A, personal accounts, and redesigned dark cockpit), and Phase 8 completion (SQLite v3→v4 reliability/observability, 7-dimension parse quality, deterministic historical insights, encrypted platform backups, API ETag/304, runtime read-only guard, and M8.3 hardening).
+
+**Highlights (157 commits, `v0.6.0..852b3c6`, PR #188–#345)**:
+
+- **Production Stability & Security**: sequential `02:30` nightly batch (`LAN-196`), bounded lock waits & `basic` hard timeout (`LAN-186`), `gw` retirement (`LAN-187`), stdlib runtime fail-closed read-only guard in `SSHClient.run()` (`LAN-297`, `LAN-303`), CR/CSI pager hardening (`LAN-294`), SQLite atomic rebuilds & cross-process write lock (`LAN-275`, `LAN-298`), AES-256-GCM platform-state backups with fast Win32 DACL (`LAN-277`, `LAN-291`, `LAN-292`), Web upgrade pre-check/rollback/gzip (`LAN-276`), personal accounts/TOTP/RADIUS/audit (`LAN-214`–`LAN-219`), offline CSP/security headers (`LAN-306`), gate CSRF checks (`LAN-300`), Q&A private/loopback IP allowlist (`LAN-296`), `OSError`/symlink guards (`LAN-302`), and `tests/fixtures/` full privacy sanitization + gate (`LAN-184`, `LAN-278`).
+- **Historical Intelligence & Quality Observability**: enriched collect metadata & unified CLI reject attribution (`LAN-280`), 6-parser `SectionDiag` sidecars (`LAN-281`), 7-dimension `quality.json` evaluator & one-time SQLite v3→v4 migration (`LAN-282`), 30/90-day health trends & risk recurrence (`LAN-283`), full-port `port_transitions` & Huawei per-port error tracking (`LAN-242`, `LAN-284`, 142-day production replay `PASS` 743/743), config diffs/baseline & 3-day temporal risk overlap (`LAN-189`, `LAN-194`, `LAN-285`), plus optional off-by-default daytime local-model commentary (`briefing-v4`, log triage, config explanations, fault guidance cards, manual trigger) and Q&A (`LAN-188`–`LAN-210`, `LAN-228`, `LAN-237`, `LAN-254`, `LAN-267`, `LAN-289`, `LAN-290`).
+- **Operational Cockpit & Responsive Experience**: dark-first redesign with dot-matrix moon branding and removal of legacy `/old` and `/wall` (`LAN-241`–`LAN-266`), risk holds (`LAN-223`, `LAN-230`), end-to-end troubleshooting loop (`LAN-287`), 7-dim quality & auxiliary insights UI (`LAN-288`), 4K/21:9/32:9 ultrawide layouts, `>=44px` phone matrix touch target, and WebGL-less 2D fallback (`LAN-263`, `LAN-286`).
+- **API Performance**: weak ETag / `304 Not Modified` with auth-before-`304` and historical smart polling (`LAN-288`), cross-user `Turns` coalescing with queue bypass on `304` (`LAN-262`, `LAN-299`), single-pass `os.scandir` `DaysScan` for `/api/days` & `/api/timeline` (`LAN-313`, `LAN-315`), composite `(device_id, day)` SQLite v4 indexes (`LAN-308`), diff fast paths & rolling backup cache (`LAN-307`), and shared per-day `JsonReadCache` (`LAN-309`).
+- **Accessibility & Data Integrity**: full keyboard navigation with IME/input shortcut guards, `Escape` focus restore, `Roll` `.sr` final-value announcement, `Nights` missing-date guard (`LAN-286`, `LAN-287`, `LAN-312`, `LAN-314`), unified `resolved` vs `unconfirmed` risk recovery semantics (`LAN-279`), interface separator/admin-down fixes (`LAN-295`), CLI-reject fallback filtering & row-first Huawei alarms (`LAN-304`), and negative UTC offsets / DPtech presence counts (`LAN-305`).
+- **Upgrade notes**: adds runtime dependency `cryptography>=51.0.1,<52`; SQLite `cockpit.sqlite` upgrades one-way from `"3"` to `"4"` (older code rejects downgrade; rebuild from file SSoT with `--all-days` if rolling back); `/old` and `/wall` are removed; stricter runtime guards (`SSHClient.run()`, offline CSP, gate CSRF, Q&A literal private/loopback IP allowlist).
+
+Note: tag `v0.7.0` has not been created yet; compare links at the bottom of this file will be updated when `v0.7.0` is tagged.
 
 ### LAN-284: Production read-only replay verification and acceptance report (2027-01-02)
 
@@ -2583,7 +2604,7 @@ First tagged version: Phase 6 (hardening, stabilization and packaging) from 2026
 
 ### Agent Tooling Config Migration to Devin (2026-10-10)
 
-- **`.devin/config.json`**: Ported the AI visibility boundary from `.cursorignore` into Devin permission `deny` rules — read/write blocked on `.env*`, `*.pem`, `*.key`, `id_*`, `nmclaw_*`, `config/settings.yaml`, `config/license.json`; allow-listed project Python/pytest invocations, `schtasks /query`, and workspace writes.
+- **`.devin/config.json`**: Ported the AI visibility boundary from `.cursorignore` into Devin permission `deny` rules — read/write blocked on `.env*`, `*.pem`, `*.key`, `id_*`, `readonly_*`, `config/settings.yaml`, `config/license.json`; allow-listed project Python/pytest invocations, `schtasks /query`, and workspace writes.
 - **`.vscode/settings.json`**: Removed dead extension keys (`grok.*`, `cursor.*`, `cursorpyright.*`, `jules-extension.*`); switched default terminal profile to Git Bash for agent shell consistency; kept proxy, venv interpreter, and watcher/search excludes.
 - **`.vscode/extensions.json`**: Dropped `anysphere.cursorpyright` recommendation (Cursor-marketplace only); kept pylance suppression since Devin ships a built-in Pyright.
 - **Cleanup**: Deleted `.cursorignore` / `.cursorindexingignore` (semantics absorbed by `.devin/config.json` deny rules and `.vscode` excludes); removed untracked `.agents/mcp_config.json` which duplicated user-level MCP config with plaintext credentials (all servers now provided via OAuth at user scope).

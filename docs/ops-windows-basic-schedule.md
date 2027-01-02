@@ -28,7 +28,7 @@ python scripts/collect.py --profile basic --all
 
 - 工作目录：程序根 / 仓库根
 - Python 3.11+，依赖已装在仓库 `.venv`（含 paramiko 3.x）
-- 只读账号 `nmclaw` 的私钥在当前用户 `~/.ssh/`，文件名写在 `config/device-inventory.json` 的 `ssh_key`
+- 只读账号 `readonly` 的私钥在当前用户 `~/.ssh/`，文件名写在 `config/device-inventory.json` 的 `ssh_key`
 - 产物与日志在数据根（`data/`、`logs/`）；未配置时数据根就是仓库根。不要把盘符写进脚本
 - **禁止**把私钥写进脚本或任务参数
 - 任务以**当前登录用户**运行（Interactive），以便读到该用户的 `~/.ssh`。若需“不论是否登录都跑”，须改 LogonType 并在本文件改写账户原则（本机未启用）
