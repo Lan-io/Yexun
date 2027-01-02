@@ -26,6 +26,7 @@ This file is a status board, not a log. Update rules: `AGENTS.md` → 文档同�
 
 | Ticket | Main commit | PR | Summary |
 | --- | --- | --- | --- |
+| LAN-312 | — | — | Fix `Help` `Escape` close/refocus, `Nights`/`monthDay` missing-date title guard, and `Roll` `.sr` final value (rebuilt `frontend/dist/`) |
 | LAN-305 | `6267ae8` | #337 | Fix DPtech/H3C negative UTC offsets, add 5-min future-skew bound to `within_last_hours`, and count non-absent DPtech power/fan as `present` |
 | LAN-309 | `19df8d9` | #336 | Add per-run `JsonReadCache` in `aion.storage` shared across `load_day` and `evaluate_day`/`write_day_quality` (no `raw/` caching) |
 | LAN-307 | `c6ba941` | #335 | Add raw/normalized diff fast paths, drop regex in `_strip_timestamps`, and add rolling backup cache with intervening-day probing in SQLite rebuilds |

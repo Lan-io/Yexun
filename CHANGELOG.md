@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-312: Fix Help Escape close, empty Nights date title, and Roll a11y final value (2027-01-01)
+
+- **Fixed** (`frontend/src/next/Shell.tsx`): close the legend/shortcut `Help()` `<details>` sheet on `Escape`, clear `data-popup`, and restore focus to `<summary>`.
+- **Fixed** (`frontend/src/next/lib/dates.ts`, `frontend/src/next/lib/nights.ts`, `frontend/src/next/parts/Nights.tsx`): guard missing/non-string dates in `monthDay()`, add `nightTitle()` so night tooltips never render literal `undefined` (e.g. `undefined P1`), and fall back to index keys when `dates[i]` is absent.
+- **Fixed** (`frontend/src/next/parts/Roll.tsx`): render animated values inside `aria-hidden="true"` and expose the final `value` via the existing `.sr` utility so screen readers never announce intermediate animation frames.
+- **Tests & Build**: added `monthDay`/`nightTitle` unit tests in `frontend/tests/nextNights.test.mjs`, added `Escape` focus-restore check in `tests/test_lan260_browsers.py`, and rebuilt `frontend/dist/` (no new Chinese characters or dependencies).
+
 ### LAN-310: Sync B-batch handoff docs and archive oldest Phase 8 rows (2027-01-01)
 
 - **Changed** (`CHANGELOG.md`, `PROGRESS.md`, `docs/archive/progress-phase8.md`): recorded merged Stitch Loop B-batch tickets `LAN-302`–`LAN-309` (PR #330–#337) and A-batch closeout `LAN-301` (PR #329), and moved `LAN-285`–`LAN-278` plus `LAN-292` verbatim into `docs/archive/progress-phase8.md` to keep `PROGRESS.md` at 20 rows and 126 lines (≤ 150).

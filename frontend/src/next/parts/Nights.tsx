@@ -1,4 +1,4 @@
-import { bandText, nightText, type Night } from "../lib/nights";
+import { bandText, nightTitle, type Night } from "../lib/nights";
 import { monthDay } from "../lib/dates";
 
 /** 30-night band: one column per night, the newest on the right. Colour and height both carry the level. */
@@ -21,7 +21,7 @@ export function Nights({
   return (
     <div className="nights" role="img" aria-label={bandText(nights, end, held, single)} data-held={held || undefined}>
       {nights.map((night, i) => (
-        <i key={dates[i]} data-night={night} title={`${monthDay(dates[i])} ${nightText(night, single)}`} />
+        <i key={dates[i] ?? `idx-${i}`} data-night={night} title={nightTitle(dates[i], night, single)} />
       ))}
     </div>
   );
