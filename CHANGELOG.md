@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-284: Production read-only replay verification and acceptance report (2027-01-02)
+
+- **Added** (`docs/ops-lan284-production-replay-2027-01-02.md`): recorded read-only `aiom` precheck (`2026-12-26`–`2027-01-01` 7/7 full, `2027-01-02` also full, `2026-12-25` 18 partial / 4 full boundary), SQLite v4 audit (`version=4`, `quick_check=ok`, 142 indexed/collected dates `2026-08-10`–`2027-01-02`, 743 `port_transitions` rows, 0 anomalies, unchanged SHA-256), isolated temp-copy replay parity (full-history 743/743 and incremental 62/62 / 7d 55/55 exact match across all 16 columns), truncation/vendor-counter/physical-port/risk boundary checks (Huawei 946/946 verified from `2026-09-25` and 77/77 full-day sum reconciliation; H3C/DPtech `counter_unavailable`), and `sqlite_v4` vs `disk_fallback` API parity (22/22 across `2026-12-26`, `2027-01-01`, `2027-01-02`). Conclusion: `PASS`; PR pending independent review before closing `LAN-284`.
+- **Changed** (`docs/intelligence-ports.md`, `PROGRESS.md`): updated `docs/intelligence-ports.md` §7 from `PENDING_PRODUCTION_DATA_WINDOW` to `PASS — 2027-01-02` linking the acceptance report (keeping structured Huawei `in_errors`/`out_errors` and H3C/DPtech per-port counters as independent future follow-ups); aligned `PROGRESS.md` M8.2 status and 142 indexed-date wording.
+- **Boundary**: documentation only; zero changes to code, SQLite schema/`SCHEMA_VERSION`, CI, `aiom` files/services, or Linear ticket state.
+
 ### LAN-316: Align Linear project metadata, Phase 8 status wording, and `aiom` `62ab28f` docs (2027-01-02)
 
 - **Changed** (`PROGRESS.md`, `PROJECT.md`, `docs/archive/progress-phase8.md`): aligned repo status docs with Linear (`P-LAN-1`, `LAN-270`/`LAN-271` closed `Done`, `LAN-284`/`LAN-272` kept `In Review` awaiting owner-approved read-only replay), updated live `aiom` version to `62ab28f` (PR #339, deployed `2027-01-02 15:28`), filled `LAN-311` commit/PR ref, updated `PROJECT.md` Phase 8 summary to `SQLite v3→v4`, and archived `LAN-287` verbatim to keep `PROGRESS.md` at 24 rows and 130 lines (≤ 150).
