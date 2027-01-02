@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### LAN-315: Add `/api/days` and `/api/timeline` ETag invalidation boundary tests (2027-01-01)
+
+- **Added** (`tests/test_lan288_etag_quality.py`): `TestLan315EtagBoundaries` covering `/api/days` date/device/marker add-remove lifecycle and file-vs-dir toggles; presence-only `/api/days` vs stat-based `/api/timeline` metadata invalidation (summaries, `analysis.json`, HTML, XLSX, plus inner device JSON no-op); `/api/timeline` missing/`not_dir` window dir skip-stat, `seen_before` zero `DirEntry.stat()`/`os.stat()` + historical add/remove, and 30d report lookback boundary; SQLite main 100-byte header digest (pinned `os.stat`), delete/rebuild, synthetic `-wal`/`-shm` add/edit/delete, and uncheckpointed real WAL transactions; auth-before-`304`, per-user ETag isolation, and HTTP fast-`304` assembly skip.
+- **Boundary**: tests and docs only; no changes to API schemas, SQLite `SCHEMA_VERSION`, `Cache-Control`/`Vary`, auth order, or global caching.
+- **Benchmark**: reproduced 141d×22dev synthetic comparison (`b6c3e38` vs `14c4777`) on macOS APFS only (directional, not production Windows/NTFS): `/api/days` `26.16 -> 5.16 ms` (`os.stat` `7905 -> 5`, `os.listdir` `284 -> 0`), `/api/timeline?days=30` `17.87 -> 12.48 ms` (`os.stat` `670 -> 499`, `DirEntry.stat()` `2442 -> 0`); response JSON and byte lengths match identically. Windows/NTFS could not be measured locally without touching production `aiom` or modifying CI workflows.
+
 ### LAN-314: Tighten `monthDay()` fallback for invalid non-empty dates (2027-01-01)
 
 - **Fixed** (`frontend/src/next/lib/dates.ts`): return `""` instead of echoing raw `ymd` when `parseYmd(ymd)` returns `null`, unifying the invalid-input contract for non-strings, empty strings, malformed formats, and nonexistent calendar dates without changing valid `YYYY-MM-DD` output or `parseYmd()`.
