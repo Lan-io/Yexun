@@ -1,7 +1,7 @@
 # Progress — Yexun（夜巡）
 
 **Last Updated**: 2027-01-02
-**Current Phase**: Phase 8 complete (`M8.0`–`M8.3` and hardening batches closed, `LAN-270`–`LAN-273` `Done`, `LAN-284` replay `PASS` in PR #345); Phase 7 core complete (`LAN-198` parked in Backlog). Phase 6 closed 2026-12-13. `v0.7.0` release-prep draft in progress on `docs/github-presentation-v0.7.0` (no tag or release yet).
+**Current Phase**: Phase 8 complete (`M8.0`–`M8.3` and hardening batches closed, `LAN-270`–`LAN-273` `Done`, `LAN-284` replay `PASS` in PR #345); Phase 7 core complete (`LAN-198` parked in Backlog). Phase 6 closed 2026-12-13. `v0.7.0` released (`2027-01-03`; presentation PR #346 merged at `19db9ed`).
 **Archives** (not loaded by default; read only for a specific ticket's history):
 [Phase 0–5](docs/archive/progress-phase0-5.md) ·
 [Phase 6](docs/archive/progress-phase6.md) ·
